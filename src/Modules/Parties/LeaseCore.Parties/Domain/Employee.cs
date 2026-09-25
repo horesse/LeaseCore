@@ -45,12 +45,12 @@ public sealed class Employee : IUnitScoped
 
         party.AssignRole(new PartyRole(PartyRoleKind.Employee));
         var employee = new Employee { PartyId = party.Id, AccountSubject = accountSubject, Position = position.Trim() };
-        employee.Assign(party, unit, from);
+        employee.Assign(unit, from);
         return employee;
     }
 
     /// <summary>Moves the employee to another unit from <paramref name="date"/>; the previous assignment is closed.</summary>
-    public void Transfer(Party party, OrgUnit unit, DateOnly date)
+    public void Transfer(OrgUnit unit, DateOnly date)
     {
         var current = _assignments.Single(a => a.To is null);
         if (current.UnitId == unit.Id)
@@ -64,10 +64,10 @@ public sealed class Employee : IUnitScoped
         }
 
         current.Close(date);
-        Assign(party, unit, date);
+        Assign(unit, date);
     }
 
-    private void Assign(Party party, OrgUnit unit, DateOnly from)
+    private void Assign(OrgUnit unit, DateOnly from)
     {
         if (!unit.IsActiveOn(from))
         {
@@ -77,7 +77,6 @@ public sealed class Employee : IUnitScoped
         _assignments.Add(new EmployeeAssignment(unit.Id, unit.Path, from));
         UnitId = unit.Id;
         OwnerUnitPath = unit.Path;
-        party.MoveToUnit(unit.Id, unit.Path);
     }
 }
 

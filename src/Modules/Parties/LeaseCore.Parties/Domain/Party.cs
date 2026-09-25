@@ -117,12 +117,6 @@ public sealed class Party : IUnitScoped
 
     public bool HasRole(PartyRoleKind kind) => Roles.Any(r => r.Kind == kind);
 
-    /// <summary>An employee's record follows the employee to the new unit (ORG-2).</summary>
-    internal void MoveToUnit(long unitId, LTree unitPath)
-    {
-        OwnerUnitId = unitId;
-        OwnerUnitPath = unitPath;
-    }
 
     private static Party Create(
         PartyKind kind, string? unp, PersonDetails? person, OrganizationDetails? organization, long ownerUnitId, LTree ownerUnitPath)

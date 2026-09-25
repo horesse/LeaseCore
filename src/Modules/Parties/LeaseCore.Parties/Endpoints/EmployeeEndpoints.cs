@@ -17,7 +17,8 @@ public sealed record EmployeeDto(long Id, long PartyId, string FullName, string 
 
 public sealed record AssignmentDto(long UnitId, string UnitPath, DateOnly From, DateOnly? To);
 
-public sealed record HireEmployeeRequest(PersonDto Person, string AccountSubject, string Position, long UnitId, DateOnly From);
+/// <summary>Hire an existing person (<paramref name="PartyId"/>, e.g. a client) or register a new one (<paramref name="Person"/>).</summary>
+public sealed record HireEmployeeRequest(long? PartyId, PersonDto? Person, string AccountSubject, string Position, long UnitId, DateOnly From);
 
 public sealed record TransferEmployeeRequest(long UnitId, DateOnly Date);
 
@@ -25,7 +26,9 @@ public sealed class HireEmployeeRequestValidator : AbstractValidator<HireEmploye
 {
     public HireEmployeeRequestValidator()
     {
-        RuleFor(r => r.Person).NotNull();
+        RuleFor(r => r).Must(r => (r.PartyId is null) != (r.Person is null))
+            .WithName("person")
+            .WithMessage("Укажите либо существующее лицо, либо данные нового.");
         RuleFor(r => r.AccountSubject).NotEmpty().MaximumLength(64);
         RuleFor(r => r.Position).NotEmpty().MaximumLength(200);
     }
@@ -63,15 +66,27 @@ internal static class EmployeeEndpoints
                 var unit = await db.OrgUnits.FindAsync([request.UnitId], ct)
                     ?? throw new NotFoundException($"Подразделение {request.UnitId} не найдено.");
 
-                if (await duplicates.FindServingUnitAsync(null, request.Person.DocumentType, request.Person.DocumentNumber, null, ct) is { } servedBy)
-                {
-                    throw new ConflictException($"Лицо с таким документом уже есть в подразделении «{servedBy}».");
-                }
-
                 await using var transaction = await db.Database.BeginTransactionAsync(ct);
-                var party = Party.CreateIndividual(request.Person.ToDomain(), unit.Id, unit.Path);
-                db.Parties.Add(party);
-                await db.SaveChangesAsync(ct);
+                Party party;
+                if (request.PartyId is { } partyId)
+                {
+                    // One person can hold several roles: a client or partner contact can also be hired.
+                    party = await db.Parties.SingleOrDefaultAsync(p => p.Id == partyId, ct)
+                        ?? throw new NotFoundException($"Лицо {partyId} не найдено.");
+                }
+                else
+                {
+                    var person = request.Person!;
+                    if (await duplicates.FindServingUnitAsync(null, person.DocumentType, person.DocumentNumber, null, ct) is { } servedBy)
+                    {
+                        throw new ConflictException(
+                            $"Лицо с таким документом уже есть в подразделении «{servedBy}». Оформите приём на существующее лицо.");
+                    }
+
+                    party = Party.CreateIndividual(person.ToDomain(), unit.Id, unit.Path);
+                    db.Parties.Add(party);
+                    await db.SaveChangesAsync(ct);
+                }
 
                 var employee = Employee.Hire(party, request.AccountSubject, request.Position, unit, request.From);
                 db.Employees.Add(employee);
@@ -104,7 +119,7 @@ internal static class EmployeeEndpoints
                     ?? throw new NotFoundException($"Подразделение {request.UnitId} не найдено.");
                 var party = await db.Parties.SingleAsync(p => p.Id == employee.PartyId, ct);
 
-                employee.Transfer(party, unit, request.Date);
+                employee.Transfer(unit, request.Date);
                 await db.SaveChangesAsync(ct);
                 await directory.InvalidateAsync(employee.AccountSubject, ct);
 
