@@ -26,7 +26,7 @@ internal sealed class DuplicateCheck(PartiesDbContext db)
         {
             var number = documentNumber.Trim().ToUpperInvariant();
             unitId = await query
-                .Where(p => p.Person!.DocumentType == documentType && p.Person.DocumentNumber == number)
+                .Where(p => p.DocumentType == documentType && p.DocumentNumber == number)
                 .Select(p => (long?)p.OwnerUnitId)
                 .FirstOrDefaultAsync(ct);
         }

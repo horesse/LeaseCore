@@ -71,26 +71,11 @@ internal static class PartyEndpoints
                 }
 
                 var versions = await db.History<Party>()
-                    .Where(v => v.Entity.Id == id && v.Operation != VersionOperation.Delete)
-                    .OrderBy(v => v.ValidFrom)
+                    .Where(v => v.Entity.Id == id)
+                    .Select(v => new PartyVersionDto(
+                        v.ValidFrom, v.ValidTo, v.Operation.ToString(), v.ChangedBy, v.ChangedByName, v.Entity.DisplayName))
                     .ToListAsync(ct);
-
-                // Hindsight Diff: the fields each edit changed; the first version is the creation itself.
-                var result = versions.Select((version, i) => new PartyVersionDto(
-                        version.ValidFrom,
-                        version.ValidTo,
-                        version.Operation.ToString(),
-                        version.ChangedBy,
-                        version.ChangedByName,
-                        version.Entity.DisplayName,
-                        i == 0
-                            ? []
-                            : db.Diff(versions[i - 1], version)
-                                .Select(c => new PartyChangeDto(c.Path, c.OldValue, c.NewValue))
-                                .ToList()))
-                    .Reverse()
-                    .ToList();
-                return TypedResults.Ok(result);
+                return TypedResults.Ok(versions);
             })
             .RequireAuthorization(Policies.Staff);
 

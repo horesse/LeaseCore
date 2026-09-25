@@ -83,15 +83,4 @@ public sealed record CheckDuplicateRequest(string? Unp, string? DocumentType, st
 
 public sealed record DuplicateCheckResult(bool Exists, string? ServingUnitName);
 
-/// <summary>One stored version of a party and what changed in it compared with the previous one.</summary>
-public sealed record PartyVersionDto(
-    DateTimeOffset ValidFrom,
-    DateTimeOffset ValidTo,
-    string Operation,
-    string? ChangedBy,
-    string? ChangedByName,
-    string DisplayName,
-    IReadOnlyList<PartyChangeDto> Changes);
-
-/// <summary>A changed field: <see cref="Path"/> is the property path, e.g. <c>Person.LastName</c>.</summary>
-public sealed record PartyChangeDto(string Path, object? OldValue, object? NewValue);
+public sealed record PartyVersionDto(DateTimeOffset ValidFrom, DateTimeOffset ValidTo, string Operation, string? ChangedBy, string? ChangedByName, string DisplayName);
