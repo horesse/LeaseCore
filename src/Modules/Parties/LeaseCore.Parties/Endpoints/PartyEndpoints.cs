@@ -55,7 +55,13 @@ internal static class PartyEndpoints
         group.MapGet("/{id:long}", async Task<Results<Ok<PartyDto>, NotFound>> (
                 long id, DateTimeOffset? asOf, PartiesDbContext db, CancellationToken ct) =>
             {
-                // PER-4: the party as it was stored at a moment.
+                // PER-4: the party as it was stored at a moment. Hindsight's AsOf does not apply global query
+                // filters, so visibility (ORG-4) is checked against the current record first, as for history.
+                if (!await db.Parties.AnyAsync(p => p.Id == id, ct))
+                {
+                    return TypedResults.NotFound();
+                }
+
                 var source = asOf is { } at ? db.Parties.AsOf(at) : db.Parties.AsNoTracking();
                 var party = await source.SingleOrDefaultAsync(p => p.Id == id, ct);
                 return party is null ? TypedResults.NotFound() : TypedResults.Ok(PartyDto.From(party));

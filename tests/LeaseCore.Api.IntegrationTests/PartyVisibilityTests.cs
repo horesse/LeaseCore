@@ -21,6 +21,9 @@ public sealed class PartyVisibilityTests(ApiFixture api)
         using var hq = await api.CreateClientAsync("hq.admin");
 
         Assert.Equal(HttpStatusCode.NotFound, (await gomel1.GetAsync($"/api/parties/{party.Id}", TestContext.Current.CancellationToken)).StatusCode);
+        var asOfNow = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddMinutes(1).ToString("O"));
+        Assert.Equal(HttpStatusCode.NotFound, (await gomel1.GetAsync($"/api/parties/{party.Id}?asOf={asOfNow}", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await region.GetAsync($"/api/parties/{party.Id}?asOf={asOfNow}", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await region.GetAsync($"/api/parties/{party.Id}", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await hq.GetAsync($"/api/parties/{party.Id}", TestContext.Current.CancellationToken)).StatusCode);
 
