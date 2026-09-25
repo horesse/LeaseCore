@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore LeaseCore.slnx
+
+      - name: Build
+        run: dotnet build LeaseCore.slnx --no-restore --configuration Release
+
+      - name: Test
+        # Integration tests start PostgreSQL and Keycloak through Testcontainers (Docker is preinstalled on the runner).
+        run: dotnet test LeaseCore.slnx --no-build --configuration Release

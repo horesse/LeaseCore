@@ -1,0 +1,52 @@
+var builder = DistributedApplication.CreateBuilder(args);
+
+// PostgreSQL 17: one database, one schema per module (ltree for org-unit paths).
+var postgres = builder.AddPostgres("postgres")
+    .WithImageTag("17")
+    .WithDataVolume("leasecore-postgres");
+var database = postgres.AddDatabase("leasecore");
+
+var redis = builder.AddRedis("redis");
+
+// Search projections are rebuildable from PostgreSQL. Absolute disk watermarks keep a
+// single-node dev cluster writable on nearly full developer disks.
+var elasticsearch = builder.AddElasticsearch("elasticsearch")
+    .WithImageTag("8.19.22")
+    .WithDataVolume("leasecore-elasticsearch")
+    .WithEnvironment("cluster.routing.allocation.disk.watermark.low", "2gb")
+    .WithEnvironment("cluster.routing.allocation.disk.watermark.high", "1gb")
+    .WithEnvironment("cluster.routing.allocation.disk.watermark.flood_stage", "512mb");
+
+// RustFS: S3-compatible file storage (CMN-2). No Aspire integration yet, so a plain container.
+var rustfsAccessKey = builder.AddParameter("rustfs-access-key", "leasecore");
+var rustfsSecretKey = builder.AddParameter(
+    "rustfs-secret-key",
+    new GenerateParameterDefault { MinLength = 24, Special = false },
+    secret: true,
+    persist: true);
+var rustfs = builder.AddContainer("rustfs", "rustfs/rustfs", "1.0.0")
+    .WithHttpEndpoint(targetPort: 9000, name: "s3")
+    .WithEnvironment("RUSTFS_ACCESS_KEY", rustfsAccessKey)
+    .WithEnvironment("RUSTFS_SECRET_KEY", rustfsSecretKey)
+    .WithVolume("leasecore-rustfs", "/data");
+
+// Keycloak on a fixed port so the token issuer is stable for the browser and the API.
+var keycloak = builder.AddKeycloak("keycloak", 8080)
+    .WithDataVolume("leasecore-keycloak")
+    .WithRealmImport("../../deploy/keycloak");
+
+builder.AddProject<Projects.LeaseCore_Api>("api")
+    .WithReference(database)
+    .WithReference(redis)
+    .WithReference(elasticsearch)
+    .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
+    .WithEnvironment("Storage__ServiceUrl", rustfs.GetEndpoint("s3"))
+    .WithEnvironment("Storage__AccessKey", rustfsAccessKey)
+    .WithEnvironment("Storage__SecretKey", rustfsSecretKey)
+    .WaitFor(database)
+    .WaitFor(redis)
+    .WaitFor(elasticsearch)
+    .WaitFor(keycloak)
+    .WaitFor(rustfs);
+
+builder.Build().Run();

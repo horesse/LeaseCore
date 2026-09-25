@@ -1,0 +1,53 @@
+using JasperFx;
+using LeaseCore.Api;
+using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.Infrastructure.Security;
+using LeaseCore.SharedKernel.Security;
+using Wolverine;
+using Wolverine.EntityFrameworkCore;
+using Wolverine.Postgresql;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.AddServiceDefaults();
+builder.AddLeaseCoreAuthentication();
+builder.AddModules();
+
+builder.UseWolverine(opts =>
+{
+    var connectionString = builder.Configuration.GetConnectionString(ModuleDbContextRegistration.ConnectionName)
+        ?? throw new InvalidOperationException($"Connection string '{ModuleDbContextRegistration.ConnectionName}' is not configured.");
+
+    // Durable inbox/outbox for integration events between modules.
+    opts.PersistMessagesWithPostgresql(connectionString, "wolverine");
+    opts.UseEntityFrameworkCoreTransactions();
+    opts.Policies.AutoApplyTransactions();
+    opts.Policies.UseDurableLocalQueues();
+    opts.AutoBuildMessageStorageOnStartup = AutoCreate.CreateOrUpdate;
+
+    foreach (var assembly in Modules.Assemblies)
+    {
+        opts.Discovery.IncludeAssembly(assembly);
+    }
+});
+
+var app = builder.Build();
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapDefaultEndpoints();
+
+app.MapGet("/api/me", (HttpContext http) => Results.Ok(new
+{
+    Subject = http.User.FindFirst("sub")?.Value,
+    UserName = http.User.Identity?.Name,
+    PartyId = http.User.FindFirst("party_id")?.Value,
+    Roles = http.User.FindAll("roles").Select(c => c.Value).Order().ToArray(),
+}))
+.RequireAuthorization(Policies.Authenticated)
+.WithName("GetCurrentUser");
+
+app.Run();
+
+public partial class Program;

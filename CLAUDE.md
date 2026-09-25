@@ -1,0 +1,46 @@
+# LeaseCore: правила для агентов
+
+LeaseCore — back-office лизинговой компании, который строится за 14 дней как эксперимент «один разработчик и ИИ».
+ТЗ лежит в `docs/spec.pdf`, чеклист требований с ID в `docs/requirements.md`. Скоуп заморожен: всё новое помечай `(вне ТЗ)`.
+
+## Задача = один ID требования
+
+- Бери одно требование (`ORG-4`, `PAY-3`…) и доводи до зелёных тестов.
+- ID пиши в начале коммита: `feat(PAY-3): разнесение по курсу НБ РБ`. Переделку кода ИИ помечай `fix(ai): …`.
+- Сделанное отмечай в `docs/requirements.md`.
+- Фича готова, когда её можно прокликать в UI, данные лежат в БД, есть валидация и авторизация, а e2e-сценарий проходит.
+
+## Архитектура (модульный монолит)
+
+- `src/Modules/<Module>/LeaseCore.<Module>`: реализация. `LeaseCore.<Module>.Contracts`: публичные запросы и события.
+- Модуль ссылается только на `*.Contracts` других модулей, `LeaseCore.SharedKernel` и `LeaseCore.Infrastructure`.
+- У модуля своя схема PostgreSQL и свой `DbContext` (`AddModuleDbContext`). Внешних ключей между схемами нет.
+- Синхронные вызовы идут через Wolverine mediator, асинхронные через события Wolverine с outbox в PostgreSQL.
+- Состав модулей задаёт только `src/LeaseCore.Api/Modules.cs`.
+- Границы проверяет `tests/LeaseCore.ArchitectureTests`. Правило не ослабляй, чтобы тест позеленел.
+
+## Инварианты, которые нельзя нарушать
+
+- Деньги: только `decimal` и `Money`. Округление до 0,01 AwayFromZero и только в итоговых строках, остаток уходит в последний платёж.
+- Видимость (ORG-4, ORG-5): скоупленные сущности реализуют `IUnitScoped`. `IgnoreQueryFilters` можно звать только в типах с `[SystemHandler]`.
+- Маскирование чувствительных данных только на бэкенде (ORG-9).
+- Каждый эндпоинт требует именованную политику из `Policies`. Анонимны только `/health` и `/alive`.
+- Бизнес-даты хранятся в `DateOnly`, моменты в `DateTimeOffset`, идентификаторы в `long`.
+- Расчёт графика и разнесения делается чистыми функциями без ввода-вывода и покрывается проперти-тестами (CsCheck).
+- Разнесения append-only: отмена оформляется сторнирующей записью.
+
+## Команды
+
+```bash
+dotnet build LeaseCore.slnx                                # сборка, предупреждения = ошибки
+dotnet test LeaseCore.slnx                                 # юнит, архтесты, интеграционные (нужен Docker)
+dotnet run --project src/LeaseCore.AppHost                 # всё окружение + дашборд Aspire
+```
+
+Интеграционные тесты поднимают PostgreSQL 17 и Keycloak с realm из `deploy/keycloak` через Testcontainers.
+
+## Стек
+
+.NET 10, Minimal API, Wolverine, EF Core 10 и Npgsql, PostgreSQL 17 (`ltree`, `jsonb`), Redis (HybridCache), Elasticsearch 8, RustFS (S3), Keycloak, NCalc (`LeaseCore.Formulas`), DocumentFormat.OpenXml, Hindsight (история лиц и НСИ, https://github.com/horesse/hindsight-efcore).
+Фронтенд (с дня 5): React, TypeScript, Vite, TanStack Query и Router, shadcn/ui.
+Тесты: xunit.v3, Testcontainers, CsCheck, Playwright.
