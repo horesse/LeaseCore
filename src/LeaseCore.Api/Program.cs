@@ -1,5 +1,6 @@
 using JasperFx;
 using LeaseCore.Api;
+using LeaseCore.Catalog;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
@@ -57,6 +58,7 @@ app.MapGet("/api/me", (HttpContext http) => Results.Ok(new
 
 app.MapPartiesEndpoints();
 app.MapReferenceEndpoints();
+app.MapCatalogEndpoints();
 
 app.Run();
 
