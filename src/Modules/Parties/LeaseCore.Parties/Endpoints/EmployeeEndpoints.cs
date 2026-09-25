@@ -1,0 +1,116 @@
+using FluentValidation;
+using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.Infrastructure.Web;
+using LeaseCore.Parties.Domain;
+using LeaseCore.Parties.Persistence;
+using LeaseCore.SharedKernel.Errors;
+using LeaseCore.SharedKernel.Security;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+
+namespace LeaseCore.Parties.Endpoints;
+
+public sealed record EmployeeDto(long Id, long PartyId, string FullName, string AccountSubject, string Position, long UnitId, string UnitPath);
+
+public sealed record AssignmentDto(long UnitId, string UnitPath, DateOnly From, DateOnly? To);
+
+public sealed record HireEmployeeRequest(PersonDto Person, string AccountSubject, string Position, long UnitId, DateOnly From);
+
+public sealed record TransferEmployeeRequest(long UnitId, DateOnly Date);
+
+public sealed class HireEmployeeRequestValidator : AbstractValidator<HireEmployeeRequest>
+{
+    public HireEmployeeRequestValidator()
+    {
+        RuleFor(r => r.Person).NotNull();
+        RuleFor(r => r.AccountSubject).NotEmpty().MaximumLength(64);
+        RuleFor(r => r.Position).NotEmpty().MaximumLength(200);
+    }
+}
+
+/// <summary>PER-2 employee role and ORG-2 transfers. Managed by the reference-data administrator.</summary>
+internal static class EmployeeEndpoints
+{
+    public static void Map(IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/employees").WithTags("Employees");
+
+        group.MapGet("/", async (PartiesDbContext db, CancellationToken ct) =>
+                await (from e in db.Employees.AsNoTracking()
+                       join p in db.Parties on e.PartyId equals p.Id
+                       orderby p.DisplayName
+                       select new EmployeeDto(e.Id, e.PartyId, p.DisplayName, e.AccountSubject, e.Position, e.UnitId, e.OwnerUnitPath.ToString()))
+                    .ToListAsync(ct))
+            .RequireAuthorization(Policies.Staff);
+
+        group.MapGet("/{id:long}/assignments", async Task<Results<Ok<List<AssignmentDto>>, NotFound>> (
+                long id, PartiesDbContext db, CancellationToken ct) =>
+            {
+                var employee = await db.Employees.AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, ct);
+                return employee is null
+                    ? TypedResults.NotFound()
+                    : TypedResults.Ok(employee.Assignments.OrderBy(a => a.From)
+                        .Select(a => new AssignmentDto(a.UnitId, a.UnitPath.ToString(), a.From, a.To)).ToList());
+            })
+            .RequireAuthorization(Policies.Staff);
+
+        group.MapPost("/", async (
+                HireEmployeeRequest request, PartiesDbContext db, DuplicateCheck duplicates, IUserUnitDirectory directory, CancellationToken ct) =>
+            {
+                var unit = await db.OrgUnits.FindAsync([request.UnitId], ct)
+                    ?? throw new NotFoundException($"Подразделение {request.UnitId} не найдено.");
+
+                if (await duplicates.FindServingUnitAsync(null, request.Person.DocumentType, request.Person.DocumentNumber, null, ct) is { } servedBy)
+                {
+                    throw new ConflictException($"Лицо с таким документом уже есть в подразделении «{servedBy}».");
+                }
+
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                var party = Party.CreateIndividual(request.Person.ToDomain(), unit.Id, unit.Path);
+                db.Parties.Add(party);
+                await db.SaveChangesAsync(ct);
+
+                var employee = Employee.Hire(party, request.AccountSubject, request.Position, unit, request.From);
+                db.Employees.Add(employee);
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+
+                await directory.InvalidateAsync(employee.AccountSubject, ct);
+                return TypedResults.Created(
+                    $"/api/employees/{employee.Id}",
+                    new EmployeeDto(employee.Id, party.Id, party.DisplayName, employee.AccountSubject, employee.Position, unit.Id, unit.Path.ToString()));
+            })
+            .Validate<HireEmployeeRequest>()
+            .RequireAuthorization(Policies.ReferenceAdmin);
+
+        group.MapPost("/{id:long}/transfer", async Task<Results<Ok<EmployeeDto>, NotFound>> (
+                long id, TransferEmployeeRequest request, PartiesDbContext db, IUserUnitDirectory directory, TimeProvider clock, CancellationToken ct) =>
+            {
+                var employee = await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct);
+                if (employee is null)
+                {
+                    return TypedResults.NotFound();
+                }
+
+                if (request.Date > DateOnly.FromDateTime(clock.GetLocalNow().Date))
+                {
+                    throw new DomainException("Перевод будущей датой не поддерживается: оформите его в день перевода.");
+                }
+
+                var unit = await db.OrgUnits.FindAsync([request.UnitId], ct)
+                    ?? throw new NotFoundException($"Подразделение {request.UnitId} не найдено.");
+                var party = await db.Parties.SingleAsync(p => p.Id == employee.PartyId, ct);
+
+                employee.Transfer(party, unit, request.Date);
+                await db.SaveChangesAsync(ct);
+                await directory.InvalidateAsync(employee.AccountSubject, ct);
+
+                return TypedResults.Ok(new EmployeeDto(
+                    employee.Id, party.Id, party.DisplayName, employee.AccountSubject, employee.Position, unit.Id, unit.Path.ToString()));
+            })
+            .RequireAuthorization(Policies.ReferenceAdmin);
+    }
+}

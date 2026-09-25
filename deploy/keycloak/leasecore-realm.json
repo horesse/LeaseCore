@@ -133,6 +133,7 @@
   ],
   "users": [
     {
+      "id": "00000000-0000-4000-8000-000000000001",
       "username": "hq.admin",
       "enabled": true,
       "emailVerified": true,
@@ -147,7 +148,6 @@
         }
       ],
       "realmRoles": [
-        
         "reference-admin",
         "product-owner",
         "deal-manager",
@@ -156,6 +156,7 @@
       ]
     },
     {
+      "id": "00000000-0000-4000-8000-000000000002",
       "username": "product.owner",
       "enabled": true,
       "emailVerified": true,
@@ -170,11 +171,11 @@
         }
       ],
       "realmRoles": [
-        
         "product-owner"
       ]
     },
     {
+      "id": "00000000-0000-4000-8000-000000000003",
       "username": "minsk1.manager",
       "enabled": true,
       "emailVerified": true,
@@ -189,11 +190,11 @@
         }
       ],
       "realmRoles": [
-        
         "deal-manager"
       ]
     },
     {
+      "id": "00000000-0000-4000-8000-000000000004",
       "username": "gomel1.manager",
       "enabled": true,
       "emailVerified": true,
@@ -208,11 +209,11 @@
         }
       ],
       "realmRoles": [
-        
         "deal-manager"
       ]
     },
     {
+      "id": "00000000-0000-4000-8000-000000000005",
       "username": "minsk.region.head",
       "enabled": true,
       "emailVerified": true,
@@ -227,11 +228,11 @@
         }
       ],
       "realmRoles": [
-        
         "deal-manager"
       ]
     },
     {
+      "id": "00000000-0000-4000-8000-000000000006",
       "username": "compliance",
       "enabled": true,
       "emailVerified": true,
@@ -246,11 +247,11 @@
         }
       ],
       "realmRoles": [
-        
         "compliance-officer"
       ]
     },
     {
+      "id": "00000000-0000-4000-8000-000000000007",
       "username": "accountant",
       "enabled": true,
       "emailVerified": true,
@@ -265,11 +266,11 @@
         }
       ],
       "realmRoles": [
-        
         "accountant"
       ]
     },
     {
+      "id": "00000000-0000-4000-8000-000000000008",
       "username": "agent.partner",
       "enabled": true,
       "emailVerified": true,
@@ -284,7 +285,6 @@
         }
       ],
       "realmRoles": [
-        
         "partner"
       ],
       "attributes": {

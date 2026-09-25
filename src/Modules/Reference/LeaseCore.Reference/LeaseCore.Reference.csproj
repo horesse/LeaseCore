@@ -3,7 +3,13 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\..\LeaseCore.Infrastructure\LeaseCore.Infrastructure.csproj" />
     <ProjectReference Include="..\LeaseCore.Reference.Contracts\LeaseCore.Reference.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LeaseCore.UnitTests" />
   </ItemGroup>
 </Project>

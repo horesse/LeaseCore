@@ -30,9 +30,10 @@ var rustfs = builder.AddContainer("rustfs", "rustfs/rustfs", "1.0.0")
     .WithEnvironment("RUSTFS_SECRET_KEY", rustfsSecretKey)
     .WithVolume("leasecore-rustfs", "/data");
 
-// Keycloak on a fixed port so the token issuer is stable for the browser and the API.
+// Keycloak on a fixed port so the token issuer is stable for the browser and the API. No data volume:
+// the realm in deploy/keycloak is the source of truth (fixed user ids that seeded employees refer to)
+// and is imported fresh on every start.
 var keycloak = builder.AddKeycloak("keycloak", 8080)
-    .WithDataVolume("leasecore-keycloak")
     .WithRealmImport("../../deploy/keycloak");
 
 builder.AddProject<Projects.LeaseCore_Api>("api")

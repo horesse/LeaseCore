@@ -1,5 +1,6 @@
 using System.Reflection;
-using LeaseCore.SharedKernel.Scoping;
+using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.Infrastructure.Scoping;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeaseCore.ArchitectureTests;
@@ -34,13 +35,38 @@ public sealed class PersistenceTests
         Assert.True(violations.Count == 0, $"Must implement IUnitScoped (ORG-5): {string.Join(", ", violations)}");
     }
 
+    [Fact]
+    public void Every_module_DbContext_derives_from_ModuleDbContext()
+    {
+        var violations = DbContextTypes.Where(t => !t.IsSubclassOf(typeof(ModuleDbContext))).Select(t => t.FullName).ToList();
+
+        Assert.True(violations.Count == 0, $"Must derive from ModuleDbContext (visibility filter, ORG-5): {string.Join(", ", violations)}");
+    }
+
+    [Fact]
+    public void Every_IUnitScoped_entity_has_the_visibility_filter()
+    {
+        var scoped = DbContextTypes
+            .SelectMany(t => CreateModel(t).GetEntityTypes())
+            .Where(e => typeof(IUnitScoped).IsAssignableFrom(e.ClrType))
+            .ToList();
+
+        Assert.NotEmpty(scoped);
+        var violations = scoped
+            .Where(e => e.FindDeclaredQueryFilter(ModuleDbContext.VisibilityFilter) is null)
+            .Select(e => e.ClrType.FullName)
+            .ToList();
+
+        Assert.True(violations.Count == 0, $"No visibility filter (ORG-5): {string.Join(", ", violations)}");
+    }
+
     private static Microsoft.EntityFrameworkCore.Metadata.IModel CreateModel(Type contextType)
     {
         var optionsType = typeof(DbContextOptionsBuilder<>).MakeGenericType(contextType);
         var builder = (DbContextOptionsBuilder)Activator.CreateInstance(optionsType)!;
-        builder.UseNpgsql("Host=localhost;Database=model-only");
+        ModuleDbContextRegistration.Configure(builder, "Host=localhost;Database=model-only", "model_only");
 
-        using var context = (DbContext)Activator.CreateInstance(contextType, builder.Options)!;
+        using var context = (DbContext)Activator.CreateInstance(contextType, builder.Options, new UnitScope())!;
         return context.Model;
     }
 }

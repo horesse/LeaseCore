@@ -1,0 +1,11 @@
+<Project>
+  <!--
+    Hindsight 1.3.0 ships an analyzer compiled against Roslyn 5.9 (SDK 10.0.3xx). SDK 10.0.1xx
+    (Ubuntu packages, global.json) cannot load it and fails with CS9057, so drop it until the SDK is bumped.
+  -->
+  <Target Name="RemoveIncompatibleHindsightAnalyzer" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Filename)' == 'Hindsight.Analyzers'" />
+    </ItemGroup>
+  </Target>
+</Project>
