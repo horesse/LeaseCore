@@ -33,7 +33,10 @@ public static class ModuleDbContextRegistration
             Configure(options, connectionString, schema);
         });
 
-        builder.EnrichNpgsqlDbContext<TContext>();
+        // Wolverine's transactional middleware (AutoApplyTransactions) opens its own transaction around every
+        // handler that uses a DbContext, which EF's retrying execution strategy rejects. Retries stay with
+        // Wolverine's error policies instead of the EF connection.
+        builder.EnrichNpgsqlDbContext<TContext>(settings => settings.DisableRetry = true);
         builder.Services.AddSingleton<IModuleDatabase, ModuleDatabase<TContext>>();
         builder.Services.AddDatabaseInitializer();
         return builder;
