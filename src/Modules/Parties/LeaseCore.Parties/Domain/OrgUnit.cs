@@ -28,7 +28,7 @@ public sealed partial class OrgUnit
 
     public DateOnly? ValidTo { get; private set; }
 
-    public int Depth => Path.NLevel;
+    public int Depth => Path.ToString().Split('.').Length;
 
     public static OrgUnit CreateRoot(string code, string name, DateOnly validFrom) =>
         new() { Code = ValidateCode(code), Name = ValidateName(name), Path = new LTree(code), ValidFrom = validFrom };

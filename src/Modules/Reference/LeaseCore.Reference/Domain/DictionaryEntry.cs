@@ -98,7 +98,7 @@ public sealed class DictionaryEntry
 
     private void EnsureNoOverlap(IEnumerable<DictionaryEntry> sameCode)
     {
-        if (sameCode.Any(e => e.Id != Id && e.Code == Code && e.Overlaps(ValidFrom, ValidTo)))
+        if (sameCode.Any(e => !ReferenceEquals(e, this) && e.Code == Code && e.Overlaps(ValidFrom, ValidTo)))
         {
             throw new ConflictException($"Запись с кодом «{Code}» уже действует в этом периоде.");
         }

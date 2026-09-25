@@ -53,7 +53,7 @@ public sealed class Employee : IUnitScoped
     public void Transfer(OrgUnit unit, DateOnly date)
     {
         var current = _assignments.Single(a => a.To is null);
-        if (current.UnitId == unit.Id)
+        if (current.UnitPath.Equals(unit.Path))
         {
             throw new DomainException("Работник уже числится в этом подразделении.");
         }

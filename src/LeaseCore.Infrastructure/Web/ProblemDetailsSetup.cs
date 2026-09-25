@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using FluentValidation;
 using LeaseCore.SharedKernel.Errors;
 using Microsoft.AspNetCore.Builder;
@@ -64,6 +65,7 @@ public static class WebSetup
     public static IServiceCollection AddLeaseCoreWeb(this IServiceCollection services)
     {
         services.AddProblemDetails();
+        services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         services.AddExceptionHandler<DomainExceptionHandler>();
         return services;
     }
