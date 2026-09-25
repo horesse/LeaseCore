@@ -1,0 +1,18 @@
+using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.Products.Persistence;
+using Microsoft.Extensions.Hosting;
+
+namespace LeaseCore.Products;
+
+/// <summary>Продукты, версии, правила и формулы, схема формы, шаблоны (PRD-*, FRM-*, DOC-1).</summary>
+public static class ProductsModule
+{
+    /// <summary>PostgreSQL schema owned by this module.</summary>
+    public const string Schema = "products";
+
+    public static IHostApplicationBuilder AddProductsModule(this IHostApplicationBuilder builder)
+    {
+        builder.AddModuleDbContext<ProductsDbContext>(Schema);
+        return builder;
+    }
+}

@@ -1,0 +1,24 @@
+using System.Reflection;
+using LeaseCore.Api;
+using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.SharedKernel.Money;
+
+namespace LeaseCore.ArchitectureTests;
+
+internal static class Solution
+{
+    public const string Prefix = "LeaseCore.";
+
+    public static readonly Assembly SharedKernel = typeof(Money).Assembly;
+    public static readonly Assembly Infrastructure = typeof(ModuleDbContextRegistration).Assembly;
+
+    /// <summary>Module implementation assemblies, e.g. LeaseCore.Parties.</summary>
+    public static readonly Assembly[] Modules = LeaseCore.Api.Modules.Assemblies;
+
+    /// <summary>Public contract assemblies, e.g. LeaseCore.Parties.Contracts.</summary>
+    public static readonly Assembly[] Contracts = Modules.Select(m => Assembly.Load(ContractsNameOf(m))).ToArray();
+
+    public static string ContractsNameOf(Assembly module) => module.GetName().Name + ".Contracts";
+
+    public static string Name(this Assembly assembly) => assembly.GetName().Name!;
+}

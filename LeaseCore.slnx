@@ -1,0 +1,47 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LeaseCore.Api/LeaseCore.Api.csproj" />
+    <Project Path="src/LeaseCore.AppHost/LeaseCore.AppHost.csproj" />
+    <Project Path="src/LeaseCore.Infrastructure/LeaseCore.Infrastructure.csproj" />
+    <Project Path="src/LeaseCore.ServiceDefaults/LeaseCore.ServiceDefaults.csproj" />
+    <Project Path="src/LeaseCore.SharedKernel/LeaseCore.SharedKernel.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Billing/">
+    <Project Path="src/Modules/Billing/LeaseCore.Billing.Contracts/LeaseCore.Billing.Contracts.csproj" />
+    <Project Path="src/Modules/Billing/LeaseCore.Billing/LeaseCore.Billing.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Catalog/">
+    <Project Path="src/Modules/Catalog/LeaseCore.Catalog.Contracts/LeaseCore.Catalog.Contracts.csproj" />
+    <Project Path="src/Modules/Catalog/LeaseCore.Catalog/LeaseCore.Catalog.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Contracts/">
+    <Project Path="src/Modules/Contracts/LeaseCore.Contracts.Contracts/LeaseCore.Contracts.Contracts.csproj" />
+    <Project Path="src/Modules/Contracts/LeaseCore.Contracts/LeaseCore.Contracts.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Origination/">
+    <Project Path="src/Modules/Origination/LeaseCore.Origination.Contracts/LeaseCore.Origination.Contracts.csproj" />
+    <Project Path="src/Modules/Origination/LeaseCore.Origination/LeaseCore.Origination.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Parties/">
+    <Project Path="src/Modules/Parties/LeaseCore.Parties.Contracts/LeaseCore.Parties.Contracts.csproj" />
+    <Project Path="src/Modules/Parties/LeaseCore.Parties/LeaseCore.Parties.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Products/">
+    <Project Path="src/Modules/Products/LeaseCore.Products.Contracts/LeaseCore.Products.Contracts.csproj" />
+    <Project Path="src/Modules/Products/LeaseCore.Products/LeaseCore.Products.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Reference/">
+    <Project Path="src/Modules/Reference/LeaseCore.Reference.Contracts/LeaseCore.Reference.Contracts.csproj" />
+    <Project Path="src/Modules/Reference/LeaseCore.Reference/LeaseCore.Reference.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Search/">
+    <Project Path="src/Modules/Search/LeaseCore.Search.Contracts/LeaseCore.Search.Contracts.csproj" />
+    <Project Path="src/Modules/Search/LeaseCore.Search/LeaseCore.Search.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LeaseCore.Api.IntegrationTests/LeaseCore.Api.IntegrationTests.csproj" />
+    <Project Path="tests/LeaseCore.ArchitectureTests/LeaseCore.ArchitectureTests.csproj" />
+    <Project Path="tests/LeaseCore.UnitTests/LeaseCore.UnitTests.csproj" />
+  </Folder>
+</Solution>
