@@ -32,42 +32,6 @@ namespace LeaseCore.Reference.Persistence.Migrations
                     table.PrimaryKey("pk_dictionaries", x => x.id);
                 });
 
-            // Hindsight 1.3.0 emits the history trigger right after the *_history table, so the source
-            // table must exist first; EF orders self-referencing dictionary_entries after it by default.
-            migrationBuilder.CreateTable(
-                name: "dictionary_entries",
-                schema: "reference",
-                columns: table => new
-                {
-                    id = table.Column<long>(type: "bigint", nullable: false)
-                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
-                    dictionary_id = table.Column<long>(type: "bigint", nullable: false),
-                    code = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    name = table.Column<string>(type: "character varying(400)", maxLength: 400, nullable: false),
-                    sort_order = table.Column<int>(type: "integer", nullable: false),
-                    parent_id = table.Column<long>(type: "bigint", nullable: true),
-                    valid_from = table.Column<DateOnly>(type: "date", nullable: false),
-                    valid_to = table.Column<DateOnly>(type: "date", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("pk_dictionary_entries", x => x.id);
-                    table.ForeignKey(
-                        name: "fk_dictionary_entries_dictionaries_dictionary_id",
-                        column: x => x.dictionary_id,
-                        principalSchema: "reference",
-                        principalTable: "dictionaries",
-                        principalColumn: "id",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "fk_dictionary_entries_dictionary_entries_parent_id",
-                        column: x => x.parent_id,
-                        principalSchema: "reference",
-                        principalTable: "dictionary_entries",
-                        principalColumn: "id",
-                        onDelete: ReferentialAction.Restrict);
-                });
-
             migrationBuilder.CreateTable(
                 name: "dictionary_entries_history",
                 schema: "reference",
@@ -140,6 +104,40 @@ namespace LeaseCore.Reference.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_exchange_rates_history", x => x.history_id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "dictionary_entries",
+                schema: "reference",
+                columns: table => new
+                {
+                    id = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                    dictionary_id = table.Column<long>(type: "bigint", nullable: false),
+                    code = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    name = table.Column<string>(type: "character varying(400)", maxLength: 400, nullable: false),
+                    sort_order = table.Column<int>(type: "integer", nullable: false),
+                    parent_id = table.Column<long>(type: "bigint", nullable: true),
+                    valid_from = table.Column<DateOnly>(type: "date", nullable: false),
+                    valid_to = table.Column<DateOnly>(type: "date", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_dictionary_entries", x => x.id);
+                    table.ForeignKey(
+                        name: "fk_dictionary_entries_dictionaries_dictionary_id",
+                        column: x => x.dictionary_id,
+                        principalSchema: "reference",
+                        principalTable: "dictionaries",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "fk_dictionary_entries_dictionary_entries_parent_id",
+                        column: x => x.parent_id,
+                        principalSchema: "reference",
+                        principalTable: "dictionary_entries",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateIndex(

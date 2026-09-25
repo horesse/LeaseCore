@@ -78,6 +78,10 @@ public sealed class PartyVisibilityTests(ApiFixture api)
         var now = await minsk1.GetJson<PartyDto>($"/api/parties/{party.Id}");
 
         Assert.Equal(2, history.Count);
+        var edit = history.OrderBy(v => v.ValidFrom).Last();
+        var lastNameChange = Assert.Single(edit.Changes, c => c.Path == "Person.LastName");
+        Assert.Equal(lastName, lastNameChange.OldValue?.ToString());
+        Assert.Equal(lastName + "а", lastNameChange.NewValue?.ToString());
         Assert.All(history, v => Assert.Equal("minsk1.manager", v.ChangedByName));
         Assert.Equal(lastName, asOf.Person!.LastName);
         Assert.Equal(lastName + "а", now.Person!.LastName);

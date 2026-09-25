@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LeaseCore.Reference.Persistence.Migrations
 {
     [DbContext(typeof(ReferenceDbContext))]
-    [Migration("20260925224236_Initial")]
+    [Migration("20260925232930_Initial")]
     partial class Initial
     {
         /// <inheritdoc />

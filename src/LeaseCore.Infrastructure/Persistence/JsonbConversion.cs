@@ -23,15 +23,3 @@ public static class JsonbConversion
                 v => JsonSerializer.Serialize(v, Options).GetHashCode(StringComparison.Ordinal),
                 v => JsonSerializer.Deserialize<List<T>>(JsonSerializer.Serialize(v, Options), Options)!));
 }
-
-public static class LTreeConversion
-{
-    /// <summary>
-    /// Maps an <see cref="LTree"/> through an explicit string converter. Needed on temporal entities:
-    /// the EF snapshot records ltree history columns as <c>string</c>, and Hindsight 1.3 compares that
-    /// with the live CLR type, so without an explicit converter it reports a store type change on every build.
-    /// </summary>
-    public static PropertyBuilder<LTree> HasLTreeConversion(this PropertyBuilder<LTree> property) => property
-        .HasColumnType("ltree")
-        .HasConversion(v => v.ToString(), v => new LTree(v));
-}

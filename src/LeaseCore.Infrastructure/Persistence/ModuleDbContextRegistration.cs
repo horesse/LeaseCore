@@ -33,9 +33,7 @@ public static class ModuleDbContextRegistration
             Configure(options, connectionString, schema);
         });
 
-        // Hindsight's trigger writer needs SaveChanges and its history rows in one transaction, which a
-        // retrying execution strategy forbids unless every call is wrapped; retries stay off for now.
-        builder.EnrichNpgsqlDbContext<TContext>(settings => settings.DisableRetry = true);
+        builder.EnrichNpgsqlDbContext<TContext>();
         builder.Services.AddSingleton<IModuleDatabase, ModuleDatabase<TContext>>();
         builder.Services.AddDatabaseInitializer();
         return builder;

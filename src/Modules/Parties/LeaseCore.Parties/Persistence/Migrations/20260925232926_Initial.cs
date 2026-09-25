@@ -55,21 +55,21 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     kind = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
                     display_name = table.Column<string>(type: "character varying(400)", maxLength: 400, nullable: false),
                     unp = table.Column<string>(type: "character varying(9)", maxLength: 9, nullable: true),
-                    last_name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
-                    first_name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
-                    middle_name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
-                    birth_date = table.Column<DateOnly>(type: "date", nullable: true),
-                    document_type = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
-                    document_number = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
-                    organization_name = table.Column<string>(type: "character varying(400)", maxLength: 400, nullable: true),
-                    legal_form = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
-                    head_name = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
                     roles = table.Column<string>(type: "jsonb", nullable: false),
                     contacts = table.Column<string>(type: "jsonb", nullable: false),
                     addresses = table.Column<string>(type: "jsonb", nullable: false),
                     bank_accounts = table.Column<string>(type: "jsonb", nullable: false),
                     owner_unit_id = table.Column<long>(type: "bigint", nullable: false),
-                    owner_unit_path = table.Column<string>(type: "ltree", nullable: false)
+                    owner_unit_path = table.Column<string>(type: "ltree", nullable: false),
+                    organization_head_name = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
+                    organization_legal_form = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
+                    organization_name = table.Column<string>(type: "character varying(400)", maxLength: 400, nullable: true),
+                    person_birth_date = table.Column<DateOnly>(type: "date", nullable: true),
+                    person_document_number = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
+                    person_document_type = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
+                    person_first_name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                    person_last_name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                    person_middle_name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true)
                 },
                 constraints: table =>
                 {
@@ -85,26 +85,26 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityAlwaysColumn),
                     addresses = table.Column<string>(type: "jsonb", nullable: true),
                     bank_accounts = table.Column<string>(type: "jsonb", nullable: true),
-                    birth_date = table.Column<DateOnly>(type: "date", nullable: true),
                     changed_by = table.Column<string>(type: "text", nullable: true),
                     changed_by_name = table.Column<string>(type: "text", nullable: true),
                     contacts = table.Column<string>(type: "jsonb", nullable: true),
                     correlation_id = table.Column<string>(type: "text", nullable: true),
                     display_name = table.Column<string>(type: "character varying(400)", maxLength: 400, nullable: true),
-                    document_number = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
-                    document_type = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
                     extra = table.Column<string>(type: "jsonb", nullable: true),
-                    first_name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
-                    head_name = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
                     id = table.Column<long>(type: "bigint", nullable: true),
                     kind = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: true),
-                    last_name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
-                    legal_form = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
-                    middle_name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
                     operation = table.Column<short>(type: "smallint", nullable: false),
+                    organization_head_name = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
+                    organization_legal_form = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
                     organization_name = table.Column<string>(type: "character varying(400)", maxLength: 400, nullable: true),
                     owner_unit_id = table.Column<long>(type: "bigint", nullable: true),
                     owner_unit_path = table.Column<string>(type: "ltree", nullable: true),
+                    person_birth_date = table.Column<DateOnly>(type: "date", nullable: true),
+                    person_document_number = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
+                    person_document_type = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
+                    person_first_name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                    person_last_name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                    person_middle_name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
                     reason = table.Column<string>(type: "text", nullable: true),
                     roles = table.Column<string>(type: "jsonb", nullable: true),
                     sys_from = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
@@ -243,14 +243,6 @@ namespace LeaseCore.Parties.Persistence.Migrations
                 column: "display_name");
 
             migrationBuilder.CreateIndex(
-                name: "ix_parties_document_type_document_number",
-                schema: "parties",
-                table: "parties",
-                columns: new[] { "document_type", "document_number" },
-                unique: true,
-                filter: "document_number IS NOT NULL");
-
-            migrationBuilder.CreateIndex(
                 name: "ix_parties_owner_unit_path",
                 schema: "parties",
                 table: "parties",
@@ -271,6 +263,12 @@ namespace LeaseCore.Parties.Persistence.Migrations
                 table: "parties_history",
                 columns: new[] { "id", "sys_from" },
                 descending: new[] { false, true });
+
+            // PER-5: one person per identity document. EF Core 10 has no HasIndex for complex-property
+            // columns, so the index is created here by hand.
+            migrationBuilder.Sql(
+                "CREATE UNIQUE INDEX ix_parties_person_document ON parties.parties (person_document_type, person_document_number) " +
+                "WHERE person_document_number IS NOT NULL;");
         }
 
         /// <inheritdoc />

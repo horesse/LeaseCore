@@ -77,37 +77,44 @@ internal static class EmployeeEndpoints
                 var unit = await db.OrgUnits.FindAsync([request.UnitId], ct)
                     ?? throw new NotFoundException($"Подразделение {request.UnitId} не найдено.");
 
-                await using var transaction = await db.Database.BeginTransactionAsync(ct);
-                Party party;
-                if (request.PartyId is { } partyId)
+                // The party and the employee commit together. A retrying execution strategy replays the
+                // whole block after a transient failure, so it starts from a clean change tracker.
+                var (hiredParty, hiredEmployee) = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
                 {
-                    // One person can hold several roles: a client or partner contact can also be hired.
-                    party = await db.Parties.SingleOrDefaultAsync(p => p.Id == partyId, ct)
-                        ?? throw new NotFoundException($"Лицо {partyId} не найдено.");
-                }
-                else
-                {
-                    var person = request.Person!;
-                    if (await duplicates.FindServingUnitAsync(null, person.DocumentType, person.DocumentNumber, null, ct) is { } servedBy)
+                    db.ChangeTracker.Clear();
+                    await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                    Party party;
+                    if (request.PartyId is { } partyId)
                     {
-                        throw new ConflictException(
-                            $"Лицо с таким документом уже есть в подразделении «{servedBy}». Оформите приём на существующее лицо.");
+                        // One person can hold several roles: a client or partner contact can also be hired.
+                        party = await db.Parties.SingleOrDefaultAsync(p => p.Id == partyId, ct)
+                            ?? throw new NotFoundException($"Лицо {partyId} не найдено.");
+                    }
+                    else
+                    {
+                        var person = request.Person!;
+                        if (await duplicates.FindServingUnitAsync(null, person.DocumentType, person.DocumentNumber, null, ct) is { } servedBy)
+                        {
+                            throw new ConflictException(
+                                $"Лицо с таким документом уже есть в подразделении «{servedBy}». Оформите приём на существующее лицо.");
+                        }
+
+                        party = Party.CreateIndividual(person.ToDomain(), unit.Id, unit.Path);
+                        db.Parties.Add(party);
+                        await db.SaveChangesAsync(ct);
                     }
 
-                    party = Party.CreateIndividual(person.ToDomain(), unit.Id, unit.Path);
-                    db.Parties.Add(party);
+                    var employee = Employee.Hire(party, request.PersonnelNumber, request.AccountSubject, request.Position, unit, request.From);
+                    db.Employees.Add(employee);
                     await db.SaveChangesAsync(ct);
-                }
+                    await transaction.CommitAsync(ct);
+                    return (party, employee);
+                });
 
-                var employee = Employee.Hire(party, request.PersonnelNumber, request.AccountSubject, request.Position, unit, request.From);
-                db.Employees.Add(employee);
-                await db.SaveChangesAsync(ct);
-                await transaction.CommitAsync(ct);
-
-                await directory.InvalidateAsync(employee.AccountSubject, ct);
+                await directory.InvalidateAsync(hiredEmployee.AccountSubject, ct);
                 return TypedResults.Created(
-                    $"/api/employees/{employee.Id}",
-                    EmployeeDto.From(employee, party.DisplayName));
+                    $"/api/employees/{hiredEmployee.Id}",
+                    EmployeeDto.From(hiredEmployee, hiredParty.DisplayName));
             })
             .Validate<HireEmployeeRequest>()
             .RequireAuthorization(Policies.ReferenceAdmin);

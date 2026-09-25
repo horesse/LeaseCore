@@ -40,21 +40,26 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
             b.Property(p => p.DisplayName).HasMaxLength(400);
             b.Property(p => p.Unp).HasMaxLength(9);
             b.HasIndex(p => p.Unp).IsUnique().HasFilter("unp IS NOT NULL");
-            b.Property(p => p.OwnerUnitPath).HasLTreeConversion();
+            b.Property(p => p.OwnerUnitPath);
             b.HasIndex(p => p.OwnerUnitPath).HasMethod("gist");
             b.HasIndex(p => p.DisplayName);
 
-            b.Property(p => p.LastName).HasMaxLength(100);
-            b.Property(p => p.FirstName).HasMaxLength(100);
-            b.Property(p => p.MiddleName).HasMaxLength(100);
-            b.Property(p => p.DocumentType).HasMaxLength(40);
-            b.Property(p => p.DocumentNumber).HasMaxLength(40);
-            b.HasIndex(p => new { p.DocumentType, p.DocumentNumber }).IsUnique().HasFilter("document_number IS NOT NULL");
-            b.Property(p => p.OrganizationName).HasMaxLength(400);
-            b.Property(p => p.LegalForm).HasMaxLength(40);
-            b.Property(p => p.HeadName).HasMaxLength(200);
-            b.Ignore(p => p.Person);
-            b.Ignore(p => p.Organization);
+            // Subtype details are table-split complex properties (person_*, organization_* columns),
+            // versioned by Hindsight since 1.4.
+            b.ComplexProperty(p => p.Person, c =>
+            {
+                c.Property(x => x.LastName).HasMaxLength(100);
+                c.Property(x => x.FirstName).HasMaxLength(100);
+                c.Property(x => x.MiddleName).HasMaxLength(100);
+                c.Property(x => x.DocumentType).HasMaxLength(40);
+                c.Property(x => x.DocumentNumber).HasMaxLength(40);
+            });
+            b.ComplexProperty(p => p.Organization, c =>
+            {
+                c.Property(x => x.Name).HasMaxLength(400);
+                c.Property(x => x.LegalForm).HasMaxLength(40);
+                c.Property(x => x.HeadName).HasMaxLength(200);
+            });
 
             b.Property(p => p.Roles).HasJsonbConversion();
             b.Property(p => p.Contacts).HasJsonbConversion();
