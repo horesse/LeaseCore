@@ -40,6 +40,7 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("ConnectionStrings__leasecore", _postgres.GetConnectionString());
         Environment.SetEnvironmentVariable("Auth__Authority", Authority);
         Environment.SetEnvironmentVariable("Auth__RequireHttpsMetadata", "false");
+        Environment.SetEnvironmentVariable("Reference__Nbrb__Enabled", "false");
 
         _factory = new WebApplicationFactory<Program>();
         _ = _factory.Server;

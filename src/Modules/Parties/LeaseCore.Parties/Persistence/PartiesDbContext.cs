@@ -1,12 +1,96 @@
+using Hindsight;
+using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.Parties.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeaseCore.Parties.Persistence;
 
-public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options) : DbContext(options)
+public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options, UnitScope unitScope)
+    : ModuleDbContext(options, unitScope, PartiesModule.Schema)
 {
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    /// <summary>Explicit ids below this value are reserved for seed data (e.g. the partner in the realm's <c>party_id</c>).</summary>
+    public const long FirstGeneratedId = 100_000;
+
+    public DbSet<OrgUnit> OrgUnits => Set<OrgUnit>();
+
+    public DbSet<Party> Parties => Set<Party>();
+
+    public DbSet<Employee> Employees => Set<Employee>();
+
+    protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
-        modelBuilder.HasDefaultSchema(PartiesModule.Schema);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(PartiesDbContext).Assembly);
+        modelBuilder.HasPostgresExtension("ltree");
+
+        modelBuilder.Entity<OrgUnit>(b =>
+        {
+            b.Property(u => u.Id).UseIdentityByDefaultColumn();
+            b.Property(u => u.Code).HasMaxLength(64);
+            b.Property(u => u.Name).HasMaxLength(200);
+            b.HasIndex(u => u.Code).IsUnique();
+            b.HasIndex(u => u.Path).HasMethod("gist");
+            b.HasOne<OrgUnit>().WithMany().HasForeignKey(u => u.ParentId).OnDelete(DeleteBehavior.Restrict);
+            b.Ignore(u => u.Depth);
+        });
+
+        modelBuilder.Entity<Party>(b =>
+        {
+            b.Property(p => p.Id).UseIdentityByDefaultColumn().HasIdentityOptions(startValue: FirstGeneratedId);
+            b.Property(p => p.Kind).HasConversion<string>().HasMaxLength(20);
+            b.Property(p => p.DisplayName).HasMaxLength(400);
+            b.Property(p => p.Unp).HasMaxLength(9);
+            b.HasIndex(p => p.Unp).IsUnique().HasFilter("unp IS NOT NULL");
+            b.Property(p => p.OwnerUnitPath);
+            b.HasIndex(p => p.OwnerUnitPath).HasMethod("gist");
+            b.HasIndex(p => p.DisplayName);
+
+            // Subtype details are table-split complex properties (person_*, organization_* columns),
+            // versioned by Hindsight since 1.4.
+            b.ComplexProperty(p => p.Person, c =>
+            {
+                c.Property(x => x.LastName).HasMaxLength(100);
+                c.Property(x => x.FirstName).HasMaxLength(100);
+                c.Property(x => x.MiddleName).HasMaxLength(100);
+                c.Property(x => x.DocumentType).HasMaxLength(40);
+                c.Property(x => x.DocumentNumber).HasMaxLength(40);
+            });
+            b.ComplexProperty(p => p.Organization, c =>
+            {
+                c.Property(x => x.Name).HasMaxLength(400);
+                c.Property(x => x.LegalForm).HasMaxLength(40);
+                c.Property(x => x.HeadName).HasMaxLength(200);
+            });
+
+            b.Property(p => p.Roles).HasJsonbConversion();
+            b.Property(p => p.Contacts).HasJsonbConversion();
+            b.Property(p => p.Addresses).HasJsonbConversion();
+            b.Property(p => p.BankAccounts).HasJsonbConversion();
+
+            // PER-4: every version is kept in parties_history with who and when.
+            b.IsTemporal(t => t.HasPeriodStart(TemporalColumns.From).HasPeriodEnd(TemporalColumns.To));
+        });
+
+        modelBuilder.Entity<Employee>(b =>
+        {
+            b.Property(e => e.Id).UseIdentityByDefaultColumn();
+            b.Property(e => e.PersonnelNumber).HasMaxLength(20);
+            b.HasIndex(e => e.PersonnelNumber).IsUnique();
+            b.Property(e => e.AccountSubject).HasMaxLength(64);
+            b.Property(e => e.Position).HasMaxLength(200);
+            b.HasIndex(e => e.AccountSubject).IsUnique();
+            b.HasIndex(e => e.PartyId).IsUnique();
+            b.HasIndex(e => e.OwnerUnitPath).HasMethod("gist");
+            b.HasOne<Party>().WithMany().HasForeignKey(e => e.PartyId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<OrgUnit>().WithMany().HasForeignKey(e => e.UnitId).OnDelete(DeleteBehavior.Restrict);
+
+            b.OwnsMany(e => e.Assignments, a =>
+            {
+                a.ToTable("employee_assignments");
+                a.WithOwner().HasForeignKey("EmployeeId");
+                a.Property(x => x.Id).UseIdentityByDefaultColumn();
+                a.HasKey(x => x.Id);
+            });
+            b.Navigation(e => e.Assignments).HasField("_assignments").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
     }
 }

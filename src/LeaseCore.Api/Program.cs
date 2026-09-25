@@ -1,7 +1,11 @@
 using JasperFx;
 using LeaseCore.Api;
 using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
+using LeaseCore.Infrastructure.Web;
+using LeaseCore.Parties;
+using LeaseCore.Reference;
 using LeaseCore.SharedKernel.Security;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
@@ -11,6 +15,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
 builder.AddLeaseCoreAuthentication();
+builder.Services.AddLeaseCoreWeb();
 builder.AddModules();
 
 builder.UseWolverine(opts =>
@@ -33,7 +38,9 @@ builder.UseWolverine(opts =>
 
 var app = builder.Build();
 
+app.UseExceptionHandler();
 app.UseAuthentication();
+app.UseUnitScope();
 app.UseAuthorization();
 
 app.MapDefaultEndpoints();
@@ -47,6 +54,9 @@ app.MapGet("/api/me", (HttpContext http) => Results.Ok(new
 }))
 .RequireAuthorization(Policies.Authenticated)
 .WithName("GetCurrentUser");
+
+app.MapPartiesEndpoints();
+app.MapReferenceEndpoints();
 
 app.Run();
 

@@ -1,6 +1,13 @@
+using FluentValidation;
 using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.Reference.Endpoints;
 using LeaseCore.Reference.Persistence;
+using LeaseCore.Reference.Rates;
+using LeaseCore.Reference.Seeding;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace LeaseCore.Reference;
 
@@ -13,6 +20,20 @@ public static class ReferenceModule
     public static IHostApplicationBuilder AddReferenceModule(this IHostApplicationBuilder builder)
     {
         builder.AddModuleDbContext<ReferenceDbContext>(Schema);
+        builder.Services.Configure<NbrbOptions>(builder.Configuration.GetSection(NbrbOptions.Section));
+        builder.Services.AddScoped<ExchangeRateService>();
+        builder.Services.AddHttpClient<NbrbRateImporter>((sp, http) =>
+            http.BaseAddress = sp.GetRequiredService<IOptions<NbrbOptions>>().Value.BaseAddress);
+        builder.Services.AddHostedService<NbrbImportScheduler>();
+        builder.Services.AddScoped<IModuleSeeder, SystemDictionariesSeeder>();
+        builder.Services.AddValidatorsFromAssemblyContaining<CreateEntryRequestValidator>(includeInternalTypes: true);
         return builder;
+    }
+
+    public static IEndpointRouteBuilder MapReferenceEndpoints(this IEndpointRouteBuilder app)
+    {
+        DictionaryEndpoints.Map(app);
+        ExchangeRateEndpoints.Map(app);
+        return app;
     }
 }
