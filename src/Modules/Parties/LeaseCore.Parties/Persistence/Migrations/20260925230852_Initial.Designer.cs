@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LeaseCore.Parties.Persistence.Migrations
 {
     [DbContext(typeof(PartiesDbContext))]
-    [Migration("20260925224554_Initial")]
+    [Migration("20260925230852_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -42,6 +42,14 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("account_subject");
 
+                    b.Property<DateOnly?>("DismissedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("dismissed_on");
+
+                    b.Property<DateOnly>("HiredOn")
+                        .HasColumnType("date")
+                        .HasColumnName("hired_on");
+
                     b.Property<string>("OwnerUnitPath")
                         .IsRequired()
                         .HasColumnType("ltree")
@@ -50,6 +58,12 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     b.Property<long>("PartyId")
                         .HasColumnType("bigint")
                         .HasColumnName("party_id");
+
+                    b.Property<string>("PersonnelNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("personnel_number");
 
                     b.Property<string>("Position")
                         .IsRequired()
@@ -76,6 +90,10 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     b.HasIndex("PartyId")
                         .IsUnique()
                         .HasDatabaseName("ix_employees_party_id");
+
+                    b.HasIndex("PersonnelNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_employees_personnel_number");
 
                     b.HasIndex("UnitId")
                         .HasDatabaseName("ix_employees_unit_id");

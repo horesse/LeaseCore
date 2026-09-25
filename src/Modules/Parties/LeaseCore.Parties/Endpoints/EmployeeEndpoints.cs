@@ -13,14 +13,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LeaseCore.Parties.Endpoints;
 
-public sealed record EmployeeDto(long Id, long PartyId, string FullName, string AccountSubject, string Position, long UnitId, string UnitPath);
+public sealed record EmployeeDto(
+    long Id, long PartyId, string FullName, string PersonnelNumber, string AccountSubject, string Position, long UnitId, string UnitPath,
+    DateOnly HiredOn, DateOnly? DismissedOn)
+{
+    internal static EmployeeDto From(Employee e, string fullName) => new(
+        e.Id, e.PartyId, fullName, e.PersonnelNumber, e.AccountSubject, e.Position, e.UnitId, e.OwnerUnitPath.ToString(), e.HiredOn, e.DismissedOn);
+}
 
 public sealed record AssignmentDto(long UnitId, string UnitPath, DateOnly From, DateOnly? To);
 
 /// <summary>Hire an existing person (<paramref name="PartyId"/>, e.g. a client) or register a new one (<paramref name="Person"/>).</summary>
-public sealed record HireEmployeeRequest(long? PartyId, PersonDto? Person, string AccountSubject, string Position, long UnitId, DateOnly From);
+public sealed record HireEmployeeRequest(long? PartyId, PersonDto? Person, string PersonnelNumber, string AccountSubject, string Position, long UnitId, DateOnly From);
 
 public sealed record TransferEmployeeRequest(long UnitId, DateOnly Date);
+
+public sealed record DismissEmployeeRequest(DateOnly Date);
 
 public sealed class HireEmployeeRequestValidator : AbstractValidator<HireEmployeeRequest>
 {
@@ -29,6 +37,7 @@ public sealed class HireEmployeeRequestValidator : AbstractValidator<HireEmploye
         RuleFor(r => r).Must(r => (r.PartyId is null) != (r.Person is null))
             .WithName("person")
             .WithMessage("Укажите либо существующее лицо, либо данные нового.");
+        RuleFor(r => r.PersonnelNumber).NotEmpty().MaximumLength(20);
         RuleFor(r => r.AccountSubject).NotEmpty().MaximumLength(64);
         RuleFor(r => r.Position).NotEmpty().MaximumLength(200);
     }
@@ -45,7 +54,9 @@ internal static class EmployeeEndpoints
                 await (from e in db.Employees.AsNoTracking()
                        join p in db.Parties on e.PartyId equals p.Id
                        orderby p.DisplayName
-                       select new EmployeeDto(e.Id, e.PartyId, p.DisplayName, e.AccountSubject, e.Position, e.UnitId, e.OwnerUnitPath.ToString()))
+                       select new EmployeeDto(
+                           e.Id, e.PartyId, p.DisplayName, e.PersonnelNumber, e.AccountSubject, e.Position, e.UnitId,
+                           e.OwnerUnitPath.ToString(), e.HiredOn, e.DismissedOn))
                     .ToListAsync(ct))
             .RequireAuthorization(Policies.Staff);
 
@@ -88,7 +99,7 @@ internal static class EmployeeEndpoints
                     await db.SaveChangesAsync(ct);
                 }
 
-                var employee = Employee.Hire(party, request.AccountSubject, request.Position, unit, request.From);
+                var employee = Employee.Hire(party, request.PersonnelNumber, request.AccountSubject, request.Position, unit, request.From);
                 db.Employees.Add(employee);
                 await db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
@@ -96,7 +107,7 @@ internal static class EmployeeEndpoints
                 await directory.InvalidateAsync(employee.AccountSubject, ct);
                 return TypedResults.Created(
                     $"/api/employees/{employee.Id}",
-                    new EmployeeDto(employee.Id, party.Id, party.DisplayName, employee.AccountSubject, employee.Position, unit.Id, unit.Path.ToString()));
+                    EmployeeDto.From(employee, party.DisplayName));
             })
             .Validate<HireEmployeeRequest>()
             .RequireAuthorization(Policies.ReferenceAdmin);
@@ -123,8 +134,30 @@ internal static class EmployeeEndpoints
                 await db.SaveChangesAsync(ct);
                 await directory.InvalidateAsync(employee.AccountSubject, ct);
 
-                return TypedResults.Ok(new EmployeeDto(
-                    employee.Id, party.Id, party.DisplayName, employee.AccountSubject, employee.Position, unit.Id, unit.Path.ToString()));
+                return TypedResults.Ok(EmployeeDto.From(employee, party.DisplayName));
+            })
+            .RequireAuthorization(Policies.ReferenceAdmin);
+
+        group.MapPost("/{id:long}/dismiss", async Task<Results<Ok<EmployeeDto>, NotFound>> (
+                long id, DismissEmployeeRequest request, PartiesDbContext db, IUserUnitDirectory directory, TimeProvider clock, CancellationToken ct) =>
+            {
+                var employee = await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct);
+                if (employee is null)
+                {
+                    return TypedResults.NotFound();
+                }
+
+                if (request.Date > DateOnly.FromDateTime(clock.GetLocalNow().Date))
+                {
+                    throw new DomainException("Увольнение будущей датой не поддерживается: оформите его в день увольнения.");
+                }
+
+                employee.Dismiss(request.Date);
+                await db.SaveChangesAsync(ct);
+                await directory.InvalidateAsync(employee.AccountSubject, ct);
+
+                var party = await db.Parties.SingleAsync(p => p.Id == employee.PartyId, ct);
+                return TypedResults.Ok(EmployeeDto.From(employee, party.DisplayName));
             })
             .RequireAuthorization(Policies.ReferenceAdmin);
     }

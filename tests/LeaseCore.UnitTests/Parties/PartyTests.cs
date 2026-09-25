@@ -25,7 +25,7 @@ public sealed class PartyTests
         var party = Party.CreateIndividual(Person(), 3, Branch);
 
         party.AssignRole(new PartyRole(PartyRoleKind.Client));
-        var employee = Employee.Hire(party, "subject-1", "Менеджер", OrgUnit.CreateRoot("hq", "Головной офис", new DateOnly(2020, 1, 1)), new DateOnly(2026, 1, 1));
+        var employee = Employee.Hire(party, "T-1", "subject-1", "Менеджер", OrgUnit.CreateRoot("hq", "Головной офис", new DateOnly(2020, 1, 1)), new DateOnly(2026, 1, 1));
 
         Assert.True(party.HasRole(PartyRoleKind.Client));
         Assert.True(party.HasRole(PartyRoleKind.Employee));

@@ -50,7 +50,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:5080/api/me
 
 | Раздел | Эндпоинты |
 |--------|-----------|
-| Оргструктура (ORG-1, ORG-2) | `GET/POST /api/org-units`, `GET/POST /api/employees`, `POST /api/employees/{id}/transfer`, `GET /api/employees/{id}/assignments` |
+| Оргструктура (ORG-1, ORG-2) | `GET/POST /api/org-units`, `GET/POST /api/employees`, `POST /api/employees/{id}/transfer`, `POST /api/employees/{id}/dismiss`, `GET /api/employees/{id}/assignments` |
 | Лица (PER-1–5) | `GET/POST /api/parties`, `GET/PUT /api/parties/{id}`, `GET /api/parties/{id}?asOf=…`, `GET /api/parties/{id}/history`, `POST /api/parties/check-duplicate` |
 | Справочники (REF-1, REF-2) | `GET/POST /api/dictionaries`, `GET/POST /api/dictionaries/{code}/entries?onDate=…`, `PUT …/entries/{id}`, `POST …/entries/{id}/close` |
 | Курсы (REF-3) | `GET /api/exchange-rates/effective?currency=&date=`, `GET /api/exchange-rates`, `PUT /api/exchange-rates`, `POST /api/exchange-rates/import` |

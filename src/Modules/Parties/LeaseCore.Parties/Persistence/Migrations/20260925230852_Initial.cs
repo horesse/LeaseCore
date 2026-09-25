@@ -124,6 +124,9 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     id = table.Column<long>(type: "bigint", nullable: false)
                         .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                     party_id = table.Column<long>(type: "bigint", nullable: false),
+                    personnel_number = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    hired_on = table.Column<DateOnly>(type: "date", nullable: false),
+                    dismissed_on = table.Column<DateOnly>(type: "date", nullable: true),
                     account_subject = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     position = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     unit_id = table.Column<long>(type: "bigint", nullable: false),
@@ -198,6 +201,13 @@ namespace LeaseCore.Parties.Persistence.Migrations
                 schema: "parties",
                 table: "employees",
                 column: "party_id",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_employees_personnel_number",
+                schema: "parties",
+                table: "employees",
+                column: "personnel_number",
                 unique: true);
 
             migrationBuilder.CreateIndex(

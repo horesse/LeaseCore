@@ -68,6 +68,8 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
         modelBuilder.Entity<Employee>(b =>
         {
             b.Property(e => e.Id).UseIdentityByDefaultColumn();
+            b.Property(e => e.PersonnelNumber).HasMaxLength(20);
+            b.HasIndex(e => e.PersonnelNumber).IsUnique();
             b.Property(e => e.AccountSubject).HasMaxLength(64);
             b.Property(e => e.Position).HasMaxLength(200);
             b.HasIndex(e => e.AccountSubject).IsUnique();

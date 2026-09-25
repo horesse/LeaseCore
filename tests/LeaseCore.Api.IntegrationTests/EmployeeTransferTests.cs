@@ -20,7 +20,7 @@ public sealed class EmployeeTransferTests(ApiFixture api)
 
         var employee = await hq.PostJson("/api/employees", new
         {
-            Person = person, AccountSubject = subject, Position = "Менеджер", UnitId = minsk1.Id, From = new DateOnly(2025, 1, 1),
+            Person = person, PersonnelNumber = "T" + TestJson.Unique(8), AccountSubject = subject, Position = "Менеджер", UnitId = minsk1.Id, From = new DateOnly(2025, 1, 1),
         }).Read<EmployeeDto>();
 
         await using var scope = api.Factory.Services.CreateAsyncScope();
@@ -38,5 +38,38 @@ public sealed class EmployeeTransferTests(ApiFixture api)
             assignments,
             a => Assert.Equal((minsk1.Id, (DateOnly?)new DateOnly(2026, 3, 1)), (a.UnitId, a.To)),
             a => Assert.Equal((gomel1.Id, (DateOnly?)null), (a.UnitId, a.To)));
+    }
+
+    [Fact]
+    public async Task Dismissed_employee_loses_access_and_personnel_number_is_unique()
+    {
+        using var hq = await api.CreateClientAsync("hq.admin");
+        var minsk1 = (await hq.GetJson<List<OrgUnitDto>>("/api/org-units")).Single(u => u.Code == "minsk1");
+        var subject = Guid.NewGuid().ToString();
+        var number = "T" + TestJson.Unique(8);
+
+        var employee = await hq.PostJson("/api/employees", new
+        {
+            Person = PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = number, AccountSubject = subject,
+            Position = "Менеджер", UnitId = minsk1.Id, From = new DateOnly(2025, 1, 1),
+        }).Read<EmployeeDto>();
+        var sameNumber = await hq.PostJson("/api/employees", new
+        {
+            Person = PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = number, AccountSubject = Guid.NewGuid().ToString(),
+            Position = "Менеджер", UnitId = minsk1.Id, From = new DateOnly(2025, 1, 1),
+        });
+
+        await using var scope = api.Factory.Services.CreateAsyncScope();
+        var directory = scope.ServiceProvider.GetRequiredService<IUserUnitDirectory>();
+        Assert.NotNull(await directory.FindAsync(subject, TestContext.Current.CancellationToken));
+
+        var dismissed = await hq.PostJson($"/api/employees/{employee.Id}/dismiss", new DismissEmployeeRequest(new DateOnly(2026, 2, 1))).Read<EmployeeDto>();
+        var transfer = await hq.PostJson($"/api/employees/{employee.Id}/transfer", new TransferEmployeeRequest(minsk1.Id, new DateOnly(2026, 3, 1)));
+
+        Assert.Equal(new DateOnly(2025, 1, 1), employee.HiredOn);
+        Assert.Equal(HttpStatusCode.Conflict, sameNumber.StatusCode);
+        Assert.Equal(new DateOnly(2026, 2, 1), dismissed.DismissedOn);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, transfer.StatusCode);
+        Assert.Null(await directory.FindAsync(subject, TestContext.Current.CancellationToken));
     }
 }

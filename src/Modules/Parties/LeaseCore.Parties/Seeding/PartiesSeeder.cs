@@ -65,7 +65,7 @@ internal sealed class PartiesSeeder : IModuleSeeder
             db.Parties.Add(party);
             await db.SaveChangesAsync(ct);
 
-            db.Employees.Add(Employee.Hire(party, subject, position, unit, Opened));
+            db.Employees.Add(Employee.Hire(party, $"{i + 1:D6}", subject, position, unit, Opened));
             await db.SaveChangesAsync(ct);
         }
 

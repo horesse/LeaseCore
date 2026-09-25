@@ -95,7 +95,7 @@ public sealed class PartyVisibilityTests(ApiFixture api)
         var hired = await hq.PostJson("/api/employees", new
         {
             PartyId = client.Id,
-            AccountSubject = Guid.NewGuid().ToString(),
+            PersonnelNumber = "T" + TestJson.Unique(8), AccountSubject = Guid.NewGuid().ToString(),
             Position = "Кредитный эксперт",
             UnitId = gomel1.Id,
             From = new DateOnly(2026, 1, 1),

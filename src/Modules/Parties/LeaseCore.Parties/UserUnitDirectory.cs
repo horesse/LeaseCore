@@ -18,7 +18,7 @@ internal sealed class UserUnitDirectory(PartiesDbContext db, HybridCache cache) 
             async ct =>
             {
                 var employee = await db.Employees.IgnoreQueryFilters()
-                    .Where(e => e.AccountSubject == subject)
+                    .Where(e => e.AccountSubject == subject && e.DismissedOn == null)
                     .Select(e => new { e.UnitId, e.OwnerUnitPath })
                     .SingleOrDefaultAsync(ct);
 

@@ -20,6 +20,14 @@ public sealed class Employee : IUnitScoped
 
     public long PartyId { get; private set; }
 
+    /// <summary>Табельный номер: unique across the tenant.</summary>
+    public string PersonnelNumber { get; private set; } = null!;
+
+    public DateOnly HiredOn { get; private set; }
+
+    /// <summary>Last working day is the day before; from this date the account sees nothing.</summary>
+    public DateOnly? DismissedOn { get; private set; }
+
     /// <summary>The <c>sub</c> claim of the employee's Keycloak account.</summary>
     public string AccountSubject { get; private set; } = null!;
 
@@ -31,7 +39,7 @@ public sealed class Employee : IUnitScoped
 
     public IReadOnlyList<EmployeeAssignment> Assignments => _assignments;
 
-    public static Employee Hire(Party party, string accountSubject, string position, OrgUnit unit, DateOnly from)
+    public static Employee Hire(Party party, string personnelNumber, string accountSubject, string position, OrgUnit unit, DateOnly from)
     {
         if (party.Kind != PartyKind.Individual)
         {
@@ -43,8 +51,13 @@ public sealed class Employee : IUnitScoped
             throw new DomainException("Учётная запись и должность обязательны.");
         }
 
+        if (string.IsNullOrWhiteSpace(personnelNumber) || personnelNumber.Trim().Length > 20)
+        {
+            throw new DomainException("Табельный номер обязателен, до 20 символов.");
+        }
+
         party.AssignRole(new PartyRole(PartyRoleKind.Employee));
-        var employee = new Employee { PartyId = party.Id, AccountSubject = accountSubject, Position = position.Trim() };
+        var employee = new Employee { PartyId = party.Id, PersonnelNumber = personnelNumber.Trim(), HiredOn = from, AccountSubject = accountSubject, Position = position.Trim() };
         employee.Assign(unit, from);
         return employee;
     }
@@ -52,6 +65,7 @@ public sealed class Employee : IUnitScoped
     /// <summary>Moves the employee to another unit from <paramref name="date"/>; the previous assignment is closed.</summary>
     public void Transfer(OrgUnit unit, DateOnly date)
     {
+        EnsureEmployed();
         var current = _assignments.Single(a => a.To is null);
         if (current.UnitPath.Equals(unit.Path))
         {
@@ -65,6 +79,30 @@ public sealed class Employee : IUnitScoped
 
         current.Close(date);
         Assign(unit, date);
+    }
+
+    /// <summary>Dismisses the employee from <paramref name="date"/>: the current assignment closes on it.</summary>
+    public void Dismiss(DateOnly date)
+    {
+        EnsureEmployed();
+        var current = _assignments.Single(a => a.To is null);
+        if (date <= current.From)
+        {
+            throw new DomainException($"Дата увольнения должна быть позже {current.From:dd.MM.yyyy}.");
+        }
+
+        current.Close(date);
+        DismissedOn = date;
+    }
+
+    public bool IsEmployedOn(DateOnly date) => HiredOn <= date && (DismissedOn is null || date < DismissedOn);
+
+    private void EnsureEmployed()
+    {
+        if (DismissedOn is not null)
+        {
+            throw new DomainException($"Работник уволен с {DismissedOn:dd.MM.yyyy}.");
+        }
     }
 
     private void Assign(OrgUnit unit, DateOnly from)

@@ -22,7 +22,7 @@ public sealed class EmployeeTests
             },
             0,
             minsk.Path);
-        var employee = Employee.Hire(party, "subject-2", "Менеджер", minsk, new DateOnly(2025, 1, 1));
+        var employee = Employee.Hire(party, "T-1", "subject-2", "Менеджер", minsk, new DateOnly(2025, 1, 1));
 
         employee.Transfer(gomel, new DateOnly(2026, 3, 1));
 
@@ -46,9 +46,34 @@ public sealed class EmployeeTests
             },
             0,
             hq.Path);
-        var employee = Employee.Hire(party, "subject-2", "Менеджер", hq, new DateOnly(2025, 1, 1));
+        var employee = Employee.Hire(party, "T-1", "subject-2", "Менеджер", hq, new DateOnly(2025, 1, 1));
 
         Assert.Throws<DomainException>(() => employee.Transfer(minsk, new DateOnly(2025, 1, 1)));
         Assert.Throws<DomainException>(() => employee.Transfer(hq, new DateOnly(2025, 6, 1)));
+    }
+
+    [Fact]
+    public void Dismissal_closes_the_assignment_and_blocks_transfers()
+    {
+        var hq = OrgUnit.CreateRoot("hq", "Головной офис", Opened);
+        var minsk = hq.CreateChild("minsk", "Минский регион", Opened);
+        var party = Party.CreateIndividual(
+            new PersonDetails
+            {
+                LastName = "Петров", FirstName = "Пётр", BirthDate = new DateOnly(1990, 1, 1),
+                DocumentType = "passport", DocumentNumber = "MP7654321",
+            },
+            0,
+            hq.Path);
+        var employee = Employee.Hire(party, "000042", "subject-3", "Менеджер", hq, new DateOnly(2025, 1, 1));
+
+        employee.Dismiss(new DateOnly(2026, 2, 1));
+
+        Assert.Equal("000042", employee.PersonnelNumber);
+        Assert.Equal(new DateOnly(2025, 1, 1), employee.HiredOn);
+        Assert.True(employee.IsEmployedOn(new DateOnly(2026, 1, 31)));
+        Assert.False(employee.IsEmployedOn(new DateOnly(2026, 2, 1)));
+        Assert.Equal(new DateOnly(2026, 2, 1), Assert.Single(employee.Assignments).To);
+        Assert.Throws<DomainException>(() => employee.Transfer(minsk, new DateOnly(2026, 3, 1)));
     }
 }
