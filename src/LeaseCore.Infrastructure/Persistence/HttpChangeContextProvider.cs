@@ -16,8 +16,8 @@ public sealed class HttpChangeContextProvider(IHttpContextAccessor httpContextAc
 
         return new ChangeContext
         {
-            UserId = user?.FindFirst("sub")?.Value ?? SystemUser,
-            UserName = user?.FindFirst("preferred_username")?.Value,
+            ChangedBy = user?.FindFirst("sub")?.Value ?? SystemUser,
+            ChangedByName = user?.FindFirst("preferred_username")?.Value,
             CorrelationId = Activity.Current?.TraceId.ToString() ?? httpContextAccessor.HttpContext?.TraceIdentifier,
         };
     }

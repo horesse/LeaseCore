@@ -25,40 +25,11 @@ public sealed class Party : IUnitScoped
     /// <summary>Required for entrepreneurs and organizations, unique across the tenant (PER-5).</summary>
     public string? Unp { get; private set; }
 
-    // Subtype details are flat columns: Hindsight 1.3 versions scalar columns only (no complex or owned members).
-    public string? LastName { get; private set; }
+    /// <summary>Individual or entrepreneur details; stored in the party's own columns and versioned with it.</summary>
+    public PersonDetails? Person { get; private set; }
 
-    public string? FirstName { get; private set; }
-
-    public string? MiddleName { get; private set; }
-
-    public DateOnly? BirthDate { get; private set; }
-
-    public string? DocumentType { get; private set; }
-
-    public string? DocumentNumber { get; private set; }
-
-    public string? OrganizationName { get; private set; }
-
-    public string? LegalForm { get; private set; }
-
-    public string? HeadName { get; private set; }
-
-    public PersonDetails? Person => Kind == PartyKind.Organization
-        ? null
-        : new PersonDetails
-        {
-            LastName = LastName!,
-            FirstName = FirstName!,
-            MiddleName = MiddleName,
-            BirthDate = BirthDate!.Value,
-            DocumentType = DocumentType!,
-            DocumentNumber = DocumentNumber!,
-        };
-
-    public OrganizationDetails? Organization => Kind == PartyKind.Organization
-        ? new OrganizationDetails { Name = OrganizationName!, LegalForm = LegalForm!, HeadName = HeadName }
-        : null;
+    /// <summary>Legal entity details; stored in the party's own columns and versioned with it.</summary>
+    public OrganizationDetails? Organization { get; private set; }
 
     public List<PartyRole> Roles { get; private set; } = [];
 
@@ -131,24 +102,8 @@ public sealed class Party : IUnitScoped
 
     private void SetDetails(PersonDetails? person, OrganizationDetails? organization)
     {
-        if (person is not null)
-        {
-            Validate(person);
-            LastName = person.LastName.Trim();
-            FirstName = person.FirstName.Trim();
-            MiddleName = string.IsNullOrWhiteSpace(person.MiddleName) ? null : person.MiddleName.Trim();
-            BirthDate = person.BirthDate;
-            DocumentType = person.DocumentType.Trim();
-            DocumentNumber = person.DocumentNumber;
-        }
-
-        if (organization is not null)
-        {
-            Validate(organization);
-            OrganizationName = organization.Name.Trim();
-            LegalForm = organization.LegalForm.Trim();
-            HeadName = string.IsNullOrWhiteSpace(organization.HeadName) ? null : organization.HeadName.Trim();
-        }
+        Person = person is null ? null : Normalize(person);
+        Organization = organization is null ? null : Normalize(organization);
     }
 
     private static void EnsureShape(PartyKind kind, PersonDetails? person, OrganizationDetails? organization, string? unp)
@@ -172,7 +127,7 @@ public sealed class Party : IUnitScoped
         }
     }
 
-    private static PersonDetails Validate(PersonDetails person)
+    private static PersonDetails Normalize(PersonDetails person)
     {
         if (string.IsNullOrWhiteSpace(person.LastName) || string.IsNullOrWhiteSpace(person.FirstName))
         {
@@ -184,23 +139,35 @@ public sealed class Party : IUnitScoped
             throw new DomainException("Тип и номер документа обязательны.");
         }
 
-        person.DocumentNumber = person.DocumentNumber.Trim().ToUpperInvariant();
-        return person;
+        return new PersonDetails
+        {
+            LastName = person.LastName.Trim(),
+            FirstName = person.FirstName.Trim(),
+            MiddleName = string.IsNullOrWhiteSpace(person.MiddleName) ? null : person.MiddleName.Trim(),
+            BirthDate = person.BirthDate,
+            DocumentType = person.DocumentType.Trim(),
+            DocumentNumber = person.DocumentNumber.Trim().ToUpperInvariant(),
+        };
     }
 
-    private static OrganizationDetails Validate(OrganizationDetails organization)
+    private static OrganizationDetails Normalize(OrganizationDetails organization)
     {
         if (string.IsNullOrWhiteSpace(organization.Name) || string.IsNullOrWhiteSpace(organization.LegalForm))
         {
             throw new DomainException("Наименование и ОПФ организации обязательны.");
         }
 
-        return organization;
+        return new OrganizationDetails
+        {
+            Name = organization.Name.Trim(),
+            LegalForm = organization.LegalForm.Trim(),
+            HeadName = string.IsNullOrWhiteSpace(organization.HeadName) ? null : organization.HeadName.Trim(),
+        };
     }
 
     private string BuildDisplayName() => Kind switch
     {
-        PartyKind.Organization => OrganizationName!,
+        PartyKind.Organization => Organization!.Name,
         PartyKind.Entrepreneur => $"ИП {Person!.FullName}",
         _ => Person!.FullName,
     };
