@@ -23,14 +23,18 @@ Aspire поднимает PostgreSQL 17, Redis, Elasticsearch 8, RustFS, Keycloa
 
 Realm импортируется из [`deploy/keycloak/leasecore-realm.json`](deploy/keycloak/leasecore-realm.json). У всех пользователей пароль `dev`. Это только локальный стенд.
 
-| Логин | Роли |
-|-------|------|
-| `hq.admin` | все внутренние роли |
-| `product.owner` | product-owner |
-| `minsk1.manager`, `gomel1.manager`, `minsk.region.head` | deal-manager |
-| `compliance` | compliance-officer |
-| `accountant` | accountant |
-| `agent.partner` | partner, `party_id` = 1001 |
+| Логин | Роли | Подразделение |
+|-------|------|---------------|
+| `hq.admin` | все внутренние роли | Головной офис (`hq`) |
+| `product.owner` | product-owner | Головной офис |
+| `minsk.region.head` | deal-manager | Минский регион (`hq.minsk`) |
+| `minsk1.manager` | deal-manager | Филиал «Минск-1» (`hq.minsk.minsk1`) |
+| `gomel1.manager` | deal-manager | Филиал «Гомель-1» (`hq.gomel.gomel1`) |
+| `compliance` | compliance-officer | Головной офис |
+| `accountant` | accountant | Головной офис |
+| `agent.partner` | partner, `party_id` = 1001 | — |
+
+Дерево подразделений, работники и партнёр 1001 создаются сидом при старте API. Пользователь видит данные своего подразделения и всех нижестоящих: клиента филиала «Минск-1» видят `minsk1.manager`, `minsk.region.head` и `hq.admin`, но не `gomel1.manager`.
 
 Роли `deal-manager`, `compliance-officer` и `accountant` включают право `pii.read`. Подразделение пользователя хранится в БД (ORG-2), а не в токене.
 
@@ -42,13 +46,24 @@ TOKEN=$(curl -s -X POST http://localhost:8080/realms/leasecore/protocol/openid-c
 curl -H "Authorization: Bearer $TOKEN" http://localhost:5080/api/me
 ```
 
+### API дня 2
+
+| Раздел | Эндпоинты |
+|--------|-----------|
+| Оргструктура (ORG-1, ORG-2) | `GET/POST /api/org-units`, `GET/POST /api/employees`, `POST /api/employees/{id}/transfer`, `GET /api/employees/{id}/assignments` |
+| Лица (PER-1–5) | `GET/POST /api/parties`, `GET/PUT /api/parties/{id}`, `GET /api/parties/{id}?asOf=…`, `GET /api/parties/{id}/history`, `POST /api/parties/check-duplicate` |
+| Справочники (REF-1, REF-2) | `GET/POST /api/dictionaries`, `GET/POST /api/dictionaries/{code}/entries?onDate=…`, `PUT …/entries/{id}`, `POST …/entries/{id}/close` |
+| Курсы (REF-3) | `GET /api/exchange-rates/effective?currency=&date=`, `GET /api/exchange-rates`, `PUT /api/exchange-rates`, `POST /api/exchange-rates/import` |
+
+Курсы НБ РБ подгружаются фоном (`Reference:Nbrb`, по умолчанию EUR, USD, RUB за последние 30 дней). История лиц и справочников хранится через [Hindsight](https://github.com/horesse/hindsight-efcore).
+
 ## Тесты
 
 ```bash
 dotnet test LeaseCore.slnx
 ```
 
-- `tests/LeaseCore.UnitTests`: доменные расчёты.
+- `tests/LeaseCore.UnitTests`: доменные правила и расчёты.
 - `tests/LeaseCore.ArchitectureTests`: границы модулей, схемы БД, `IgnoreQueryFilters` только в `[SystemHandler]`.
 - `tests/LeaseCore.Api.IntegrationTests`: API на настоящих PostgreSQL и Keycloak (Testcontainers). Здесь же проверки, что каждый эндпоинт требует политику и что токен из Keycloak принимается.
 
