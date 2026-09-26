@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using LeaseCore.Billing.Contracts;
 using LeaseCore.Contracts.Contracts;
 
 namespace LeaseCore.Search.Index;
@@ -9,7 +10,7 @@ namespace LeaseCore.Search.Index;
 /// </summary>
 public static class ContractIndexMapping
 {
-    public const string Name = "contracts-v1";
+    public const string Name = "contracts-v2";
 
     public static JsonObject Definition() => new()
     {
@@ -50,6 +51,11 @@ public static class ContractIndexMapping
                 ["partnerIds"] = Type("long"),
                 ["assetTypes"] = Keyword(text: true),
 
+                // SRC-1: the overdue amount and the advance of the contract account (Billing), for the register.
+                ["overdue"] = Money(),
+                ["overdueSince"] = Type("date"),
+                ["advance"] = Money(),
+
                 // SRC-3: every non-sensitive string value (VIN, serial numbers) and dictionary name, for the full-text search.
                 ["keywords"] = Keyword(text: true),
                 ["characteristics"] = new JsonObject
@@ -71,10 +77,13 @@ public static class ContractIndexMapping
         },
     };
 
-    /// <summary>The document as indexed: the projection plus the full-text field.</summary>
-    public static JsonObject Document(ContractSearchDocument contract)
+    /// <summary>The document as indexed: the projection, the account's overdue amount and advance, and the full-text field.</summary>
+    public static JsonObject Document(ContractSearchDocument contract, AccountSummary? account)
     {
         var document = (JsonObject)System.Text.Json.JsonSerializer.SerializeToNode(contract, ElasticsearchClient.Json)!;
+        document["overdue"] = account?.Overdue ?? 0;
+        document["overdueSince"] = account?.OverdueSince?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        document["advance"] = account?.Advance ?? 0;
         document["keywords"] = new JsonArray(contract.Characteristics
             .SelectMany(c => new[] { c.Str, c.Display })
             .OfType<string>()

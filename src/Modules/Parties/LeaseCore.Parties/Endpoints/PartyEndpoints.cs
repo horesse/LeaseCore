@@ -16,12 +16,26 @@ namespace LeaseCore.Parties.Endpoints;
 /// <summary>PER-1–5. Visibility (ORG-4) comes from the global filter: an invisible party is a 404.</summary>
 internal static class PartyEndpoints
 {
+    /// <summary>SRC-1: sorting by a register column; by name when none is given, ties by id.</summary>
+    private static IQueryable<Party> Sort(IQueryable<Party> query, string? sort, bool descending)
+    {
+        IOrderedQueryable<Party> ordered = sort?.ToUpperInvariant() switch
+        {
+            null or "" or "NAME" => descending ? query.OrderByDescending(p => p.DisplayName) : query.OrderBy(p => p.DisplayName),
+            "UNP" => descending ? query.OrderByDescending(p => p.Unp) : query.OrderBy(p => p.Unp),
+            "KIND" => descending ? query.OrderByDescending(p => p.Kind) : query.OrderBy(p => p.Kind),
+            _ => throw new DomainException($"Сортировка «{sort}» не поддерживается."),
+        };
+        return descending ? ordered.ThenByDescending(p => p.Id) : ordered.ThenBy(p => p.Id);
+    }
+
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/parties").WithTags("Parties");
 
         group.MapGet("/", async (
-                PartiesDbContext db, string? search, PartyRoleKind? role, PartyKind? kind, int? page, int? pageSize, CancellationToken ct) =>
+                PartiesDbContext db, string? search, PartyRoleKind? role, PartyKind? kind, string? sort, bool? desc, int? page, int? pageSize,
+                CancellationToken ct) =>
             {
                 var size = Math.Clamp(pageSize ?? 20, 1, 200);
                 var number = Math.Max(page ?? 1, 1);
@@ -39,7 +53,7 @@ internal static class PartyEndpoints
                 }
 
                 // Roles are a small jsonb list; filtering them in memory keeps the query simple for day 2.
-                var rows = await query.OrderBy(p => p.DisplayName).ThenBy(p => p.Id).ToListAsync(ct);
+                var rows = await Sort(query, sort, desc ?? false).ToListAsync(ct);
                 if (role is not null)
                 {
                     rows = rows.Where(p => p.HasRole(role.Value)).ToList();

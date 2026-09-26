@@ -26,6 +26,7 @@ public sealed record CharacteristicFilter(
 /// <summary>SRC-1, SRC-2, SRC-3: the contract register query.</summary>
 /// <param name="Q">SRC-3: contract or application number, client name or UNP, VIN and other item values.</param>
 /// <param name="ManagerId">Who concluded the contract (<c>sub</c>).</param>
+/// <param name="Overdue">SRC-1: only contracts with an overdue amount on the account.</param>
 /// <param name="Sort">One of <see cref="ContractQuery.SortFields"/>; by signing date when empty.</param>
 public sealed record ContractSearchRequest(
     string? Q = null,
@@ -36,6 +37,7 @@ public sealed record ContractSearchRequest(
     DateOnly? SignedFrom = null,
     DateOnly? SignedTo = null,
     IReadOnlyList<CharacteristicFilter>? Characteristics = null,
+    bool? Overdue = null,
     string? Sort = null,
     bool Descending = true,
     int Page = 1,
@@ -59,6 +61,7 @@ public static class ContractQuery
         ["status"] = "status",
         ["cost"] = "cost",
         ["financed"] = "financed",
+        ["overdue"] = "overdue",
     };
 
     public static JsonObject Build(ContractSearchRequest request, Viewer viewer, IReadOnlyDictionary<string, CharacteristicKind> kinds)
@@ -96,6 +99,11 @@ public static class ContractQuery
         if (request.SignedFrom is not null || request.SignedTo is not null)
         {
             filter.Add(Range("signedOn", Date(request.SignedFrom), Date(request.SignedTo)));
+        }
+
+        if (request.Overdue == true)
+        {
+            filter.Add(new JsonObject { ["range"] = new JsonObject { ["overdue"] = new JsonObject { ["gt"] = 0 } } });
         }
 
         foreach (var characteristic in request.Characteristics ?? [])
