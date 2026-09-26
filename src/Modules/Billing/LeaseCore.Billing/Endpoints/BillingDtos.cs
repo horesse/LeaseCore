@@ -29,8 +29,11 @@ public sealed record PaymentRow(
     DateTimeOffset CreatedAt,
     string? CreatedByName);
 
-/// <summary>PAY-8: the contract's «Платежи» tab: the account, its balance on the date, charges and payments.</summary>
-/// <param name="Rate">NBRB BYN per unit of the contract currency on the date; <c>null</c> when there is no rate.</param>
+/// <summary>
+/// PAY-8: the contract's «Платежи» tab: the account, its balance on the date, charges and payments. PAY-6: the scheduled
+/// charges annulled by later revisions and the history of re-allocations; with <see cref="KnownOn"/>, all of it as the
+/// ledger stood at the end of that day.
+/// </summary>
 public sealed record AccountView(
     long ContractId,
     string ContractNumber,
@@ -40,9 +43,47 @@ public sealed record AccountView(
     decimal PenaltyRatePerDay,
     DateOnly OpenedOn,
     DateOnly? ReconciledThrough,
+    DateOnly? KnownOn,
     BalanceView Balance,
     IReadOnlyList<ChargeView> Charges,
-    IReadOnlyList<PaymentView> Payments);
+    IReadOnlyList<PaymentView> Payments,
+    IReadOnlyList<AnnulledChargeView> Annulled,
+    IReadOnlyList<ReplayView> Replays);
+
+/// <summary>PAY-6: a scheduled charge a later revision replaced; <see cref="RevisionNumber"/> is that revision.</summary>
+public sealed record AnnulledChargeView(long Id, ChargeKind Kind, int Number, DateOnly DueDate, decimal Amount, DateTimeOffset AnnulledAt, int? RevisionNumber);
+
+/// <summary>PAY-6: one re-allocation of the account, newest first.</summary>
+public sealed record ReplayView(
+    long Id,
+    ReplayCause Cause,
+    int? RevisionNumber,
+    long? PaymentId,
+    DateOnly From,
+    DateOnly Through,
+    int ChargesAnnulled,
+    int ChargesAdded,
+    int AllocationsReversed,
+    decimal AmountReversed,
+    int AllocationsMade,
+    decimal AmountAllocated,
+    int PenaltiesAnnulled,
+    int PenaltiesAccrued,
+    decimal OverdueBefore,
+    decimal OverdueAfter,
+    decimal AdvanceBefore,
+    decimal AdvanceAfter,
+    DateTimeOffset CreatedAt)
+{
+    public static ReplayView Of(LedgerReplay r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        return new(
+            r.Id, r.Cause, r.RevisionNumber, r.PaymentId, r.From, r.Through, r.ChargesAnnulled, r.ChargesAdded, r.AllocationsReversed, r.AmountReversed,
+            r.AllocationsMade, r.AmountAllocated, r.PenaltiesAnnulled, r.PenaltiesAccrued, r.OverdueBefore, r.OverdueAfter, r.AdvanceBefore, r.AdvanceAfter,
+            r.CreatedAt);
+    }
+}
 
 /// <summary>Amounts in the contract currency; the <c>Byn</c> ones at the rate on the date, <see cref="PaidByn"/> as received.</summary>
 public sealed record BalanceView(

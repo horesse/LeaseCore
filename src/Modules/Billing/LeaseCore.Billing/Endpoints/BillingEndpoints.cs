@@ -199,8 +199,10 @@ internal static class BillingEndpoints
             .RequireAuthorization(Policies.Staff);
 
         // PAY-8: the account of a contract on a date; 404 when the contract is not visible or has no account yet.
+        // PAY-6, E6: with «known», the account on the date as the ledger stood at the end of that day: the rows recorded
+        // later (a revision signed afterwards, its re-allocation, a payment entered late) are left out.
         billing.MapGet("/contracts/{contractId:long}", async Task<Results<Ok<AccountView>, NotFound>> (
-                long contractId, DateOnly? on, BillingDbContext db, IMessageBus bus, TimeProvider clock, CancellationToken ct) =>
+                long contractId, DateOnly? on, DateOnly? known, BillingDbContext db, IMessageBus bus, TimeProvider clock, CancellationToken ct) =>
             {
                 var account = await db.Accounts.AsNoTracking().SingleOrDefaultAsync(a => a.ContractId == contractId, ct);
                 if (account is null)
@@ -209,7 +211,13 @@ internal static class BillingEndpoints
                 }
 
                 var date = on ?? DateOnly.FromDateTime(clock.GetLocalNow().Date);
-                return TypedResults.Ok(await AccountViews.BuildAsync(db, bus, account, date, ct));
+                var knownBefore = known is { } k ? EndOfDay(k, clock) : (DateTimeOffset?)null;
+                if (knownBefore is not null && account.OpenedAt >= knownBefore)
+                {
+                    throw new DomainException($"На {known:dd.MM.yyyy} лицевого счёта договора {account.ContractNumber} ещё не было.");
+                }
+
+                return TypedResults.Ok(await AccountViews.BuildAsync(db, bus, account, date, known, knownBefore, ct));
             })
             .RequireAuthorization(Policies.Staff);
     }
@@ -218,19 +226,41 @@ internal static class BillingEndpoints
         p.Id, p.ValueDate, p.PayerName, p.PayerUnp, p.Purpose, p.Amount, p.Currency, p.ContractId, p.ContractNumber, p.MatchedBy, p.State, p.ContractAmount,
         p.ContractCurrency, p.Allocated, p.Source, p.StatementFile, p.CreatedAt, p.CreatedByName);
 
+    /// <summary>The end of a local business day: what was recorded before it was known on that day.</summary>
+    private static DateTimeOffset EndOfDay(DateOnly day, TimeProvider clock)
+    {
+        var midnight = day.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        return new DateTimeOffset(midnight, clock.LocalTimeZone.GetUtcOffset(midnight));
+    }
+
     private static Actor Author(ClaimsPrincipal user) =>
         new(user.FindFirst("sub")?.Value, user.FindFirst("name")?.Value ?? user.Identity?.Name);
 }
 
-/// <summary>PAY-8: the «Платежи» tab from the stored ledger rows.</summary>
+/// <summary>
+/// PAY-8: the «Платежи» tab from the stored ledger rows. PAY-6: with <c>knownBefore</c>, only the rows recorded before
+/// that moment count, and a charge or a payment annulled or reversed later still stands: the ledger as it was then.
+/// </summary>
 internal static class AccountViews
 {
-    public static async Task<AccountView> BuildAsync(BillingDbContext db, IMessageBus bus, Account account, DateOnly date, CancellationToken ct)
+    public static async Task<AccountView> BuildAsync(
+        BillingDbContext db, IMessageBus bus, Account account, DateOnly date, DateOnly? knownOn, DateTimeOffset? knownBefore, CancellationToken ct)
     {
-        var charges = await db.Charges.AsNoTracking().Where(c => c.AccountId == account.Id && c.CancelledAt == null).ToListAsync(ct);
-        var allocations = await db.Allocations.AsNoTracking().Where(a => a.AccountId == account.Id).OrderBy(a => a.Id).ToListAsync(ct);
-        var payments = await db.Payments.AsNoTracking().Where(p => p.AccountId == account.Id).OrderBy(p => p.ValueDate).ThenBy(p => p.Id).ToListAsync(ct);
-        var live = payments.Where(p => !p.IsReversed && p.ContractAmount is not null).ToList();
+        // Filtered after loading: an account holds a few hundred rows, and «now» needs no bound in SQL.
+        var cutoff = knownBefore ?? DateTimeOffset.MaxValue;
+        var stored = (await db.Charges.AsNoTracking().Where(c => c.AccountId == account.Id).ToListAsync(ct)).Where(c => c.CreatedAt < cutoff).ToList();
+        var charges = stored.Where(c => c.CancelledAt is null || c.CancelledAt >= cutoff).ToList();
+        var allocations = (await db.Allocations.AsNoTracking().Where(a => a.AccountId == account.Id).OrderBy(a => a.Id).ToListAsync(ct))
+            .Where(a => a.CreatedAt < cutoff)
+            .ToList();
+        var payments = (await db.Payments.AsNoTracking().Where(p => p.AccountId == account.Id).OrderBy(p => p.ValueDate).ThenBy(p => p.Id).ToListAsync(ct))
+            .Where(p => p.CreatedAt < cutoff)
+            .Select(p => (Payment: p, Reversed: p.ReversedAt < cutoff))
+            .ToList();
+        var replays = (await db.Replays.AsNoTracking().Where(r => r.AccountId == account.Id).OrderByDescending(r => r.Id).ToListAsync(ct))
+            .Where(r => r.CreatedAt < cutoff)
+            .ToList();
+        var live = payments.Where(p => !p.Reversed && p.Payment.ContractAmount is not null).Select(p => p.Payment).ToList();
 
         var balance = BalanceCalculator.On(
             date,
@@ -250,11 +280,12 @@ internal static class AccountViews
 
         decimal? Byn(decimal amount) => rate is null ? null : Math.Round(amount * rate.PerUnit, 2, MidpointRounding.AwayFromZero);
 
-        var chargeById = charges.ToDictionary(c => c.Id);
+        var chargeById = stored.ToDictionary(c => c.Id);
         var onDate = balance.Charges.ToDictionary(c => c.Id);
         var reversed = allocations.Where(a => a.Reverses is not null).Select(a => a.Reverses!.Value).ToHashSet();
         var standing = allocations.Where(a => a.Reverses is null && !reversed.Contains(a.Id)).ToLookup(a => a.PaymentId);
         var reversals = allocations.Where(a => a.Reverses is not null).ToLookup(a => a.PaymentId);
+        var revisionAt = replays.Where(r => r.Cause == ReplayCause.Revision).GroupBy(r => r.CreatedAt).ToDictionary(g => g.Key, g => g.First().RevisionNumber);
 
         return new AccountView(
             account.ContractId,
@@ -265,6 +296,7 @@ internal static class AccountViews
             account.PenaltyRatePerDay,
             account.OpenedOn,
             account.ReconciledThrough,
+            knownOn,
             new BalanceView(
                 date, balance.Charged, balance.Paid, balance.Overdue, balance.OverdueSince, balance.Advance, balance.Debt, rate?.PerUnit, rate?.RateDate,
                 Byn(balance.Charged), balance.PaidByn, Byn(balance.Overdue), Byn(balance.Advance), Byn(balance.Debt)),
@@ -274,18 +306,48 @@ internal static class AccountViews
                     c.Id, c.Kind, c.Number, c.DueDate, c.Amount, c.Principal, c.Income, c.Vat, c.PenaltyBase, c.PenaltyRate, onDate[c.Id].Paid,
                     onDate[c.Id].Outstanding, onDate[c.Id].State))
                 .ToList(),
-            payments.Select(p => new PaymentView(
-                    p.Id, p.ValueDate, p.Amount, p.Currency, p.PayerName, p.Purpose, p.MatchedBy, p.State, p.ContractAmount, p.PaymentRate, p.ContractRate, p.Rate,
-                    p.RateDate, p.BynAmount, p.Allocated, p.IsReversed || p.ContractAmount is null ? 0 : p.ContractAmount.Value - p.Allocated, p.ReversedAt,
-                    p.ReversedByName, p.ReversalReason,
-                    standing[p.Id]
-                        .Where(a => chargeById.ContainsKey(a.ChargeId))
-                        .OrderBy(a => a.Date).ThenBy(a => a.Id)
-                        .Select(a => new AllocationView(
-                            a.Id, a.Date, a.ChargeId, chargeById[a.ChargeId].Kind, chargeById[a.ChargeId].Number, chargeById[a.ChargeId].DueDate, a.Amount,
-                            a.PaymentAmount, a.FromAdvance))
-                        .ToList(),
-                    reversals[p.Id].Count()))
-                .ToList());
+            payments.Select(x =>
+                {
+                    var p = x.Payment;
+                    var lines = standing[p.Id].Where(a => chargeById.ContainsKey(a.ChargeId)).OrderBy(a => a.Date).ThenBy(a => a.Id).ToList();
+                    var (state, allocated) = knownBefore is null ? (p.State, p.Allocated) : StateThen(p, x.Reversed, lines, onDate);
+                    return new PaymentView(
+                        p.Id, p.ValueDate, p.Amount, p.Currency, p.PayerName, p.Purpose, p.MatchedBy, state, p.ContractAmount, p.PaymentRate, p.ContractRate, p.Rate,
+                        p.RateDate, p.BynAmount, allocated, x.Reversed || p.ContractAmount is null ? 0 : p.ContractAmount.Value - allocated,
+                        x.Reversed ? p.ReversedAt : null, x.Reversed ? p.ReversedByName : null, x.Reversed ? p.ReversalReason : null,
+                        lines.Select(a => new AllocationView(
+                                a.Id, a.Date, a.ChargeId, chargeById[a.ChargeId].Kind, chargeById[a.ChargeId].Number, chargeById[a.ChargeId].DueDate, a.Amount,
+                                a.PaymentAmount, a.FromAdvance))
+                            .ToList(),
+                        reversals[p.Id].Count());
+                })
+                .ToList(),
+            stored
+                .Where(c => c.Kind != ChargeKind.Penalty && c.CancelledAt < cutoff)
+                .OrderBy(c => c.DueDate).ThenBy(c => c.Number).ThenBy(c => c.Id)
+                .Select(c => new AnnulledChargeView(
+                    c.Id, c.Kind, c.Number, c.DueDate, c.Amount, c.CancelledAt!.Value, revisionAt.GetValueOrDefault(c.CancelledAt!.Value)))
+                .ToList(),
+            replays.Select(ReplayView.Of).ToList());
+    }
+
+    /// <summary>What the register said of a payment before <c>knownBefore</c>: from the allocations recorded by then.</summary>
+    private static (PaymentState State, decimal Allocated) StateThen(Payment payment, bool reversed, List<Allocation> lines, Dictionary<long, ChargeOnDate> charges)
+    {
+        if (reversed)
+        {
+            return (PaymentState.Reversed, payment.Allocated);
+        }
+
+        if (payment.ContractAmount is not { } total)
+        {
+            return (payment.State, 0);
+        }
+
+        var allocated = lines.Sum(a => a.Amount);
+        var state = allocated < total ? PaymentState.Advance
+            : lines.Any(a => charges.TryGetValue(a.ChargeId, out var c) && c.Outstanding > 0) ? PaymentState.Partial
+            : PaymentState.Allocated;
+        return (state, allocated);
     }
 }

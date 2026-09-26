@@ -72,7 +72,7 @@ public sealed partial class PaymentIntake(IDbContextOutbox<BillingDbContext> out
             }
         }
 
-        await SaveAsync(accounts.Values, today, now, ct);
+        await SaveAsync(accounts.Values, today, now, new ReplayReason(ReplayCause.Payment), ct);
         var matched = payments.Count(p => p.AccountId is not null);
         return new StatementImport(fileName, payments.Count, parsed.Lines.Count - payments.Count, matched, payments.Count - matched);
     }
@@ -102,7 +102,7 @@ public sealed partial class PaymentIntake(IDbContextOutbox<BillingDbContext> out
             account = match.Account;
         }
 
-        await SaveAsync(account is null ? [] : [account], today, now, ct);
+        await SaveAsync(account is null ? [] : [account], today, now, new ReplayReason(ReplayCause.Payment, PaymentId: payment.Id), ct);
         return payment;
     }
 
@@ -114,7 +114,7 @@ public sealed partial class PaymentIntake(IDbContextOutbox<BillingDbContext> out
         var payment = await db.Payments.SingleOrDefaultAsync(p => p.Id == paymentId, ct) ?? throw new NotFoundException($"Платёж {paymentId} не найден.");
         var account = await VisibleAccountAsync(db, contractId, ct);
         payment.Bind(account, PaymentMatch.Manual, await TargetAsync(db, account, targetChargeId, ct));
-        await SaveAsync([account], Today(), clock.GetUtcNow(), ct);
+        await SaveAsync([account], Today(), clock.GetUtcNow(), new ReplayReason(ReplayCause.Payment, PaymentId: payment.Id), ct);
         return payment;
     }
 
@@ -127,7 +127,7 @@ public sealed partial class PaymentIntake(IDbContextOutbox<BillingDbContext> out
         var now = clock.GetUtcNow();
         payment.Reverse(reason, actor.Name, now);
         var account = payment.AccountId is { } accountId ? await db.Accounts.IgnoreQueryFilters().SingleAsync(a => a.Id == accountId, ct) : null;
-        await SaveAsync(account is null ? [] : [account], Today(), now, ct);
+        await SaveAsync(account is null ? [] : [account], Today(), now, new ReplayReason(ReplayCause.PaymentReversal, PaymentId: payment.Id), ct);
         return payment;
     }
 
@@ -191,13 +191,13 @@ public sealed partial class PaymentIntake(IDbContextOutbox<BillingDbContext> out
     }
 
     /// <summary>Replays the touched ledgers, puts <see cref="AccountChanged"/> into the outbox and commits.</summary>
-    private async Task SaveAsync(IEnumerable<Account> accounts, DateOnly today, DateTimeOffset now, CancellationToken ct)
+    private async Task SaveAsync(IEnumerable<Account> accounts, DateOnly today, DateTimeOffset now, ReplayReason reason, CancellationToken ct)
     {
         var db = outbox.DbContext;
         await db.SaveChangesAsync(ct);
         foreach (var account in accounts)
         {
-            await ledger.ReconcileAsync(db, account, today, now, ct);
+            await ledger.ReconcileAsync(db, account, today, now, reason, ct);
             await outbox.PublishAsync(new AccountChanged(account.ContractId));
         }
 
