@@ -5,7 +5,7 @@ Back-office лизинговой компании: от настройки пр�
 
 ## Запуск
 
-Нужны .NET SDK 10 и Docker.
+Нужны .NET SDK 10, Docker, а для темы входа Keycloak ещё Node.js 20+, Maven и JDK 17+ (`dotnet build` собирает её сам).
 
 ```bash
 dotnet run --project src/LeaseCore.AppHost
@@ -18,6 +18,12 @@ Aspire поднимает PostgreSQL 17, Redis, Elasticsearch 8, RustFS, Keycloa
 | Дашборд Aspire | http://localhost:15080 |
 | API | http://localhost:5080 (`/health`, `/api/me`) |
 | Keycloak | http://localhost:8080, realm `leasecore` |
+
+### Страница входа
+
+Вход идёт через Keycloak с темой `leasecore` из [`src/LeaseCore.KeycloakTheme`](src/LeaseCore.KeycloakTheme) (Keycloakify, React). Проект темы собирается вместе с AppHost и интеграционными тестами: `npm run build-keycloak-theme` запускается, только если исходники темы изменились. Готовый `dist_keycloak/leasecore-keycloak-theme.jar` монтируется в `/opt/keycloak/providers`, а realm выбирает тему через `"loginTheme": "leasecore"`.
+
+Вёрстку удобно править без Keycloak: `npm run dev` в папке темы открывает страницу на тестовых данных (`/?state=error` для неверного пароля, `/?state=timeout` для истёкшего входа).
 
 ### Пользователи для разработки
 
@@ -76,6 +82,7 @@ src/
   LeaseCore.Api/            хост Minimal API, Wolverine, композиция модулей
   LeaseCore.ServiceDefaults/ телеметрия, health checks
   LeaseCore.Infrastructure/ аутентификация, политики, регистрация DbContext
+  LeaseCore.KeycloakTheme/  тема страницы входа Keycloak (Keycloakify)
   LeaseCore.SharedKernel/   Money, IUnitScoped, роли
   Modules/<Module>/         Parties, Reference, Catalog, Products, Origination, Contracts, Billing, Search
 deploy/keycloak/            realm для разработки и тестов

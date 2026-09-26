@@ -20,6 +20,13 @@ jobs:
         with:
           global-json-file: global.json
 
+      # The Keycloak login theme (src/LeaseCore.KeycloakTheme) is built by `dotnet build`; Maven and a JDK are preinstalled.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/LeaseCore.KeycloakTheme/package-lock.json
+
       - name: Restore
         run: dotnet restore LeaseCore.slnx
 

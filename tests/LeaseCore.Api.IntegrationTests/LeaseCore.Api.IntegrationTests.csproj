@@ -6,8 +6,11 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\LeaseCore.Api\LeaseCore.Api.csproj" />
+    <!-- Build-order only: produces the login theme jar copied below. -->
+    <ProjectReference Include="..\..\src\LeaseCore.KeycloakTheme\LeaseCore.KeycloakTheme.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\deploy\keycloak\leasecore-realm.json" Link="keycloak\leasecore-realm.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\LeaseCore.KeycloakTheme\dist_keycloak\leasecore-keycloak-theme.jar" Link="keycloak\leasecore-keycloak-theme.jar" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

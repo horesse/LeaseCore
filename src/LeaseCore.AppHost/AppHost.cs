@@ -32,9 +32,14 @@ var rustfs = builder.AddContainer("rustfs", "rustfs/rustfs", "1.0.0")
 
 // Keycloak on a fixed port so the token issuer is stable for the browser and the API. No data volume:
 // the realm in deploy/keycloak is the source of truth (fixed user ids that seeded employees refer to)
-// and is imported fresh on every start.
+// and is imported fresh on every start. The login page is the Keycloakify theme from src/LeaseCore.KeycloakTheme
+// (built with the AppHost); the realm selects it with "loginTheme": "leasecore".
 var keycloak = builder.AddKeycloak("keycloak", 8080)
-    .WithRealmImport("../../deploy/keycloak");
+    .WithRealmImport("../../deploy/keycloak")
+    .WithBindMount(
+        "../LeaseCore.KeycloakTheme/dist_keycloak/leasecore-keycloak-theme.jar",
+        "/opt/keycloak/providers/leasecore-keycloak-theme.jar",
+        isReadOnly: true);
 
 builder.AddProject<Projects.LeaseCore_Api>("api")
     .WithReference(database)
