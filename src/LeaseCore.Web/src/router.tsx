@@ -18,7 +18,11 @@ import { TemplatesPage } from "@/features/documents/templates-page";
 import type { DocumentType } from "@/features/documents/api";
 import type { CharacteristicFilter, ContractSearch, ContractSort } from "@/features/search/api";
 import { ContractPage, type ContractTab } from "@/features/contracts/contract-page";
+import { PaymentsPage } from "@/features/billing/payments-page";
+import type { PaymentSort, PaymentState, PaymentsSearch } from "@/features/billing/api";
 import type { ApplicationStatus, ContractStatus } from "@/api/types";
+import type { PartiesFilter, PartySort } from "@/features/parties/api";
+import type { ApplicationSort, ApplicationsFilter } from "@/features/applications/api";
 
 const text = (value: unknown) => (typeof value === "string" && value.length > 0 ? value : undefined);
 const page = (value: unknown) => (Number(value) > 1 ? Math.floor(Number(value)) : undefined);
@@ -133,13 +137,17 @@ const templatesRoute = createRoute({
     component: TemplatesPage,
 });
 
+const partySorts: PartySort[] = ["name", "unp", "kind"];
+
 const partiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/parties",
-    validateSearch: (s: Record<string, unknown>): { q?: string; kind?: string; role?: string; page?: number } => ({
+    validateSearch: (s: Record<string, unknown>): PartiesFilter => ({
         q: text(s.q),
         kind: text(s.kind),
         role: text(s.role),
+        sort: partySorts.includes(s.sort as PartySort) ? (s.sort as PartySort) : undefined,
+        desc: s.desc === true || s.desc === "true" ? true : undefined,
         page: page(s.page),
     }),
     component: PartiesPage,
@@ -164,14 +172,18 @@ const partyRoute = createRoute({
 
 const applicationStatuses: ApplicationStatus[] = ["Draft", "UnderReview", "Approved", "Rejected", "Contracted", "Withdrawn"];
 
+const applicationSorts: ApplicationSort[] = ["number", "date", "client", "product", "cost", "status"];
+
 const applicationsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/applications",
-    validateSearch: (s: Record<string, unknown>): { number?: string; client?: string; product?: number; status?: ApplicationStatus; page?: number } => ({
+    validateSearch: (s: Record<string, unknown>): ApplicationsFilter => ({
         number: text(s.number),
         client: text(s.client),
         product: id(s.product),
         status: applicationStatuses.includes(s.status as ApplicationStatus) ? (s.status as ApplicationStatus) : undefined,
+        sort: applicationSorts.includes(s.sort as ApplicationSort) ? (s.sort as ApplicationSort) : undefined,
+        asc: s.asc === true || s.asc === "true" ? true : undefined,
         page: page(s.page),
     }),
     component: ApplicationsPage,
@@ -195,7 +207,7 @@ const applicationRoute = createRoute({
 const contractStatuses: ContractStatus[] = ["Signed", "Active", "Completed", "Terminated", "BoughtOut"];
 const isoDate = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined);
 
-const contractSorts: ContractSort[] = ["signedOn", "number", "client", "product", "status", "cost", "financed"];
+const contractSorts: ContractSort[] = ["signedOn", "number", "client", "product", "status", "cost", "financed", "overdue"];
 const operators = ["Equals", "Range", "In", "Contains"];
 const characteristicFilters = (value: unknown): CharacteristicFilter[] | undefined => {
     let list = value;
@@ -223,6 +235,7 @@ const contractsRoute = createRoute({
         from: isoDate(s.from),
         to: isoDate(s.to),
         chr: characteristicFilters(s.chr),
+        overdue: s.overdue === true || s.overdue === "true" ? true : undefined,
         sort: contractSorts.includes(s.sort as ContractSort) ? (s.sort as ContractSort) : undefined,
         asc: s.asc === true || s.asc === "true" ? true : undefined,
         page: page(s.page),
@@ -230,7 +243,7 @@ const contractsRoute = createRoute({
     component: ContractsPage,
 });
 
-const contractTabs: ContractTab[] = ["schedule", "revisions", "documents", "history"];
+const contractTabs: ContractTab[] = ["schedule", "payments", "revisions", "documents", "history"];
 
 const contractRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -242,6 +255,26 @@ const contractRoute = createRoute({
         const { contractId } = contractRoute.useParams();
         return <ContractPage key={contractId} contractId={Number(contractId)} />;
     },
+});
+
+const paymentStates: PaymentState[] = ["Unmatched", "AwaitingRate", "Allocated", "Partial", "Advance", "Reversed"];
+const paymentSorts: PaymentSort[] = ["date", "amount", "payer", "contract"];
+
+const paymentsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/payments",
+    validateSearch: (s: Record<string, unknown>): PaymentsSearch => ({
+        queue: s.queue === true || s.queue === "true" ? true : undefined,
+        state: paymentStates.includes(s.state as PaymentState) ? (s.state as PaymentState) : undefined,
+        from: isoDate(s.from),
+        to: isoDate(s.to),
+        currency: text(s.currency),
+        q: text(s.q),
+        sort: paymentSorts.includes(s.sort as PaymentSort) ? (s.sort as PaymentSort) : undefined,
+        asc: s.asc === true || s.asc === "true" ? true : undefined,
+        page: page(s.page),
+    }),
+    component: PaymentsPage,
 });
 
 const orgUnitsRoute = createRoute({
@@ -282,6 +315,7 @@ const routeTree = rootRoute.addChildren([
     applicationRoute,
     contractsRoute,
     contractRoute,
+    paymentsRoute,
     orgUnitsRoute,
     employeesRoute,
 ]);

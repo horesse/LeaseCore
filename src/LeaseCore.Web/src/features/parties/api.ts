@@ -13,10 +13,15 @@ export function roleLabel(role: PartyRole): string {
     return role.partnerKind === "Supplier" ? "Партнёр: поставщик" : role.partnerKind === "Agent" ? "Партнёр: агент" : "Партнёр";
 }
 
+export type PartySort = "name" | "unp" | "kind";
+
 export interface PartiesFilter {
     q?: string;
     kind?: string;
     role?: string;
+    /** SRC-1: by name when not given. */
+    sort?: PartySort;
+    desc?: boolean;
     page?: number;
 }
 
@@ -25,6 +30,8 @@ export function useParties(filter: PartiesFilter) {
     if (filter.q) params.set("search", filter.q);
     if (filter.kind) params.set("kind", filter.kind);
     if (filter.role) params.set("role", filter.role);
+    if (filter.sort) params.set("sort", filter.sort);
+    if (filter.desc) params.set("desc", "true");
     return useQuery({
         queryKey: ["parties", "list", params.toString()],
         queryFn: () => get<Paged<PartyListItem>>(`/api/parties?${params}`),

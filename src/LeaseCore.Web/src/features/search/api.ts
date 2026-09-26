@@ -47,9 +47,12 @@ export interface ContractHit {
     managerName: string | null;
     assetTypes: string[];
     ownerUnitId: number;
+    /** SRC-1: the account's overdue amount in the contract currency; null for a partner. */
+    overdue: number | null;
+    overdueSince: string | null;
 }
 
-export type ContractSort = "signedOn" | "number" | "client" | "product" | "status" | "cost" | "financed";
+export type ContractSort = "signedOn" | "number" | "client" | "product" | "status" | "cost" | "financed" | "overdue";
 
 export interface ContractSearch {
     q?: string;
@@ -58,6 +61,8 @@ export interface ContractSearch {
     from?: string;
     to?: string;
     chr?: CharacteristicFilter[];
+    /** SRC-1: only contracts with an overdue amount. */
+    overdue?: boolean;
     sort?: ContractSort;
     asc?: boolean;
     page?: number;
@@ -72,6 +77,7 @@ export function useContractSearch(search: ContractSearch) {
         signedFrom: search.from ?? null,
         signedTo: search.to ?? null,
         characteristics: search.chr ?? null,
+        overdue: search.overdue ?? null,
         sort: search.sort ?? null,
         descending: !search.asc,
         page: search.page ?? 1,
