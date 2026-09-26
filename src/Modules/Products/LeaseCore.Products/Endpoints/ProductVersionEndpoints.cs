@@ -1,0 +1,152 @@
+using System.Globalization;
+using System.Text.Json;
+using LeaseCore.Formulas;
+using LeaseCore.Products.Contracts;
+using LeaseCore.Products.Domain;
+using LeaseCore.Products.Forms;
+using LeaseCore.Products.Formulas;
+using LeaseCore.Products.Persistence;
+using LeaseCore.Products.Queries;
+using LeaseCore.SharedKernel.Errors;
+using LeaseCore.SharedKernel.Security;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+
+namespace LeaseCore.Products.Endpoints;
+
+public sealed record VariableDto(string Name, FormulaType Type, string Description);
+
+public sealed record VariableCatalogDto(IReadOnlyList<VariableDto> Variables, IReadOnlyList<string> Functions);
+
+/// <param name="ResultType">Checked when given, e.g. Boolean for a rule condition.</param>
+/// <param name="Values">Variable values by name without brackets: numbers, true/false, strings, dates as <c>yyyy-MM-dd</c>.</param>
+public sealed record SandboxRequest(string Expression, FormulaType? ResultType, Dictionary<string, JsonElement>? Values);
+
+/// <param name="Errors">FRM-4 problems of the formula itself: syntax, unknown variables or functions, result type.</param>
+public sealed record SandboxResult(IReadOnlyList<string> Errors, object? Value, FormulaType? Type, string? Error);
+
+/// <summary>
+/// Endpoints on one product version by id, the id an application keeps (APP-1): the variable catalog (FRM-2),
+/// the formula sandbox (FRM-5), the form schema (PRD-5) and the evaluation of terms (FRM-6).
+/// </summary>
+internal static class ProductVersionEndpoints
+{
+    public static void Map(IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/product-versions").WithTags("Products");
+
+        group.MapGet("/{versionId:long}", async (long versionId, ProductsDbContext db, CancellationToken ct) =>
+                ProductEndpoints.ToDto(await FindAsync(db, versionId, ct), new Dictionary<string, string[]>()))
+            .RequireAuthorization(Policies.Staff);
+
+        group.MapGet("/{versionId:long}/variables", async (
+                long versionId, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct) =>
+            {
+                var catalog = await CatalogAsync(await FindAsync(db, versionId, ct), loader, clock, ct);
+                return new VariableCatalogDto(
+                    catalog.Variables.OrderBy(v => v.Name, StringComparer.Ordinal).Select(v => new VariableDto(v.Name, v.Type, v.Description)).ToList(),
+                    FormulaEngine.Functions);
+            })
+            .RequireAuthorization(Policies.Staff);
+
+        group.MapPost("/{versionId:long}/sandbox", async (
+                long versionId, SandboxRequest request, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct) =>
+            {
+                var catalog = await CatalogAsync(await FindAsync(db, versionId, ct), loader, clock, ct);
+                return Sandbox(request, catalog);
+            })
+            .RequireAuthorization(Policies.ProductOwner);
+
+        group.MapGet("/{versionId:long}/form-schema", async (
+                long versionId, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct) =>
+            {
+                var version = await FindAsync(db, versionId, ct);
+                var product = await db.Products.AsNoTracking().SingleAsync(p => p.Id == version.ProductId, ct);
+                var references = await loader.LoadAsync(version, ProductEndpoints.Today(clock), ct);
+                return TypedResults.Json(FormSchemaBuilder.Build(product, version, references.Schemas, references.ExtraFields));
+            })
+            .RequireAuthorization(Policies.Staff);
+
+        group.MapPost("/{versionId:long}/evaluate", (
+                long versionId, ApplicationTerms terms, ProductsDbContext db, ProductReferencesLoader loader, CancellationToken ct) =>
+                ProductQueryHandler.Handle(new EvaluateProductTerms(versionId, terms), db, loader, ct))
+            .RequireAuthorization(Policies.Staff);
+    }
+
+    /// <summary>FRM-5: checks the formula against the catalog, then runs it on the given values.</summary>
+    internal static SandboxResult Sandbox(SandboxRequest request, VariableCatalog catalog)
+    {
+        var check = FormulaEngine.Check(request.Expression, request.ResultType ?? FormulaType.Decimal, catalog);
+        var errors = request.ResultType is null
+            ? check.Errors.Where(e => !e.StartsWith("Тип результата", StringComparison.Ordinal)).ToList()
+            : [.. check.Errors];
+
+        var values = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var (name, element) in request.Values ?? [])
+        {
+            if (!catalog.TryGet(name, out var variable))
+            {
+                errors.Add($"Неизвестная переменная [{name}].");
+                continue;
+            }
+
+            if (!TryRead(element, variable.Type, out var value))
+            {
+                errors.Add($"[{name}]: ожидается значение типа {variable.Type}.");
+                continue;
+            }
+
+            values[name] = value;
+        }
+
+        if (errors.Count > 0)
+        {
+            return new SandboxResult(errors, null, null, null);
+        }
+
+        var result = request.ResultType is { } type
+            ? FormulaEngine.Evaluate(request.Expression, values, type)
+            : FormulaEngine.Evaluate(request.Expression, values);
+        return new SandboxResult([], result.Value, result.Value is null ? null : FormulaEngine.TypeOf(result.Value), result.Error);
+    }
+
+    private static bool TryRead(JsonElement element, FormulaType type, out object? value)
+    {
+        value = null;
+        if (element.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        switch (type)
+        {
+            case FormulaType.Decimal when element.ValueKind == JsonValueKind.Number:
+                value = element.GetDecimal();
+                return true;
+            case FormulaType.Boolean when element.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                value = element.GetBoolean();
+                return true;
+            case FormulaType.String when element.ValueKind == JsonValueKind.String:
+                value = element.GetString();
+                return true;
+            case FormulaType.Date when element.ValueKind == JsonValueKind.String
+                && DateOnly.TryParseExact(element.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date):
+                value = date;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static async Task<VariableCatalog> CatalogAsync(ProductVersion version, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct)
+    {
+        var references = await loader.LoadAsync(version, ProductEndpoints.Today(clock), ct);
+        return ProductVariables.Build(references.Schemas, references.ExtraFields);
+    }
+
+    private static async Task<ProductVersion> FindAsync(ProductsDbContext db, long versionId, CancellationToken ct) =>
+        await db.Versions.AsNoTracking().SingleOrDefaultAsync(v => v.Id == versionId, ct)
+            ?? throw new NotFoundException($"Версия продукта {versionId} не найдена.");
+}

@@ -1,0 +1,63 @@
+using System.Text.Json.Nodes;
+
+namespace LeaseCore.Products.Contracts;
+
+/// <summary>Client types a product accepts (PRD-1). Same values as the party kinds in Parties.</summary>
+public enum ClientType
+{
+    Individual = 1,
+    Entrepreneur = 2,
+    Organization = 3,
+}
+
+/// <summary>SCH-1 schedule types a product allows.</summary>
+public enum ScheduleType
+{
+    Annuity = 1,
+    Differentiated = 2,
+    Seasonal = 3,
+}
+
+/// <summary>APP-1: query (Wolverine mediator) for the published product version in force on a date.</summary>
+public sealed record GetActiveProductVersion(long ProductId, DateOnly Date);
+
+/// <param name="ProductVersionId"><c>null</c> when no published version covers the date.</param>
+public sealed record ActiveProductVersion(long? ProductVersionId, int? Version);
+
+/// <summary>
+/// FRM-6: query (Wolverine mediator) that applies a product version to application terms: computes the rate,
+/// minimum advance and commission of each item and checks the ranges and eligibility rules (PRD-3).
+/// </summary>
+public sealed record EvaluateProductTerms(long ProductVersionId, ApplicationTerms Terms);
+
+/// <param name="Extra">Additional application fields keyed by characteristic code (PRD-2).</param>
+/// <param name="Indexes">Index values (e.g. the refinancing rate) for rates of kind «index + margin».</param>
+public sealed record ApplicationTerms(
+    DateOnly Date,
+    ClientType ClientType,
+    string Currency,
+    int TermMonths,
+    decimal AdvancePercent,
+    ScheduleType ScheduleType,
+    IReadOnlyList<ApplicationItem> Items,
+    JsonObject? Extra = null,
+    IReadOnlyDictionary<string, decimal>? Indexes = null);
+
+/// <param name="Characteristics">Values keyed by characteristic code, as validated by the Catalog (CHR-4).</param>
+public sealed record ApplicationItem(long AssetTypeId, decimal Cost, JsonObject? Characteristics);
+
+/// <summary>
+/// FRM-8: a formula's expression next to its result, so a contract revision can store both and a later product
+/// version never changes a signed contract. <see cref="Expression"/> is <c>null</c> for a fixed value.
+/// </summary>
+public sealed record EvaluatedFormula(string Code, string? Expression, decimal? Value, string? Error);
+
+public sealed record ItemTerms(int Index, EvaluatedFormula Rate, EvaluatedFormula MinAdvance, EvaluatedFormula Commission);
+
+/// <param name="Path">Path of the field the error belongs to, e.g. <c>terms.advancePercent</c> or <c>items[0]</c>.</param>
+public sealed record TermsViolation(string Path, string Message, string? Rule = null);
+
+public sealed record ProductTermsEvaluation(IReadOnlyList<ItemTerms> Items, IReadOnlyList<TermsViolation> Violations)
+{
+    public bool IsEligible => Violations.Count == 0;
+}

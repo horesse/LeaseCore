@@ -16,6 +16,7 @@ public sealed class ModuleBoundaryTests
         var allowed = Solution.Contracts.Select(c => c.Name())
             .Append(Solution.SharedKernel.Name())
             .Append(Solution.Infrastructure.Name())
+            .Append(Solution.Formulas.Name())
             .ToHashSet();
 
         var violations = LeaseCoreReferences(module).Where(r => !allowed.Contains(r)).ToList();
@@ -52,6 +53,19 @@ public sealed class ModuleBoundaryTests
         var result = Types.InAssembly(Solution.SharedKernel)
             .ShouldNot()
             .HaveDependencyOnAny("Microsoft.EntityFrameworkCore", "Npgsql", "Wolverine", "Microsoft.AspNetCore", "LeaseCore.Infrastructure")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, Failures(result));
+    }
+
+    [Fact]
+    public void Formula_engine_is_a_pure_library()
+    {
+        Assert.Empty(LeaseCoreReferences(Solution.Formulas));
+
+        var result = Types.InAssembly(Solution.Formulas)
+            .ShouldNot()
+            .HaveDependencyOnAny("Microsoft.EntityFrameworkCore", "Npgsql", "Wolverine", "Microsoft.AspNetCore", "System.IO", "System.Net")
             .GetResult();
 
         Assert.True(result.IsSuccessful, Failures(result));

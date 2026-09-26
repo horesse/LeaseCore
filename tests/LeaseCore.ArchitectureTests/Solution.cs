@@ -1,5 +1,6 @@
 using System.Reflection;
 using LeaseCore.Api;
+using LeaseCore.Formulas;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.SharedKernel.Money;
 
@@ -11,6 +12,9 @@ internal static class Solution
 
     public static readonly Assembly SharedKernel = typeof(Money).Assembly;
     public static readonly Assembly Infrastructure = typeof(ModuleDbContextRegistration).Assembly;
+
+    /// <summary>Shared formula engine (section 4.12), used by Products and later by Catalog and Origination.</summary>
+    public static readonly Assembly Formulas = typeof(FormulaEngine).Assembly;
 
     /// <summary>Module implementation assemblies, e.g. LeaseCore.Parties.</summary>
     public static readonly Assembly[] Modules = LeaseCore.Api.Modules.Assemblies;

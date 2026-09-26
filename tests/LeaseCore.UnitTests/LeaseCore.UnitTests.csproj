@@ -1,8 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\..\src\LeaseCore.SharedKernel\LeaseCore.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\src\LeaseCore.Formulas\LeaseCore.Formulas.csproj" />
     <ProjectReference Include="..\..\src\Modules\Parties\LeaseCore.Parties\LeaseCore.Parties.csproj" />
     <ProjectReference Include="..\..\src\Modules\Reference\LeaseCore.Reference\LeaseCore.Reference.csproj" />
     <ProjectReference Include="..\..\src\Modules\Catalog\LeaseCore.Catalog\LeaseCore.Catalog.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Products\LeaseCore.Products\LeaseCore.Products.csproj" />
   </ItemGroup>
 </Project>
