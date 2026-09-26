@@ -340,6 +340,147 @@ namespace LeaseCore.Reference.Persistence.Migrations
                     b.HasAnnotation("Hindsight:IsHistoryTable", true);
                 });
 
+            modelBuilder.Entity("LeaseCore.Reference.Domain.RateIndex", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rate_indexes");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_rate_indexes_code");
+
+                    b.ToTable("rate_indexes", "reference");
+                });
+
+            modelBuilder.Entity("LeaseCore.Reference.Domain.RateIndexValue", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<long>("IndexId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("index_id");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("value");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rate_index_values");
+
+                    b.HasIndex("IndexId", "Date")
+                        .IsUnique()
+                        .HasDatabaseName("ix_rate_index_values_index_id_date");
+
+                    b.ToTable("rate_index_values", "reference");
+
+                    b
+                        .HasAnnotation("Hindsight:HistoryEntityType", "LeaseCore.Reference.Domain.RateIndexValue#History")
+                        .HasAnnotation("Hindsight:IsTemporal", true)
+                        .HasAnnotation("Hindsight:PeriodEnd", "sys_to")
+                        .HasAnnotation("Hindsight:PeriodStart", "sys_from");
+                });
+
+            modelBuilder.Entity("LeaseCore.Reference.Domain.RateIndexValue#History", b =>
+                {
+                    b.Property<long>("history_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("history_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("history_id"));
+
+                    b.Property<string>("changed_by")
+                        .HasColumnType("text")
+                        .HasColumnName("changed_by");
+
+                    b.Property<string>("changed_by_name")
+                        .HasColumnType("text")
+                        .HasColumnName("changed_by_name");
+
+                    b.Property<string>("correlation_id")
+                        .HasColumnType("text")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<DateOnly?>("date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<string>("extra")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extra");
+
+                    b.Property<long?>("id")
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    b.Property<long?>("index_id")
+                        .HasColumnType("bigint")
+                        .HasColumnName("index_id");
+
+                    b.Property<short>("operation")
+                        .HasColumnType("smallint")
+                        .HasColumnName("operation");
+
+                    b.Property<string>("reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTime>("sys_from")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sys_from");
+
+                    b.Property<DateTime>("sys_to")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sys_to")
+                        .HasDefaultValueSql("'infinity'::timestamp with time zone");
+
+                    b.Property<decimal?>("value")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("value");
+
+                    b.HasKey("history_id")
+                        .HasName("pk_rate_index_values_history");
+
+                    b.HasIndex(new[] { "id", "sys_from" }, "ix_rate_index_values_history_version")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_rate_index_values_history_id_sys_from");
+
+                    b.ToTable("rate_index_values_history", "reference");
+
+                    b.HasAnnotation("Hindsight:IsHistoryTable", true);
+                });
+
             modelBuilder.Entity("LeaseCore.Reference.Domain.ReferenceDictionary", b =>
                 {
                     b.Property<long>("Id")
@@ -393,6 +534,16 @@ namespace LeaseCore.Reference.Persistence.Migrations
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_dictionary_entries_dictionary_entries_parent_id");
+                });
+
+            modelBuilder.Entity("LeaseCore.Reference.Domain.RateIndexValue", b =>
+                {
+                    b.HasOne("LeaseCore.Reference.Domain.RateIndex", null)
+                        .WithMany()
+                        .HasForeignKey("IndexId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rate_index_values_rate_indexes_index_id");
                 });
 #pragma warning restore 612, 618
         }

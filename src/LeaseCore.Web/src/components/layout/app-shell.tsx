@@ -41,6 +41,7 @@ const navigation: { title: string; items: NavItem[] }[] = [
         items: [
             { label: "Справочники", to: "/reference/dictionaries" },
             { label: "Курсы валют", to: "/reference/rates" },
+            { label: "Индексы ставок", to: "/reference/indexes" },
             { label: "Производственный календарь", to: "/reference/calendar" },
         ],
     },

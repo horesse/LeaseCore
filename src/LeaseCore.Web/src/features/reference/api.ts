@@ -105,3 +105,41 @@ export function useCalendarMutations() {
         remove: useMutation({ mutationFn: (date: string) => del<void>(`/api/calendar/${date}`), onSuccess: invalidate }),
     };
 }
+
+export interface RateIndex {
+    id: number;
+    code: string;
+    name: string;
+    current: number | null;
+    currentFrom: string | null;
+}
+
+export interface RateIndexValue {
+    date: string;
+    value: number;
+}
+
+/** REF-4: indexes for floating rates with the value in force today. */
+export function useRateIndexes() {
+    return useQuery({ queryKey: ["rate-indexes"], queryFn: () => get<RateIndex[]>("/api/rate-indexes") });
+}
+
+export function useRateIndexValues(code: string | undefined) {
+    return useQuery({
+        queryKey: ["rate-indexes", code, "values"],
+        queryFn: () => get<RateIndexValue[]>(`/api/rate-indexes/${encodeURIComponent(code!)}/values`),
+        enabled: !!code,
+    });
+}
+
+export function useRateIndexMutations() {
+    const client = useQueryClient();
+    const invalidate = () => client.invalidateQueries({ queryKey: ["rate-indexes"] });
+    return {
+        create: useMutation({ mutationFn: (body: { code: string; name: string }) => post<RateIndex>("/api/rate-indexes", body), onSuccess: invalidate }),
+        setValue: useMutation({
+            mutationFn: ({ code, ...body }: { code: string; date: string; value: number }) => put<RateIndexValue>(`/api/rate-indexes/${encodeURIComponent(code)}/values`, body),
+            onSuccess: invalidate,
+        }),
+    };
+}

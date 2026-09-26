@@ -9,7 +9,7 @@ import { NumberInput } from "@/components/common/number-input";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { flattenTree, useAssetTypes } from "@/features/catalog/api";
-import { useEntries } from "@/features/reference/api";
+import { useEntries, useRateIndexes } from "@/features/reference/api";
 import { allocationLabels, clientTypeLabels, pricingKindLabels, scheduleTypeLabels } from "./api";
 import type { EditorProps } from "./product-page";
 
@@ -374,13 +374,7 @@ function PricingRow({
                 )}
                 {pricing.kind === "IndexMargin" && (
                     <div className="flex items-center gap-2">
-                        <Input
-                            aria-label={`${label}: индекс`}
-                            className="w-40 font-mono"
-                            placeholder="refinancing"
-                            value={pricing.indexCode ?? ""}
-                            onChange={(e) => onChange({ ...pricing, indexCode: e.target.value })}
-                        />
+                        <IndexSelect label={label} value={pricing.indexCode ?? ""} onChange={(indexCode) => onChange({ ...pricing, indexCode })} />
                         <span className="text-sm text-muted-foreground">+ маржа</span>
                     </div>
                 )}
@@ -400,5 +394,21 @@ function PricingRow({
                 </div>
             </div>
         </Row>
+    );
+}
+
+/** REF-4: the index a floating rate follows, from the reference data. */
+function IndexSelect({ label, value, onChange }: { label: string; value: string; onChange: (code: string) => void }) {
+    const indexes = useRateIndexes();
+    return (
+        <NativeSelect aria-label={`${label}: индекс`} className="w-64" value={value} onChange={(e) => onChange(e.target.value)}>
+            <option value="">Выберите индекс</option>
+            {(indexes.data ?? []).map((i) => (
+                <option key={i.code} value={i.code}>
+                    {i.name}
+                    {i.current !== null ? ` · ${formatNumber(i.current)} %` : ""}
+                </option>
+            ))}
+        </NativeSelect>
     );
 }

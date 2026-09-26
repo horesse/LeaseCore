@@ -1,6 +1,7 @@
 using FluentValidation;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Reference.Calendar;
+using LeaseCore.Reference.Indexes;
 using LeaseCore.Reference.Endpoints;
 using LeaseCore.Reference.Persistence;
 using LeaseCore.Reference.Rates;
@@ -28,6 +29,7 @@ public static class ReferenceModule
         builder.Services.AddHostedService<NbrbImportScheduler>();
         builder.Services.AddScoped<IModuleSeeder, SystemDictionariesSeeder>();
         builder.Services.AddScoped<IModuleSeeder, CalendarSeeder>();
+        builder.Services.AddScoped<IModuleSeeder, RateIndexSeeder>();
         builder.Services.AddValidatorsFromAssemblyContaining<CreateEntryRequestValidator>(includeInternalTypes: true);
         return builder;
     }
@@ -37,6 +39,7 @@ public static class ReferenceModule
         DictionaryEndpoints.Map(app);
         ExchangeRateEndpoints.Map(app);
         CalendarEndpoints.Map(app);
+        RateIndexEndpoints.Map(app);
         return app;
     }
 }

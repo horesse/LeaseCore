@@ -615,7 +615,7 @@ export interface ContractStatusChange {
 }
 
 /** CTR-3: the first contract and the kinds of supplementary agreement. */
-export type RevisionKind = "Initial" | "Restructuring" | "Details" | "ItemReplacement" | "Participants" | "EarlyBuyout" | "Termination";
+export type RevisionKind = "Initial" | "Restructuring" | "Details" | "ItemReplacement" | "Participants" | "EarlyBuyout" | "Termination" | "RateChange";
 
 /** CTR-4: signedOn is the date on the paper, signedAt when we learned of it, effectiveFrom may be in the past. */
 export interface RevisionSummary {

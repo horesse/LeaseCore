@@ -23,6 +23,7 @@ public sealed record RestructuringTerms(
 /// <item>Restructuring: the cost left to reimburse after the inherited lines is spread over the rest of the new term
 /// (<see cref="RestructuringTerms.TermMonths"/> counts from the start of the contract) with the new type, payment
 /// day, rates and buyout; items share it in proportion to their cost. SCH-3 holds for the whole schedule.</item>
+/// <item>Rate change (SCH-6): as a restructuring with the same terms and the new rates.</item>
 /// <item>Early buyout: the cost left is due at once, on the effective date.</item>
 /// <item>Termination: nothing is due after the effective date; what is left is settled outside the schedule.</item>
 /// <item>The other kinds keep the previous schedule as it is.</item>
@@ -37,7 +38,7 @@ public static class RevisionSchedule
         ArgumentNullException.ThrowIfNull(itemCosts);
         ArgumentNullException.ThrowIfNull(terms);
         ArgumentNullException.ThrowIfNull(calendar);
-        if (kind is not (RevisionKind.Restructuring or RevisionKind.EarlyBuyout or RevisionKind.Termination))
+        if (kind is not (RevisionKind.Restructuring or RevisionKind.RateChange or RevisionKind.EarlyBuyout or RevisionKind.Termination))
         {
             return previous;
         }

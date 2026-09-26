@@ -2,8 +2,10 @@ using LeaseCore.Products.Contracts;
 using LeaseCore.Products.Domain;
 using LeaseCore.Products.Formulas;
 using LeaseCore.Products.Persistence;
+using LeaseCore.Reference.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using Microsoft.EntityFrameworkCore;
+using Wolverine;
 
 namespace LeaseCore.Products.Queries;
 
@@ -57,7 +59,7 @@ public static class ProductQueryHandler
 
     /// <summary>FRM-6: rate, minimum advance, commission and eligibility of application terms.</summary>
     public static async Task<ProductTermsEvaluation> Handle(
-        EvaluateProductTerms query, ProductsDbContext db, ProductReferencesLoader loader, CancellationToken ct)
+        EvaluateProductTerms query, ProductsDbContext db, ProductReferencesLoader loader, IMessageBus bus, CancellationToken ct)
     {
         var version = await db.Versions.AsNoTracking().SingleOrDefaultAsync(v => v.Id == query.ProductVersionId, ct)
             ?? throw new NotFoundException($"Версия продукта {query.ProductVersionId} не найдена.");
@@ -68,6 +70,27 @@ public static class ProductQueryHandler
 
         var product = await db.Products.AsNoTracking().SingleAsync(p => p.Id == version.ProductId, ct);
         var references = await loader.LoadAsync(version, query.Terms.Date, ct);
-        return ProductCalculator.Evaluate(product.Code, version, references.Schemas, references.ExtraFields, query.Terms);
+        var terms = query.Terms;
+
+        // REF-4: «index + margin» takes the index value on the application date from Reference unless the caller gave it.
+        var indexCodes = new[] { version.Terms.Rate, version.Terms.Advance, version.Terms.Commission }
+            .Where(p => p is { Kind: PricingKind.IndexMargin, IndexCode: not null })
+            .Select(p => p!.IndexCode!)
+            .Where(code => terms.Indexes?.ContainsKey(code) != true)
+            .Distinct()
+            .ToList();
+        if (indexCodes.Count > 0)
+        {
+            var found = await bus.InvokeAsync<RateIndexValues>(new GetRateIndexValues(indexCodes, terms.Date), ct);
+            var indexes = new Dictionary<string, decimal>(terms.Indexes ?? new Dictionary<string, decimal>(), StringComparer.Ordinal);
+            foreach (var (code, value) in found.Values)
+            {
+                indexes[code] = value;
+            }
+
+            terms = terms with { Indexes = indexes };
+        }
+
+        return ProductCalculator.Evaluate(product.Code, version, references.Schemas, references.ExtraFields, terms);
     }
 }

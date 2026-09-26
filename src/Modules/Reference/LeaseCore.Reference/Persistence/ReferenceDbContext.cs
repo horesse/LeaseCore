@@ -18,6 +18,10 @@ public sealed class ReferenceDbContext(DbContextOptions<ReferenceDbContext> opti
 
     public DbSet<CalendarDay> CalendarDays => Set<CalendarDay>();
 
+    public DbSet<RateIndex> RateIndexes => Set<RateIndex>();
+
+    public DbSet<RateIndexValue> RateIndexValues => Set<RateIndexValue>();
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ReferenceDictionary>(b =>
@@ -59,6 +63,25 @@ public sealed class ReferenceDbContext(DbContextOptions<ReferenceDbContext> opti
             b.Property(d => d.Kind).HasConversion<string>().HasMaxLength(12);
             b.Property(d => d.Name).HasMaxLength(200);
             b.HasIndex(d => d.Date).IsUnique();
+        });
+
+        modelBuilder.Entity<RateIndex>(b =>
+        {
+            b.ToTable("rate_indexes");
+            b.Property(i => i.Id).UseIdentityByDefaultColumn();
+            b.Property(i => i.Code).HasMaxLength(32);
+            b.Property(i => i.Name).HasMaxLength(200);
+            b.HasIndex(i => i.Code).IsUnique();
+        });
+
+        modelBuilder.Entity<RateIndexValue>(b =>
+        {
+            b.ToTable("rate_index_values");
+            b.Property(v => v.Id).UseIdentityByDefaultColumn();
+            b.Property(v => v.Value).HasPrecision(9, 4);
+            b.HasIndex(v => new { v.IndexId, v.Date }).IsUnique();
+            b.HasOne<RateIndex>().WithMany().HasForeignKey(v => v.IndexId).OnDelete(DeleteBehavior.Restrict);
+            b.IsTemporal(t => t.HasPeriodStart(TemporalColumns.From).HasPeriodEnd(TemporalColumns.To));
         });
     }
 }

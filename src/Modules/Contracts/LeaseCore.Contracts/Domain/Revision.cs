@@ -31,6 +31,12 @@ public enum RevisionKind
 
     /// <summary>Расторжение: no payments after the effective date; the contract is terminated.</summary>
     Termination,
+
+    /// <summary>
+    /// SCH-6: the index of a floating rate changed. Made by the system, not from a draft: the rates of «index + margin»
+    /// items and the schedule from the date of the new index value.
+    /// </summary>
+    RateChange,
 }
 
 /// <summary>
@@ -114,6 +120,23 @@ public sealed class Revision : IAuditedPart
         SignedByName = actor.Name,
         Basis = payload.Basis,
         DraftId = draft.Id,
+    };
+
+    /// <summary>SCH-6: the system's revision after a new index value; signed «today» and effective from the value's date.</summary>
+    public static Revision RateChange(
+        long contractId, int number, DateOnly signedOn, DateOnly effectiveFrom, RevisionSnapshot snapshot, PaymentSchedule schedule, string basis, DateTimeOffset now) => new()
+    {
+        ContractId = contractId,
+        Number = number,
+        Kind = RevisionKind.RateChange,
+        SignedOn = signedOn,
+        SignedAt = now,
+        EffectiveFrom = effectiveFrom,
+        Snapshot = snapshot,
+        Schedule = schedule,
+        SignedBy = null,
+        SignedByName = "Система",
+        Basis = basis,
     };
 }
 

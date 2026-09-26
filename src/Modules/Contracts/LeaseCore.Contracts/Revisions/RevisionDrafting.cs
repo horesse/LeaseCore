@@ -188,6 +188,14 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
             throw new DomainException($"Допсоглашение не подписать. {string.Join(" ", problems)}");
         }
 
+        // SCH-6: a revision the system signed after the draft was opened would be lost by signing the draft over it.
+        var latest = RevisionTimeline.Latest(await Db.Revisions.AsNoTracking().Where(r => r.ContractId == contractId).ToListAsync(ct));
+        if (latest.Id != state.Base.Id)
+        {
+            throw new ConflictException(
+                $"После открытия черновика подписана редакция {latest.Number} ({RevisionKinds.Name(latest.Kind)}). Удалите черновик и откройте новый: он возьмёт её условия.");
+        }
+
         var payload = state.Latest.Payload;
         var contract = state.Contract;
         await using var transaction = await Db.Database.BeginTransactionAsync(ct);

@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Wolverine;
 
 namespace LeaseCore.Products.Endpoints;
 
@@ -70,8 +71,8 @@ internal static class ProductVersionEndpoints
             .RequireAuthorization(Policies.Workspace);
 
         group.MapPost("/{versionId:long}/evaluate", (
-                long versionId, ApplicationTerms terms, ProductsDbContext db, ProductReferencesLoader loader, CancellationToken ct) =>
-                ProductQueryHandler.Handle(new EvaluateProductTerms(versionId, terms), db, loader, ct))
+                long versionId, ApplicationTerms terms, ProductsDbContext db, ProductReferencesLoader loader, IMessageBus bus, CancellationToken ct) =>
+                ProductQueryHandler.Handle(new EvaluateProductTerms(versionId, terms), db, loader, bus, ct))
             .RequireAuthorization(Policies.Workspace);
     }
 
