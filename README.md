@@ -3,6 +3,20 @@
 Back-office лизинговой компании: от настройки продукта до разнесения платежей по действующим договорам.
 Проект собирается за 14 дней одним разработчиком с ИИ-агентами. ТЗ и roadmap: [`docs/spec.pdf`](docs/spec.pdf), прогресс: [`docs/requirements.md`](docs/requirements.md).
 
+## Состояние
+
+Roadmap пройден, гейт 3 зелёный: все приёмочные сценарии E1–E7 проходят в Playwright, закрыты все 71 требование P0. Итоговый отчёт по метрикам: [`docs/report.md`](docs/report.md). Сценарий показа на 20–25 минут: [`docs/demo-script.md`](docs/demo-script.md).
+
+| Сценарий | Что проверяет | Тест |
+|----------|---------------|------|
+| E1 | новый вид имущества без релиза | `E2E/E1NewAssetTypeScenario` |
+| E2 | продукт, правило на формуле, версии 1 и 2 | `E2E/E2ProductVersionsScenario` |
+| E3 | заявление, комплаенс, договор с графиком, печать docx | `E2E/E3ApplicationScenario` |
+| E4 | договор не меняется после правки клиента и НСИ | `E2E/E4SnapshotScenario` |
+| E5 | три платежа в BYN по договору в EUR, пени, аванс | `E2E/E5PaymentsScenario` |
+| E6 | ретроактивное допсоглашение, переразнесение, «на дату» и «как знали» | `E2E/E6RevisionScenario` |
+| E7 | видимость по оргструктуре, маска и закрытые платежи для партнёра | `E2E/E7VisibilityScenario` |
+
 ## Запуск
 
 Нужны .NET SDK 10, Docker и Node.js 20+, а для темы входа Keycloak ещё Maven и JDK 17+ (`dotnet build` собирает веб-приложение и тему сам).
@@ -12,6 +26,8 @@ dotnet run --project src/LeaseCore.AppHost
 ```
 
 Aspire поднимает PostgreSQL 17, Redis, Elasticsearch 8, RustFS, Keycloak, API и веб-приложение, а затем открывает дашборд со ссылками на все ресурсы.
+
+Пустой стенд заполняет ресурс `demo-seed`: запустите его кнопкой ▶ в дашборде. Он через API, от имени пользователей сценариев, создаёт вид «Спецтехника», продукт «Спецтехника для агро» с шаблоном договора, клиентов, заявления и договоры в «Минск-1» и «Гомель-1» и платежи. Повторный запуск ничего не меняет. Без Aspire: `dotnet run --project src/LeaseCore.DemoSeed -- http://localhost:5080 http://localhost:8080/realms/leasecore`.
 
 | Ресурс | Адрес |
 |--------|-------|
@@ -77,8 +93,13 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:5080/api/me
 | Шаблоны документов (DOC-1–3) | `GET/POST /api/document-templates`, `POST /api/document-templates/check`, `PUT /api/document-templates/{id}`, `GET …/{id}/file`, `GET /api/document-tags?documentType=` |
 | Печать договора (DOC-2, DOC-3) | `GET/POST /api/contracts/{id}/documents`, `GET /api/contracts/{id}/documents/{documentId}/file` |
 | Реестр и поиск (SRC-1–3, ORG-6) | `POST /api/search/contracts`, `GET /api/search?q=`, `GET /api/search/characteristics` |
+| Заявления (APP-1–6, CMN-2) | `GET/POST /api/applications`, `GET/PUT /api/applications/{id}`, `POST …/{id}/submit`, `…/approve`, `…/reject`, `…/withdraw`, `…/check`, `…/schedule`, `POST …/{id}/files`, `GET …/{id}/files/{fileId}` |
+| Договоры (CTR-1, CTR-2, CTR-7) | `GET/POST /api/contracts`, `GET /api/contracts/conclusion-preview`, `GET /api/contracts/{id}`, `GET …/{id}/changes`, `GET …/{id}/audit` |
+| Допсоглашения (CTR-3–6, SCH-4) | `GET/POST/PUT/DELETE /api/contracts/{id}/draft`, `GET …/draft/diff`, `POST …/draft/rollback`, `POST …/draft/sign`, `GET …/as-of?on=&known=` |
+| Платежи и сальдо (PAY-1–8) | `GET/POST /api/payments`, `POST /api/payments/import`, `POST …/{id}/bind`, `POST …/{id}/reverse`, `GET /api/billing/contracts/{id}?on=&known=`, `GET /api/billing/accounts` |
+| Журнал изменений (CMN-3) | `GET /api/audit`, `GET /api/contracts/{id}/audit` |
 
-Реестр договоров строится по индексу Elasticsearch `contracts-v1`: договоры попадают в него через outbox при каждом изменении, а при старте API индекс пересобирается из PostgreSQL. Курсы НБ РБ подгружаются фоном (`Reference:Nbrb`, по умолчанию EUR, USD, RUB за последние 30 дней). История лиц и справочников хранится через [Hindsight](https://github.com/horesse/hindsight-efcore).
+Реестр договоров строится по индексу Elasticsearch `contracts-v2`: договоры попадают в него через outbox при каждом изменении, а при старте API индекс пересобирается из PostgreSQL. Курсы НБ РБ подгружаются фоном (`Reference:Nbrb`, по умолчанию EUR, USD, RUB за последние 30 дней). История лиц и справочников хранится через [Hindsight](https://github.com/horesse/hindsight-efcore).
 
 ## Тесты
 
@@ -89,7 +110,23 @@ dotnet test LeaseCore.slnx
 - `tests/LeaseCore.UnitTests`: доменные правила и расчёты.
 - `tests/LeaseCore.ArchitectureTests`: границы модулей, схемы БД, `IgnoreQueryFilters` только в `[SystemHandler]`.
 - `tests/LeaseCore.Api.IntegrationTests`: API на настоящих PostgreSQL, Keycloak, RustFS и Elasticsearch (Testcontainers). Здесь же проверки, что каждый эндпоинт требует политику и что токен из Keycloak принимается.
-- `tests/LeaseCore.Api.IntegrationTests/E2E`: приёмочные сценарии на Playwright. API слушает настоящий порт и отдаёт собранное приложение, браузер входит через форму Keycloak. Chromium ставится один раз: `pwsh tests/LeaseCore.Api.IntegrationTests/bin/Debug/net10.0/playwright.ps1 install chromium`, или укажите готовый в `LEASECORE_E2E_CHROMIUM`.
+- `tests/LeaseCore.Api.IntegrationTests/E2E`: приёмочные сценарии E1–E7 на Playwright. API слушает настоящий порт и отдаёт собранное приложение, браузер входит через форму Keycloak. Chromium ставится один раз: `pwsh tests/LeaseCore.Api.IntegrationTests/bin/Debug/net10.0/playwright.ps1 install chromium`, или укажите готовый в `LEASECORE_E2E_CHROMIUM`.
+
+Один класс тестов удобно запускать собранным исполняемым файлом тестового проекта (xunit.v3):
+
+```bash
+dotnet build tests/LeaseCore.Api.IntegrationTests
+tests/LeaseCore.Api.IntegrationTests/bin/Debug/net10.0/LeaseCore.Api.IntegrationTests -class LeaseCore.Api.IntegrationTests.E2E.E7VisibilityScenario
+```
+
+Покрытие для отчёта снимается инструментом `dotnet-coverage` без изменения проектов:
+
+```bash
+dotnet tool install -g dotnet-coverage
+dotnet-coverage collect -f cobertura -o coverage.xml tests/LeaseCore.UnitTests/bin/Debug/net10.0/LeaseCore.UnitTests
+```
+
+Так же для архитектурных и интеграционных тестов, затем `dotnet-coverage merge -f cobertura -o all.xml *.xml`.
 
 ## Структура
 
@@ -104,7 +141,8 @@ src/
   LeaseCore.SharedKernel/   Money, IUnitScoped, роли
   LeaseCore.Formulas/       движок формул на NCalc: закрытый список функций, decimal, проверка формул
   LeaseCore.Documents/      шаблоны docx: поиск и проверка тегов, заполнение, таблицы и QR
+  LeaseCore.DemoSeed/       демо-данные сценариев E1–E7 через API (ресурс Aspire demo-seed)
   Modules/<Module>/         Parties, Reference, Catalog, Products, Origination, Contracts, Billing, Search
 deploy/keycloak/            realm для разработки и тестов
-docs/                       ТЗ, чеклист требований, лог метрик
+docs/                       ТЗ, чеклист требований, лог метрик, итоговый отчёт, демо-скрипт
 ```
