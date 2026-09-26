@@ -1,3 +1,4 @@
+using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Infrastructure.Files;
 
 namespace LeaseCore.Origination.Domain;
@@ -7,8 +8,12 @@ namespace LeaseCore.Origination.Domain;
 /// through the application, so the application's visibility (ORG-4) applies to it. It becomes part of the
 /// document when a save links it (APP-3); a save drops the files the document no longer links.
 /// </summary>
-public sealed class ApplicationFile
+public sealed class ApplicationFile : IAuditedPart
 {
+    Type IAuditedPart.AuditRootType => typeof(Application);
+
+    long IAuditedPart.AuditRootId => ApplicationId;
+
     private ApplicationFile()
     {
     }

@@ -1,4 +1,5 @@
 using System.Reflection;
+using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using Microsoft.EntityFrameworkCore;
@@ -58,6 +59,29 @@ public sealed class PersistenceTests
             .ToList();
 
         Assert.True(violations.Count == 0, $"No visibility filter (ORG-5): {string.Join(", ", violations)}");
+    }
+
+    [Fact]
+    public void Records_of_unit_owned_aggregates_name_their_root_for_the_audit()
+    {
+        // CMN-3: a record that points at a unit-owned aggregate (ContractId, PartyId…) would otherwise land in the journal
+        // with no owner unit, visible to every branch.
+        var violations = DbContextTypes
+            .Select(CreateModel)
+            .SelectMany(model =>
+            {
+                var roots = model.GetEntityTypes().Where(e => typeof(IUnitScoped).IsAssignableFrom(e.ClrType)).Select(e => e.ClrType.Name + "Id").ToHashSet();
+                return model.GetEntityTypes().Where(e =>
+                    AuditInterceptor.IsAudited(e)
+                    && !e.IsOwned()
+                    && !typeof(IUnitScoped).IsAssignableFrom(e.ClrType)
+                    && !typeof(IAuditedPart).IsAssignableFrom(e.ClrType)
+                    && e.GetProperties().Any(p => roots.Contains(p.Name)));
+            })
+            .Select(e => e.ClrType.FullName)
+            .ToList();
+
+        Assert.True(violations.Count == 0, $"Implement IAuditedPart or mark [NotAudited] (CMN-3): {string.Join(", ", violations)}");
     }
 
     private static Microsoft.EntityFrameworkCore.Metadata.IModel CreateModel(Type contextType)

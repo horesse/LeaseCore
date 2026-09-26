@@ -1,0 +1,94 @@
+using System.Net;
+using LeaseCore.Contracts.Domain;
+using LeaseCore.Contracts.Endpoints;
+using LeaseCore.Infrastructure.Auditing;
+using LeaseCore.Infrastructure.Web;
+using LeaseCore.Parties.Endpoints;
+using LeaseCore.SharedKernel.Masking;
+
+namespace LeaseCore.Api.IntegrationTests;
+
+/// <summary>CMN-3: who, when, what and the correlation id of every change, in the transaction of the change.</summary>
+public sealed class AuditTests(ApiFixture api)
+{
+    [Fact]
+    public async Task Contract_history_names_who_changed_what_and_the_request_it_came_from()
+    {
+        var setup = await ApplicationCatalog.ArrangeAsync(api);
+        await setup.ApproveClientAsync(api);
+        var application = await setup.ApproveApplicationAsync(api);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        using var gomel = await api.CreateClientAsync("gomel1.manager");
+        var contract = await manager.PostJson("/api/contracts", new ConcludeContractRequest(application.Id, null)).Read<ContractDto>();
+
+        var activate = await manager.PostJson($"/api/contracts/{contract.Id}/activate", new ContractActionRequest(contract.SignedOn, "Акт №1"));
+        var trace = Assert.Single(activate.EnsureSuccessStatusCode().Headers.GetValues(Correlation.Header));
+
+        var history = await manager.GetJson<List<AuditEntryDto>>($"/api/contracts/{contract.Id}/audit");
+        var hidden = await gomel.GetAsync($"/api/contracts/{contract.Id}/audit", TestContext.Current.CancellationToken);
+
+        var concluded = Assert.Single(history, e => e is { Entity: "contracts.Contract", Action: AuditAction.Added });
+        Assert.Equal("Менеджер Минск-1", concluded.UserName);
+        Assert.Contains(concluded.Changes, c => c.Field == "Number" && c.New == contract.Number);
+        Assert.Contains(history, e => e is { Entity: "contracts.Revision", Action: AuditAction.Added } && e.RootId == contract.Id);
+
+        var activated = Assert.Single(history, e => e is { Entity: "contracts.Contract", Action: AuditAction.Modified } && e.CorrelationId == trace);
+        var status = Assert.Single(activated.Changes, c => c.Field == nameof(Contract.Status));
+        Assert.Equal((nameof(ContractStatus.Signed), nameof(ContractStatus.Active)), (status.Old, status.New));
+        Assert.True(activated.OccurredAt > concluded.OccurredAt);
+        Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+    }
+
+    [Fact]
+    public async Task Journal_hides_other_branches_and_masks_sensitive_fields_without_pii_read()
+    {
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        using var owner = await api.CreateClientAsync("product.owner");
+        using var gomel = await api.CreateClientAsync("gomel1.manager");
+        var request = PartyVisibilityTests.NewPerson(out _);
+        var party = await manager.PostJson("/api/parties", request).Read<PartyDto>();
+        var document = "MP" + TestJson.Unique(7);
+        (await manager.PutJson($"/api/parties/{party.Id}", request with { Person = request.Person! with { DocumentNumber = document } }))
+            .EnsureSuccessStatusCode();
+
+        var url = $"/api/audit?entity=parties.Party&entityId={party.Id}";
+        var readable = await manager.GetJson<AuditPage>(url);
+        var masked = await owner.GetJson<AuditPage>(url);
+        var otherBranch = await gomel.GetJson<AuditPage>(url);
+
+        var change = Assert.Single(readable.Items.Single(e => e.Action == AuditAction.Modified).Changes, c => c.Field == "Person.DocumentNumber");
+        Assert.Equal((request.Person!.DocumentNumber, document), (change.Old, change.New));
+        var hiddenChange = Assert.Single(masked.Items.Single(e => e.Action == AuditAction.Modified).Changes, c => c.Field == "Person.DocumentNumber");
+        Assert.Equal(Mask.Apply(document, MaskMode.Partial), hiddenChange.New);
+        Assert.Equal(2, readable.Total);
+        Assert.Empty(otherBranch.Items);
+    }
+
+    [Fact]
+    public async Task A_rejected_change_leaves_nothing_in_the_journal()
+    {
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        var person = PartyVisibilityTests.NewPerson(out _);
+        var created = (await manager.PostJson("/api/parties", person)).EnsureSuccessStatusCode();
+        var saved = await manager.GetJson<AuditPage>($"/api/audit?correlationId={Assert.Single(created.Headers.GetValues(Correlation.Header))}");
+
+        // The same document again: the unique index refuses the insert, so the audit row of that save must roll back too.
+        var response = await manager.PostJson("/api/parties", person);
+        var trace = Assert.Single(response.Headers.GetValues(Correlation.Header));
+        var journal = await manager.GetJson<AuditPage>($"/api/audit?correlationId={trace}");
+
+        Assert.Equal(AuditAction.Added, Assert.Single(saved.Items, e => e.Entity == "parties.Party").Action);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Empty(journal.Items);
+    }
+
+    [Fact]
+    public async Task Partner_has_no_access_to_the_journal()
+    {
+        using var partner = await api.CreateClientAsync("agent.partner");
+
+        var response = await partner.GetAsync("/api/audit", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+}

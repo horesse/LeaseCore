@@ -1,3 +1,4 @@
+using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Products.Contracts;
 
 namespace LeaseCore.Contracts.Printing;
@@ -7,8 +8,12 @@ namespace LeaseCore.Contracts.Printing;
 /// «Документы» tab shows what was handed out, from which revision and template, by whom. The contract owns it: it is
 /// read through the contract, so the contract's visibility applies (ORG-4).
 /// </summary>
-public sealed class PrintedDocument
+public sealed class PrintedDocument : IAuditedPart
 {
+    Type IAuditedPart.AuditRootType => typeof(Domain.Contract);
+
+    long IAuditedPart.AuditRootId => ContractId;
+
     private PrintedDocument()
     {
     }

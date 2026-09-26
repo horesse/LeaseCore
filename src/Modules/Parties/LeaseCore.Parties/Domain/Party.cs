@@ -1,5 +1,6 @@
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.SharedKernel.Errors;
+using LeaseCore.SharedKernel.Masking;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeaseCore.Parties.Domain;
@@ -41,6 +42,7 @@ public sealed class Party : IPartnerVisible
     public List<BankAccount> BankAccounts { get; private set; } = [];
 
     /// <summary>PER-6: the latest compliance decision; its history is the list of <see cref="ComplianceDecision"/>.</summary>
+    [Sensitive(MaskMode.Full)]
     public ComplianceStatus Compliance { get; private set; } = ComplianceStatus.NotChecked;
 
     /// <summary>ORG-8: the agents (partner parties) who brought the client in and therefore see it.</summary>

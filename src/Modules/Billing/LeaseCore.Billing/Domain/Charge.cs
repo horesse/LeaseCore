@@ -1,3 +1,5 @@
+using LeaseCore.Infrastructure.Auditing;
+
 namespace LeaseCore.Billing.Domain;
 
 /// <summary>PAY-1 kinds of charges.</summary>
@@ -17,6 +19,7 @@ public enum ChargeKind
 /// the ledger no longer yields a penalty, the charge is annulled (<see cref="CancelledAt"/>), and a new revision will
 /// annul the scheduled charges after its effective date the same way (PAY-6).
 /// </summary>
+[NotAudited("Derived by the system from signed revisions and the ledger; the revision and the payment are audited.")]
 public sealed class Charge
 {
     private Charge()

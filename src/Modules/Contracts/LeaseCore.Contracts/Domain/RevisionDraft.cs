@@ -1,4 +1,5 @@
 using LeaseCore.Contracts.Contracts;
+using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.SharedKernel.Errors;
 
 namespace LeaseCore.Contracts.Domain;
@@ -25,8 +26,12 @@ public sealed record DraftPayload(DateOnly SignedOn, DateOnly EffectiveFrom, str
 /// rollback saves an old version's payload as a new one. A contract has at most one open draft. Signing turns the
 /// latest version into revision <see cref="Number"/>; a signed or discarded draft keeps its versions.
 /// </summary>
-public sealed class RevisionDraft
+public sealed class RevisionDraft : IAuditedPart
 {
+    Type IAuditedPart.AuditRootType => typeof(Contract);
+
+    long IAuditedPart.AuditRootId => ContractId;
+
     private RevisionDraft()
     {
     }
@@ -128,6 +133,7 @@ public sealed class RevisionDraft
 }
 
 /// <summary>CTR-6: one saved state of a draft (<c>revision_draft_versions</c>). Never changes.</summary>
+[NotAudited("A version log itself; saving one changes its draft, which is audited.")]
 public sealed class RevisionDraftVersion
 {
     private RevisionDraftVersion()

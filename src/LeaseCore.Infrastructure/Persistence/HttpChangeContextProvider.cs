@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using Hindsight;
+using LeaseCore.Infrastructure.Web;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,7 +18,7 @@ public sealed class HttpChangeContextProvider(IHttpContextAccessor httpContextAc
         {
             ChangedBy = user?.FindFirst("sub")?.Value ?? SystemUser,
             ChangedByName = user?.FindFirst("preferred_username")?.Value,
-            CorrelationId = Activity.Current?.TraceId.ToString() ?? httpContextAccessor.HttpContext?.TraceIdentifier,
+            CorrelationId = Correlation.Current(httpContextAccessor.HttpContext),
         };
     }
 }

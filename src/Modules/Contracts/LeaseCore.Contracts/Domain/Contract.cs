@@ -1,6 +1,7 @@
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.SharedKernel.Errors;
+using LeaseCore.SharedKernel.Masking;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeaseCore.Contracts.Domain;
@@ -79,6 +80,7 @@ public sealed class Contract : IPartnerVisible
     public DateOnly? ClosedOn { get; private set; }
 
     /// <summary>CTR-7, PER-6: the client's compliance status, kept up to date by <see cref="ClientComplianceChanged"/>.</summary>
+    [Sensitive(MaskMode.Full)]
     public ClientComplianceStatus Compliance { get; private set; }
 
     public DateTimeOffset ComplianceChangedAt { get; private set; }

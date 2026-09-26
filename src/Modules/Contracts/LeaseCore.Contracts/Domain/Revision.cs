@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LeaseCore.Contracts.Contracts;
+using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.Products.Contracts;
 
@@ -38,8 +39,12 @@ public enum RevisionKind
 /// learned of it and <see cref="EffectiveFrom"/> the date it applies from (CTR-4); the schedule belongs to the
 /// revision (SCH-4).
 /// </summary>
-public sealed class Revision
+public sealed class Revision : IAuditedPart
 {
+    Type IAuditedPart.AuditRootType => typeof(Contract);
+
+    long IAuditedPart.AuditRootId => ContractId;
+
     private Revision()
     {
     }

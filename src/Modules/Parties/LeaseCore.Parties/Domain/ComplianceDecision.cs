@@ -1,3 +1,6 @@
+using LeaseCore.Infrastructure.Auditing;
+using LeaseCore.SharedKernel.Masking;
+
 namespace LeaseCore.Parties.Domain;
 
 /// <summary>PER-6: the client's compliance (KYC/AML) status. It is the client's, not an application's or a contract's.</summary>
@@ -13,8 +16,12 @@ public enum ComplianceStatus
 /// PER-6: one decision of a compliance officer on a client. Decisions are only added, never changed: the list is
 /// the history of the status, and the party keeps the latest one as its <see cref="Party.Compliance"/>.
 /// </summary>
-public sealed class ComplianceDecision
+public sealed class ComplianceDecision : IAuditedPart
 {
+    Type IAuditedPart.AuditRootType => typeof(Party);
+
+    long IAuditedPart.AuditRootId => PartyId;
+
     private ComplianceDecision()
     {
     }
@@ -23,8 +30,10 @@ public sealed class ComplianceDecision
 
     public long PartyId { get; private set; }
 
+    [Sensitive(MaskMode.Full)]
     public ComplianceStatus Status { get; private set; }
 
+    [Sensitive(MaskMode.Full)]
     public string? Comment { get; private set; }
 
     public DateTimeOffset DecidedAt { get; private set; }

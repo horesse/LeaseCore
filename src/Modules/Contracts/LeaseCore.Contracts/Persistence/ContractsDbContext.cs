@@ -1,5 +1,6 @@
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Printing;
+using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using Microsoft.EntityFrameworkCore;
@@ -139,6 +140,7 @@ public sealed class ContractsDbContext(DbContextOptions<ContractsDbContext> opti
 }
 
 /// <summary>CTR-2: the last number taken under a counter key, see <see cref="ContractsDbContext.NextNumberAsync"/>.</summary>
+[NotAudited("A number counter; the contract that took the number is audited.")]
 public sealed class ContractNumberCounter
 {
     public string Key { get; set; } = null!;
