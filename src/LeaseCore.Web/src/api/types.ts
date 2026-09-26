@@ -614,14 +614,90 @@ export interface ContractStatusChange {
     comment: string | null;
 }
 
+/** CTR-3: the first contract and the kinds of supplementary agreement. */
+export type RevisionKind = "Initial" | "Restructuring" | "Details" | "ItemReplacement" | "Participants" | "EarlyBuyout" | "Termination";
+
+/** CTR-4: signedOn is the date on the paper, signedAt when we learned of it, effectiveFrom may be in the past. */
 export interface RevisionSummary {
     id: number;
     number: number;
-    kind: "Initial";
+    kind: RevisionKind;
+    kindName: string;
     signedOn: string;
     signedAt: string;
     effectiveFrom: string;
     signedByName: string | null;
+    basis: string | null;
+}
+
+/** CTR-6: the open draft of a supplementary agreement, as the contract card shows it. */
+export interface DraftSummary {
+    number: number;
+    kind: RevisionKind;
+    kindName: string;
+    version: number;
+    createdAt: string;
+    createdByName: string | null;
+}
+
+/** CTR-3: groups of fields; a kind of agreement changes only its own. */
+export type FieldGroup = "Revision" | "Terms" | "Items" | "Participants" | "Details";
+
+/** CTR-6: one field changed between two states of a revision, with its Russian name. */
+export interface FieldChange {
+    path: string;
+    group: FieldGroup;
+    label: string;
+    old: string | null;
+    new: string | null;
+    sensitive: boolean;
+}
+
+export interface DraftVersion {
+    number: number;
+    createdAt: string;
+    createdByName: string | null;
+    restoredFrom: number | null;
+}
+
+export interface Draft {
+    id: number;
+    number: number;
+    kind: RevisionKind;
+    kindName: string;
+    editable: FieldGroup[];
+    version: number;
+    createdAt: string;
+    createdByName: string | null;
+    base: RevisionSummary;
+    signedOn: string;
+    effectiveFrom: string;
+    basis: string | null;
+    snapshot: RevisionSnapshot;
+    schedule: PaymentSchedule;
+    changes: FieldChange[];
+    versions: DraftVersion[];
+    problems: string[];
+}
+
+/** CTR-6: a save of the draft form; a part left out keeps what the latest version has. */
+export interface DraftInput {
+    signedOn: string;
+    effectiveFrom: string;
+    basis: string | null;
+    terms?: { termMonths: number; scheduleType: ScheduleType; paymentDay: number; buyoutPercent: number; seasonalCoefficients: number[] | null; rates: number[] };
+    items?: { index: number; values: Record<string, unknown> }[];
+    participants?: { role: ParticipantRole; partyId: number }[];
+    refreshClient?: boolean;
+}
+
+/** CTR-5: the contract on a date, as known now or on another date. */
+export interface ContractAsOf {
+    on: string;
+    knownOn: string | null;
+    revision: RevisionSummary | null;
+    snapshot: RevisionSnapshot | null;
+    schedule: PaymentSchedule | null;
 }
 
 export interface PartySnapshot {
@@ -651,6 +727,7 @@ export interface CharacteristicValue {
     dictionaryCode: string | null;
     value: unknown;
     display: string | null;
+    sensitive?: boolean;
 }
 
 export interface ItemSnapshot {
@@ -663,6 +740,7 @@ export interface ItemSnapshot {
     cost: number;
     supplierId: number | null;
     characteristics: CharacteristicValue[];
+    values: Record<string, unknown>;
     rate: EvaluatedFormula;
     minAdvance: EvaluatedFormula;
     commission: EvaluatedFormula;
@@ -720,6 +798,7 @@ export interface Contract {
     snapshot: RevisionSnapshot;
     schedule: PaymentSchedule;
     revisions: RevisionSummary[];
+    draft: DraftSummary | null;
     concludedAt: string;
     concludedByName: string | null;
     ownerUnitId: number;

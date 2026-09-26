@@ -174,6 +174,32 @@ public sealed class Contract : IPartnerVisible
         Close(ContractStatus.Terminated, [ContractStatus.Signed, ContractStatus.Active], on, reason, actor, now, today);
     }
 
+    /// <summary>
+    /// CTR-3: a supplementary agreement was signed. The register fields follow its snapshot (the client's name, the
+    /// term) and a new agent joins the partners who see the contract (ORG-8); a termination also terminates the contract on its
+    /// effective date (CTR-7) with the ground as the reason.
+    /// </summary>
+    public void Follow(Revision revision, Actor actor, DateTimeOffset now, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(revision);
+        var snapshot = revision.Snapshot;
+        ClientName = snapshot.Client.Party.DisplayName;
+        TermMonths = snapshot.Terms.TermMonths;
+        PartnerIds = PartnerIds
+            .Concat(snapshot.Participants.Where(p => p.Role == "Agent").Select(p => p.Card.Party.Id))
+            .Distinct()
+            .Order()
+            .ToArray();
+        if (revision.Kind == RevisionKind.Termination)
+        {
+            Terminate(revision.EffectiveFrom, $"Допсоглашение (редакция {revision.Number}): {revision.Basis}", actor, now, today);
+        }
+        else
+        {
+            Version++;
+        }
+    }
+
     /// <summary>PER-6: the client's compliance status changed; an older decision never overwrites a newer one.</summary>
     public bool FollowCompliance(ClientComplianceStatus status, DateTimeOffset decidedAt)
     {

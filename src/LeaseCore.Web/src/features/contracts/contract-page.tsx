@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { AlertCircle, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import type { Contract, ContractChange, ContractStatus, EvaluatedFormula, ItemSnapshot, PartyCard } from "@/api/types";
+import type { Contract, ContractChange, ContractStatus, EvaluatedFormula, ItemSnapshot, PartyCard, RevisionKind } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -24,6 +24,7 @@ import { ContractDocuments } from "@/features/documents/contract-documents";
 import { ContractPayments } from "@/features/billing/contract-payments";
 import { ContractStatusBadge } from "./contracts-page";
 import { contractStatusLabels, useContract, useContractAction, useContractChanges, type ContractAction } from "./api";
+import { agreementKinds, useContractAsOf, useDraftMutations } from "./revisions-api";
 
 export type ContractTab = "terms" | "schedule" | "payments" | "revisions" | "documents" | "history";
 
@@ -87,7 +88,10 @@ function ContractView({ contract }: { contract: Contract }) {
                         </Link>
                     </div>
                 </div>
-                <Actions contract={contract} />
+                <div className="flex shrink-0 items-center gap-2">
+                    <Actions contract={contract} />
+                    <AgreementButton contract={contract} />
+                </div>
             </div>
             <nav className="mt-4 flex gap-1 border-b px-8" aria-label="Разделы договора">
                 {visibleTabs.map((t) => (
@@ -330,35 +334,202 @@ function Formulas({ items, pick }: { items: ItemSnapshot[]; pick: (item: ItemSna
     );
 }
 
+/** CTR-3–5: the revisions with both dates, and the contract on a date as known now or on another date. */
 function RevisionsTab({ contract }: { contract: Contract }) {
+    const latest = [...contract.revisions].sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : a.effectiveFrom > b.effectiveFrom ? -1 : a.signedAt < b.signedAt ? 1 : -1))[0];
     return (
-        <Table aria-label="Редакции" className="max-w-[900px]">
-            <TableHeader>
-                <TableRow>
-                    <TableHead className="w-24">Редакция</TableHead>
-                    <TableHead>Вид</TableHead>
-                    <TableHead className="w-32">Подписана</TableHead>
-                    <TableHead className="w-32">Действует с</TableHead>
-                    <TableHead className="w-44">Записана</TableHead>
-                    <TableHead>Кем</TableHead>
-                </TableRow>
-            </TableHeader>
-            <TableBody>
-                {contract.revisions.map((r) => (
-                    <TableRow key={r.id}>
-                        <TableCell>
-                            {r.number}
-                            {r.id === contract.revision.id && <span className="ml-2 text-xs text-muted-foreground">действующая</span>}
-                        </TableCell>
-                        <TableCell>{r.kind === "Initial" ? "Договор" : r.kind}</TableCell>
-                        <TableCell className="tabular">{formatDate(r.signedOn)}</TableCell>
-                        <TableCell className="tabular">{formatDate(r.effectiveFrom)}</TableCell>
-                        <TableCell className="tabular">{formatMoment(r.signedAt)}</TableCell>
-                        <TableCell>{r.signedByName ?? EMPTY}</TableCell>
+        <div className="flex max-w-[1100px] flex-col gap-5">
+            {contract.draft && (
+                <div className="flex items-center gap-3 rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3 text-[13px] text-yellow-900" data-testid="draft-note">
+                    <span className="grow">
+                        Черновик редакции {contract.draft.number}: {contract.draft.kindName.toLowerCase()}, версия {contract.draft.version}, начат {formatMoment(contract.draft.createdAt)}
+                        {contract.draft.createdByName ? `, ${contract.draft.createdByName}` : ""}.
+                    </span>
+                    <Link to="/contracts/$contractId/draft" params={{ contractId: String(contract.id) }} className="font-medium underline">
+                        Открыть черновик
+                    </Link>
+                </div>
+            )}
+            <Table aria-label="Редакции">
+                <TableHeader>
+                    <TableRow>
+                        <TableHead className="w-24">Редакция</TableHead>
+                        <TableHead>Вид</TableHead>
+                        <TableHead className="w-32">Подписана</TableHead>
+                        <TableHead className="w-32">Действует с</TableHead>
+                        <TableHead className="w-44">Записана</TableHead>
+                        <TableHead>Кем</TableHead>
+                        <TableHead>Основание</TableHead>
                     </TableRow>
-                ))}
-            </TableBody>
-        </Table>
+                </TableHeader>
+                <TableBody>
+                    {contract.revisions.map((r) => (
+                        <TableRow key={r.id} data-testid={`revision-${r.number}`}>
+                            <TableCell>
+                                {r.number}
+                                {r.id === contract.revision.id && <span className="ml-2 text-xs text-muted-foreground">действует</span>}
+                                {r.id !== contract.revision.id && r.id === latest?.id && <span className="ml-2 text-xs text-muted-foreground">с {formatDate(r.effectiveFrom)}</span>}
+                            </TableCell>
+                            <TableCell>{r.kindName}</TableCell>
+                            <TableCell className="tabular">{formatDate(r.signedOn)}</TableCell>
+                            <TableCell className="tabular">
+                                {formatDate(r.effectiveFrom)}
+                                {r.effectiveFrom < r.signedOn && <span className="ml-1.5 text-xs text-amber-700">задним числом</span>}
+                            </TableCell>
+                            <TableCell className="tabular">{formatMoment(r.signedAt)}</TableCell>
+                            <TableCell>{r.signedByName ?? EMPTY}</TableCell>
+                            <TableCell className="max-w-[260px] truncate" title={r.basis ?? undefined}>
+                                {r.basis ?? EMPTY}
+                            </TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+            <AsOfPanel contract={contract} />
+        </div>
+    );
+}
+
+/** CTR-5: «договор на дату D» and «договор на дату D, как мы знали на дату K». */
+function AsOfPanel({ contract }: { contract: Contract }) {
+    const [on, setOn] = React.useState<string | null>(today());
+    const [known, setKnown] = React.useState<string | null>(null);
+    const [asKnown, setAsKnown] = React.useState(false);
+    const result = useContractAsOf(contract.id, on, asKnown ? known : null);
+    const [showSchedule, setShowSchedule] = React.useState(false);
+    const data = result.data;
+
+    return (
+        <section aria-label="Договор на дату" className="flex flex-col gap-4 rounded-xl border p-5">
+            <h2 className="text-[15px] font-semibold">Договор на дату</h2>
+            <div className="flex flex-wrap items-end gap-4">
+                <div className="flex w-40 flex-col gap-2">
+                    <Label htmlFor="as-of-on">На дату</Label>
+                    <DateInput id="as-of-on" value={on} onValueChange={setOn} />
+                </div>
+                <label className="flex h-9 items-center gap-2 text-sm">
+                    <Switch checked={asKnown} onCheckedChange={(v) => { setAsKnown(v); if (v && !known) setKnown(on); }} aria-label="Как мы знали на дату" />
+                    как мы знали на дату
+                </label>
+                {asKnown && (
+                    <div className="flex w-40 flex-col gap-2">
+                        <Label htmlFor="as-of-known">Знали на</Label>
+                        <DateInput id="as-of-known" value={known} onValueChange={setKnown} />
+                    </div>
+                )}
+            </div>
+            <ErrorBanner error={result.error} />
+            {data && (
+                <div className="flex flex-col gap-3 text-sm" data-testid="as-of-result">
+                    {data.revision === null || data.snapshot === null || data.schedule === null ? (
+                        <p className="text-muted-foreground">
+                            На {formatDate(data.on)} договор ещё не действовал{data.knownOn ? ` (по тому, что знали на ${formatDate(data.knownOn)})` : ""}.
+                        </p>
+                    ) : (
+                        <>
+                            <p>
+                                На {formatDate(data.on)}
+                                {data.knownOn ? `, как знали на ${formatDate(data.knownOn)},` : ""} действует{" "}
+                                <b className="font-medium" data-testid="as-of-revision">
+                                    редакция {data.revision.number}
+                                </b>{" "}
+                                ({data.revision.kindName.toLowerCase()}, подписана {formatDate(data.revision.signedOn)}, действует с {formatDate(data.revision.effectiveFrom)}, записана{" "}
+                                {formatMoment(data.revision.signedAt)}).
+                            </p>
+                            <Facts>
+                                <Fact label="Срок и график">
+                                    {data.snapshot.terms.termMonths} мес. · {scheduleTypeLabels[data.snapshot.terms.scheduleType].toLowerCase()} · день платежа {data.snapshot.terms.paymentDay}
+                                </Fact>
+                                <Fact label="Лизингополучатель">{data.snapshot.client.party.displayName}</Fact>
+                                <Fact label="Следующий платёж после даты">
+                                    {(() => {
+                                        const next = data.schedule.lines.find((l) => l.kind !== "Advance" && l.date > data.on);
+                                        return next ? `${formatMoney(next.total)} ${data.schedule.currency} · ${formatDate(next.date)}` : EMPTY;
+                                    })()}
+                                </Fact>
+                            </Facts>
+                            <Button variant="outline" size="sm" className="self-start" onClick={() => setShowSchedule((s) => !s)}>
+                                {showSchedule ? "Скрыть график" : "Показать график редакции"}
+                            </Button>
+                            {showSchedule && (
+                                <ScheduleLines
+                                    schedule={data.schedule}
+                                    items={data.snapshot.items.length}
+                                    seasonalCoefficients={data.snapshot.terms.scheduleType === "Seasonal" ? data.snapshot.terms.seasonalCoefficients : null}
+                                />
+                            )}
+                        </>
+                    )}
+                </div>
+            )}
+        </section>
+    );
+}
+
+/** CTR-3, CTR-6: a new supplementary agreement starts as a draft of the chosen kind; an open draft is opened instead. */
+function AgreementButton({ contract }: { contract: Contract }) {
+    const { has } = useSession();
+    const navigate = useNavigate();
+    const { open } = useDraftMutations(contract.id);
+    const [choosing, setChoosing] = React.useState(false);
+    const [kind, setKind] = React.useState<RevisionKind>("Restructuring");
+    const closed = ["Completed", "Terminated", "BoughtOut"].includes(contract.status);
+    const go = () => void navigate({ to: "/contracts/$contractId/draft", params: { contractId: String(contract.id) } });
+
+    if (contract.draft) {
+        return (
+            <Button variant="outline" onClick={go} data-testid="open-draft">
+                Черновик редакции {contract.draft.number}
+            </Button>
+        );
+    }
+    if (!has(Roles.DealManager) || closed) return null;
+
+    const start = async () => {
+        try {
+            await open.mutateAsync(kind);
+            setChoosing(false);
+            go();
+        } catch {
+            // shown in the dialog
+        }
+    };
+
+    return (
+        <>
+            <Button onClick={() => { open.reset(); setChoosing(true); }}>Новое допсоглашение</Button>
+            <Dialog open={choosing} onOpenChange={setChoosing}>
+                <DialogContent className="max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Новое допсоглашение</DialogTitle>
+                        <DialogDescription>Вид определяет, какие поля можно менять. Черновик сохраняется версиями, подписывается отдельно.</DialogDescription>
+                    </DialogHeader>
+                    <ErrorBanner error={open.error} />
+                    <div role="radiogroup" aria-label="Вид допсоглашения" className="flex flex-col gap-1.5">
+                        {agreementKinds.map((k) => (
+                            <label
+                                key={k.kind}
+                                className={cn("flex cursor-pointer gap-3 rounded-lg border px-3.5 py-2.5", kind === k.kind ? "border-foreground bg-zinc-50" : "hover:bg-zinc-50")}
+                            >
+                                <input type="radio" name="agreement-kind" value={k.kind} checked={kind === k.kind} onChange={() => setKind(k.kind)} className="mt-1 accent-zinc-900" />
+                                <span className="flex flex-col gap-0.5">
+                                    <span className="text-sm font-medium">{k.label}</span>
+                                    <span className="text-[13px] text-muted-foreground">{k.description}</span>
+                                </span>
+                            </label>
+                        ))}
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setChoosing(false)}>
+                            Отмена
+                        </Button>
+                        <Button disabled={open.isPending} onClick={() => void start()}>
+                            Создать черновик
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </>
     );
 }
 
@@ -441,9 +612,9 @@ function Actions({ contract }: { contract: Contract }) {
     };
 
     return (
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex items-center gap-2">
             {available.map((a) => (
-                <Button key={a} variant={a === "terminate" ? "ghost" : a === available[0] ? "default" : "outline"} onClick={() => start(a)}>
+                <Button key={a} variant={a === "terminate" ? "ghost" : "outline"} onClick={() => start(a)}>
                     {actions[a].label}
                 </Button>
             ))}

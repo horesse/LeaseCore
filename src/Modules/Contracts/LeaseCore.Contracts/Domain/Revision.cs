@@ -5,10 +5,31 @@ using LeaseCore.Products.Contracts;
 
 namespace LeaseCore.Contracts.Domain;
 
-/// <summary>CTR-3 revision kinds. Day 8 makes only the first one; supplementary agreements come with CTR-3.</summary>
+/// <summary>
+/// CTR-3 revision kinds: the first contract and the kinds of supplementary agreement. The kind decides which fields
+/// the agreement may change (<see cref="Revisions.RevisionKinds"/>).
+/// </summary>
 public enum RevisionKind
 {
     Initial = 1,
+
+    /// <summary>Изменение графика (реструктуризация): term, schedule type, payment day, buyout, rates.</summary>
+    Restructuring,
+
+    /// <summary>Смена реквизитов: the client's details, taken from its card.</summary>
+    Details,
+
+    /// <summary>Замена предмета: the characteristics of the items, at the same cost.</summary>
+    ItemReplacement,
+
+    /// <summary>Изменение участников: guarantors, co-lessees, agents.</summary>
+    Participants,
+
+    /// <summary>Досрочный выкуп: the remaining cost is due at once on the effective date.</summary>
+    EarlyBuyout,
+
+    /// <summary>Расторжение: no payments after the effective date; the contract is terminated.</summary>
+    Termination,
 }
 
 /// <summary>
@@ -48,6 +69,12 @@ public sealed class Revision
 
     public string? SignedByName { get; private set; }
 
+    /// <summary>CTR-3: the ground of a supplementary agreement (the client's letter, the reason for termination).</summary>
+    public string? Basis { get; private set; }
+
+    /// <summary>CTR-6: the draft the revision was signed from; <c>null</c> for the first one.</summary>
+    public long? DraftId { get; private set; }
+
     /// <summary>CTR-1: the first revision, effective from the signing date.</summary>
     public static Revision Initial(Contract contract, RevisionSnapshot snapshot, PaymentSchedule schedule, DateOnly signedOn, Actor actor, DateTimeOffset now) => new()
     {
@@ -61,6 +88,27 @@ public sealed class Revision
         Schedule = schedule,
         SignedBy = actor.Subject,
         SignedByName = actor.Name,
+    };
+
+    /// <summary>
+    /// CTR-3, CTR-4: a supplementary agreement signed from a draft. <paramref name="now"/> is when we learned of it,
+    /// <paramref name="effectiveFrom"/> may be in the past.
+    /// </summary>
+    public static Revision Supplementary(
+        RevisionDraft draft, DraftPayload payload, Actor actor, DateTimeOffset now) => new()
+    {
+        ContractId = draft.ContractId,
+        Number = draft.Number,
+        Kind = draft.Kind,
+        SignedOn = payload.SignedOn,
+        SignedAt = now,
+        EffectiveFrom = payload.EffectiveFrom,
+        Snapshot = payload.Snapshot,
+        Schedule = payload.Schedule,
+        SignedBy = actor.Subject,
+        SignedByName = actor.Name,
+        Basis = payload.Basis,
+        DraftId = draft.Id,
     };
 }
 

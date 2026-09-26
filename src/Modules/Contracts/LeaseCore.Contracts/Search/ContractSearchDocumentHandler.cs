@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Persistence;
+using LeaseCore.Contracts.Revisions;
 using LeaseCore.SharedKernel.Scoping;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,7 +26,7 @@ public static class ContractSearchDocumentHandler
             .ToLookup(r => r.ContractId);
         return new ContractSearchDocuments(page
             .OrderBy(c => c.Id)
-            .Select(c => ToDocument(c, revisions[c.Id].OrderByDescending(r => r.EffectiveFrom).ThenByDescending(r => r.SignedAt).First()))
+            .Select(c => ToDocument(c, RevisionTimeline.Latest([.. revisions[c.Id]])))
             .ToList());
     }
 

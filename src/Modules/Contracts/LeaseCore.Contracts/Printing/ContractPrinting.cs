@@ -1,6 +1,7 @@
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Persistence;
+using LeaseCore.Contracts.Revisions;
 using LeaseCore.Documents;
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.Products.Contracts;
@@ -122,12 +123,12 @@ public sealed class ContractPrinting(ContractsDbContext db, IMessageBus bus, IFi
         return printed;
     }
 
-    /// <summary>The contract from its first revision, a supplementary agreement from the latest later one, the schedule in force.</summary>
+    /// <summary>The contract from its first revision, a supplementary agreement from the latest later one, the latest schedule (SCH-4: it keeps the lines before its effective date).</summary>
     private static Revision? RevisionFor(DocumentType type, IReadOnlyList<Revision> revisions) => type switch
     {
         DocumentType.Contract => revisions.MinBy(r => r.Number),
         DocumentType.SupplementaryAgreement => revisions.Where(r => r.Kind != RevisionKind.Initial).MaxBy(r => r.Number),
-        _ => revisions.OrderByDescending(r => r.EffectiveFrom).ThenByDescending(r => r.SignedAt).FirstOrDefault(),
+        _ => revisions.Count == 0 ? null : RevisionTimeline.Latest(revisions),
     };
 
     private async Task<DocumentTemplateRef?> TemplateAsync(Contract contract, DocumentType type, Revision revision, CancellationToken ct)
