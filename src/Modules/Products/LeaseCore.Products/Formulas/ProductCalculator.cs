@@ -15,8 +15,9 @@ public static class ProductCalculator
 {
     public static ProductTermsEvaluation Evaluate(
         string productCode, ProductVersion version, IReadOnlyList<AssetSchemaInfo> schemas, IReadOnlyList<CharacteristicInfo> extraFields,
-        ApplicationTerms terms)
+        ApplicationTerms terms, IReadOnlyList<LookupTable>? tables = null)
     {
+        var lookups = (tables ?? []).ToDictionary(t => t.Code, StringComparer.Ordinal);
         var product = version.Terms;
         var violations = new List<TermsViolation>();
         CheckTerms(product, terms, violations);
@@ -41,9 +42,9 @@ public static class ProductCalculator
             }
 
             var values = ProductVariables.Item(application, item, schemasById.GetValueOrDefault(item.AssetTypeId));
-            var rate = Price("rate", product.Rate, values, terms.Indexes);
-            var minAdvance = Price("minAdvance", product.Advance, values, terms.Indexes);
-            var commission = Price("commission", product.Commission, values, terms.Indexes);
+            var rate = Price("rate", product.Rate, values, terms.Indexes, lookups);
+            var minAdvance = Price("minAdvance", product.Advance, values, terms.Indexes, lookups);
+            var commission = Price("commission", product.Commission, values, terms.Indexes, lookups);
             items.Add(new ItemTerms(i, rate, minAdvance, commission));
 
             foreach (var (name, result) in new[] { ("Ставка", rate), ("Минимальный аванс", minAdvance), ("Комиссия", commission) })
@@ -61,7 +62,7 @@ public static class ProductCalculator
 
             foreach (var rule in version.Rules)
             {
-                if (CheckRule(rule, values) is { } message)
+                if (CheckRule(rule, values, lookups) is { } message)
                 {
                     violations.Add(new TermsViolation(path, message, rule.Code));
                 }
@@ -113,7 +114,8 @@ public static class ProductCalculator
     }
 
     private static EvaluatedFormula Price(
-        string code, Pricing pricing, IReadOnlyDictionary<string, object?> values, IReadOnlyDictionary<string, decimal>? indexes)
+        string code, Pricing pricing, IReadOnlyDictionary<string, object?> values, IReadOnlyDictionary<string, decimal>? indexes,
+        IReadOnlyDictionary<string, LookupTable> tables)
     {
         switch (pricing.Kind)
         {
@@ -123,21 +125,21 @@ public static class ProductCalculator
             case PricingKind.IndexMargin:
                 var expression = $"[index.{pricing.IndexCode}] + {Number(pricing.Value)}";
                 return indexes is not null && indexes.TryGetValue(pricing.IndexCode!, out var index)
-                    ? new EvaluatedFormula(code, expression, index + pricing.Value, null)
+                    ? new EvaluatedFormula(code, expression, index + pricing.Value, null, [new FormulaTrace($"index.{pricing.IndexCode}", Invariant(index))])
                     : new EvaluatedFormula(code, expression, null, $"нет значения индекса «{pricing.IndexCode}» на дату заявления.");
 
             default:
-                var result = FormulaEngine.Evaluate(pricing.Expression ?? string.Empty, values, FormulaType.Decimal);
-                return new EvaluatedFormula(code, pricing.Expression, result.Value as decimal?, result.Error);
+                var result = FormulaEngine.Evaluate(pricing.Expression ?? string.Empty, values, FormulaType.Decimal, tables);
+                return new EvaluatedFormula(code, pricing.Expression, result.Value as decimal?, result.Error, ProductVariables.Trace(result.Inputs));
         }
     }
 
     /// <summary>The rule's message when its condition holds and its constraint does not, else <c>null</c>.</summary>
-    private static string? CheckRule(EligibilityRule rule, IReadOnlyDictionary<string, object?> values)
+    private static string? CheckRule(EligibilityRule rule, IReadOnlyDictionary<string, object?> values, IReadOnlyDictionary<string, LookupTable> tables)
     {
         if (!string.IsNullOrWhiteSpace(rule.Condition))
         {
-            var condition = FormulaEngine.Evaluate(rule.Condition, values, FormulaType.Boolean);
+            var condition = FormulaEngine.Evaluate(rule.Condition, values, FormulaType.Boolean, tables);
             if (!condition.Succeeded)
             {
                 return $"Правило «{rule.Name}»: {condition.Error}";
@@ -149,11 +151,13 @@ public static class ProductCalculator
             }
         }
 
-        var constraint = FormulaEngine.Evaluate(rule.Constraint, values, FormulaType.Boolean);
+        var constraint = FormulaEngine.Evaluate(rule.Constraint, values, FormulaType.Boolean, tables);
         return !constraint.Succeeded
             ? $"Правило «{rule.Name}»: {constraint.Error}"
             : constraint.Value is true ? null : rule.Message;
     }
+
+    private static string Invariant(decimal value) => value.ToString("0.############################", CultureInfo.InvariantCulture);
 
     private static string Number(decimal value) => value.ToString("0.##", CultureInfo.GetCultureInfo("ru-RU"));
 

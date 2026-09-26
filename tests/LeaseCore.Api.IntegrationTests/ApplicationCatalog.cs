@@ -39,7 +39,9 @@ internal sealed record ApplicationCatalog(
 
     /// <param name="advance">The product's minimum advance from the age characteristic's code; a fixed 10% when omitted.</param>
     /// <param name="rate">The product's annual rate; a fixed 12% when omitted.</param>
-    public static async Task<ApplicationCatalog> ArrangeAsync(ApiFixture api, Func<string, Pricing>? advance = null, Pricing? rate = null)
+    /// <param name="rateByColor">The product's rate from the color characteristic's code, when <paramref name="rate"/> is omitted.</param>
+    public static async Task<ApplicationCatalog> ArrangeAsync(
+        ApiFixture api, Func<string, Pricing>? advance = null, Pricing? rate = null, Func<string, Pricing>? rateByColor = null)
     {
         using var admin = await api.CreateClientAsync("hq.admin");
         var suffix = TestJson.Unique(6);
@@ -66,7 +68,7 @@ internal sealed record ApplicationCatalog(
             SeasonalCoefficients = [0.5m, 0.5m, 1, 1, 1, 1, 1, 1, 2, 2, 2, 0.5m],
             BuyoutPercent = 1,
             AdvancePercent = new NumberRange(10, 50),
-            Rate = rate ?? Pricing.Fixed(12),
+            Rate = rate ?? rateByColor?.Invoke(color.Code) ?? Pricing.Fixed(12),
             Advance = advance?.Invoke(age.Code) ?? Pricing.Fixed(10),
         };
         var rule = new EligibilityRule("old_advance", "Старая техника", $"[item.chr.{age.Code}] > 5", "[app.advance] >= 30", "Для техники старше 5 лет аванс не меньше 30%.");

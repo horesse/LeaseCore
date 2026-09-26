@@ -29,6 +29,9 @@ public sealed class DictionaryEntry
 
     public DateOnly? ValidTo { get; private set; }
 
+    /// <summary>FRM-10: the coefficient of this row when the dictionary serves as a table for <c>lookup()</c>.</summary>
+    public decimal? Value { get; private set; }
+
     public static DictionaryEntry Create(
         ReferenceDictionary dictionary,
         string code,
@@ -37,7 +40,8 @@ public sealed class DictionaryEntry
         DateOnly validFrom,
         DateOnly? validTo,
         DictionaryEntry? parent,
-        IEnumerable<DictionaryEntry> sameCode)
+        IEnumerable<DictionaryEntry> sameCode,
+        decimal? value = null)
     {
         if (string.IsNullOrWhiteSpace(code) || code.Length > 64)
         {
@@ -73,6 +77,7 @@ public sealed class DictionaryEntry
             ParentId = parent?.Id,
             ValidFrom = validFrom,
             ValidTo = validTo,
+            Value = EnsureValue(value),
         };
         entry.EnsureNoOverlap(sameCode);
         return entry;
@@ -83,10 +88,11 @@ public sealed class DictionaryEntry
     public bool Overlaps(DateOnly from, DateOnly? to) =>
         (ValidTo is null || from < ValidTo) && (to is null || ValidFrom < to);
 
-    public void Rename(string name, int sortOrder)
+    public void Rename(string name, int sortOrder, decimal? value = null)
     {
         Name = string.IsNullOrWhiteSpace(name) ? throw new DomainException("Наименование записи обязательно.") : name.Trim();
         SortOrder = sortOrder;
+        Value = EnsureValue(value);
     }
 
     /// <summary>Ends the period: the entry stays for history and old documents but is not offered from <paramref name="validTo"/>.</summary>
@@ -103,6 +109,9 @@ public sealed class DictionaryEntry
             throw new ConflictException($"Запись с кодом «{Code}» уже действует в этом периоде.");
         }
     }
+
+    private static decimal? EnsureValue(decimal? value) =>
+        value is < -1_000_000 or > 1_000_000 ? throw new DomainException("Коэффициент: от −1 000 000 до 1 000 000.") : value;
 
     private static void EnsurePeriod(DateOnly from, DateOnly? to)
     {

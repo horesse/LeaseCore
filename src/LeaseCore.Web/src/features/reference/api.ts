@@ -31,6 +31,7 @@ export interface CreateEntry {
     validFrom: string;
     validTo: string | null;
     parentId: number | null;
+    value: number | null;
 }
 
 export function useEntryMutations(code: string) {
@@ -40,7 +41,7 @@ export function useEntryMutations(code: string) {
     return {
         create: useMutation({ mutationFn: (body: CreateEntry) => post<DictionaryEntry>(base, body), onSuccess: invalidate }),
         update: useMutation({
-            mutationFn: ({ id, ...body }: { id: number; name: string; sortOrder: number }) => put<DictionaryEntry>(`${base}/${id}`, body),
+            mutationFn: ({ id, ...body }: { id: number; name: string; sortOrder: number; value: number | null }) => put<DictionaryEntry>(`${base}/${id}`, body),
             onSuccess: invalidate,
         }),
         close: useMutation({

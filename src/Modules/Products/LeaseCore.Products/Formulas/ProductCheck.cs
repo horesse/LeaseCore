@@ -12,8 +12,12 @@ namespace LeaseCore.Products.Formulas;
 public sealed record FormulaSlot(string Path, string Code, string Name, string Expression, FormulaType ResultType, string Scope = "item");
 
 /// <summary>Data from other modules a product version refers to.</summary>
+/// <param name="Tables">FRM-10: reference tables for <c>lookup()</c> on the date.</param>
 public sealed record ProductReferences(
-    IReadOnlyList<AssetSchemaInfo> Schemas, IReadOnlyList<CharacteristicInfo> ExtraFields, IReadOnlySet<string> Currencies);
+    IReadOnlyList<AssetSchemaInfo> Schemas,
+    IReadOnlyList<CharacteristicInfo> ExtraFields,
+    IReadOnlySet<string> Currencies,
+    IReadOnlyList<LookupTable>? Tables = null);
 
 /// <summary>
 /// FRM-4 and PRD-1–3 checks of a product version. A draft is saved with problems and shows them; a version with
@@ -56,7 +60,7 @@ public static class ProductCheck
         CheckForm(form, references, problems);
         CheckRules(rules, problems);
 
-        var catalog = ProductVariables.Build(references.Schemas, references.ExtraFields);
+        var catalog = ProductVariables.Build(references.Schemas, references.ExtraFields, references.Tables);
         foreach (var slot in Formulas(terms, rules))
         {
             foreach (var error in FormulaEngine.Check(slot.Expression, slot.ResultType, catalog).Errors)

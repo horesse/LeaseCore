@@ -91,6 +91,6 @@ public static class ProductQueryHandler
             terms = terms with { Indexes = indexes };
         }
 
-        return ProductCalculator.Evaluate(product.Code, version, references.Schemas, references.ExtraFields, terms);
+        return ProductCalculator.Evaluate(product.Code, version, references.Schemas, references.ExtraFields, terms, references.Tables);
     }
 }

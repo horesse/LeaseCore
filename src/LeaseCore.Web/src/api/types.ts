@@ -33,6 +33,8 @@ export interface DictionaryEntry {
     parentId: number | null;
     validFrom: string;
     validTo: string | null;
+    /** FRM-10: the row's coefficient for lookup(). */
+    value: number | null;
 }
 
 export type RateSource = "Nbrb" | "Manual";
@@ -242,9 +244,23 @@ export interface Variable {
     description: string;
 }
 
+/** FRM-10: a reference table for lookup('code', key). */
+export interface LookupTable {
+    code: string;
+    name: string;
+    keys: string[];
+}
+
 export interface VariableCatalog {
     variables: Variable[];
     functions: string[];
+    tables: LookupTable[];
+}
+
+/** FRM-9: one input of a formula; the value is invariant text (numbers with a dot, dates yyyy-MM-dd). */
+export interface FormulaTrace {
+    name: string;
+    value: string | null;
 }
 
 export interface SandboxResult {
@@ -252,6 +268,7 @@ export interface SandboxResult {
     value: unknown;
     type: FormulaType | null;
     error: string | null;
+    inputs: FormulaTrace[] | null;
 }
 
 // PRD-5 form schema: JSON Schema of the application plus UI metadata.
@@ -532,6 +549,7 @@ export interface EvaluatedFormula {
     expression: string | null;
     value: number | null;
     error: string | null;
+    inputs?: FormulaTrace[] | null;
 }
 
 export interface ItemTerms {

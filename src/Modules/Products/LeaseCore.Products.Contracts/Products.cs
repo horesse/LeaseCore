@@ -50,7 +50,20 @@ public sealed record ApplicationItem(long AssetTypeId, decimal Cost, JsonObject?
 /// FRM-8: a formula's expression next to its result, so a contract revision can store both and a later product
 /// version never changes a signed contract. <see cref="Expression"/> is <c>null</c> for a fixed value.
 /// </summary>
-public sealed record EvaluatedFormula(string Code, string? Expression, decimal? Value, string? Error);
+/// <param name="Inputs">FRM-9: the variables, index values and table rows the value came from.</param>
+public sealed record EvaluatedFormula(string Code, string? Expression, decimal? Value, string? Error, IReadOnlyList<FormulaTrace>? Inputs = null)
+{
+    /// <summary>Value equality, the inputs compared item by item.</summary>
+    public bool Equals(EvaluatedFormula? other) =>
+        other is not null && Code == other.Code && Expression == other.Expression && Value == other.Value && Error == other.Error
+        && (Inputs ?? []).SequenceEqual(other.Inputs ?? []);
+
+    public override int GetHashCode() => HashCode.Combine(Code, Expression, Value, Error);
+}
+
+/// <summary>FRM-9: one input of a formula, e.g. <c>item.chr.age</c> = <c>3</c>. Values are invariant text: numbers
+/// with a dot, dates as <c>yyyy-MM-dd</c>, <c>true</c>/<c>false</c>; <c>null</c> when the variable is empty.</summary>
+public sealed record FormulaTrace(string Name, string? Value);
 
 public sealed record ItemTerms(int Index, EvaluatedFormula Rate, EvaluatedFormula MinAdvance, EvaluatedFormula Commission);
 

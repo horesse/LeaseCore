@@ -19,14 +19,18 @@ namespace LeaseCore.Products.Endpoints;
 
 public sealed record VariableDto(string Name, FormulaType Type, string Description);
 
-public sealed record VariableCatalogDto(IReadOnlyList<VariableDto> Variables, IReadOnlyList<string> Functions);
+/// <param name="Tables">FRM-10: reference tables for <c>lookup('code', key)</c> with their row keys.</param>
+public sealed record VariableCatalogDto(IReadOnlyList<VariableDto> Variables, IReadOnlyList<string> Functions, IReadOnlyList<LookupTableDto> Tables);
+
+public sealed record LookupTableDto(string Code, string Name, IReadOnlyList<string> Keys);
 
 /// <param name="ResultType">Checked when given, e.g. Boolean for a rule condition.</param>
 /// <param name="Values">Variable values by name without brackets: numbers, true/false, strings, dates as <c>yyyy-MM-dd</c>.</param>
 public sealed record SandboxRequest(string Expression, FormulaType? ResultType, Dictionary<string, JsonElement>? Values);
 
 /// <param name="Errors">FRM-4 problems of the formula itself: syntax, unknown variables or functions, result type.</param>
-public sealed record SandboxResult(IReadOnlyList<string> Errors, object? Value, FormulaType? Type, string? Error);
+/// <param name="Inputs">FRM-9: what the value came from.</param>
+public sealed record SandboxResult(IReadOnlyList<string> Errors, object? Value, FormulaType? Type, string? Error, IReadOnlyList<FormulaTrace>? Inputs = null);
 
 /// <summary>
 /// Endpoints on one product version by id, the id an application keeps (APP-1): the variable catalog (FRM-2),
@@ -48,7 +52,9 @@ internal static class ProductVersionEndpoints
                 var catalog = await CatalogAsync(await FindAsync(db, versionId, ct), loader, clock, ct);
                 return new VariableCatalogDto(
                     catalog.Variables.OrderBy(v => v.Name, StringComparer.Ordinal).Select(v => new VariableDto(v.Name, v.Type, v.Description)).ToList(),
-                    FormulaEngine.Functions);
+                    FormulaEngine.Functions,
+                    catalog.Tables.Values.OrderBy(t => t.Code, StringComparer.Ordinal)
+                        .Select(t => new LookupTableDto(t.Code, t.Name, t.Rows.Keys.Order(StringComparer.Ordinal).ToList())).ToList());
             })
             .RequireAuthorization(Policies.Workspace);
 
@@ -108,9 +114,10 @@ internal static class ProductVersionEndpoints
         }
 
         var result = request.ResultType is { } type
-            ? FormulaEngine.Evaluate(request.Expression, values, type)
-            : FormulaEngine.Evaluate(request.Expression, values);
-        return new SandboxResult([], result.Value, result.Value is null ? null : FormulaEngine.TypeOf(result.Value), result.Error);
+            ? FormulaEngine.Evaluate(request.Expression, values, type, catalog.Tables)
+            : FormulaEngine.Evaluate(request.Expression, values, catalog.Tables);
+        return new SandboxResult(
+            [], result.Value, result.Value is null ? null : FormulaEngine.TypeOf(result.Value), result.Error, ProductVariables.Trace(result.Inputs));
     }
 
     private static bool TryRead(JsonElement element, FormulaType type, out object? value)
@@ -143,8 +150,8 @@ internal static class ProductVersionEndpoints
 
     private static async Task<VariableCatalog> CatalogAsync(ProductVersion version, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct)
     {
-        var references = await loader.LoadAsync(version, ProductEndpoints.Today(clock), ct);
-        return ProductVariables.Build(references.Schemas, references.ExtraFields);
+        var references = await loader.LoadAsync(version, ProductEndpoints.Today(clock), ct, allTables: true);
+        return ProductVariables.Build(references.Schemas, references.ExtraFields, references.Tables);
     }
 
     private static async Task<ProductVersion> FindAsync(ProductsDbContext db, long versionId, CancellationToken ct) =>

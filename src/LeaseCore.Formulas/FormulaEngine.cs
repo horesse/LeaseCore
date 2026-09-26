@@ -9,8 +9,24 @@ public sealed record FormulaResult(object? Value, string? Error)
 {
     public bool Succeeded => Error is null;
 
-    internal static FormulaResult Fail(string error) => new(null, error);
+    /// <summary>FRM-9: the variables and table rows the formula read, with their values, in the order of the formula.</summary>
+    public IReadOnlyList<FormulaInput> Inputs { get; init; } = [];
+
+    internal static FormulaResult Fail(string error, IReadOnlyList<FormulaInput>? inputs = null) => new(null, error) { Inputs = inputs ?? [] };
+
+    /// <summary>Value equality, the inputs compared item by item: the same data gives an equal result (FRM-7).</summary>
+    public bool Equals(FormulaResult? other) =>
+        other is not null && Equals(Value, other.Value) && Error == other.Error && Inputs.SequenceEqual(other.Inputs);
+
+    public override int GetHashCode() => HashCode.Combine(Value, Error, Inputs.Count);
 }
+
+/// <summary>FRM-9: one input of an evaluation, e.g. <c>item.chr.age = 3</c> or <c>lookup('coef', 'tractor') = 1.2</c>.</summary>
+public sealed record FormulaInput(string Name, object? Value);
+
+/// <summary>FRM-10: a table of coefficients from reference data, read by <c>lookup('code', key)</c>.</summary>
+/// <param name="Rows">Coefficient by row key (the dictionary entry code) valid on the formula's date.</param>
+public sealed record LookupTable(string Code, string Name, IReadOnlyDictionary<string, decimal> Rows);
 
 /// <summary>FRM-4: problems found when a formula is saved. An empty list means the formula can be published.</summary>
 public sealed record FormulaCheck(IReadOnlyList<string> Errors)
@@ -27,7 +43,7 @@ public sealed record FormulaCheck(IReadOnlyList<string> Errors)
 public static class FormulaEngine
 {
     /// <summary>FRM-3: the closed list of functions. A new function is added only in code.</summary>
-    public static readonly IReadOnlyList<string> Functions = ["if", "in", "min", "max", "abs", "round", "year", "monthsBetween", "coalesce"];
+    public static readonly IReadOnlyList<string> Functions = ["if", "in", "min", "max", "abs", "round", "year", "monthsBetween", "coalesce", "lookup"];
 
     private static readonly HashSet<string> AllowedFunctions = new(Functions, StringComparer.OrdinalIgnoreCase);
 
@@ -82,6 +98,21 @@ public static class FormulaEngine
             }
         }
 
+        var calls = LookupCalls(parsed.Expression.GetLogicalExpression()!);
+        foreach (var call in calls)
+        {
+            if (call.Table is null)
+            {
+                errors.Add("lookup() принимает код таблицы строкой в кавычках и ключ: lookup('код_таблицы', ключ).");
+            }
+            else if (!catalog.Tables.ContainsKey(call.Table))
+            {
+                errors.Add(catalog.Tables.Count == 0
+                    ? $"Таблицы «{call.Table}» нет в НСИ."
+                    : $"Таблицы «{call.Table}» нет в НСИ. Доступны: {string.Join(", ", catalog.Tables.Keys.Order(StringComparer.Ordinal))}.");
+            }
+        }
+
         if (errors.Count > 0)
         {
             return new FormulaCheck(errors);
@@ -92,7 +123,7 @@ public static class FormulaEngine
         foreach (var sample in Samples)
         {
             var values = parameters.ToDictionary(n => n, n => (object?)sample[Variable(catalog, n).Type], StringComparer.Ordinal);
-            var result = Evaluate(expression, values, expected);
+            var result = Evaluate(expression, values, expected, catalog.Tables, lenient: true);
             if (result.Succeeded)
             {
                 continue;
@@ -110,9 +141,32 @@ public static class FormulaEngine
     }
 
     /// <summary>Evaluates the formula and checks that the result has the <paramref name="expected"/> type.</summary>
-    public static FormulaResult Evaluate(string expression, IReadOnlyDictionary<string, object?> values, FormulaType expected)
+    /// <param name="tables">FRM-10: the tables <c>lookup()</c> may read, by code.</param>
+    public static FormulaResult Evaluate(
+        string expression, IReadOnlyDictionary<string, object?> values, FormulaType expected, IReadOnlyDictionary<string, LookupTable>? tables = null) =>
+        Evaluate(expression, values, expected, tables, lenient: false);
+
+    /// <summary>Evaluates the formula. Variables missing from <paramref name="values"/> are <c>null</c>.</summary>
+    /// <param name="tables">FRM-10: the tables <c>lookup()</c> may read, by code.</param>
+    public static FormulaResult Evaluate(
+        string expression, IReadOnlyDictionary<string, object?> values, IReadOnlyDictionary<string, LookupTable>? tables = null) =>
+        Evaluate(expression, values, tables, lenient: false);
+
+    /// <summary>FRM-10: codes of the tables the formula reads with <c>lookup('code', key)</c>.</summary>
+    public static IReadOnlyList<string> LookupTables(string? expression)
     {
-        var result = Evaluate(expression, values);
+        if (string.IsNullOrWhiteSpace(expression) || Parse(expression) is not { Expression: { } formula })
+        {
+            return [];
+        }
+
+        return LookupCalls(formula.GetLogicalExpression()!).Select(c => c.Table).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    private static FormulaResult Evaluate(
+        string expression, IReadOnlyDictionary<string, object?> values, FormulaType expected, IReadOnlyDictionary<string, LookupTable>? tables, bool lenient)
+    {
+        var result = Evaluate(expression, values, tables, lenient);
         if (!result.Succeeded)
         {
             return result;
@@ -120,17 +174,17 @@ public static class FormulaEngine
 
         if (result.Value is null)
         {
-            return FormulaResult.Fail("Формула не дала значения: не хватает данных для её переменных.");
+            return FormulaResult.Fail("Формула не дала значения: не хватает данных для её переменных.", result.Inputs);
         }
 
         var actual = TypeOf(result.Value);
         return actual == expected
             ? result
-            : FormulaResult.Fail($"{TypeMismatch} ожидается {Describe(expected)}, получено {Describe(actual)}.");
+            : FormulaResult.Fail($"{TypeMismatch} ожидается {Describe(expected)}, получено {Describe(actual)}.", result.Inputs);
     }
 
-    /// <summary>Evaluates the formula. Variables missing from <paramref name="values"/> are <c>null</c>.</summary>
-    public static FormulaResult Evaluate(string expression, IReadOnlyDictionary<string, object?> values)
+    private static FormulaResult Evaluate(
+        string expression, IReadOnlyDictionary<string, object?> values, IReadOnlyDictionary<string, LookupTable>? tables, bool lenient)
     {
         var parsed = Parse(expression);
         if (parsed.Error is { } syntax)
@@ -148,9 +202,11 @@ public static class FormulaEngine
         }
 
         var missing = new List<string>();
-        foreach (var name in formula.GetParameterNames())
+        var inputs = new List<FormulaInput>();
+        foreach (var name in formula.GetParameterNames().Distinct(StringComparer.Ordinal))
         {
             formula.Parameters[name] = values.TryGetValue(name, out var value) ? ToEngine(value) : null;
+            inputs.Add(new FormulaInput(name, values.GetValueOrDefault(name)));
             if (formula.Parameters[name] is null)
             {
                 missing.Add(name);
@@ -163,20 +219,22 @@ public static class FormulaEngine
         if (missing.Count > 0 && !handlesGaps)
         {
             return FormulaResult.Fail(
-                $"Нет значений переменных: {string.Join(", ", missing.Distinct().Select(m => $"[{m}]"))}. Заполните их или используйте coalesce().");
+                $"Нет значений переменных: {string.Join(", ", missing.Distinct().Select(m => $"[{m}]"))}. Заполните их или используйте coalesce().",
+                inputs);
         }
 
         formula.Functions["year"] = Year;
         formula.Functions["monthsBetween"] = MonthsBetween;
         formula.Functions["coalesce"] = Coalesce;
+        formula.Functions["lookup"] = args => Lookup(args, tables, lenient, inputs);
 
         try
         {
-            return new FormulaResult(FromEngine(formula.Evaluate()), null);
+            return new FormulaResult(FromEngine(formula.Evaluate()), null) { Inputs = inputs };
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            return FormulaResult.Fail($"Ошибка вычисления: {Explain(exception)}");
+            return FormulaResult.Fail($"Ошибка вычисления: {Explain(exception)}", inputs);
         }
     }
 
@@ -293,6 +351,106 @@ public static class FormulaEngine
         }
 
         return (decimal)months;
+    }
+
+    /// <summary>
+    /// FRM-10: the coefficient of the row <c>key</c> in the table. A missing key is an error, not a silent default:
+    /// the formula handles it with <c>coalesce()</c> only if the key itself is empty. In a trial run (FRM-4) any key
+    /// reads the table's first row, since generated values are not real keys.
+    /// </summary>
+    private static object? Lookup(FunctionData args, IReadOnlyDictionary<string, LookupTable>? tables, bool lenient, List<FormulaInput> inputs)
+    {
+        Arity(args, "lookup", 2);
+        if (args.Evaluate(0) is not string code)
+        {
+            throw new InvalidOperationException("lookup() ожидает код таблицы строкой: lookup('код_таблицы', ключ).");
+        }
+
+        if (tables is null || !tables.TryGetValue(code, out var table))
+        {
+            throw new InvalidOperationException($"таблицы «{code}» нет в НСИ.");
+        }
+
+        var key = args.Evaluate(1) switch
+        {
+            null => null,
+            string text => text,
+            decimal number => number.ToString("0.############################", CultureInfo.InvariantCulture),
+            bool flag => flag ? "true" : "false",
+            DateTime date => DateOnly.FromDateTime(date).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            var other => Convert.ToString(other, CultureInfo.InvariantCulture),
+        };
+        if (key is null)
+        {
+            inputs.Add(new FormulaInput($"lookup('{code}', —)", null));
+            return null;
+        }
+
+        decimal value;
+        if (table.Rows.TryGetValue(key, out var found))
+        {
+            value = found;
+        }
+        else if (lenient)
+        {
+            value = table.Rows.Count > 0 ? table.Rows.First().Value : 1m;
+        }
+        else
+        {
+            throw new InvalidOperationException($"в таблице «{table.Name}» ({code}) нет строки «{key}» на дату заявления.");
+        }
+
+        inputs.Add(new FormulaInput($"lookup('{code}', '{key}')", value));
+        return value;
+    }
+
+    private sealed record LookupCall(string? Table);
+
+    /// <summary>The <c>lookup()</c> calls of the tree; <see cref="LookupCall.Table"/> is null when the code is not a string literal.</summary>
+    private static List<LookupCall> LookupCalls(LogicalExpression root)
+    {
+        var calls = new List<LookupCall>();
+        Walk(root, node =>
+        {
+            if (node is Function function && string.Equals(function.Identifier.Name, "lookup", StringComparison.OrdinalIgnoreCase))
+            {
+                calls.Add(new LookupCall(
+                    function.Parameters.Count > 0 && function.Parameters[0] is ValueExpression { Type: NCalc.ValueType.String, Value: string table }
+                        ? table
+                        : null));
+            }
+        });
+        return calls;
+    }
+
+    private static void Walk(LogicalExpression node, Action<LogicalExpression> visit)
+    {
+        visit(node);
+        switch (node)
+        {
+            case BinaryExpression binary:
+                Walk(binary.LeftExpression, visit);
+                Walk(binary.RightExpression, visit);
+                break;
+            case UnaryExpression unary:
+                Walk(unary.Expression, visit);
+                break;
+            case TernaryExpression ternary:
+                Walk(ternary.LeftExpression, visit);
+                Walk(ternary.MiddleExpression, visit);
+                Walk(ternary.RightExpression, visit);
+                break;
+            case Function function:
+                Walk(function.Parameters, visit);
+                break;
+            case LogicalExpressionList list:
+                for (var i = 0; i < list.Count; i++)
+                {
+                    Walk(list[i], visit);
+                }
+
+                break;
+        }
     }
 
     private static object? Coalesce(FunctionData args)

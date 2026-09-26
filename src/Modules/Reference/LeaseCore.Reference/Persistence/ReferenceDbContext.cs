@@ -39,6 +39,7 @@ public sealed class ReferenceDbContext(DbContextOptions<ReferenceDbContext> opti
             b.Property(e => e.Id).UseIdentityByDefaultColumn();
             b.Property(e => e.Code).HasMaxLength(64);
             b.Property(e => e.Name).HasMaxLength(400);
+            b.Property(e => e.Value).HasPrecision(18, 6);
             b.HasIndex(e => new { e.DictionaryId, e.Code, e.ValidFrom }).IsUnique();
             b.HasOne<ReferenceDictionary>().WithMany().HasForeignKey(e => e.DictionaryId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<DictionaryEntry>().WithMany().HasForeignKey(e => e.ParentId).OnDelete(DeleteBehavior.Restrict);

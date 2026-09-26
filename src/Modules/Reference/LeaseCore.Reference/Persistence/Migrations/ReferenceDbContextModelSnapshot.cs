@@ -99,6 +99,11 @@ namespace LeaseCore.Reference.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("valid_to");
 
+                    b.Property<decimal?>("Value")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("value");
+
                     b.HasKey("Id")
                         .HasName("pk_dictionary_entries");
 
@@ -194,6 +199,11 @@ namespace LeaseCore.Reference.Persistence.Migrations
                     b.Property<DateOnly?>("valid_to")
                         .HasColumnType("date")
                         .HasColumnName("valid_to");
+
+                    b.Property<decimal?>("value")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("value");
 
                     b.HasKey("history_id")
                         .HasName("pk_dictionary_entries_history");
