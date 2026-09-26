@@ -296,7 +296,7 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
 
         if (input.Items is { Count: > 0 } items)
         {
-            snapshot = await ApplyItemsAsync(snapshot, items, input.SignedOn, dictionaries, errors, ct);
+            snapshot = await ApplyItemsAsync(snapshot, items, input.SignedOn, state.Contract.Id, dictionaries, errors, ct);
         }
 
         if (input.Participants is { } participants)
@@ -413,7 +413,8 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
 
     /// <summary>CHR-4: new values are checked against the item's schema on the signing date; names of dictionary values are taken on it.</summary>
     private async Task<RevisionSnapshot> ApplyItemsAsync(
-        RevisionSnapshot snapshot, IReadOnlyList<DraftItemInput> inputs, DateOnly on, List<DictionaryValue> dictionaries, Dictionary<string, string[]> errors, CancellationToken ct)
+        RevisionSnapshot snapshot, IReadOnlyList<DraftItemInput> inputs, DateOnly on, long contractId, List<DictionaryValue> dictionaries,
+        Dictionary<string, string[]> errors, CancellationToken ct)
     {
         var schemas = (await bus.InvokeAsync<AssetSchemaVersions>(new GetAssetSchemaVersions(snapshot.Items.Select(i => i.SchemaVersionId).Distinct().ToList()), ct))
             .Schemas.Where(s => s.SchemaVersionId is not null).ToDictionary(s => s.SchemaVersionId!.Value);
@@ -435,11 +436,14 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
                 values[sensitive.Code] = item.Values[sensitive.Code]?.DeepClone();
             }
 
-            var validation = await bus.InvokeAsync<AssetValuesValidation>(new ValidateAssetValues(item.SchemaVersionId, on, values), ct);
+            var validation = await bus.InvokeAsync<AssetValuesValidation>(new ValidateAssetValues(item.SchemaVersionId, on, values, contractId), ct);
             foreach (var error in validation.Errors)
             {
                 errors[$"items[{item.Index}].{error.Code}"] = [error.Message];
             }
+
+            // CHR-6, CHR-8: computed values are recomputed, hidden ones dropped.
+            values = validation.Values ?? values;
 
             var characteristics = schema.Fields
                 .OrderBy(f => f.Order)

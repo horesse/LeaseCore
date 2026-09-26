@@ -12,7 +12,21 @@ public enum SchemaStatus
 /// One characteristic of a schema version (CHR-2): order, whether it is required and the group it is shown in.
 /// <see cref="Inherited"/> items were copied from the parent's published schema when this version was published.
 /// </summary>
-public sealed record SchemaItem(long CharacteristicId, string Code, int Order, bool Required, string? Group, bool Inherited = false);
+/// <param name="VisibleWhen">CHR-6: a Boolean formula over the item's characteristics; the field is shown and kept only when it holds.</param>
+/// <param name="RequiredWhen">CHR-6: a Boolean formula; the field is required when it holds, e.g. «Моточасы» when «Б/у» = да.</param>
+/// <param name="Formula">CHR-8: the value is computed by this formula and not typed, e.g. «Возраст» = year([app.date]) − «Год выпуска».</param>
+/// <param name="DependsOn">CHR-6: code of a dictionary characteristic of the schema; the value's entry must be a child of the entry chosen there (марка → модель).</param>
+public sealed record SchemaItem(
+    long CharacteristicId,
+    string Code,
+    int Order,
+    bool Required,
+    string? Group,
+    bool Inherited = false,
+    string? VisibleWhen = null,
+    string? RequiredWhen = null,
+    string? Formula = null,
+    string? DependsOn = null);
 
 /// <summary>
 /// A version of an asset type's characteristic set (CHR-3): a draft is edited, then published and frozen.
@@ -70,7 +84,16 @@ public sealed class AssetSchemaVersion
         }
 
         Items = items
-            .Select((item, index) => item with { Code = definitions[item.CharacteristicId].Code, Order = index + 1, Inherited = false })
+            .Select((item, index) => item with
+            {
+                Code = definitions[item.CharacteristicId].Code,
+                Order = index + 1,
+                Inherited = false,
+                VisibleWhen = Blank(item.VisibleWhen),
+                RequiredWhen = Blank(item.RequiredWhen),
+                Formula = Blank(item.Formula),
+                DependsOn = Blank(item.DependsOn),
+            })
             .ToList();
     }
 
@@ -99,10 +122,17 @@ public sealed class AssetSchemaVersion
             throw new DomainException("В схеме нет ни одной характеристики.");
         }
 
-        Items = inherited.Select(i => i with { Inherited = true })
+        var items = inherited.Select(i => i with { Inherited = true })
             .Concat(Items)
             .Select((item, index) => item with { Order = index + 1 })
             .ToList();
+        var problems = SchemaConditions.Check(items.Select(i => (i, definitions[i.CharacteristicId])).ToList());
+        if (problems.Count > 0)
+        {
+            throw new DomainValidationException("Условия и формулы схемы с ошибками.", problems);
+        }
+
+        Items = items;
         foreach (var item in Items)
         {
             definitions[item.CharacteristicId].MarkInUse();
@@ -111,6 +141,8 @@ public sealed class AssetSchemaVersion
         Status = SchemaStatus.Published;
         PublishedAt = now;
     }
+
+    private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     private void EnsureDraft()
     {

@@ -105,6 +105,8 @@ public sealed partial class CharacteristicDefinition
         Require(rules.MinLength is null || rules.MaxLength is null || rules.MinLength <= rules.MaxLength, "Минимальная длина больше максимальной.");
         Require(rules.Min is null || rules.Max is null || rules.Min <= rules.Max, "Минимум больше максимума.");
         Require(rules.Scale is null or >= 0 and <= 10, "Точность: от 0 до 10 знаков после запятой.");
+        Require(!rules.Unique || type is CharacteristicType.String or CharacteristicType.Integer,
+            "Уникальность среди договоров задаётся только для строк и целых чисел.");
 
         if (rules.Pattern is { } pattern)
         {

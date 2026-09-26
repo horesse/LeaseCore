@@ -69,6 +69,8 @@ export interface CharacteristicRules {
     min?: number | null;
     max?: number | null;
     scale?: number | null;
+    /** CHR-7: one open contract per value (VIN). */
+    unique?: boolean;
 }
 
 export interface Characteristic {
@@ -117,6 +119,10 @@ export interface SchemaItem {
     required: boolean;
     group: string | null;
     inherited: boolean;
+    visibleWhen?: string | null;
+    requiredWhen?: string | null;
+    formula?: string | null;
+    dependsOn?: string | null;
 }
 
 export interface SchemaVersion {
@@ -285,6 +291,12 @@ export interface FormField {
     required?: boolean;
     sensitive?: boolean;
     inherited?: boolean;
+    /** CHR-6: shown or required by a condition; the form asks the server. */
+    conditional?: boolean;
+    /** CHR-8: computed by a formula, not typed. */
+    computed?: boolean;
+    /** CHR-6: code of the dictionary field whose entry is the parent of this one's (марка → модель). */
+    dependsOn?: string | null;
     clientTypes?: string[];
     role?: string;
 }

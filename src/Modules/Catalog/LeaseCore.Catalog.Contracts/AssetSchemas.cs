@@ -29,9 +29,23 @@ public sealed record CharacteristicInfo(
     string? Pattern,
     decimal? Min,
     decimal? Max,
-    int? Scale);
+    int? Scale,
+    bool IsUnique = false);
 
-public sealed record SchemaFieldInfo(CharacteristicInfo Characteristic, int Order, bool Required, string? Group, bool Inherited);
+/// <param name="VisibleWhen">CHR-6: Boolean formula; the field is shown only when it holds.</param>
+/// <param name="RequiredWhen">CHR-6: Boolean formula; the field is required when it holds.</param>
+/// <param name="Formula">CHR-8: the value is computed, not typed.</param>
+/// <param name="DependsOn">CHR-6: the dictionary characteristic whose entry is the parent of this one's entries.</param>
+public sealed record SchemaFieldInfo(
+    CharacteristicInfo Characteristic,
+    int Order,
+    bool Required,
+    string? Group,
+    bool Inherited,
+    string? VisibleWhen = null,
+    string? RequiredWhen = null,
+    string? Formula = null,
+    string? DependsOn = null);
 
 /// <param name="SchemaVersionId">Latest published schema version, <c>null</c> while the type has none.</param>
 public sealed record AssetSchemaInfo(

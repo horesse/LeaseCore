@@ -195,9 +195,9 @@ const emptyForm: SaveCharacteristic = {
 function rulesFor(type: CharacteristicType, rules: CharacteristicRules): CharacteristicRules {
     switch (type) {
         case "String":
-            return { minLength: rules.minLength ?? null, maxLength: rules.maxLength ?? null, pattern: rules.pattern || null };
+            return { minLength: rules.minLength ?? null, maxLength: rules.maxLength ?? null, pattern: rules.pattern || null, unique: rules.unique ?? false };
         case "Integer":
-            return { min: rules.min ?? null, max: rules.max ?? null };
+            return { min: rules.min ?? null, max: rules.max ?? null, unique: rules.unique ?? false };
         case "Decimal":
         case "Money":
             return { min: rules.min ?? null, max: rules.max ?? null, scale: rules.scale ?? null };
@@ -389,6 +389,15 @@ export function CharacteristicSheet({
                             <Field label="Подсказка для менеджера" htmlFor="chr-hint" error={errors.hint}>
                                 <Input id="chr-hint" value={form.hint ?? ""} onChange={(e) => setForm({ ...form, hint: e.target.value })} />
                             </Field>
+                            {(form.type === "String" || form.type === "Integer") && (
+                                <label className="flex items-start gap-2.5 rounded-lg border px-3.5 py-3">
+                                    <Checkbox className="mt-0.5" checked={form.rules.unique ?? false} onCheckedChange={(v) => setRule({ unique: v === true })} />
+                                    <span className="flex flex-col gap-0.5">
+                                        <span className="text-sm font-medium">Уникальна среди действующих договоров</span>
+                                        <span className="text-[13px] text-muted-foreground">Например VIN: одно значение не может быть в двух действующих договорах</span>
+                                    </span>
+                                </label>
+                            )}
                             <label className="flex items-start gap-2.5 rounded-lg border px-3.5 py-3">
                                 <Checkbox className="mt-0.5" checked={form.isSensitive} onCheckedChange={(v) => setForm({ ...form, isSensitive: v === true })} />
                                 <span className="flex flex-col gap-0.5">

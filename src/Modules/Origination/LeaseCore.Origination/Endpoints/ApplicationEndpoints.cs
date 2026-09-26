@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
+using System.Text.Json.Nodes;
+using LeaseCore.Catalog.Contracts;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.Infrastructure.Security;
@@ -358,7 +360,29 @@ internal static class ApplicationEndpoints
             clientName = parties.Parties.SingleOrDefault()?.DisplayName;
         }
 
-        application.Save(document with { Files = links, Items = document.ItemList, Participants = document.ParticipantList }, clientName, clock.GetUtcNow());
+        // CHR-6, CHR-8: computed characteristics are stored, those hidden by their condition are dropped.
+        var items = new List<LeaseItem>();
+        foreach (var item in document.ItemList)
+        {
+            if (item.SchemaVersionId is not { } schemaVersionId || item.Characteristics is not { } values)
+            {
+                items.Add(item);
+                continue;
+            }
+
+            try
+            {
+                var resolved = await bus.InvokeAsync<ResolvedAssetValues>(new ResolveAssetValues(schemaVersionId, application.Date, (JsonObject)values.DeepClone()), ct);
+                items.Add(item with { Characteristics = resolved.Values });
+            }
+            catch (DomainException)
+            {
+                // A draft may name a schema that is not published: the check reports it, the draft is saved as typed.
+                items.Add(item);
+            }
+        }
+
+        application.Save(document with { Files = links, Items = items, Participants = document.ParticipantList }, clientName, clock.GetUtcNow());
         var dropped = uploads.Where(f => links.All(l => l.FileId != f.Id)).ToList();
         db.Files.RemoveRange(dropped);
         await db.SaveChangesAsync(ct);

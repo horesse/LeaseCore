@@ -1,5 +1,7 @@
 import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
+import { post } from "@/api/client";
 import type { FormField, FormSchema, FormSchemaSection, JsonSchema } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,6 +13,7 @@ import { NumberInput } from "@/components/common/number-input";
 import { useEntries } from "@/features/reference/api";
 import { cn } from "@/lib/utils";
 import { formatNumber, today } from "@/lib/format";
+import { useDebounced } from "@/lib/use-debounced";
 
 // PRD-5 renderer: builds the application form from the product version's form schema (JSON Schema + UI metadata)
 // without hard-coded fields. Server rules are not duplicated here; their errors come back keyed by path.
@@ -69,12 +72,30 @@ function FieldShell({ field, id, children, error }: { field: FormField; id: stri
     );
 }
 
-function DictionarySelect({ id, code, value, onChange, disabled }: { id: string; code: string; value: unknown; onChange: (v: unknown) => void; disabled?: boolean }) {
+function DictionarySelect({
+    id,
+    code,
+    value,
+    onChange,
+    disabled,
+    parent,
+}: {
+    id: string;
+    code: string;
+    value: unknown;
+    onChange: (v: unknown) => void;
+    disabled?: boolean;
+    /** CHR-6: only children of the entry with this code; «null» while the parent field is empty. */
+    parent?: string | null;
+}) {
     const entries = useEntries(code, today());
+    const all = entries.data ?? [];
+    const codes = new Map(all.map((e) => [e.id, e.code]));
+    const options = parent === undefined ? all : all.filter((e) => e.parentId !== null && codes.get(e.parentId) === parent);
     return (
-        <NativeSelect id={id} value={typeof value === "string" ? value : ""} disabled={disabled} onChange={(e) => onChange(e.target.value || undefined)}>
-            <option value="">Выберите</option>
-            {(entries.data ?? []).map((e) => (
+        <NativeSelect id={id} value={typeof value === "string" ? value : ""} disabled={disabled || parent === null} onChange={(e) => onChange(e.target.value || undefined)}>
+            <option value="">{parent === null ? "Сначала выберите родительское значение" : "Выберите"}</option>
+            {options.map((e) => (
                 <option key={e.code} value={e.code}>
                     {e.name}
                 </option>
@@ -112,6 +133,7 @@ function Widget({
     disabled,
     invalid,
     item,
+    parent,
 }: {
     field: FormField;
     schema?: JsonSchema;
@@ -121,6 +143,7 @@ function Widget({
     disabled?: boolean;
     invalid?: boolean;
     item?: Json;
+    parent?: string | null;
 }) {
     const extensions = React.useContext(Extensions);
     switch (field.widget) {
@@ -165,7 +188,7 @@ function Widget({
             return <DateInput id={id} disabled={disabled} className="w-full" value={typeof value === "string" ? value : null} onValueChange={(v) => onChange(v ?? undefined)} />;
         case "select":
             if (field.dictionaryCode) {
-                return <DictionarySelect id={id} code={field.dictionaryCode} value={value} onChange={onChange} disabled={disabled} />;
+                return <DictionarySelect id={id} code={field.dictionaryCode} value={value} onChange={onChange} disabled={disabled} parent={parent} />;
             }
             return (
                 <NativeSelect id={id} disabled={disabled} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || undefined)}>
@@ -197,6 +220,26 @@ function Grid({ children }: { children: React.ReactNode }) {
     return <div className="grid grid-cols-3 gap-x-4 gap-y-3">{children}</div>;
 }
 
+interface Resolved {
+    values: Json;
+    hidden: string[];
+    required: string[];
+    computed: string[];
+}
+
+/** CHR-6, CHR-8: which fields the server shows and requires for these values, and the computed ones. */
+function useResolved(schemaVersionId: number | undefined, fields: FormField[], value: Json) {
+    const needed = fields.some((f) => f.conditional || f.computed);
+    const values = useDebounced(value, 400);
+    return useQuery({
+        queryKey: ["asset-schemas", schemaVersionId, "resolve", values],
+        queryFn: () => post<Resolved>(`/api/asset-schemas/${schemaVersionId}/resolve`, { date: today(), values }),
+        enabled: needed && !!schemaVersionId,
+        placeholderData: (previous) => previous,
+        staleTime: Infinity,
+    }).data;
+}
+
 /** Characteristic fields grouped by their schema group, in schema order. */
 function CharacteristicFields({
     fields,
@@ -207,6 +250,7 @@ function CharacteristicFields({
     disabled,
     errors,
     errorPrefix,
+    resolved,
 }: {
     fields: FormField[];
     schema?: JsonSchema;
@@ -216,9 +260,14 @@ function CharacteristicFields({
     disabled?: boolean;
     errors?: Record<string, string[]>;
     errorPrefix: string;
+    resolved?: Resolved;
 }) {
     const groups = new Map<string, FormField[]>();
-    for (const f of fields) groups.set(f.group ?? "", [...(groups.get(f.group ?? "") ?? []), f]);
+    const shown = fields
+        .filter((f) => !resolved?.hidden.includes(f.key))
+        .map((f) => (resolved?.required.includes(f.key) ? { ...f, required: true } : f))
+        .map((f) => (f.computed ? { ...f, hint: f.hint ?? "Вычисляется автоматически" } : f));
+    for (const f of shown) groups.set(f.group ?? "", [...(groups.get(f.group ?? "") ?? []), f]);
     return (
         <>
             {[...groups.entries()].map(([group, list]) => (
@@ -231,9 +280,10 @@ function CharacteristicFields({
                                     field={f}
                                     schema={schema?.properties?.[f.key]}
                                     id={`${idPrefix}-${f.key}`}
-                                    value={value[f.key]}
-                                    disabled={disabled}
+                                    value={f.computed && resolved ? resolved.values[f.key] : value[f.key]}
+                                    disabled={disabled || f.computed}
                                     invalid={!!errors?.[`${errorPrefix}.${f.key}`]}
+                                    parent={f.dependsOn ? (typeof value[f.dependsOn] === "string" ? (value[f.dependsOn] as string) : null) : undefined}
                                     onChange={(v) => onChange({ ...value, [f.key]: v })}
                                 />
                             </FieldShell>
@@ -452,8 +502,9 @@ function ItemsSection({
                             </FieldShell>
                         </div>
                         {type && (
-                            <CharacteristicFields
+                            <ItemCharacteristics
                                 fields={type.fields}
+                                schemaVersionId={type.schemaVersionId ?? undefined}
                                 schema={definition?.properties?.characteristics}
                                 idPrefix={prefix}
                                 value={(item.characteristics as Json) ?? {}}
@@ -481,6 +532,12 @@ function ItemsSection({
             )}
         </div>
     );
+}
+
+function ItemCharacteristics(props: React.ComponentProps<typeof CharacteristicFields> & { schemaVersionId?: number }) {
+    const { schemaVersionId, ...rest } = props;
+    const resolved = useResolved(schemaVersionId, rest.fields, rest.value);
+    return <CharacteristicFields {...rest} resolved={resolved} />;
 }
 
 function ListSection({
