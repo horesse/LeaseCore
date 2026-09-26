@@ -13,6 +13,11 @@ public sealed class ContractsDbContext(DbContextOptions<ContractsDbContext> opti
 
     public DbSet<Revision> Revisions => Set<Revision>();
 
+    /// <summary>CTR-6: drafts of supplementary agreements and their versions.</summary>
+    public DbSet<RevisionDraft> RevisionDrafts => Set<RevisionDraft>();
+
+    public DbSet<RevisionDraftVersion> RevisionDraftVersions => Set<RevisionDraftVersion>();
+
     public DbSet<ContractNumberCounter> NumberCounters => Set<ContractNumberCounter>();
 
     /// <summary>DOC-3: documents printed from contract revisions.</summary>
@@ -76,8 +81,36 @@ public sealed class ContractsDbContext(DbContextOptions<ContractsDbContext> opti
             b.Property(r => r.Schedule).HasJsonbObjectConversion();
             b.Property(r => r.SignedBy).HasMaxLength(100);
             b.Property(r => r.SignedByName).HasMaxLength(200);
+            b.Property(r => r.Basis).HasMaxLength(1000);
             b.HasIndex(r => new { r.ContractId, r.Number }).IsUnique();
             b.HasOne<Contract>().WithMany().HasForeignKey(r => r.ContractId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<RevisionDraft>(b =>
+        {
+            b.ToTable("revision_drafts");
+            b.Property(d => d.Id).UseIdentityByDefaultColumn();
+            b.Property(d => d.Kind).HasConversion<string>().HasMaxLength(30);
+            b.Property(d => d.Status).HasConversion<string>().HasMaxLength(20);
+            b.Property(d => d.LastVersion).IsConcurrencyToken();
+            b.Property(d => d.CreatedBy).HasMaxLength(100);
+            b.Property(d => d.CreatedByName).HasMaxLength(200);
+
+            // CTR-6: a contract has at most one open draft, also when two managers open one at the same moment.
+            b.HasIndex(d => d.ContractId).IsUnique().HasFilter("status = 'Open'");
+            b.HasOne<Contract>().WithMany().HasForeignKey(d => d.ContractId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Revision>().WithMany().HasForeignKey(d => d.BaseRevisionId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<RevisionDraftVersion>(b =>
+        {
+            b.ToTable("revision_draft_versions");
+            b.Property(v => v.Id).UseIdentityByDefaultColumn();
+            b.Property(v => v.Payload).HasJsonbObjectConversion();
+            b.Property(v => v.CreatedBy).HasMaxLength(100);
+            b.Property(v => v.CreatedByName).HasMaxLength(200);
+            b.HasIndex(v => new { v.DraftId, v.Number }).IsUnique();
+            b.HasOne<RevisionDraft>().WithMany().HasForeignKey(v => v.DraftId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<PrintedDocument>(b =>

@@ -2,6 +2,7 @@ using LeaseCore.Contracts.Conclusion;
 using LeaseCore.Contracts.Endpoints;
 using LeaseCore.Contracts.Persistence;
 using LeaseCore.Contracts.Printing;
+using LeaseCore.Contracts.Revisions;
 using LeaseCore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,6 +22,7 @@ public static class ContractsModule
         builder.Services.AddScoped<ContractConclusion>();
         builder.Services.AddScoped<ContractChanges>();
         builder.Services.AddScoped<ContractPrinting>();
+        builder.Services.AddScoped<RevisionDrafting>();
         return builder;
     }
 
@@ -28,6 +30,7 @@ public static class ContractsModule
     {
         ContractEndpoints.Map(app);
         ContractDocumentEndpoints.Map(app);
+        RevisionEndpoints.Map(app);
         return app;
     }
 }

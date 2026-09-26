@@ -4,6 +4,7 @@ using LeaseCore.Contracts.Conclusion;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Persistence;
+using LeaseCore.Contracts.Revisions;
 using LeaseCore.Infrastructure.Security;
 using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Builder;
@@ -11,13 +12,15 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Wolverine.EntityFrameworkCore;
 
 namespace LeaseCore.Contracts.Endpoints;
 
 /// <summary>
 /// CTR-1, CTR-2, CTR-7. Visibility (ORG-4) comes from the global filter on contracts: an invisible contract is a 404,
-/// and so are its revisions. Revisions are read-only here: a signed revision never changes.
+/// and so are its revisions. Revisions are read-only here: a signed revision never changes; supplementary agreements
+/// are made in <see cref="RevisionEndpoints"/>.
 /// </summary>
 internal static class ContractEndpoints
 {
@@ -97,8 +100,9 @@ internal static class ContractEndpoints
                     return TypedResults.NotFound();
                 }
 
-                var revision = await CurrentRevisionAsync(db, contract.Id, ct);
-                return TypedResults.Ok(await changes.FindAsync(contract, revision, Today(clock), ct));
+                var today = Today(clock);
+                var revision = RevisionTimeline.Current(await db.Revisions.AsNoTracking().Where(r => r.ContractId == contract.Id).ToListAsync(ct), today);
+                return TypedResults.Ok(await changes.FindAsync(contract, revision, today, ct));
             })
             .RequireAuthorization(Policies.Staff);
 
@@ -158,23 +162,18 @@ internal static class ContractEndpoints
             })
             .RequireAuthorization(Policies.DealManager);
 
-    private static async Task<ContractDto> ToDtoAsync(ContractsDbContext db, Contract contract, HttpResponse response, CancellationToken ct)
+    internal static async Task<ContractDto> ToDtoAsync(ContractsDbContext db, Contract contract, HttpResponse response, CancellationToken ct)
     {
         response.Headers.ETag = $"\"{contract.Version.ToString(CultureInfo.InvariantCulture)}\"";
         var revisions = await db.Revisions.AsNoTracking().Where(r => r.ContractId == contract.Id).ToListAsync(ct);
+        var draft = await db.RevisionDrafts.AsNoTracking().SingleOrDefaultAsync(d => d.ContractId == contract.Id && d.Status == DraftStatus.Open, ct);
         var http = response.HttpContext;
-        return ContractDto.From(contract, Current(revisions), revisions)
+        var today = Today(http.RequestServices.GetRequiredService<TimeProvider>());
+        return ContractDto.From(contract, RevisionTimeline.Current(revisions, today), revisions, draft)
             .For(SensitiveDataMasking.CanReadSensitive(http), http.User.IsInRole(Roles.Partner));
     }
 
-    private static async Task<Revision> CurrentRevisionAsync(ContractsDbContext db, long contractId, CancellationToken ct) =>
-        Current(await db.Revisions.AsNoTracking().Where(r => r.ContractId == contractId).ToListAsync(ct));
-
-    /// <summary>CTR-5: the contract today is the latest signed revision by effective date, then by when we learned of it.</summary>
-    private static Revision Current(IReadOnlyList<Revision> revisions) =>
-        revisions.OrderByDescending(r => r.EffectiveFrom).ThenByDescending(r => r.SignedAt).First();
-
-    private static int? ExpectedVersion(HttpRequest http)
+    internal static int? ExpectedVersion(HttpRequest http)
     {
         var header = http.Headers.IfMatch.ToString().Trim();
         if (header.StartsWith("W/", StringComparison.Ordinal))
@@ -185,8 +184,8 @@ internal static class ContractEndpoints
         return int.TryParse(header.Trim('"'), NumberStyles.None, CultureInfo.InvariantCulture, out var version) ? version : null;
     }
 
-    private static Actor Author(ClaimsPrincipal user) =>
+    internal static Actor Author(ClaimsPrincipal user) =>
         new(user.FindFirst("sub")?.Value, user.FindFirst("name")?.Value ?? user.Identity?.Name);
 
-    private static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(clock.GetLocalNow().Date);
+    internal static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(clock.GetLocalNow().Date);
 }

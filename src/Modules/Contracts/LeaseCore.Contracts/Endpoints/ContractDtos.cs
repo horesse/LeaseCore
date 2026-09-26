@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
+using LeaseCore.Contracts.Revisions;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.SharedKernel.Masking;
 
@@ -25,11 +26,25 @@ public sealed record ContractListItem(
     decimal Financed,
     long OwnerUnitId);
 
-public sealed record RevisionSummaryDto(long Id, int Number, RevisionKind Kind, DateOnly SignedOn, DateTimeOffset SignedAt, DateOnly EffectiveFrom, string? SignedByName);
+/// <param name="KindName">CTR-3: «Изменение графика»…</param>
+/// <param name="Basis">The ground of a supplementary agreement.</param>
+public sealed record RevisionSummaryDto(
+    long Id, int Number, RevisionKind Kind, string KindName, DateOnly SignedOn, DateTimeOffset SignedAt, DateOnly EffectiveFrom, string? SignedByName, string? Basis)
+{
+    public static RevisionSummaryDto From(Revision r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        return new(r.Id, r.Number, r.Kind, RevisionKinds.Name(r.Kind), r.SignedOn, r.SignedAt, r.EffectiveFrom, r.SignedByName, r.Basis);
+    }
+}
+
+/// <summary>CTR-6: the open draft of a supplementary agreement, for the contract card.</summary>
+public sealed record DraftSummaryDto(int Number, RevisionKind Kind, string KindName, int Version, DateTimeOffset CreatedAt, string? CreatedByName);
 
 /// <param name="Version">Optimistic lock, also sent as the <c>ETag</c> header; send it back as <c>If-Match</c>.</param>
-/// <param name="Revision">The revision in force: day 8 has only the first one.</param>
+/// <param name="Revision">CTR-5: the revision in force today.</param>
 /// <param name="Schedule">SCH-4: the schedule of <paramref name="Revision"/>.</param>
+/// <param name="Draft">CTR-6: the open draft of a supplementary agreement, if any.</param>
 public sealed record ContractDto(
     long Id,
     string Number,
@@ -55,11 +70,12 @@ public sealed record ContractDto(
     RevisionSnapshot Snapshot,
     PaymentSchedule Schedule,
     IReadOnlyList<RevisionSummaryDto> Revisions,
+    DraftSummaryDto? Draft,
     DateTimeOffset ConcludedAt,
     string? ConcludedByName,
     long OwnerUnitId)
 {
-    public static ContractDto From(Contract c, Revision current, IEnumerable<Revision> revisions) => new(
+    public static ContractDto From(Contract c, Revision current, IEnumerable<Revision> revisions, RevisionDraft? draft = null) => new(
         c.Id,
         c.Number,
         c.SignedOn,
@@ -84,18 +100,35 @@ public sealed record ContractDto(
         current.Snapshot,
         current.Schedule,
         revisions.OrderBy(r => r.Number).Select(Summary).ToList(),
+        draft is null ? null : new DraftSummaryDto(draft.Number, draft.Kind, RevisionKinds.Name(draft.Kind), draft.LastVersion, draft.CreatedAt, draft.CreatedByName),
         c.ConcludedAt,
         c.ConcludedByName,
         c.OwnerUnitId);
 
+    /// <summary>What the caller may see of the contract, see <see cref="SnapshotView.For"/>.</summary>
+    public ContractDto For(bool canReadSensitive, bool isPartner) => this with { Snapshot = SnapshotView.For(Snapshot, canReadSensitive, isPartner) };
+
+    private static RevisionSummaryDto Summary(Revision r) => RevisionSummaryDto.From(r);
+}
+
+/// <param name="SignedOn">The date on the paper; the contract date. Today when omitted.</param>
+public sealed record ConcludeContractRequest(long ApplicationId, DateOnly? SignedOn);
+
+/// <param name="Date">The business date of the step: handover, completion, buyout, termination. Today when omitted.</param>
+/// <param name="Comment">Required to terminate.</param>
+public sealed record ContractActionRequest(DateOnly? Date, string? Comment);
+
+/// <summary>ORG-9, ORG-10: a revision snapshot as the caller may see it.</summary>
+public static class SnapshotView
+{
     /// <summary>
-    /// What the caller may see of the contract: ORG-9 masks the values of sensitive characteristics (by the flag the
-    /// revision copied at signing) without <c>pii.read</c>; ORG-10 leaves internal files out for a partner. Static
-    /// sensitive fields (documents, contacts…) are masked by the serializer.
+    /// ORG-9 masks the values of sensitive characteristics (by the flag the revision copied at signing) without
+    /// <c>pii.read</c>; ORG-10 leaves internal files out for a partner. Static sensitive fields (documents,
+    /// contacts…) are masked by the serializer.
     /// </summary>
-    public ContractDto For(bool canReadSensitive, bool isPartner)
+    public static RevisionSnapshot For(RevisionSnapshot snapshot, bool canReadSensitive, bool isPartner)
     {
-        var snapshot = Snapshot;
+        ArgumentNullException.ThrowIfNull(snapshot);
         if (!canReadSensitive)
         {
             snapshot = snapshot with { Items = snapshot.Items.Select(MaskItem).ToList() };
@@ -106,7 +139,7 @@ public sealed record ContractDto(
             snapshot = snapshot with { Files = snapshot.Files.Where(f => !f.Internal).ToList() };
         }
 
-        return this with { Snapshot = snapshot };
+        return snapshot;
     }
 
     private static ItemSnapshot MaskItem(ItemSnapshot item)
@@ -131,13 +164,4 @@ public sealed record ContractDto(
             Values = values,
         };
     }
-
-    private static RevisionSummaryDto Summary(Revision r) => new(r.Id, r.Number, r.Kind, r.SignedOn, r.SignedAt, r.EffectiveFrom, r.SignedByName);
 }
-
-/// <param name="SignedOn">The date on the paper; the contract date. Today when omitted.</param>
-public sealed record ConcludeContractRequest(long ApplicationId, DateOnly? SignedOn);
-
-/// <param name="Date">The business date of the step: handover, completion, buyout, termination. Today when omitted.</param>
-/// <param name="Comment">Required to terminate.</param>
-public sealed record ContractActionRequest(DateOnly? Date, string? Comment);
