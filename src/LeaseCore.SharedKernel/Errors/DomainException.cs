@@ -8,3 +8,12 @@ public sealed class ConflictException(string message) : DomainException(message)
 
 /// <summary>The resource does not exist or is not visible to the caller. Mapped to HTTP 404.</summary>
 public sealed class NotFoundException(string message) : DomainException(message);
+
+/// <summary>
+/// Several business rules were violated at once. Mapped to HTTP 422 with <paramref name="errors"/> keyed by the
+/// path of the field, e.g. <c>rules[0].condition</c>, so the form can show each error next to its field.
+/// </summary>
+public sealed class DomainValidationException(string message, IReadOnlyDictionary<string, string[]> errors) : DomainException(message)
+{
+    public IReadOnlyDictionary<string, string[]> Errors { get; } = errors;
+}

@@ -23,6 +23,11 @@ public sealed class DomainExceptionHandler(IProblemDetailsService problemDetails
             DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "Данные изменены другим пользователем"),
             DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } }
                 => (StatusCodes.Status409Conflict, "Запись уже существует"),
+            DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ExclusionViolation } }
+                => (StatusCodes.Status409Conflict, "Период пересекается с существующим"),
+
+            // A deferred constraint fails on commit, outside SaveChanges, so the error is not wrapped.
+            PostgresException { SqlState: PostgresErrorCodes.ExclusionViolation } => (StatusCodes.Status409Conflict, "Период пересекается с существующим"),
             _ => (0, null),
         };
 
@@ -32,12 +37,18 @@ public sealed class DomainExceptionHandler(IProblemDetailsService problemDetails
         }
 
         httpContext.Response.StatusCode = status;
-        return await problemDetails.TryWriteAsync(new ProblemDetailsContext
+        var context = new ProblemDetailsContext
         {
             HttpContext = httpContext,
             Exception = exception,
             ProblemDetails = { Status = status, Title = title, Detail = exception is DomainException ? exception.Message : null },
-        });
+        };
+        if (exception is DomainValidationException { Errors: var errors })
+        {
+            context.ProblemDetails.Extensions["errors"] = errors;
+        }
+
+        return await problemDetails.TryWriteAsync(context);
     }
 }
 

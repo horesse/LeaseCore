@@ -1,5 +1,9 @@
+using FluentValidation;
 using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.Products.Endpoints;
 using LeaseCore.Products.Persistence;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 namespace LeaseCore.Products;
@@ -13,6 +17,15 @@ public static class ProductsModule
     public static IHostApplicationBuilder AddProductsModule(this IHostApplicationBuilder builder)
     {
         builder.AddModuleDbContext<ProductsDbContext>(Schema);
+        builder.Services.AddScoped<ProductReferencesLoader>();
+        builder.Services.AddValidatorsFromAssemblyContaining<CreateProductRequestValidator>(includeInternalTypes: true);
         return builder;
+    }
+
+    public static IEndpointRouteBuilder MapProductsEndpoints(this IEndpointRouteBuilder app)
+    {
+        ProductEndpoints.Map(app);
+        ProductVersionEndpoints.Map(app);
+        return app;
     }
 }

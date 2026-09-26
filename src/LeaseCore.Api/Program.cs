@@ -6,6 +6,7 @@ using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Parties;
+using LeaseCore.Products;
 using LeaseCore.Reference;
 using LeaseCore.SharedKernel.Security;
 using Wolverine;
@@ -59,6 +60,7 @@ app.MapGet("/api/me", (HttpContext http) => Results.Ok(new
 app.MapPartiesEndpoints();
 app.MapReferenceEndpoints();
 app.MapCatalogEndpoints();
+app.MapProductsEndpoints();
 
 app.Run();
 

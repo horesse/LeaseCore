@@ -55,6 +55,8 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:5080/api/me
 | Справочники (REF-1, REF-2) | `GET/POST /api/dictionaries`, `GET/POST /api/dictionaries/{code}/entries?onDate=…`, `PUT …/entries/{id}`, `POST …/entries/{id}/close` |
 | Курсы (REF-3) | `GET /api/exchange-rates/effective?currency=&date=`, `GET /api/exchange-rates`, `PUT /api/exchange-rates`, `POST /api/exchange-rates/import` |
 | Каталог (CHR-1–5) | `GET/POST /api/characteristics`, `PUT/DELETE /api/characteristics/{id}`, `POST …/{id}/archive`, `POST …/{id}/restore`, `GET/POST /api/asset-types`, `POST/PUT /api/asset-types/{id}/draft`, `POST …/draft/publish`, `GET …/versions/{n}`, `GET /api/asset-schemas/{versionId}`, `POST /api/asset-schemas/{versionId}/validate` |
+| Продукты (PRD-1–5) | `GET/POST /api/products`, `PUT /api/products/{id}`, `POST/PUT /api/products/{id}/draft`, `POST …/draft/publish`, `GET …/versions/{n}`, `GET …/versions/active?date=`, `POST …/versions/{n}/archive`, `GET /api/product-versions/{id}/form-schema` |
+| Формулы (FRM-1–8) | `GET /api/product-versions/{id}/variables`, `POST /api/product-versions/{id}/sandbox`, `POST /api/product-versions/{id}/evaluate` |
 
 Курсы НБ РБ подгружаются фоном (`Reference:Nbrb`, по умолчанию EUR, USD, RUB за последние 30 дней). История лиц и справочников хранится через [Hindsight](https://github.com/horesse/hindsight-efcore).
 
@@ -77,6 +79,7 @@ src/
   LeaseCore.ServiceDefaults/ телеметрия, health checks
   LeaseCore.Infrastructure/ аутентификация, политики, регистрация DbContext
   LeaseCore.SharedKernel/   Money, IUnitScoped, роли
+  LeaseCore.Formulas/       движок формул на NCalc: закрытый список функций, decimal, проверка формул
   Modules/<Module>/         Parties, Reference, Catalog, Products, Origination, Contracts, Billing, Search
 deploy/keycloak/            realm для разработки и тестов
 docs/                       ТЗ, чеклист требований, лог метрик
