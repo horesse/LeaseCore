@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using LeaseCore.Catalog.Contracts;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Infrastructure.Files;
+using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Security;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Origination.Checking;
@@ -143,6 +144,7 @@ internal static class ApplicationEndpoints
                 }
 
                 EnsureEditableBy(scope, application);
+                await EditLocks.EnsureNotLockedByOtherAsync(db, ApplicationLock(id), http.HttpContext.User.FindFirst("sub")?.Value, clock.GetUtcNow(), ct);
                 application.EnsureVersion(ExpectedVersion(http, required: true)!.Value);
                 var document = request.Document ?? ApplicationDocument.Empty;
                 if (!SensitiveDataMasking.CanReadSensitive(http.HttpContext))
@@ -152,6 +154,43 @@ internal static class ApplicationEndpoints
 
                 await SaveDocumentAsync(db, bus, scope, storage, logger, application, document, clock, ct);
                 return TypedResults.Ok(await ToDtoAsync(db, application, http.HttpContext.Response, ct));
+            })
+            .RequireAuthorization(Policies.Origination);
+
+        // APP-7: who is editing the application; the lock lives five minutes and the form extends it while open.
+        group.MapGet("/{id:long}/lock", async Task<Results<Ok<EditLockState>, NoContent, NotFound>> (
+                long id, OriginationDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                if (!await db.Applications.AnyAsync(a => a.Id == id, ct))
+                {
+                    return TypedResults.NotFound();
+                }
+
+                return await EditLocks.GetAsync(db, ApplicationLock(id), user.FindFirst("sub")?.Value, clock.GetUtcNow(), ct) is { } state
+                    ? TypedResults.Ok(state)
+                    : TypedResults.NoContent();
+            })
+            .RequireAuthorization(Policies.Workspace);
+
+        group.MapPost("/{id:long}/lock", async Task<Results<Ok<EditLockState>, NotFound>> (
+                long id, bool? force, OriginationDbContext db, UnitScope scope, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var application = await db.Applications.AsNoTracking().SingleOrDefaultAsync(a => a.Id == id, ct);
+                if (application is null)
+                {
+                    return TypedResults.NotFound();
+                }
+
+                EnsureEditableBy(scope, application);
+                var author = Author(user);
+                return TypedResults.Ok(await EditLocks.AcquireAsync(db, ApplicationLock(id), author.Subject ?? "?", author.Name ?? "?", clock.GetUtcNow(), force == true, ct));
+            })
+            .RequireAuthorization(Policies.Origination);
+
+        group.MapDelete("/{id:long}/lock", async (long id, OriginationDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await EditLocks.ReleaseAsync(db, ApplicationLock(id), user.FindFirst("sub")?.Value ?? "?", ct);
+                return TypedResults.NoContent();
             })
             .RequireAuthorization(Policies.Origination);
 
@@ -402,6 +441,8 @@ internal static class ApplicationEndpoints
     }
 
     /// <summary>ORG-8: a partner sees the applications it takes part in, but edits only those it created as an agent.</summary>
+    private static string ApplicationLock(long id) => $"application:{id.ToString(CultureInfo.InvariantCulture)}";
+
     private static void EnsureEditableBy(UnitScope scope, Application application)
     {
         if (scope.IsPartner && application.CreatedByPartnerId != scope.PartnerId)

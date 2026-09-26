@@ -3,6 +3,7 @@ using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Persistence;
 using LeaseCore.Contracts.Revisions;
+using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Security;
 using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Builder;
@@ -112,16 +113,20 @@ internal static class RevisionEndpoints
             })
             .RequireAuthorization(Policies.DealManager);
 
-        group.MapPut("/draft", async (long id, DraftInput input, RevisionDrafting drafting, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+        group.MapPut("/draft", async (
+                long id, DraftInput input, RevisionDrafting drafting, ContractsDbContext db, TimeProvider clock, HttpContext http, CancellationToken ct) =>
             {
+                await EditLocks.EnsureNotLockedByOtherAsync(db, DraftLock(id), http.User.FindFirst("sub")?.Value, clock.GetUtcNow(), ct);
                 var state = await drafting.SaveAsync(
                     id, input, ContractEndpoints.ExpectedVersion(http.Request), ContractEndpoints.Author(http.User), clock.GetUtcNow(), ContractEndpoints.Today(clock), ct);
                 return TypedResults.Ok(ToDto(state, http, clock));
             })
             .RequireAuthorization(Policies.DealManager);
 
-        group.MapPost("/draft/rollback", async (long id, RollbackDraftRequest request, RevisionDrafting drafting, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+        group.MapPost("/draft/rollback", async (
+                long id, RollbackDraftRequest request, RevisionDrafting drafting, ContractsDbContext db, TimeProvider clock, HttpContext http, CancellationToken ct) =>
             {
+                await EditLocks.EnsureNotLockedByOtherAsync(db, DraftLock(id), http.User.FindFirst("sub")?.Value, clock.GetUtcNow(), ct);
                 var state = await drafting.RollbackAsync(
                     id, request.Version, ContractEndpoints.ExpectedVersion(http.Request), ContractEndpoints.Author(http.User), clock.GetUtcNow(), ct);
                 return TypedResults.Ok(ToDto(state, http, clock));
@@ -130,6 +135,7 @@ internal static class RevisionEndpoints
 
         group.MapPost("/draft/sign", async (long id, RevisionDrafting drafting, ContractsDbContext db, TimeProvider clock, HttpContext http, CancellationToken ct) =>
             {
+                await EditLocks.EnsureNotLockedByOtherAsync(db, DraftLock(id), http.User.FindFirst("sub")?.Value, clock.GetUtcNow(), ct);
                 var contract = await drafting.SignAsync(
                     id, ContractEndpoints.ExpectedVersion(http.Request), ContractEndpoints.Author(http.User), clock.GetUtcNow(), ContractEndpoints.Today(clock), ct);
                 return TypedResults.Ok(await ContractEndpoints.ToDtoAsync(db, contract, http.Response, ct));
@@ -142,7 +148,31 @@ internal static class RevisionEndpoints
                 return TypedResults.NoContent();
             })
             .RequireAuthorization(Policies.DealManager);
+
+        // CTR-8: who is editing the draft; the lock lives five minutes and the form extends it while open.
+        group.MapGet("/draft/lock", async Task<Results<Ok<EditLockState>, NoContent>> (long id, ContractsDbContext db, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+                await EditLocks.GetAsync(db, DraftLock(id), http.User.FindFirst("sub")?.Value, clock.GetUtcNow(), ct) is { } state
+                    ? TypedResults.Ok(state)
+                    : TypedResults.NoContent())
+            .RequireAuthorization(Policies.Staff);
+
+        group.MapPost("/draft/lock", async (long id, bool? force, RevisionDrafting drafting, ContractsDbContext db, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+            {
+                await drafting.RequireAsync(id, ct);
+                var author = ContractEndpoints.Author(http.User);
+                return await EditLocks.AcquireAsync(db, DraftLock(id), author.Subject ?? "?", author.Name ?? "?", clock.GetUtcNow(), force == true, ct);
+            })
+            .RequireAuthorization(Policies.DealManager);
+
+        group.MapDelete("/draft/lock", async (long id, ContractsDbContext db, HttpContext http, CancellationToken ct) =>
+            {
+                await EditLocks.ReleaseAsync(db, DraftLock(id), http.User.FindFirst("sub")?.Value ?? "?", ct);
+                return TypedResults.NoContent();
+            })
+            .RequireAuthorization(Policies.DealManager);
     }
+
+    private static string DraftLock(long contractId) => $"draft:{contractId.ToString(CultureInfo.InvariantCulture)}";
 
     private static DraftDto ToDto(DraftState state, HttpContext http, TimeProvider clock)
     {

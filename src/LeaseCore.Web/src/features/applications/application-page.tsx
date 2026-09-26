@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { EditLockBanner, useEditLock } from "@/components/common/edit-lock";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { FormulaInputs } from "@/components/common/formula-trace";
 import { Breadcrumbs } from "@/components/common/page";
@@ -75,7 +76,10 @@ function ApplicationEditor({ application }: { application: Application }) {
     const contract = useContracts({ application: application.id }, application.status === "Contracted");
     // ORG-10: a partner edits only the drafts it created itself.
     const ownDraft = isPartner && application.createdByPartnerId !== null && String(application.createdByPartnerId) === me?.partyId;
-    const editable = application.status === "Draft" && (isManager || ownDraft);
+    const mayEdit = application.status === "Draft" && (isManager || ownDraft);
+    // APP-7: one editor at a time; the others see who holds the form.
+    const { lock, lockedByOther, takeOver } = useEditLock(`/api/applications/${application.id}/lock`, mayEdit);
+    const editable = mayEdit && !lockedByOther;
 
     const [value, setValue] = React.useState<FormValue>(() => toForm(application.document));
     const [baseline, setBaseline] = React.useState(() => JSON.stringify(toForm(application.document)));
@@ -295,7 +299,8 @@ function ApplicationEditor({ application }: { application: Application }) {
                             </div>
                         </div>
                     )}
-                    {application.status === "Draft" && !editable && (
+                    <EditLockBanner lock={lock} onTakeOver={() => void takeOver()} />
+                    {application.status === "Draft" && !mayEdit && (
                         <p className="text-[13px] text-muted-foreground">Черновик правит менеджер сделки. У вас доступ только на чтение.</p>
                     )}
                     {!schema.data ? (

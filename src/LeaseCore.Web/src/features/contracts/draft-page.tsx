@@ -13,6 +13,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { DateInput } from "@/components/common/date-input";
+import { EditLockBanner, useEditLock } from "@/components/common/edit-lock";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
 import { NumberInput } from "@/components/common/number-input";
@@ -125,7 +126,9 @@ export function DraftPage({ contractId }: { contractId: number }) {
 function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) {
     const navigate = useNavigate();
     const { has } = useSession();
-    const canEdit = has(Roles.DealManager);
+    // CTR-8: one editor of a draft at a time; the others see who holds it.
+    const { lock, lockedByOther, takeOver } = useEditLock(`/api/contracts/${contract.id}/draft/lock`, has(Roles.DealManager));
+    const canEdit = has(Roles.DealManager) && !lockedByOther;
     const mutations = useDraftMutations(contract.id);
     const [form, setForm] = React.useState<Form>(() => formOf(draft));
     const [saved, setSaved] = React.useState<Form>(() => formOf(draft));
@@ -256,7 +259,8 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                             {orphanErrors.flatMap(([, m]) => m).join(" ")}
                         </div>
                     )}
-                    {!canEdit && <p className="text-[13px] text-muted-foreground">Черновик правит менеджер сделки. У вас доступ только на чтение.</p>}
+                    <EditLockBanner lock={lock} onTakeOver={() => void takeOver()} />
+                    {!has(Roles.DealManager) && <p className="text-[13px] text-muted-foreground">Черновик правит менеджер сделки. У вас доступ только на чтение.</p>}
 
                     <Section id="parties" title="Стороны" locked={!editable.has("Details") && !editable.has("Participants")}>
                         <div className="grid grid-cols-2 gap-4">
