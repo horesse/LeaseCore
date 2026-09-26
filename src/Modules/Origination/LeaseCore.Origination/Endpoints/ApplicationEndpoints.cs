@@ -1,0 +1,330 @@
+using System.Globalization;
+using System.Security.Claims;
+using LeaseCore.Infrastructure.Files;
+using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.Origination.Checking;
+using LeaseCore.Origination.Domain;
+using LeaseCore.Origination.Persistence;
+using LeaseCore.Parties.Contracts;
+using LeaseCore.Products.Contracts;
+using LeaseCore.SharedKernel.Errors;
+using LeaseCore.SharedKernel.Security;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Wolverine;
+
+namespace LeaseCore.Origination.Endpoints;
+
+/// <summary>
+/// APP-1–5 and CMN-2. Visibility (ORG-4) comes from the global filter on applications: an invisible application is a
+/// 404, and so are its files. Every change carries the version the client read (APP-3) in <c>If-Match</c>.
+/// </summary>
+internal static class ApplicationEndpoints
+{
+    public static void Map(IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/applications").WithTags("Origination");
+
+        group.MapGet("/", async (
+                OriginationDbContext db, string? number, string? client, long? productId, ApplicationStatus? status, int? page, int? pageSize,
+                CancellationToken ct) =>
+            {
+                var size = Math.Clamp(pageSize ?? 50, 1, 200);
+                var current = Math.Max(page ?? 1, 1);
+                var query = db.Applications.AsNoTracking();
+                if (!string.IsNullOrWhiteSpace(number))
+                {
+                    query = query.Where(a => EF.Functions.ILike(a.Number, $"%{number.Trim()}%"));
+                }
+
+                if (!string.IsNullOrWhiteSpace(client))
+                {
+                    query = query.Where(a => a.ClientName != null && EF.Functions.ILike(a.ClientName, $"%{client.Trim()}%"));
+                }
+
+                if (productId is not null)
+                {
+                    query = query.Where(a => a.ProductId == productId);
+                }
+
+                if (status is not null)
+                {
+                    query = query.Where(a => a.Status == status);
+                }
+
+                var total = await query.CountAsync(ct);
+                var items = await query
+                    .OrderByDescending(a => a.Id)
+                    .Skip((current - 1) * size)
+                    .Take(size)
+                    .Select(a => new ApplicationListItem(
+                        a.Id, a.Number, a.Date, a.Status, a.ProductId, a.ProductName, a.ProductVersionNumber, a.ClientId, a.ClientName,
+                        a.TotalCost, a.Currency, a.OwnerUnitId, a.UpdatedAt))
+                    .ToListAsync(ct);
+                return new PagedResult<ApplicationListItem>(items, total, current, size);
+            })
+            .RequireAuthorization(Policies.Staff);
+
+        group.MapGet("/{id:long}", async Task<Results<Ok<ApplicationDto>, NotFound>> (
+                long id, OriginationDbContext db, HttpResponse response, CancellationToken ct) =>
+            {
+                var application = await db.Applications.AsNoTracking().SingleOrDefaultAsync(a => a.Id == id, ct);
+                return application is null ? TypedResults.NotFound() : TypedResults.Ok(await ToDtoAsync(db, application, response, ct));
+            })
+            .RequireAuthorization(Policies.Staff);
+
+        // APP-1: the application takes the product version in force today and keeps it.
+        group.MapPost("/", async (
+                CreateApplicationRequest request, OriginationDbContext db, IMessageBus bus, UnitScope scope, IFileStorage storage,
+                ILogger<Application> logger, TimeProvider clock, ClaimsPrincipal user, HttpResponse response, CancellationToken ct) =>
+            {
+                var (unitId, unitPath) = scope.RequireUnit();
+                var today = Today(clock);
+                var active = await bus.InvokeAsync<ActiveProductVersion>(new GetActiveProductVersion(request.ProductId, today), ct);
+                if (active.ProductVersionId is not { } versionId)
+                {
+                    throw new DomainException("У продукта нет версии, действующей сегодня: заявление по нему оформить нельзя.");
+                }
+
+                var product = await bus.InvokeAsync<ProductVersionSummary>(new GetProductVersionSummary(versionId), ct);
+                var application = Application.Create(
+                    await db.NextNumberAsync(today, ct), product.ProductId, product.ProductName, versionId, product.Number, today, unitId, unitPath,
+                    Author(user), clock.GetUtcNow());
+                db.Applications.Add(application);
+                await db.SaveChangesAsync(ct);
+
+                if (request.Document is { } document)
+                {
+                    await SaveDocumentAsync(db, bus, scope, storage, logger, application, document, clock, ct);
+                }
+
+                return TypedResults.Created($"/api/applications/{application.Id}", await ToDtoAsync(db, application, response, ct));
+            })
+            .RequireAuthorization(Policies.DealManager);
+
+        // APP-3: the whole document in one request; APP-4: a draft is saved incomplete.
+        group.MapPut("/{id:long}", async Task<Results<Ok<ApplicationDto>, NotFound>> (
+                long id, SaveApplicationRequest request, HttpRequest http, OriginationDbContext db, IMessageBus bus, UnitScope scope,
+                IFileStorage storage, ILogger<Application> logger, TimeProvider clock, CancellationToken ct) =>
+            {
+                var application = await db.Applications.SingleOrDefaultAsync(a => a.Id == id, ct);
+                if (application is null)
+                {
+                    return TypedResults.NotFound();
+                }
+
+                application.EnsureVersion(ExpectedVersion(http, required: true)!.Value);
+                await SaveDocumentAsync(db, bus, scope, storage, logger, application, request.Document ?? ApplicationDocument.Empty, clock, ct);
+                return TypedResults.Ok(await ToDtoAsync(db, application, http.HttpContext.Response, ct));
+            })
+            .RequireAuthorization(Policies.DealManager);
+
+        // APP-4: what would stop the application from going to review, and the product's terms for it.
+        group.MapPost("/{id:long}/check", async Task<Results<Ok<ApplicationCheckDto>, NotFound>> (
+                long id, OriginationDbContext db, ApplicationReview review, CancellationToken ct) =>
+            {
+                var application = await db.Applications.AsNoTracking().SingleOrDefaultAsync(a => a.Id == id, ct);
+                return application is null ? TypedResults.NotFound() : TypedResults.Ok(ApplicationCheckDto.From(await review.CheckAsync(application, ct)));
+            })
+            .RequireAuthorization(Policies.Staff);
+
+        group.MapPost("/{id:long}/submit", (long id, HttpRequest http, OriginationDbContext db, ApplicationReview review, TimeProvider clock, CancellationToken ct) =>
+                ChangeStatusAsync(id, http, db, clock, ct, async (application, actor, now) =>
+                {
+                    if (!application.IsEditable)
+                    {
+                        throw new ConflictException($"Заявление уже в статусе «{Application.Describe(application.Status)}».");
+                    }
+
+                    var check = await review.CheckAsync(application, ct);
+                    if (!check.IsValid)
+                    {
+                        var count = check.Errors.Values.Sum(v => v.Length);
+                        throw new DomainValidationException($"Нельзя передать на рассмотрение: ошибок {count}.", check.Errors);
+                    }
+
+                    application.Submit(actor, now);
+                }))
+            .RequireAuthorization(Policies.DealManager);
+
+        group.MapPost("/{id:long}/approve", (long id, StatusActionRequest? request, HttpRequest http, OriginationDbContext db, TimeProvider clock, CancellationToken ct) =>
+                ChangeStatusAsync(id, http, db, clock, ct, (application, actor, now) =>
+                {
+                    application.Approve(actor, request?.Comment, now);
+                    return Task.CompletedTask;
+                }))
+            .RequireAuthorization(Policies.DealManager);
+
+        group.MapPost("/{id:long}/reject", (long id, StatusActionRequest? request, HttpRequest http, OriginationDbContext db, TimeProvider clock, CancellationToken ct) =>
+                ChangeStatusAsync(id, http, db, clock, ct, (application, actor, now) =>
+                {
+                    application.Reject(actor, request?.Comment ?? string.Empty, now);
+                    return Task.CompletedTask;
+                }))
+            .RequireAuthorization(Policies.DealManager);
+
+        group.MapPost("/{id:long}/withdraw", (long id, StatusActionRequest? request, HttpRequest http, OriginationDbContext db, TimeProvider clock, CancellationToken ct) =>
+                ChangeStatusAsync(id, http, db, clock, ct, (application, actor, now) =>
+                {
+                    application.Withdraw(actor, request?.Comment, now);
+                    return Task.CompletedTask;
+                }))
+            .RequireAuthorization(Policies.DealManager);
+
+        // CMN-2: an upload is a request of its own; the application links the file on the next save (APP-3).
+        group.MapPost("/{id:long}/files", async Task<Results<Created<ApplicationFileDto>, NotFound>> (
+                long id, HttpRequest http, OriginationDbContext db, IFileStorage storage, TimeProvider clock, CancellationToken ct) =>
+            {
+                var application = await db.Applications.AsNoTracking().SingleOrDefaultAsync(a => a.Id == id, ct);
+                if (application is null)
+                {
+                    return TypedResults.NotFound();
+                }
+
+                if (!application.IsEditable)
+                {
+                    throw new ConflictException($"Заявление в статусе «{Application.Describe(application.Status)}» не редактируется.");
+                }
+
+                await using var upload = await FileUpload.ReadAsync(http, FileLimits.MaxFileBytes, ct);
+                var existing = await db.Files.Where(f => f.ApplicationId == id).ToListAsync(ct);
+                ApplicationFile.EnsureWithinLimits(existing, upload.Size);
+
+                var file = ApplicationFile.Create(id, upload.Name, upload.Kind, upload.Size, Author(http.HttpContext.User), clock.GetUtcNow());
+                await using (var content = upload.OpenRead())
+                {
+                    await storage.PutAsync(file.StorageKey, content, FileKinds.ContentType(file.Kind), ct);
+                }
+
+                db.Files.Add(file);
+                await db.SaveChangesAsync(ct);
+                return TypedResults.Created(
+                    $"/api/applications/{id}/files/{file.Id}",
+                    new ApplicationFileDto(file.Id, file.Name, file.Kind, file.Size, file.UploadedAt, file.UploadedByName));
+            })
+            .RequireAuthorization(Policies.DealManager)
+            .DisableAntiforgery();
+
+        group.MapGet("/{id:long}/files/{fileId:long}", async Task<Results<FileStreamHttpResult, NotFound>> (
+                long id, long fileId, OriginationDbContext db, IFileStorage storage, CancellationToken ct) =>
+            {
+                // ORG-4: the file is as visible as its application.
+                if (!await db.Applications.AnyAsync(a => a.Id == id, ct))
+                {
+                    return TypedResults.NotFound();
+                }
+
+                var file = await db.Files.AsNoTracking().SingleOrDefaultAsync(f => f.Id == fileId && f.ApplicationId == id, ct);
+                if (file is null)
+                {
+                    return TypedResults.NotFound();
+                }
+
+                var content = await storage.OpenAsync(file.StorageKey, ct);
+                return TypedResults.Stream(content, FileKinds.ContentType(file.Kind), file.Name);
+            })
+            .RequireAuthorization(Policies.Staff);
+    }
+
+    /// <summary>
+    /// Links the uploaded files the document names (their names come from the upload, not the client), stores the
+    /// client's current name for the register, and drops the uploads the document no longer links.
+    /// </summary>
+    private static async Task SaveDocumentAsync(
+        OriginationDbContext db, IMessageBus bus, UnitScope scope, IFileStorage storage, ILogger logger, Application application,
+        ApplicationDocument document, TimeProvider clock, CancellationToken ct)
+    {
+        var uploads = await db.Files.Where(f => f.ApplicationId == application.Id).ToListAsync(ct);
+        var byId = uploads.ToDictionary(f => f.Id);
+        var links = new List<FileLink>();
+        foreach (var link in document.FileList.DistinctBy(f => f.FileId))
+        {
+            if (!byId.TryGetValue(link.FileId, out var upload))
+            {
+                throw new DomainException($"Файл {link.FileId} не загружен в это заявление.");
+            }
+
+            links.Add(new FileLink(upload.Id, upload.Name));
+        }
+
+        string? clientName = null;
+        if (document.Client?.PartyId is { } clientId)
+        {
+            var (unitId, unitPath) = scope.RequireUnit();
+            var parties = await bus.InvokeAsync<PartySummaries>(new GetPartySummaries([clientId], unitId, unitPath.ToString()), ct);
+            clientName = parties.Parties.SingleOrDefault()?.DisplayName;
+        }
+
+        application.Save(document with { Files = links, Items = document.ItemList, Participants = document.ParticipantList }, clientName, clock.GetUtcNow());
+        var dropped = uploads.Where(f => links.All(l => l.FileId != f.Id)).ToList();
+        db.Files.RemoveRange(dropped);
+        await db.SaveChangesAsync(ct);
+
+        foreach (var file in dropped)
+        {
+            try
+            {
+                await storage.DeleteAsync(file.StorageKey, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // The row is gone, so nothing refers to the object any more; an orphan in the bucket is harmless.
+                logger.LogWarning(e, "Could not delete file {Key} from storage", file.StorageKey);
+            }
+        }
+    }
+
+    private static async Task<IResult> ChangeStatusAsync(
+        long id, HttpRequest http, OriginationDbContext db, TimeProvider clock, CancellationToken ct, Func<Application, Actor, DateTimeOffset, Task> change)
+    {
+        var application = await db.Applications.SingleOrDefaultAsync(a => a.Id == id, ct);
+        if (application is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (ExpectedVersion(http, required: false) is { } expected)
+        {
+            application.EnsureVersion(expected);
+        }
+
+        await change(application, Author(http.HttpContext.User), clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Ok(await ToDtoAsync(db, application, http.HttpContext.Response, ct));
+    }
+
+    private static async Task<ApplicationDto> ToDtoAsync(OriginationDbContext db, Application application, HttpResponse response, CancellationToken ct)
+    {
+        response.Headers.ETag = $"\"{application.Version.ToString(CultureInfo.InvariantCulture)}\"";
+        var files = await db.Files.AsNoTracking().Where(f => f.ApplicationId == application.Id).ToListAsync(ct);
+        return ApplicationDto.From(application, files);
+    }
+
+    /// <summary>APP-3: the version from <c>If-Match: "7"</c>.</summary>
+    private static int? ExpectedVersion(HttpRequest http, bool required)
+    {
+        var header = http.Headers.IfMatch.ToString().Trim();
+        if (header.StartsWith("W/", StringComparison.Ordinal))
+        {
+            header = header[2..];
+        }
+
+        if (int.TryParse(header.Trim('"'), NumberStyles.None, CultureInfo.InvariantCulture, out var version))
+        {
+            return version;
+        }
+
+        return required
+            ? throw new DomainException("Не передана версия заявления (заголовок If-Match): без неё нельзя проверить, что его не изменили.")
+            : null;
+    }
+
+    private static Actor Author(ClaimsPrincipal user) =>
+        new(user.FindFirst("sub")?.Value, user.FindFirst("name")?.Value ?? user.Identity?.Name);
+
+    private static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(clock.GetLocalNow().Date);
+}

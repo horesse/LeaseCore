@@ -1,0 +1,68 @@
+using System.Text.Json.Nodes;
+using LeaseCore.Catalog.Contracts;
+using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.Origination.Domain;
+using LeaseCore.Parties.Contracts;
+using LeaseCore.Products.Contracts;
+using Wolverine;
+
+namespace LeaseCore.Origination.Checking;
+
+/// <param name="Errors">APP-4 errors by field path; empty when the application can go to review.</param>
+/// <param name="Terms">The product's rate, minimum advance and commission per item (FRM-6), once the terms are complete.</param>
+public sealed record ApplicationCheck(IReadOnlyDictionary<string, string[]> Errors, IReadOnlyList<ItemTerms>? Terms)
+{
+    public bool IsValid => Errors.Count == 0;
+}
+
+/// <summary>
+/// APP-4, second level, on real data: asks Products for the form rules, Parties for the parties (with the caller's
+/// visibility), Catalog for the characteristics (CHR-4, on the application date) and Products for the eligibility
+/// rules (PRD-3), then collects every error by the path of its field.
+/// </summary>
+public sealed class ApplicationReview(IMessageBus bus, UnitScope scope)
+{
+    public async Task<ApplicationCheck> CheckAsync(Application application, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(application);
+        var document = application.Document;
+        var errors = new FieldErrors();
+
+        var product = await bus.InvokeAsync<ProductVersionSummary>(new GetProductVersionSummary(application.ProductVersionId), ct);
+        ApplicationRules.CheckCompleteness(document, product, errors);
+
+        var (unitId, unitPath) = scope.RequireUnit();
+        var ids = ApplicationRules.PartyIds(document);
+        var parties = ids.Count == 0
+            ? []
+            : (await bus.InvokeAsync<PartySummaries>(new GetPartySummaries(ids, unitId, unitPath.ToString()), ct)).Parties;
+        ApplicationRules.CheckParties(document, product, parties, errors);
+
+        for (var i = 0; i < document.ItemList.Count; i++)
+        {
+            var item = document.ItemList[i];
+            if (item.SchemaVersionId is not { } schemaVersionId || errors.Has($"items[{i}].assetTypeId"))
+            {
+                continue;
+            }
+
+            var values = item.Characteristics is null ? new JsonObject() : (JsonObject)item.Characteristics.DeepClone();
+            var validation = await bus.InvokeAsync<AssetValuesValidation>(new ValidateAssetValues(schemaVersionId, application.Date, values), ct);
+            foreach (var error in validation.Errors)
+            {
+                errors.Add($"items[{i}].characteristics.{error.Code}", error.Message);
+            }
+        }
+
+        IReadOnlyList<ItemTerms>? terms = null;
+        var client = parties.FirstOrDefault(p => p.Id == document.Client?.PartyId);
+        if (ApplicationRules.ToProductTerms(document, application.Date, client) is { } applicationTerms)
+        {
+            var evaluation = await bus.InvokeAsync<ProductTermsEvaluation>(new EvaluateProductTerms(application.ProductVersionId, applicationTerms), ct);
+            ApplicationRules.AddViolations(evaluation, errors);
+            terms = evaluation.Items;
+        }
+
+        return new ApplicationCheck(errors.ToDictionary(), terms);
+    }
+}

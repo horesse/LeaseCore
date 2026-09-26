@@ -1,0 +1,131 @@
+using Amazon.Runtime;
+using Amazon.S3;
+using Amazon.S3.Model;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+
+namespace LeaseCore.Infrastructure.Files;
+
+/// <summary>Connection to the S3-compatible storage (RustFS), section <c>Storage</c> of the configuration.</summary>
+public sealed class FileStorageOptions
+{
+    public const string Section = "Storage";
+
+    public string? ServiceUrl { get; set; }
+
+    public string? AccessKey { get; set; }
+
+    public string? SecretKey { get; set; }
+
+    public string Bucket { get; set; } = "leasecore";
+}
+
+/// <summary>
+/// CMN-2: file contents in RustFS by key. Who owns a file, its name and type are kept by the owning entity in its
+/// module's schema; the storage only knows keys.
+/// </summary>
+public interface IFileStorage
+{
+    Task PutAsync(string key, Stream content, string contentType, CancellationToken ct);
+
+    /// <summary>The content as a stream to copy to the response; the caller disposes it.</summary>
+    Task<Stream> OpenAsync(string key, CancellationToken ct);
+
+    Task DeleteAsync(string key, CancellationToken ct);
+}
+
+internal sealed class S3FileStorage(IOptions<FileStorageOptions> options) : IFileStorage, IDisposable
+{
+    private readonly SemaphoreSlim _bucketLock = new(1, 1);
+    private readonly Lazy<AmazonS3Client> _client = new(() => CreateClient(options.Value));
+    private bool _bucketReady;
+
+    private string Bucket => options.Value.Bucket;
+
+    public async Task PutAsync(string key, Stream content, string contentType, CancellationToken ct)
+    {
+        await EnsureBucketAsync(ct);
+        await _client.Value.PutObjectAsync(
+            new PutObjectRequest { BucketName = Bucket, Key = key, InputStream = content, ContentType = contentType, AutoCloseStream = false },
+            ct);
+    }
+
+    public async Task<Stream> OpenAsync(string key, CancellationToken ct)
+    {
+        var response = await _client.Value.GetObjectAsync(Bucket, key, ct);
+        return response.ResponseStream;
+    }
+
+    public async Task DeleteAsync(string key, CancellationToken ct) =>
+        await _client.Value.DeleteObjectAsync(Bucket, key, ct);
+
+    public void Dispose()
+    {
+        if (_client.IsValueCreated)
+        {
+            _client.Value.Dispose();
+        }
+
+        _bucketLock.Dispose();
+    }
+
+    private async Task EnsureBucketAsync(CancellationToken ct)
+    {
+        if (_bucketReady)
+        {
+            return;
+        }
+
+        await _bucketLock.WaitAsync(ct);
+        try
+        {
+            if (!_bucketReady)
+            {
+                var buckets = await _client.Value.ListBucketsAsync(ct);
+                if (buckets.Buckets?.Any(b => b.BucketName == Bucket) != true)
+                {
+                    await _client.Value.PutBucketAsync(Bucket, ct);
+                }
+
+                _bucketReady = true;
+            }
+        }
+        finally
+        {
+            _bucketLock.Release();
+        }
+    }
+
+    private static AmazonS3Client CreateClient(FileStorageOptions options)
+    {
+        if (string.IsNullOrEmpty(options.ServiceUrl) || string.IsNullOrEmpty(options.AccessKey) || string.IsNullOrEmpty(options.SecretKey))
+        {
+            throw new InvalidOperationException("File storage is not configured: set Storage:ServiceUrl, Storage:AccessKey and Storage:SecretKey.");
+        }
+
+        // RustFS is addressed by path, not by virtual-host bucket names, and checksums are sent only where S3 requires them.
+        return new AmazonS3Client(
+            new BasicAWSCredentials(options.AccessKey, options.SecretKey),
+            new AmazonS3Config
+            {
+                ServiceURL = options.ServiceUrl,
+                ForcePathStyle = true,
+                AuthenticationRegion = "us-east-1",
+                RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
+                ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
+            });
+    }
+}
+
+public static class FileStorageRegistration
+{
+    public static IHostApplicationBuilder AddFileStorage(this IHostApplicationBuilder builder)
+    {
+        builder.Services.AddOptions<FileStorageOptions>().Bind(builder.Configuration.GetSection(FileStorageOptions.Section));
+        builder.Services.TryAddSingleton<IFileStorage, S3FileStorage>();
+        return builder;
+    }
+}

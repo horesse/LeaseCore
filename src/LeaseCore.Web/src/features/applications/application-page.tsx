@@ -1,0 +1,605 @@
+import * as React from "react";
+import { useBlocker } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { AlertCircle, Download, Paperclip, X } from "lucide-react";
+import { toast } from "sonner";
+import { ApiError, download } from "@/api/client";
+import type { Application, ApplicationDocument, ApplicationFile, FormSchema, FormSchemaSection, ParticipantRole, PartyKind } from "@/api/types";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { ErrorBanner } from "@/components/common/error-banner";
+import { Breadcrumbs } from "@/components/common/page";
+import { PartyPicker, type PartyFit } from "@/components/common/party-picker";
+import { SchemaForm, type FormValue, type SchemaFormExtensions } from "@/components/schema-form/schema-form";
+import { EMPTY, formatDate, formatMoment, formatMoney, formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { Roles, useSession } from "@/lib/session";
+import { useFormSchema } from "@/features/products/api";
+import { StatusBadge } from "./applications-page";
+import { fileKindLabels, fileLimits, statusLabels, useApplication, useApplicationCheck, useApplicationMutations } from "./api";
+
+type Json = Record<string, unknown>;
+type Errors = Record<string, string[]>;
+
+/** The document as the form edits it: no nulls, lists always present. */
+function toForm(document: ApplicationDocument): FormValue {
+    const clean = JSON.parse(JSON.stringify(document, (_, v) => (v === null ? undefined : v))) as FormValue;
+    return { ...clean, items: clean.items ?? [], participants: clean.participants ?? [], files: clean.files ?? [] };
+}
+
+/** APP-1–5: the application on its own page (design «E3 · 2. Заявление»). */
+export function ApplicationPage({ applicationId }: { applicationId: number }) {
+    const application = useApplication(applicationId);
+    if (application.error) {
+        return (
+            <>
+                <Breadcrumbs items={[{ label: "Заявления", to: "/applications" }, { label: "Заявление" }]} />
+                <div className="p-6">
+                    <ErrorBanner error={application.error} />
+                </div>
+            </>
+        );
+    }
+    if (!application.data) {
+        return (
+            <div className="flex flex-col gap-3 p-6">
+                <Skeleton className="h-8 w-96" />
+                <Skeleton className="h-96" />
+            </div>
+        );
+    }
+    return <ApplicationEditor application={application.data} />;
+}
+
+function ApplicationEditor({ application }: { application: Application }) {
+    const schema = useFormSchema(application.productVersionId);
+    const mutations = useApplicationMutations(application.id);
+    const queryClient = useQueryClient();
+    const { has } = useSession();
+    const isManager = has(Roles.DealManager);
+    const editable = application.status === "Draft" && isManager;
+
+    const [value, setValue] = React.useState<FormValue>(() => toForm(application.document));
+    const [baseline, setBaseline] = React.useState(() => JSON.stringify(toForm(application.document)));
+    React.useEffect(() => {
+        const next = toForm(application.document);
+        setValue(next);
+        setBaseline(JSON.stringify(next));
+    }, [application.id, application.version]);
+    const dirty = editable && JSON.stringify(value) !== baseline;
+
+    // APP-4: errors appear after an attempt to submit and follow every save until they are fixed.
+    const [errors, setErrors] = React.useState<Errors | null>(null);
+    const check = useApplicationCheck(application.id, application.version);
+    React.useEffect(() => {
+        if (errors !== null && check.data) setErrors(check.data.errors);
+    }, [check.data]);
+
+    const [uploaded, setUploaded] = React.useState<ApplicationFile[]>([]);
+    const files = [...application.files, ...uploaded.filter((u) => !application.files.some((f) => f.id === u.id))];
+
+    useBlocker({
+        shouldBlockFn: () => dirty && !window.confirm("В заявлении есть несохранённые изменения. Уйти со страницы?"),
+        enableBeforeUnload: () => dirty,
+    });
+
+    const [actionError, setActionError] = React.useState<unknown>(null);
+    const [dialog, setDialog] = React.useState<"reject" | "withdraw" | null>(null);
+    const busy = mutations.save.isPending || mutations.submit.isPending || mutations.approve.isPending || mutations.reject.isPending || mutations.withdraw.isPending;
+    const conflict = actionError instanceof ApiError && actionError.status === 409;
+
+    const save = async (): Promise<Application | null> => {
+        setActionError(null);
+        try {
+            const saved = await mutations.save.mutateAsync({ version: application.version, document: value as ApplicationDocument });
+            return saved;
+        } catch (e) {
+            setActionError(e);
+            return null;
+        }
+    };
+
+    const submit = async () => {
+        let version = application.version;
+        if (dirty) {
+            const saved = await save();
+            if (!saved) return;
+            version = saved.version;
+        }
+        setActionError(null);
+        try {
+            await mutations.submit.mutateAsync({ version });
+            setErrors(null);
+            toast.success("Заявление передано на рассмотрение");
+        } catch (e) {
+            if (e instanceof ApiError && e.status === 422 && e.problem.errors) {
+                setErrors(e.problem.errors);
+                document.getElementById("application-errors")?.scrollIntoView({ block: "start" });
+            } else {
+                setActionError(e);
+            }
+        }
+    };
+
+    const act = async (name: "approve" | "reject" | "withdraw", comment?: string) => {
+        setActionError(null);
+        try {
+            await mutations[name].mutateAsync({ version: application.version, comment });
+            setDialog(null);
+            toast.success(name === "approve" ? "Заявление одобрено" : name === "reject" ? "Заявление отклонено" : "Заявление отозвано");
+        } catch (e) {
+            setActionError(e);
+            setDialog(null);
+        }
+    };
+
+    const reload = async () => {
+        setActionError(null);
+        await queryClient.invalidateQueries({ queryKey: ["applications", application.id] });
+    };
+
+    const extensions: SchemaFormExtensions = {
+        renderParty: ({ id, field, value: party, onChange, disabled, invalid, item }) => {
+            const fit: PartyFit =
+                field.key === "supplierId" ? "Supplier" : id.startsWith("client") ? "Client" : (item?.role as ParticipantRole | undefined) === "Agent" ? "Agent" : "Any";
+            return (
+                <PartyPicker
+                    id={id}
+                    label={field.title}
+                    fit={fit}
+                    kinds={id.startsWith("client") ? (field.clientTypes as PartyKind[] | undefined) : undefined}
+                    value={typeof party === "number" ? party : null}
+                    onChange={(v) => onChange(v ?? undefined)}
+                    disabled={disabled}
+                    invalid={invalid}
+                />
+            );
+        },
+        renderSection: (section) =>
+            section.key === "files" ? (
+                <FilesSection
+                    links={(value.files as { fileId: number; name?: string }[]) ?? []}
+                    files={files}
+                    editable={editable}
+                    uploading={mutations.upload.isPending}
+                    onUpload={async (file) => {
+                        const result = await mutations.upload.mutateAsync(file);
+                        setUploaded((list) => [...list, result]);
+                        setValue((v) => ({ ...v, files: [...((v.files as Json[]) ?? []), { fileId: result.id, name: result.name }] }));
+                    }}
+                    onRemove={(fileId) => setValue((v) => ({ ...v, files: ((v.files as { fileId: number }[]) ?? []).filter((f) => f.fileId !== fileId) }))}
+                    onDownload={(file) => void download(`/api/applications/${application.id}/files/${file.id}`, file.name).catch((e) => setActionError(e))}
+                />
+            ) : undefined,
+    };
+
+    const sections = schema.data ? [...schema.data.ui.sections].sort((a, b) => a.order - b.order) : [];
+    const errorCount = errors ? Object.values(errors).reduce((n, m) => n + m.length, 0) : 0;
+
+    return (
+        <div className="flex min-h-full flex-col">
+            <Breadcrumbs items={[{ label: "Заявления", to: "/applications" }, { label: application.number }]} />
+            <div className="flex items-start justify-between gap-4 px-8 pt-5">
+                <div className="flex flex-col gap-1.5">
+                    <div className="flex items-center gap-2.5">
+                        <h1 className="text-[22px] font-semibold tracking-tight">
+                            Заявление <span className="font-mono text-xl">{application.number}</span>
+                        </h1>
+                        <StatusBadge status={application.status} />
+                    </div>
+                    <div className="text-[13px] text-muted-foreground">
+                        {application.clientName ?? "Клиент не выбран"} · {application.productName},{" "}
+                        <b className="font-medium text-zinc-700">версия {application.productVersionNumber}</b> (действовала на дату заявления {formatDate(application.date)})
+                    </div>
+                </div>
+                <Stepper application={application} />
+            </div>
+
+            <div className="flex grow gap-7 px-8 py-5">
+                <nav aria-label="Разделы заявления" className="sticky top-4 flex w-[170px] shrink-0 flex-col gap-0.5 self-start text-[13px]">
+                    {sections.map((s) => {
+                        const count = errors ? countErrors(errors, s.key) : 0;
+                        return (
+                            <a key={s.key} href={`#section-${s.key}`} className="flex justify-between rounded-md px-2.5 py-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-foreground">
+                                {s.title}
+                                {count > 0 && <span className="text-red-700">{count}</span>}
+                            </a>
+                        );
+                    })}
+                </nav>
+
+                <div className="flex min-w-0 grow flex-col gap-4">
+                    {conflict ? (
+                        <div role="alert" className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
+                            <AlertCircle className="size-4 shrink-0" aria-hidden />
+                            <span className="grow">{(actionError as ApiError).summary}</span>
+                            <Button variant="outline" size="sm" onClick={() => void reload()}>
+                                Загрузить актуальную версию
+                            </Button>
+                        </div>
+                    ) : (
+                        <ErrorBanner error={actionError ?? schema.error} />
+                    )}
+                    {errors && errorCount > 0 && schema.data && (
+                        <div id="application-errors" role="alert" className="flex scroll-mt-4 gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-800">
+                            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                            <div className="flex flex-col gap-1.5 text-[13px]">
+                                <span className="text-sm font-medium">Нельзя передать на рассмотрение: {pluralErrors(errorCount)}</span>
+                                {Object.entries(errors).flatMap(([path, messages]) => {
+                                    const place = describePath(path, schema.data!, value);
+                                    return messages.map((message) => (
+                                        <a
+                                            key={`${path}-${message}`}
+                                            href={`#${place.target}`}
+                                            className="underline"
+                                            onClick={(e) => {
+                                                e.preventDefault();
+                                                focusTarget(place.target);
+                                            }}
+                                        >
+                                            {place.label}: {message}
+                                        </a>
+                                    ));
+                                })}
+                            </div>
+                        </div>
+                    )}
+                    {application.status === "Draft" && !isManager && (
+                        <p className="text-[13px] text-muted-foreground">Черновик правит менеджер сделки. У вас доступ только на чтение.</p>
+                    )}
+                    {!schema.data ? (
+                        <Skeleton className="h-96" />
+                    ) : (
+                        <SchemaForm schema={schema.data} value={value} onChange={setValue} errors={errors ?? undefined} disabled={!editable} extensions={extensions} />
+                    )}
+                </div>
+
+                <aside className="flex w-[280px] shrink-0 flex-col gap-3 self-start">
+                    <Estimate value={value} terms={check.data?.terms ?? null} dirty={dirty} />
+                    <History application={application} />
+                </aside>
+            </div>
+
+            <div className="sticky bottom-0 flex h-16 shrink-0 items-center gap-2 border-t bg-background px-8">
+                <span className="text-[13px] text-muted-foreground" data-testid="save-state">
+                    {dirty
+                        ? "Есть несохранённые изменения"
+                        : `Сохранено ${formatMoment(application.updatedAt)}${application.status === "Draft" ? " · черновик можно сохранить неполным" : ""}`}
+                </span>
+                <div className="ml-auto flex items-center gap-2">
+                    {isManager && ["Draft", "UnderReview", "Approved"].includes(application.status) && (
+                        <Button variant="ghost" disabled={busy} onClick={() => setDialog("withdraw")}>
+                            Отозвать
+                        </Button>
+                    )}
+                    {editable && (
+                        <>
+                            <Button variant="outline" disabled={!dirty || busy} onClick={() => void save().then((s) => s && toast.success("Черновик сохранён"))}>
+                                Сохранить
+                            </Button>
+                            <Button disabled={busy} onClick={() => void submit()}>
+                                Передать на рассмотрение
+                            </Button>
+                        </>
+                    )}
+                    {isManager && application.status === "UnderReview" && (
+                        <>
+                            <Button variant="outline" disabled={busy} onClick={() => setDialog("reject")}>
+                                Отклонить
+                            </Button>
+                            <Button disabled={busy} onClick={() => void act("approve")}>
+                                Одобрить
+                            </Button>
+                        </>
+                    )}
+                </div>
+            </div>
+
+            <ReasonDialog
+                open={dialog === "reject"}
+                title={`Отклонить заявление ${application.number}?`}
+                description="Отклонённое заявление не редактируется. Причина попадёт в историю заявления."
+                confirm="Отклонить"
+                required
+                busy={busy}
+                onCancel={() => setDialog(null)}
+                onConfirm={(reason) => void act("reject", reason)}
+            />
+            <ReasonDialog
+                open={dialog === "withdraw"}
+                title={`Отозвать заявление ${application.number}?`}
+                description="Клиент отказался от заявки. Отозванное заявление не редактируется и не может стать договором."
+                confirm="Отозвать"
+                busy={busy}
+                onCancel={() => setDialog(null)}
+                onConfirm={(reason) => void act("withdraw", reason)}
+            />
+        </div>
+    );
+}
+
+const steps: { status: Application["status"]; label: string }[] = [
+    { status: "Draft", label: "Черновик" },
+    { status: "UnderReview", label: "На рассмотрении" },
+    { status: "Approved", label: "Одобрено" },
+    { status: "Contracted", label: "Договор" },
+];
+
+/** APP-5: where the application is on its way to a contract. Rejected and withdrawn ones leave the way. */
+function Stepper({ application }: { application: Application }) {
+    if (application.status === "Rejected" || application.status === "Withdrawn") {
+        const last = application.history[application.history.length - 1];
+        return (
+            <div className="max-w-sm text-right text-[13px] text-muted-foreground">
+                {statusLabels[application.status]} {formatMoment(last?.at)}
+                {last?.comment && <div className="text-zinc-700">«{last.comment}»</div>}
+            </div>
+        );
+    }
+    const current = steps.findIndex((s) => s.status === application.status);
+    return (
+        <ol aria-label="Статус заявления" className="flex items-center gap-2 text-xs text-muted-foreground">
+            {steps.map((s, i) => (
+                <React.Fragment key={s.status}>
+                    {i > 0 && <li aria-hidden className="h-px w-5 bg-zinc-300" />}
+                    <li className={cn("flex items-center gap-1.5", i <= current && "font-medium text-foreground")} aria-current={i === current ? "step" : undefined}>
+                        <span
+                            className={cn(
+                                "flex size-5 items-center justify-center rounded-full border border-zinc-300 text-[11px]",
+                                i <= current && "border-zinc-900 bg-zinc-900 text-zinc-50",
+                            )}
+                        >
+                            {i + 1}
+                        </span>
+                        {s.label}
+                    </li>
+                </React.Fragment>
+            ))}
+        </ol>
+    );
+}
+
+/** The summary beside the form: sums from the entered values, the rate from the product (FRM-6). Nothing is saved. */
+function Estimate({ value, terms, dirty }: { value: FormValue; terms: { rate: { value: number | null }; minAdvance: { value: number | null } }[] | null; dirty: boolean }) {
+    const items = (value.items as Json[] | undefined) ?? [];
+    const cost = items.reduce((sum, i) => sum + (typeof i.cost === "number" ? i.cost : 0), 0);
+    const termsValue = (value.terms as Json | undefined) ?? {};
+    const advancePercent = typeof termsValue.advancePercent === "number" ? termsValue.advancePercent : null;
+    const advance = advancePercent === null ? null : Math.round(((cost * advancePercent) / 100) * 100) / 100;
+    const rates = [...new Set((terms ?? []).map((t) => t.rate.value).filter((r): r is number => r !== null))];
+    const minAdvance = Math.max(...(terms ?? []).map((t) => t.minAdvance.value ?? 0), 0);
+    const currency = typeof termsValue.currency === "string" ? termsValue.currency : "";
+    const row = (label: string, text: string) => (
+        <div className="flex justify-between gap-2">
+            <span className="text-muted-foreground">{label}</span>
+            <span className="tabular text-right">{text}</span>
+        </div>
+    );
+    return (
+        <section aria-label="Предварительный расчёт" className="flex flex-col gap-2.5 rounded-lg border p-4 text-[13px]">
+            <h2 className="text-sm font-semibold">Предварительный расчёт{currency ? `, ${currency}` : ""}</h2>
+            {row("Стоимость", cost > 0 ? formatMoney(cost) : EMPTY)}
+            {row("Аванс", advance === null || cost === 0 ? EMPTY : formatMoney(advance))}
+            {row("Финансирование", advance === null || cost === 0 ? EMPTY : formatMoney(cost - advance))}
+            {row("Ставка по продукту", rates.length === 0 ? EMPTY : rates.map((r) => `${formatNumber(r)} %`).join(", "))}
+            {minAdvance > 0 && row("Минимальный аванс", `${formatNumber(minAdvance)} %`)}
+            <span className="text-xs text-muted-foreground">
+                {dirty ? "Ставка пересчитается после сохранения." : "Расчёт не сохраняется. Ставка считается по версии продукта заявления."}
+            </span>
+        </section>
+    );
+}
+
+function History({ application }: { application: Application }) {
+    return (
+        <section aria-label="История" className="flex flex-col gap-2.5 rounded-lg border p-4 text-[13px]">
+            <h2 className="text-sm font-semibold">История</h2>
+            <ol className="flex flex-col gap-2.5" data-testid="application-history">
+                {[...application.history].reverse().map((h, i) => (
+                    <li key={i} className="flex flex-col gap-0.5">
+                        <span className="font-medium">{statusLabels[h.status]}</span>
+                        <span className="text-xs text-muted-foreground">
+                            {formatMoment(h.at)}
+                            {h.byName ? ` · ${h.byName}` : ""}
+                        </span>
+                        {h.comment && <span className="text-xs text-zinc-700">«{h.comment}»</span>}
+                    </li>
+                ))}
+            </ol>
+        </section>
+    );
+}
+
+/** CMN-2: files are uploaded one by one; the application links them on save (APP-3). */
+function FilesSection({
+    links,
+    files,
+    editable,
+    uploading,
+    onUpload,
+    onRemove,
+    onDownload,
+}: {
+    links: { fileId: number; name?: string }[];
+    files: ApplicationFile[];
+    editable: boolean;
+    uploading: boolean;
+    onUpload: (file: File) => Promise<void>;
+    onRemove: (fileId: number) => void;
+    onDownload: (file: ApplicationFile) => void;
+}) {
+    const input = React.useRef<HTMLInputElement>(null);
+    const [error, setError] = React.useState<unknown>(null);
+    return (
+        <div className="flex flex-col gap-3">
+            {links.length === 0 && <p className="text-[13px] text-muted-foreground">Файлов нет</p>}
+            {links.length > 0 && (
+                <ul className="flex flex-col divide-y rounded-md border" aria-label="Файлы заявления">
+                    {links.map((link) => {
+                        const file = files.find((f) => f.id === link.fileId);
+                        return (
+                            <li key={link.fileId} className="flex h-10 items-center gap-3 px-3 text-[13px]">
+                                <Paperclip className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                                <span className="min-w-0 grow truncate">{file?.name ?? link.name}</span>
+                                {file && (
+                                    <span className="shrink-0 text-xs text-muted-foreground">
+                                        {fileKindLabels[file.kind]} · {formatSize(file.size)}
+                                    </span>
+                                )}
+                                {file && (
+                                    <Button variant="ghost" size="icon" aria-label={`Скачать ${file.name}`} onClick={() => onDownload(file)}>
+                                        <Download />
+                                    </Button>
+                                )}
+                                {editable && (
+                                    <Button variant="ghost" size="icon" aria-label={`Убрать файл ${file?.name ?? link.name}`} onClick={() => onRemove(link.fileId)}>
+                                        <X />
+                                    </Button>
+                                )}
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+            {editable && (
+                <div className="flex items-center gap-3">
+                    <input
+                        ref={input}
+                        type="file"
+                        aria-label="Файл для загрузки"
+                        className="hidden"
+                        accept={fileLimits.accept}
+                        onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            if (!file) return;
+                            setError(null);
+                            onUpload(file).catch(setError);
+                        }}
+                    />
+                    <Button variant="outline" size="sm" disabled={uploading} onClick={() => input.current?.click()}>
+                        {uploading ? "Загружаю…" : "Загрузить файл"}
+                    </Button>
+                    <span className="text-xs text-muted-foreground">
+                        pdf, jpg, png, docx, xlsx · до {fileLimits.maxFileMb} МБ, не больше {fileLimits.maxFiles} файлов и {fileLimits.maxTotalMb} МБ на заявление
+                    </span>
+                </div>
+            )}
+            <ErrorBanner error={error} />
+        </div>
+    );
+}
+
+function ReasonDialog({
+    open,
+    title,
+    description,
+    confirm,
+    required,
+    busy,
+    onCancel,
+    onConfirm,
+}: {
+    open: boolean;
+    title: string;
+    description: string;
+    confirm: string;
+    required?: boolean;
+    busy: boolean;
+    onCancel: () => void;
+    onConfirm: (reason: string) => void;
+}) {
+    const [reason, setReason] = React.useState("");
+    React.useEffect(() => setReason(""), [open]);
+    return (
+        <Dialog open={open} onOpenChange={(o) => !o && onCancel()}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>{title}</DialogTitle>
+                    <DialogDescription>{description}</DialogDescription>
+                </DialogHeader>
+                <div className="flex flex-col gap-2">
+                    <Label htmlFor="status-reason">{required ? "Причина" : "Причина (необязательно)"}</Label>
+                    <Textarea id="status-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={onCancel}>
+                        Отмена
+                    </Button>
+                    <Button variant={required ? "destructive" : "default"} disabled={busy || (required && reason.trim() === "")} onClick={() => onConfirm(reason.trim())}>
+                        {confirm}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function countErrors(errors: Errors, section: string): number {
+    return Object.entries(errors)
+        .filter(([path]) => path === section || path.startsWith(`${section}.`) || path.startsWith(`${section}[`))
+        .reduce((n, [, m]) => n + m.length, 0);
+}
+
+function pluralErrors(n: number): string {
+    const mod10 = n % 10;
+    const mod100 = n % 100;
+    const word = mod10 === 1 && mod100 !== 11 ? "ошибка" : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? "ошибки" : "ошибок";
+    return `${n} ${word}`;
+}
+
+function formatSize(bytes: number): string {
+    return bytes >= 1024 * 1024 ? `${formatNumber(Math.round((bytes / 1024 / 1024) * 10) / 10)} МБ` : `${formatNumber(Math.max(1, Math.round(bytes / 1024)))} КБ`;
+}
+
+function focusTarget(id: string) {
+    const element = document.getElementById(id);
+    element?.scrollIntoView({ block: "center" });
+    if (element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement || element instanceof HTMLButtonElement) {
+        element.focus();
+    }
+}
+
+const fieldTitles: Record<string, string> = { assetTypeId: "Вид имущества", cost: "Стоимость", supplierId: "Поставщик", role: "Роль", partyId: "Лицо" };
+const supplierKey: Record<string, string> = { assetTypeId: "type", cost: "cost", supplierId: "supplier" };
+
+/** «Предметы › Предмет 2 · Трактор › Цвет» and the element to jump to, for an error path of the server (APP-4). */
+function describePath(path: string, schema: FormSchema, value: FormValue): { label: string; target: string } {
+    const section = (key: string): FormSchemaSection | undefined => schema.ui.sections.find((s) => s.key === key);
+    const title = (key: string) => section(key)?.title ?? key;
+
+    const item = /^items\[(\d+)\](?:\.(\w+))?(?:\.(\w+))?$/.exec(path);
+    if (item) {
+        const index = Number(item[1]);
+        const typeId = ((value.items as Json[] | undefined)?.[index]?.assetTypeId as number | undefined) ?? null;
+        const type = schema.ui.assetTypes.find((t) => t.id === typeId);
+        const head = `${title("items")} › Предмет ${index + 1}${type ? ` · ${type.name}` : ""}`;
+        const [, , field, code] = item;
+        if (!field) return { label: head, target: `item${index}` };
+        if (field === "characteristics" && code) {
+            const f = type?.fields.find((x) => x.key === code);
+            return { label: `${head} › ${f?.title ?? code}`, target: `item${index}-${code}` };
+        }
+        return { label: `${head} › ${fieldTitles[field] ?? field}`, target: `item${index}-${supplierKey[field] ?? field}` };
+    }
+
+    const participant = /^participants\[(\d+)\]\.(\w+)$/.exec(path);
+    if (participant) {
+        const [, index, field] = participant;
+        return { label: `${title("participants")} › Участник ${Number(index) + 1} › ${fieldTitles[field] ?? field}`, target: `participants${index}-${field}` };
+    }
+
+    const dotted = /^(\w+)\.(\w+)$/.exec(path);
+    if (dotted) {
+        const [, key, field] = dotted;
+        if (key === "client") return { label: title("client"), target: "client-partyId" };
+        if (key === "terms" && field === "amount") return { label: `${title("terms")} › Сумма финансирования`, target: "section-terms" };
+        const f = section(key)?.fields.find((x) => x.key === field);
+        return { label: `${title(key)} › ${f?.title ?? field}`, target: f ? `${key}-${field}` : `section-${key}` };
+    }
+
+    return { label: title(path), target: `section-${path}` };
+}

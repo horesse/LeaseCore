@@ -61,3 +61,37 @@ public sealed record ProductTermsEvaluation(IReadOnlyList<ItemTerms> Items, IRea
 {
     public bool IsEligible => Violations.Count == 0;
 }
+
+/// <summary>PRD-2 sections of an application form, as other modules see them.</summary>
+public enum ApplicationSection
+{
+    Client = 1,
+    Items,
+    Terms,
+    Participants,
+    Files,
+    Extra,
+}
+
+/// <summary>
+/// APP-1, APP-4: query (Wolverine mediator) for what an application on a product version needs: the product, the
+/// version, and the form's sections and additional fields with their required flags.
+/// </summary>
+public sealed record GetProductVersionSummary(long ProductVersionId);
+
+/// <param name="Sections">Enabled sections only; <c>Required</c> on a list section means at least one entry.</param>
+public sealed record ProductVersionSummary(
+    long ProductId,
+    string ProductCode,
+    string ProductName,
+    long ProductVersionId,
+    int Number,
+    bool IsPublished,
+    IReadOnlyList<ClientType> ClientTypes,
+    IReadOnlyList<long> AssetTypeIds,
+    IReadOnlyList<FormSectionRule> Sections,
+    IReadOnlyList<ExtraFieldRule> ExtraFields);
+
+public sealed record FormSectionRule(ApplicationSection Section, bool Required);
+
+public sealed record ExtraFieldRule(string Code, bool Required);

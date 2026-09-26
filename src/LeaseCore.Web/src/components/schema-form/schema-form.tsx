@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Plus, Trash2 } from "lucide-react";
-import type { FormField, FormSchema, JsonSchema } from "@/api/types";
+import type { FormField, FormSchema, FormSchemaSection, JsonSchema } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { DateInput } from "@/components/common/date-input";
 import { NumberInput } from "@/components/common/number-input";
 import { useEntries } from "@/features/reference/api";
+import { cn } from "@/lib/utils";
 import { formatNumber, today } from "@/lib/format";
 
 // PRD-5 renderer: builds the application form from the product version's form schema (JSON Schema + UI metadata)
@@ -16,6 +17,14 @@ import { formatNumber, today } from "@/lib/format";
 
 type Json = Record<string, unknown>;
 export type FormValue = Json;
+
+/** What the host page plugs into the form: the party picker and sections it renders itself (files). */
+export interface SchemaFormExtensions {
+    renderParty?: (args: { id: string; field: FormField; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; invalid?: boolean; item?: Json }) => React.ReactNode;
+    renderSection?: (section: FormSchemaSection) => React.ReactNode | undefined;
+}
+
+const Extensions = React.createContext<SchemaFormExtensions>({});
 
 const enumLabels: Record<string, string> = {
     Annuity: "Аннуитетный",
@@ -101,6 +110,8 @@ function Widget({
     value,
     onChange,
     disabled,
+    invalid,
+    item,
 }: {
     field: FormField;
     schema?: JsonSchema;
@@ -108,7 +119,10 @@ function Widget({
     value: unknown;
     onChange: (v: unknown) => void;
     disabled?: boolean;
+    invalid?: boolean;
+    item?: Json;
 }) {
+    const extensions = React.useContext(Extensions);
     switch (field.widget) {
         case "integer":
         case "decimal":
@@ -122,8 +136,23 @@ function Widget({
                 />
             );
         case "money": {
-            const amount = typeof value === "number" ? value : typeof value === "object" && value ? ((value as Json).amount as number) : null;
-            return <NumberInput id={id} disabled={disabled} value={amount} onValueChange={(v) => onChange(v ?? undefined)} />;
+            if (schema?.type === "number") {
+                return <NumberInput id={id} disabled={disabled} value={typeof value === "number" ? value : null} onValueChange={(v) => onChange(v ?? undefined)} />;
+            }
+            // A Money characteristic (CHR-1): amount and currency together.
+            const money = typeof value === "object" && value ? (value as Json) : {};
+            const set = (patch: Json) => {
+                const next = { ...money, ...patch };
+                onChange(next.amount === undefined && !next.currency ? undefined : next);
+            };
+            return (
+                <div className="flex gap-2">
+                    <NumberInput id={id} className="grow" disabled={disabled} value={typeof money.amount === "number" ? money.amount : null} onValueChange={(v) => set({ amount: v ?? undefined })} />
+                    <div className="w-24 shrink-0">
+                        <DictionarySelect id={`${id}-currency`} code="currencies" value={money.currency} disabled={disabled} onChange={(v) => set({ currency: v })} />
+                    </div>
+                </div>
+            );
         }
         case "checkbox":
             return (
@@ -151,8 +180,12 @@ function Widget({
         case "multiselect":
             return field.dictionaryCode ? <DictionaryChecks code={field.dictionaryCode} value={value} onChange={onChange} disabled={disabled} /> : null;
         case "party":
-            // The party picker comes with applications (day 6); the preview shows where it goes.
-            return <Input id={id} disabled placeholder="Найти лицо по УНП или названию" />;
+            // The host page brings the party picker; the product's form preview only shows where it goes.
+            return extensions.renderParty ? (
+                <>{extensions.renderParty({ id, field, value, onChange, disabled, invalid, item })}</>
+            ) : (
+                <Input id={id} disabled placeholder="Найти лицо по УНП или названию" />
+            );
         case "file":
             return <Input id={id} disabled placeholder="Файлы загружаются в заявлении" />;
         default:
@@ -200,6 +233,7 @@ function CharacteristicFields({
                                     id={`${idPrefix}-${f.key}`}
                                     value={value[f.key]}
                                     disabled={disabled}
+                                    invalid={!!errors?.[`${errorPrefix}.${f.key}`]}
                                     onChange={(v) => onChange({ ...value, [f.key]: v })}
                                 />
                             </FieldShell>
@@ -211,18 +245,29 @@ function CharacteristicFields({
     );
 }
 
+/** Errors of a section that no field shows, e.g. «terms.amount» or the section itself. */
+function sectionErrors(section: FormSchemaSection, errors: Record<string, string[]> | undefined): string[] {
+    if (!errors) return [];
+    const shown = new Set(section.fields.map((f) => `${section.key}.${f.key}`));
+    return Object.entries(errors)
+        .filter(([key]) => key === section.key || (section.key === "terms" && key.startsWith("terms.") && !shown.has(key)))
+        .flatMap(([, messages]) => messages);
+}
+
 export function SchemaForm({
     schema,
     value: controlled,
     onChange,
     errors,
     disabled,
+    extensions,
 }: {
     schema: FormSchema;
     value?: FormValue;
     onChange?: (value: FormValue) => void;
     errors?: Record<string, string[]>;
     disabled?: boolean;
+    extensions?: SchemaFormExtensions;
 }) {
     const [local, setLocal] = React.useState<FormValue>({});
     const value = controlled ?? local;
@@ -234,69 +279,86 @@ export function SchemaForm({
     const root = schema.jsonSchema;
 
     return (
-        <div className="flex flex-col gap-4">
-            {[...schema.ui.sections]
-                .sort((a, b) => a.order - b.order)
-                .map((section) => {
-                    const sectionValue = (value[section.key] ?? (section.key === "items" || section.key === "participants" || section.key === "files" ? [] : {})) as Json | Json[];
-                    return (
-                        <section key={section.key} aria-label={section.title} className="flex flex-col gap-3 rounded-lg border p-4">
-                            <h3 className="text-sm font-semibold">
-                                {section.title}
-                                {section.required && <span className="text-destructive"> *</span>}
-                            </h3>
-                            {errors?.[section.key] && <p className="text-xs text-destructive">{errors[section.key].join(" ")}</p>}
-                            {section.key === "items" ? (
-                                <ItemsSection
-                                    schema={schema}
-                                    items={sectionValue as Json[]}
-                                    onChange={(items) => set("items", items)}
-                                    disabled={disabled}
-                                    errors={errors}
-                                />
-                            ) : section.key === "participants" || section.key === "files" ? (
-                                <ListSection
-                                    fields={section.fields}
-                                    schema={property(root, section.key)?.items}
-                                    idPrefix={section.key}
-                                    items={sectionValue as Json[]}
-                                    onChange={(items) => set(section.key, items)}
-                                    disabled={disabled || section.key === "files"}
-                                    addLabel={section.key === "files" ? "Добавить файл" : "Добавить участника"}
-                                />
-                            ) : section.key === "extra" ? (
-                                <CharacteristicFields
-                                    fields={section.fields}
-                                    schema={property(root, "extra")}
-                                    idPrefix="extra"
-                                    value={sectionValue as Json}
-                                    onChange={(v) => set("extra", v)}
-                                    disabled={disabled}
-                                    errors={errors}
-                                    errorPrefix="extra"
-                                />
-                            ) : (
-                                <Grid>
-                                    {section.fields.map((f) => (
-                                        <FieldShell key={f.key} field={f} id={`${section.key}-${f.key}`} error={errors?.[`${section.key}.${f.key}`]}>
-                                            <Widget
-                                                field={f}
-                                                schema={property(root, section.key, f.key)}
-                                                id={`${section.key}-${f.key}`}
-                                                value={(sectionValue as Json)[f.key]}
-                                                disabled={disabled}
-                                                onChange={(v) => set(section.key, { ...(sectionValue as Json), [f.key]: v })}
-                                            />
-                                        </FieldShell>
-                                    ))}
-                                </Grid>
-                            )}
-                        </section>
-                    );
-                })}
-        </div>
+        <Extensions.Provider value={extensions ?? {}}>
+            <div className="flex flex-col gap-4">
+                {[...schema.ui.sections]
+                    .sort((a, b) => a.order - b.order)
+                    .map((section) => {
+                        const sectionValue = (value[section.key] ?? (section.key === "items" || section.key === "participants" || section.key === "files" ? [] : {})) as Json | Json[];
+                        const custom = extensions?.renderSection?.(section);
+                        const messages = sectionErrors(section, errors);
+                        return (
+                            <section key={section.key} id={`section-${section.key}`} aria-label={section.title} className="flex scroll-mt-4 flex-col gap-3 rounded-lg border p-4">
+                                <h3 className="text-sm font-semibold">
+                                    {section.title}
+                                    {section.required && <span className="text-destructive"> *</span>}
+                                </h3>
+                                {messages.length > 0 && (
+                                    <p role="alert" className="text-xs text-destructive">
+                                        {messages.join(" ")}
+                                    </p>
+                                )}
+                                {custom !== undefined ? (
+                                    custom
+                                ) : section.key === "items" ? (
+                                    <ItemsSection
+                                        schema={schema}
+                                        items={sectionValue as Json[]}
+                                        onChange={(items) => set("items", items)}
+                                        disabled={disabled}
+                                        errors={errors}
+                                    />
+                                ) : section.key === "participants" || section.key === "files" ? (
+                                    <ListSection
+                                        fields={section.fields}
+                                        schema={property(root, section.key)?.items}
+                                        idPrefix={section.key}
+                                        items={sectionValue as Json[]}
+                                        onChange={(items) => set(section.key, items)}
+                                        disabled={disabled || section.key === "files"}
+                                        addLabel={section.key === "files" ? "Добавить файл" : "Добавить участника"}
+                                        errors={errors}
+                                    />
+                                ) : section.key === "extra" ? (
+                                    <CharacteristicFields
+                                        fields={section.fields}
+                                        schema={property(root, "extra")}
+                                        idPrefix="extra"
+                                        value={sectionValue as Json}
+                                        onChange={(v) => set("extra", v)}
+                                        disabled={disabled}
+                                        errors={errors}
+                                        errorPrefix="extra"
+                                    />
+                                ) : (
+                                    <Grid>
+                                        {section.fields.map((f) => {
+                                            const error = errors?.[`${section.key}.${f.key}`];
+                                            return (
+                                                <FieldShell key={f.key} field={f} id={`${section.key}-${f.key}`} error={error}>
+                                                    <Widget
+                                                        field={f}
+                                                        schema={property(root, section.key, f.key)}
+                                                        id={`${section.key}-${f.key}`}
+                                                        value={(sectionValue as Json)[f.key]}
+                                                        disabled={disabled}
+                                                        invalid={!!error}
+                                                        onChange={(v) => set(section.key, { ...(sectionValue as Json), [f.key]: v })}
+                                                    />
+                                                </FieldShell>
+                                            );
+                                        })}
+                                    </Grid>
+                                )}
+                            </section>
+                        );
+                    })}
+            </div>
+        </Extensions.Provider>
     );
 }
+
+const supplierField: FormField = { key: "supplierId", title: "Поставщик", widget: "party", role: "Partner" };
 
 function ItemsSection({
     schema,
@@ -325,20 +387,35 @@ function ItemsSection({
                 const type = types.find((t) => t.id === item.assetTypeId);
                 const definition = type ? (schema.jsonSchema.$defs as Record<string, JsonSchema> | undefined)?.[type.definition.replace("#/$defs/", "")] : undefined;
                 const prefix = `item${index}`;
+                const typeError = errors?.[`items[${index}].assetTypeId`];
+                const costError = errors?.[`items[${index}].cost`];
+                const supplierError = errors?.[`items[${index}].supplierId`];
                 return (
-                    <div key={index} className="flex flex-col gap-3 rounded-md border border-dashed p-3">
-                        <div className="flex items-end gap-3">
-                            <div className="flex w-[260px] flex-col gap-1.5">
+                    <div key={index} id={prefix} data-testid={`item-${index}`} className="flex scroll-mt-4 flex-col gap-3 rounded-md border border-dashed p-3">
+                        <div className="flex items-center justify-between">
+                            <span className="text-[13px] font-semibold">
+                                Предмет {index + 1}
+                                {type ? ` · ${type.name}` : ""}
+                            </span>
+                            {!disabled && list.length > 1 && (
+                                <Button variant="ghost" size="icon" aria-label={`Убрать предмет ${index + 1}`} onClick={() => onChange(list.filter((_, i) => i !== index))}>
+                                    <Trash2 />
+                                </Button>
+                            )}
+                        </div>
+                        <div className="grid grid-cols-3 gap-x-4 gap-y-3">
+                            <div className="flex flex-col gap-1.5">
                                 <Label htmlFor={`${prefix}-type`} className="text-[13px]">
                                     Вид имущества<span className="text-destructive"> *</span>
                                 </Label>
                                 <NativeSelect
                                     id={`${prefix}-type`}
                                     disabled={disabled}
+                                    aria-invalid={!!typeError || undefined}
                                     value={type ? String(type.id) : ""}
                                     onChange={(e) => {
                                         const next = types.find((t) => t.id === Number(e.target.value));
-                                        update(index, next ? { assetTypeId: next.id, schemaVersionId: next.schemaVersionId, characteristics: {} } : {});
+                                        update(index, next ? { ...item, assetTypeId: next.id, schemaVersionId: next.schemaVersionId, characteristics: {} } : {});
                                     }}
                                 >
                                     <option value="">Выберите вид</option>
@@ -348,23 +425,31 @@ function ItemsSection({
                                         </option>
                                     ))}
                                 </NativeSelect>
+                                {typeError && <p className="text-xs text-destructive">{typeError.join(" ")}</p>}
                             </div>
-                            <div className="flex w-[200px] flex-col gap-1.5">
+                            <div className="flex flex-col gap-1.5">
                                 <Label htmlFor={`${prefix}-cost`} className="text-[13px]">
                                     Стоимость<span className="text-destructive"> *</span>
                                 </Label>
                                 <NumberInput
                                     id={`${prefix}-cost`}
                                     disabled={disabled || !type}
+                                    aria-invalid={!!costError || undefined}
                                     value={typeof item.cost === "number" ? item.cost : null}
                                     onValueChange={(v) => update(index, { ...item, cost: v ?? undefined })}
                                 />
+                                {costError && <p className="text-xs text-destructive">{costError.join(" ")}</p>}
                             </div>
-                            {!disabled && list.length > 1 && (
-                                <Button variant="ghost" size="icon" className="ml-auto" aria-label={`Убрать предмет ${index + 1}`} onClick={() => onChange(list.filter((_, i) => i !== index))}>
-                                    <Trash2 />
-                                </Button>
-                            )}
+                            <FieldShell field={supplierField} id={`${prefix}-supplier`} error={supplierError}>
+                                <Widget
+                                    field={supplierField}
+                                    id={`${prefix}-supplier`}
+                                    value={item.supplierId}
+                                    disabled={disabled}
+                                    invalid={!!supplierError}
+                                    onChange={(v) => update(index, { ...item, supplierId: v ?? undefined })}
+                                />
+                            </FieldShell>
                         </div>
                         {type && (
                             <CharacteristicFields
@@ -378,7 +463,11 @@ function ItemsSection({
                                 errorPrefix={`items[${index}].characteristics`}
                             />
                         )}
-                        {errors?.[`items[${index}]`] && <p className="text-xs text-destructive">{errors[`items[${index}]`].join(" ")}</p>}
+                        {errors?.[`items[${index}]`] && (
+                            <p role="alert" className="text-xs text-destructive">
+                                {errors[`items[${index}]`].join(" ")}
+                            </p>
+                        )}
                     </div>
                 );
             })}
@@ -402,6 +491,7 @@ function ListSection({
     onChange,
     disabled,
     addLabel,
+    errors,
 }: {
     fields: FormField[];
     schema?: JsonSchema;
@@ -410,27 +500,33 @@ function ListSection({
     onChange: (items: Json[]) => void;
     disabled?: boolean;
     addLabel: string;
+    errors?: Record<string, string[]>;
 }) {
     return (
         <div className="flex flex-col gap-3">
             {items.map((item, index) => (
-                <div key={index} className="flex items-end gap-3">
-                    <Grid>
-                        {fields.map((f) => (
-                            <FieldShell key={f.key} field={f} id={`${idPrefix}${index}-${f.key}`}>
-                                <Widget
-                                    field={f}
-                                    schema={schema?.properties?.[f.key]}
-                                    id={`${idPrefix}${index}-${f.key}`}
-                                    value={item[f.key]}
-                                    disabled={disabled}
-                                    onChange={(v) => onChange(items.map((x, i) => (i === index ? { ...x, [f.key]: v } : x)))}
-                                />
-                            </FieldShell>
-                        ))}
-                    </Grid>
+                <div key={index} className={cn("flex items-start gap-3")} data-testid={`${idPrefix}-${index}`}>
+                    <div className="grid grow grid-cols-2 gap-x-4 gap-y-3">
+                        {fields.map((f) => {
+                            const error = errors?.[`${idPrefix}[${index}].${f.key}`];
+                            return (
+                                <FieldShell key={f.key} field={f} id={`${idPrefix}${index}-${f.key}`} error={error}>
+                                    <Widget
+                                        field={f}
+                                        schema={schema?.properties?.[f.key]}
+                                        id={`${idPrefix}${index}-${f.key}`}
+                                        value={item[f.key]}
+                                        disabled={disabled}
+                                        invalid={!!error}
+                                        item={item}
+                                        onChange={(v) => onChange(items.map((x, i) => (i === index ? { ...x, [f.key]: v } : x)))}
+                                    />
+                                </FieldShell>
+                            );
+                        })}
+                    </div>
                     {!disabled && (
-                        <Button variant="ghost" size="icon" aria-label="Убрать" onClick={() => onChange(items.filter((_, i) => i !== index))}>
+                        <Button variant="ghost" size="icon" className="mt-6" aria-label={`Убрать участника ${index + 1}`} onClick={() => onChange(items.filter((_, i) => i !== index))}>
                             <Trash2 />
                         </Button>
                     )}

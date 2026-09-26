@@ -1,0 +1,48 @@
+using System.Text.Json.Nodes;
+using LeaseCore.Products.Contracts;
+
+namespace LeaseCore.Origination.Domain;
+
+/// <summary>APP-2 roles of a participant besides the client and the suppliers.</summary>
+public enum ParticipantRole
+{
+    Guarantor = 1,
+    CoLessee,
+    Agent,
+}
+
+// APP-2: the application document. Its shape is the JSON Schema of the product's form (PRD-5), so the frontend
+// renders it from the schema and sends it back whole (APP-3). Every field may be empty in a draft (APP-4).
+
+public sealed record ClientRef(long? PartyId);
+
+/// <param name="SchemaVersionId">CHR-3: the asset type schema version the characteristics were filled in by.</param>
+/// <param name="Characteristics">Values keyed by characteristic code (CHR-4 shapes).</param>
+public sealed record LeaseItem(long? AssetTypeId, long? SchemaVersionId, decimal? Cost, long? SupplierId, JsonObject? Characteristics);
+
+public sealed record LeaseTerms(string? Currency, int? TermMonths, decimal? AdvancePercent, ScheduleType? ScheduleType, int? PaymentDay);
+
+public sealed record Participant(ParticipantRole? Role, long? PartyId);
+
+/// <summary>A link to a file uploaded to the application separately (APP-3, CMN-2).</summary>
+public sealed record FileLink(long FileId, string? Name);
+
+public sealed record ApplicationDocument(
+    ClientRef? Client,
+    IReadOnlyList<LeaseItem>? Items,
+    LeaseTerms? Terms,
+    IReadOnlyList<Participant>? Participants,
+    IReadOnlyList<FileLink>? Files,
+    JsonObject? Extra)
+{
+    public static readonly ApplicationDocument Empty = new(null, [], null, [], [], null);
+
+    public IReadOnlyList<LeaseItem> ItemList => Items ?? [];
+
+    public IReadOnlyList<Participant> ParticipantList => Participants ?? [];
+
+    public IReadOnlyList<FileLink> FileList => Files ?? [];
+
+    /// <summary>Sum of the item costs entered so far; <c>null</c> while no item has a cost.</summary>
+    public decimal? TotalCost => ItemList.Any(i => i.Cost is not null) ? ItemList.Sum(i => i.Cost ?? 0) : null;
+}

@@ -22,6 +22,31 @@ public static class ProductQueryHandler
         return new ActiveProductVersion(version?.Id, version?.Number);
     }
 
+    /// <summary>APP-1, APP-4: the version an application is bound to, with its form rules.</summary>
+    public static async Task<ProductVersionSummary> Handle(GetProductVersionSummary query, ProductsDbContext db, CancellationToken ct)
+    {
+        var version = await db.Versions.AsNoTracking().SingleOrDefaultAsync(v => v.Id == query.ProductVersionId, ct)
+            ?? throw new NotFoundException($"Версия продукта {query.ProductVersionId} не найдена.");
+        var product = await db.Products.AsNoTracking().SingleAsync(p => p.Id == version.ProductId, ct);
+        return new ProductVersionSummary(
+            product.Id,
+            product.Code,
+            product.Name,
+            version.Id,
+            version.Number,
+            version.Status != ProductVersionStatus.Draft,
+            version.Terms.ClientTypes,
+            version.Terms.AssetTypeIds,
+            version.Form.Sections
+                .Where(s => s.Enabled || ApplicationForm.Mandatory.Contains(s.Section))
+                .OrderBy(s => s.Order)
+                .Select(s => new FormSectionRule((ApplicationSection)s.Section, s.Required || ApplicationForm.Mandatory.Contains(s.Section)))
+                .ToList(),
+            version.Form.Sections.Any(s => s.Section == FormSection.Extra && s.Enabled)
+                ? version.Form.ExtraFields.OrderBy(f => f.Order).Select(f => new ExtraFieldRule(f.Code, f.Required)).ToList()
+                : []);
+    }
+
     /// <summary>FRM-6: rate, minimum advance, commission and eligibility of application terms.</summary>
     public static async Task<ProductTermsEvaluation> Handle(
         EvaluateProductTerms query, ProductsDbContext db, ProductReferencesLoader loader, CancellationToken ct)

@@ -1,0 +1,116 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace LeaseCore.Api.IntegrationTests.E2E;
+
+/// <summary>
+/// The application half of acceptance scenario E3 in the browser: the manager fills an application for two tractors
+/// with a partner supplier and a guarantor, attaches a file, meets the errors of the full check on submit, fixes them
+/// and the application is approved. Compliance, the contract and its docx come with their days.
+/// </summary>
+public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browser)
+{
+    private static readonly byte[] Pdf = Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n");
+
+    [Fact]
+    public async Task Manager_fills_an_application_for_two_tractors_fixes_the_check_errors_and_it_is_approved()
+    {
+        var catalog = await ApplicationCatalog.ArrangeAsync(api);
+        var page = await browser.SignInAsync(api, "minsk1.manager");
+
+        // Новое заявление: продукт с действующей версией и клиент.
+        await page.GotoAsync("/applications");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Новое заявление" }).ClickAsync();
+        await page.Locator("#new-product").SelectOptionAsync(new SelectOptionValue { Label = catalog.ProductName });
+        await PickPartyAsync(page, "new-client", catalog.Client.Unp!, catalog.Client.DisplayName);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Создать заявление" }).ClickAsync();
+        await page.WaitForURLAsync(ApplicationUrl());
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToContainTextAsync("Заявление З-");
+        await Expect(page.GetByText("версия 1")).ToBeVisibleAsync();
+
+        // Два трактора у одного поставщика; у второго не указан цвет.
+        await AddTractorAsync(page, 0, catalog, age: "1", color: "green");
+        await AddTractorAsync(page, 1, catalog, age: "7", color: null);
+
+        // Условия: аванс 20% при технике старше 5 лет нарушает правило продукта.
+        await page.Locator("#terms-currency").SelectOptionAsync("EUR");
+        await FillNumberAsync(page, "terms-termMonths", "36");
+        await FillNumberAsync(page, "terms-advancePercent", "20");
+        await page.Locator("#terms-scheduleType").SelectOptionAsync("Seasonal");
+        await FillNumberAsync(page, "terms-paymentDay", "15");
+
+        // Поручитель и файл.
+        await page.GetByRole(AriaRole.Button, new() { Name = "Добавить участника" }).ClickAsync();
+        await page.Locator("#participants0-role").SelectOptionAsync("Guarantor");
+        await PickPartyAsync(page, "participants0-partyId", catalog.Guarantor.Unp!, catalog.Guarantor.DisplayName);
+        await page.GetByLabel("Файл для загрузки").SetInputFilesAsync(new FilePayload { Name = "Анкета.pdf", MimeType = "application/pdf", Buffer = Pdf });
+        await Expect(page.GetByRole(AriaRole.List, new() { Name = "Файлы заявления" })).ToContainTextAsync("Анкета.pdf");
+
+        // Черновик сохраняется неполным.
+        await page.GetByRole(AriaRole.Button, new() { Name = "Сохранить", Exact = true }).ClickAsync();
+        await Expect(page.GetByTestId("save-state")).ToContainTextAsync("Сохранено");
+
+        // Полная проверка при передаче: ошибки по полям второго трактора и правилу продукта.
+        await page.GetByRole(AriaRole.Button, new() { Name = "Передать на рассмотрение" }).ClickAsync();
+        var errors = page.Locator("#application-errors");
+        await Expect(errors).ToContainTextAsync("Нельзя передать на рассмотрение");
+        await Expect(errors).ToContainTextAsync("Цвет");
+        await Expect(errors).ToContainTextAsync("Для техники старше 5 лет аванс не меньше 30%.");
+        await Expect(page.GetByTestId("item-0").GetByRole(AriaRole.Alert)).ToHaveCountAsync(0);
+
+        // Исправляем: цвет и аванс 30%. Ошибки уходят, заявление на рассмотрении, затем одобрено.
+        await page.Locator($"#item1-{catalog.Color}").SelectOptionAsync("green");
+        await FillNumberAsync(page, "terms-advancePercent", "30");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Передать на рассмотрение" }).ClickAsync();
+        await Expect(page.GetByText("На рассмотрении").First).ToBeVisibleAsync();
+        await Expect(errors).ToHaveCountAsync(0);
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Одобрить" }).ClickAsync();
+        await Expect(page.GetByText("Одобрено").First).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("application-history")).ToContainTextAsync("Одобрено");
+
+        // В реестре заявление с клиентом, статусом и суммой двух тракторов.
+        await page.GotoAsync("/applications");
+        var row = page.GetByRole(AriaRole.Row).Filter(new() { HasText = catalog.Client.DisplayName });
+        await Expect(row).ToContainTextAsync("Одобрено");
+        await Expect(row).ToContainTextAsync("170");
+    }
+
+    private static async Task AddTractorAsync(IPage page, int index, ApplicationCatalog catalog, string age, string? color)
+    {
+        // The form opens with one empty item.
+        var prefix = $"item{index}";
+        if (index > 0)
+        {
+            await page.GetByRole(AriaRole.Button, new() { Name = "Добавить предмет" }).ClickAsync();
+        }
+
+        await page.Locator($"#{prefix}-type").SelectOptionAsync(catalog.TypeId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        await FillNumberAsync(page, $"{prefix}-cost", "85000");
+        await PickPartyAsync(page, $"{prefix}-supplier", catalog.Supplier.Unp!, catalog.Supplier.DisplayName);
+        await FillNumberAsync(page, $"{prefix}-{catalog.Age}", age);
+        if (color is not null)
+        {
+            await page.Locator($"#{prefix}-{catalog.Color}").SelectOptionAsync(color);
+        }
+    }
+
+    private static async Task PickPartyAsync(IPage page, string id, string search, string name)
+    {
+        await page.Locator($"[id=\"{id}\"]").FillAsync(search);
+        await page.GetByRole(AriaRole.Option).Filter(new() { HasText = name }).ClickAsync();
+        await Expect(page.GetByTestId($"{id}-selected")).ToContainTextAsync(name);
+    }
+
+    private static async Task FillNumberAsync(IPage page, string id, string value)
+    {
+        var input = page.Locator($"[id=\"{id}\"]");
+        await input.FillAsync(value);
+        await input.PressAsync("Tab");
+    }
+
+    [GeneratedRegex(@"/applications/\d+$")]
+    private static partial Regex ApplicationUrl();
+}
