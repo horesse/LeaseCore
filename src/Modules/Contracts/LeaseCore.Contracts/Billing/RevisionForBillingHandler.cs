@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LeaseCore.Contracts.Billing;
 
-/// <summary>PAY-1: what Billing opens a contract account with, from a signed revision.</summary>
+/// <summary>PAY-1, PAY-6: what Billing opens a contract account with, or replaces its charges with, from a signed revision.</summary>
 [SystemHandler("Billing asks from an outbox event, which has no caller: the account follows every contract, whatever unit owns it.")]
 public static class RevisionForBillingHandler
 {
@@ -27,6 +27,7 @@ public static class RevisionForBillingHandler
             contract.Id,
             contract.Number,
             revision.Id,
+            revision.Number,
             revision.SignedOn,
             revision.EffectiveFrom,
             contract.ClientId,

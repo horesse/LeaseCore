@@ -299,6 +299,106 @@ namespace LeaseCore.Billing.Persistence.Migrations
                     b.ToTable("charges", "billing");
                 });
 
+            modelBuilder.Entity("LeaseCore.Billing.Domain.LedgerReplay", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AccountId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("account_id");
+
+                    b.Property<decimal>("AdvanceAfter")
+                        .HasColumnType("numeric")
+                        .HasColumnName("advance_after");
+
+                    b.Property<decimal>("AdvanceBefore")
+                        .HasColumnType("numeric")
+                        .HasColumnName("advance_before");
+
+                    b.Property<int>("AllocationsMade")
+                        .HasColumnType("integer")
+                        .HasColumnName("allocations_made");
+
+                    b.Property<int>("AllocationsReversed")
+                        .HasColumnType("integer")
+                        .HasColumnName("allocations_reversed");
+
+                    b.Property<decimal>("AmountAllocated")
+                        .HasColumnType("numeric")
+                        .HasColumnName("amount_allocated");
+
+                    b.Property<decimal>("AmountReversed")
+                        .HasColumnType("numeric")
+                        .HasColumnName("amount_reversed");
+
+                    b.Property<string>("Cause")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("cause");
+
+                    b.Property<int>("ChargesAdded")
+                        .HasColumnType("integer")
+                        .HasColumnName("charges_added");
+
+                    b.Property<int>("ChargesAnnulled")
+                        .HasColumnType("integer")
+                        .HasColumnName("charges_annulled");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateOnly>("From")
+                        .HasColumnType("date")
+                        .HasColumnName("from");
+
+                    b.Property<decimal>("OverdueAfter")
+                        .HasColumnType("numeric")
+                        .HasColumnName("overdue_after");
+
+                    b.Property<decimal>("OverdueBefore")
+                        .HasColumnType("numeric")
+                        .HasColumnName("overdue_before");
+
+                    b.Property<long?>("PaymentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("payment_id");
+
+                    b.Property<int>("PenaltiesAccrued")
+                        .HasColumnType("integer")
+                        .HasColumnName("penalties_accrued");
+
+                    b.Property<int>("PenaltiesAnnulled")
+                        .HasColumnType("integer")
+                        .HasColumnName("penalties_annulled");
+
+                    b.Property<long?>("RevisionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision_id");
+
+                    b.Property<int?>("RevisionNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision_number");
+
+                    b.Property<DateOnly>("Through")
+                        .HasColumnType("date")
+                        .HasColumnName("through");
+
+                    b.HasKey("Id")
+                        .HasName("pk_replays");
+
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_replays_account_id");
+
+                    b.ToTable("replays", "billing");
+                });
+
             modelBuilder.Entity("LeaseCore.Billing.Domain.Payment", b =>
                 {
                     b.Property<long>("Id")
@@ -518,6 +618,16 @@ namespace LeaseCore.Billing.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_charges_accounts_account_id");
+                });
+
+            modelBuilder.Entity("LeaseCore.Billing.Domain.LedgerReplay", b =>
+                {
+                    b.HasOne("LeaseCore.Billing.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_replays_accounts_account_id");
                 });
 
             modelBuilder.Entity("LeaseCore.Billing.Domain.Payment", b =>

@@ -1,4 +1,7 @@
 using System.Globalization;
+using LeaseCore.Billing.Domain;
+using LeaseCore.Billing.Endpoints;
+using LeaseCore.Billing.Payments;
 using LeaseCore.Contracts.Endpoints;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
@@ -6,10 +9,11 @@ using static Microsoft.Playwright.Assertions;
 namespace LeaseCore.Api.IntegrationTests.E2E;
 
 /// <summary>
-/// Acceptance scenario E6 in the browser, the revision half (design «Договор: правка на отдельной странице»): a
-/// restructuring agreement is signed on the 40th day of the contract and applies from the 20th. The manager drafts it
-/// in versions, compares two of them, rolls back, signs; the schedule is rebuilt from the effective date, and «the
-/// contract on day 25» differs from «what we knew on day 25». Re-allocation of the payments (PAY-6) comes on day 12.
+/// Acceptance scenario E6 in the browser (design «Договор: правка на отдельной странице»): the client pays the advance
+/// and lease payment 1; ten days after payment 1 a restructuring agreement is signed that applies from the day before
+/// it. The manager drafts it in versions, compares two of them, rolls back, signs; the schedule is rebuilt from the
+/// effective date, the charges from it are replaced and the payments re-allocated (PAY-6): the old payment 1 now
+/// overpays the new one. «The contract on a date» differs from «what we knew on that date», and so does the account.
 /// </summary>
 [Collection(nameof(ClockCollection))]
 public sealed class E6RevisionScenario(ApiFixture api, Browser browser)
@@ -24,9 +28,25 @@ public sealed class E6RevisionScenario(ApiFixture api, Browser browser)
         var application = await setup.ApproveApplicationAsync(api);
         using var manager = await api.CreateClientAsync("minsk1.manager");
         var contract = await manager.PostJson("/api/contracts", new ConcludeContractRequest(application.Id, null)).Read<ContractDto>();
-        api.Clock.MoveTo(contract.SignedOn.AddDays(40));
-        var effectiveFrom = contract.SignedOn.AddDays(20);
-        var day = effectiveFrom.AddDays(5);
+
+        // The advance and the commission are paid when due, lease payment 1 in full on its date.
+        using var accountant = await api.CreateClientAsync("accountant");
+        var billing = new BillingTests(api);
+        var opened = await BillingTests.AccountAsync(accountant, contract.Id);
+        var first = opened.Charges.Where(c => c.Kind == ChargeKind.Lease).MinBy(c => c.DueDate)!;
+        var atSigning = opened.Charges.Where(c => c.Kind != ChargeKind.Lease && c.DueDate < first.DueDate).ToList();
+        api.Clock.MoveTo(first.DueDate);
+        await billing.SetRateAsync(atSigning.Max(c => c.DueDate));
+        await billing.SetRateAsync(first.DueDate);
+        (await accountant.PostJson("/api/payments", new ManualPayment(contract.Id, atSigning.Max(c => c.DueDate), atSigning.Sum(c => c.Amount), "EUR", "Клиент", null, null, null)))
+            .EnsureSuccessStatusCode();
+        var paid = await accountant.PostJson("/api/payments", new ManualPayment(contract.Id, first.DueDate, first.Amount, "EUR", "Клиент", null, null, null))
+            .Read<PaymentRow>();
+
+        // Signed ten days after payment 1, in force from the day before it.
+        api.Clock.MoveTo(first.DueDate.AddDays(10));
+        var effectiveFrom = first.DueDate.AddDays(-1);
+        var day = first.DueDate.AddDays(2);
 
         var page = await browser.SignInAsync(api, "minsk1.manager");
         await page.GotoAsync($"/contracts/{contract.Id}");
@@ -71,7 +91,7 @@ public sealed class E6RevisionScenario(ApiFixture api, Browser browser)
         await Expect(revision).ToContainTextAsync("задним числом");
         await Expect(revision).ToContainTextAsync("действует");
 
-        // CTR-5, E6: the contract on day 25 is revision 2; as we knew it on day 25, revision 1.
+        // CTR-5, E6: the contract on the day after payment 1 is revision 2; as we knew it that day, revision 1.
         await page.GetByLabel("На дату", new() { Exact = true }).FillAsync(day.ToString("dd.MM.yyyy", Invariant));
         await Expect(page.GetByTestId("as-of-revision")).ToHaveTextAsync("редакция 2");
         await Expect(page.GetByTestId("as-of-result")).ToContainTextAsync("48 мес.");
@@ -80,7 +100,50 @@ public sealed class E6RevisionScenario(ApiFixture api, Browser browser)
         await Expect(page.GetByTestId("as-of-revision")).ToHaveTextAsync("редакция 1");
         await Expect(page.GetByTestId("as-of-result")).ToContainTextAsync("36 мес.");
         await ScreenshotAsync(page, "revisions.png");
+
+        // PAY-6: Billing replaces the charges from the effective date and re-allocates through the outbox.
+        var account = await Eventually.Async(() => accountant.GetJson<AccountView>($"/api/billing/contracts/{contract.Id}"), a => a.Replays.Count > 0);
+        var newFirst = account.Charges.Single(c => c.Kind == ChargeKind.Lease && c.Number == first.Number);
+        var over = first.Amount - newFirst.Amount;
+        Assert.True(over > 0);
+
+        await page.GotoAsync($"/contracts/{contract.Id}?tab=payments");
+        var replay = page.GetByTestId("replay");
+        await Expect(replay).ToHaveCountAsync(1);
+        await Expect(replay.GetByTestId("replay-cause")).ToHaveTextAsync("Допсоглашение задним числом: редакция 2");
+        await Expect(replay).ToContainTextAsync(effectiveFrom.ToString("dd.MM.yyyy", Invariant));
+        await Expect(replay.GetByTestId("replay-changes")).ToContainTextAsync($"сторнировано 1 на {Money(first.Amount)}, заново 1 на {Money(newFirst.Amount)}");
+        await Expect(replay.GetByTestId("replay-advance")).ToHaveTextAsync($"0,00 → {Money(over)}");
+
+        // The old payment 1 closes the new, smaller one; the rest lies on the account as an advance.
+        var payment = page.GetByTestId("account-payment").Filter(new() { HasText = Money(first.Amount) });
+        await Expect(payment.GetByTestId("payment-kind")).ToHaveTextAsync("Переплата");
+        await Expect(payment.GetByTestId("allocation-line").First).ToContainTextAsync($"Платёж № {first.Number} от {first.DueDate:dd.MM.yyyy}");
+        await Expect(payment.GetByTestId("allocation-line").First).ToContainTextAsync(Money(newFirst.Amount));
+        await Expect(page.GetByTestId("balance-advance").GetByTestId("amount")).ToHaveTextAsync(Money(over));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Аннулированные начисления" }).ClickAsync();
+        var annulled = page.GetByTestId("annulled-charge").First;
+        await Expect(annulled).ToContainTextAsync($"Платёж № {first.Number}");
+        await Expect(annulled).ToContainTextAsync($"{first.DueDate:dd.MM.yyyy}");
+        await Expect(annulled).ToContainTextAsync("заменено редакцией 2");
+        await page.GetByRole(AriaRole.Region, new() { Name = "Переразнесения" }).ScrollIntoViewIfNeededAsync();
+        await ScreenshotAsync(page, "replay.png");
+
+        // E6: the account on the day after payment 1, now and as we knew it then.
+        await page.GetByLabel("Сальдо на дату").FillAsync(day.ToString("dd.MM.yyyy", Invariant));
+        await Expect(page.GetByTestId("balance-advance").GetByTestId("amount")).ToHaveTextAsync(Money(over));
+        await page.GetByRole(AriaRole.Switch, new() { Name = "Как мы знали на дату" }).ClickAsync();
+        await Expect(page.GetByTestId("known-note")).ToContainTextAsync($"в конце дня {day:dd.MM.yyyy}");
+        await Expect(page.GetByTestId("balance-advance").GetByTestId("amount")).ToHaveTextAsync("0,00");
+        await Expect(page.GetByTestId("replay")).ToHaveCountAsync(0);
+        await Expect(page.GetByTestId("account-payment").Filter(new() { HasText = Money(first.Amount) }).GetByTestId("payment-kind")).ToHaveTextAsync("Полный");
+        await ScreenshotAsync(page, "payments-known.png");
+        Assert.Equal(paid.Id, account.Payments.Single(p => p.Amount == first.Amount).Id);
     }
+
+    /// <summary>As the SPA shows money: «10 483,80».</summary>
+    private static string Money(decimal value) =>
+        Math.Round(value, 2, MidpointRounding.AwayFromZero).ToString("#,0.00", Invariant).Replace(',', ' ').Replace('.', ',');
 
     /// <summary>Screenshots for the pull request, when the shared folder is there.</summary>
     private static async Task ScreenshotAsync(IPage page, string name)

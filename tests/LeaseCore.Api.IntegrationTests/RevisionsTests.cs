@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using LeaseCore.Billing.Domain;
+using LeaseCore.Billing.Endpoints;
+using LeaseCore.Billing.Ledger;
+using LeaseCore.Billing.Payments;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Endpoints;
@@ -13,8 +17,8 @@ namespace LeaseCore.Api.IntegrationTests;
 
 /// <summary>
 /// CTR-3–6 and SCH-4 through the API: drafts of supplementary agreements with versions, diff and rollback, the
-/// kinds, signing with a past effective date and the contract on a date as we knew it (E6 without the payments,
-/// which PAY-6 re-allocates on day 12). The clock moves, so these run alone.
+/// kinds, signing with a past effective date and the contract on a date as we knew it; PAY-6: the charges from the
+/// effective date replaced and the payments re-allocated. The clock moves, so these run alone.
 /// </summary>
 [Collection(nameof(ClockCollection))]
 public sealed class RevisionsTests(ApiFixture api)
@@ -74,6 +78,68 @@ public sealed class RevisionsTests(ApiFixture api)
         Assert.Equal((2, 48), (now.Revision!.Number, now.Snapshot!.Terms.TermMonths));
         Assert.Equal((1, 36), (knew.Revision!.Number, knew.Snapshot!.Terms.TermMonths));
         Assert.Null(before.Revision);
+    }
+
+    [Fact]
+    public async Task Restructuring_from_the_past_replaces_the_charges_and_reallocates_the_payments()
+    {
+        var (contract, _) = await ConcludeAsync();
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        using var accountant = await api.CreateClientAsync("accountant");
+        var billing = new BillingTests(api);
+        var before = await BillingTests.AccountAsync(accountant, contract.Id);
+        var first = before.Charges.Where(c => c.Kind == ChargeKind.Lease).MinBy(c => c.DueDate)!;
+        var atSigning = before.Charges.Where(c => c.Kind != ChargeKind.Lease && c.DueDate < first.DueDate).ToList();
+        var advanceDue = atSigning.Max(c => c.DueDate);
+
+        // The advance and the commission are paid when due, lease payment 1 in full on its date.
+        api.Clock.MoveTo(first.DueDate);
+        await billing.SetRateAsync(advanceDue);
+        await billing.SetRateAsync(first.DueDate);
+        (await accountant.PostJson("/api/payments", new ManualPayment(contract.Id, advanceDue, atSigning.Sum(c => c.Amount), "EUR", "Клиент", null, null, null)))
+            .EnsureSuccessStatusCode();
+        var paid = await accountant.PostJson("/api/payments", new ManualPayment(contract.Id, first.DueDate, first.Amount, "EUR", "Клиент", null, null, null))
+            .Read<PaymentRow>();
+        Assert.Equal((PaymentState.Allocated, first.Amount), (paid.State, paid.Allocated));
+
+        // CTR-4: ten days later a restructuring to 48 months is signed, in force from the day before payment 1.
+        api.Clock.MoveTo(first.DueDate.AddDays(10));
+        var today = api.Clock.Today;
+        var effectiveFrom = first.DueDate.AddDays(-1);
+        var draft = await manager.PostJson($"/api/contracts/{contract.Id}/draft", new OpenDraftRequest(RevisionKind.Restructuring)).Read<DraftDto>();
+        var saved = await SaveAsync(manager, contract.Id, draft.Version, new DraftInput(today, effectiveFrom, "Письмо клиента", SameShape(contract, termMonths: 48)))
+            .Read<DraftDto>();
+        var signed = await PostAsync(manager, $"/api/contracts/{contract.Id}/draft/sign", saved.Version, new { }).Read<ContractDto>();
+        var newFirst = signed.Schedule.Lines.Single(l => l.Kind == ScheduleLineKind.Lease && l.Number == first.Number);
+        Assert.True(newFirst.Total < first.Amount);
+
+        // PAY-6: the old charges from the effective date are annulled, the revision's own come instead, and the payment
+        // of the old amount closes the new payment 1 and leaves the difference as an advance.
+        var after = await Eventually.Async(() => accountant.GetJson<AccountView>($"/api/billing/contracts/{contract.Id}"), a => a.Replays.Count > 0);
+        var replay = Assert.Single(after.Replays);
+        var oldFromEffective = before.Charges.Where(c => c.Kind != ChargeKind.Commission && c.DueDate >= effectiveFrom).ToList();
+        Assert.Equal((ReplayCause.Revision, (int?)2, effectiveFrom), (replay.Cause, replay.RevisionNumber, replay.From));
+        Assert.Equal((oldFromEffective.Count, signed.Schedule.Lines.Count(l => l.Total > 0 && l.Date >= effectiveFrom)), (replay.ChargesAnnulled, replay.ChargesAdded));
+        Assert.Equal((1, first.Amount, 1, newFirst.Total), (replay.AllocationsReversed, replay.AmountReversed, replay.AllocationsMade, replay.AmountAllocated));
+        Assert.Equal((0m, first.Amount - newFirst.Total), (replay.AdvanceBefore, replay.AdvanceAfter));
+        Assert.Equal(oldFromEffective.Select(c => c.Id).Order(), after.Annulled.Select(c => c.Id).Order());
+        Assert.All(after.Annulled, c => Assert.Equal(2, c.RevisionNumber));
+
+        var charge = after.Charges.Single(c => c.Kind == ChargeKind.Lease && c.Number == first.Number);
+        var payment = after.Payments.Single(p => p.Id == paid.Id);
+        Assert.Equal((newFirst.Total, ChargeState.Paid), (charge.Amount, charge.State));
+        Assert.Equal((PaymentState.Advance, newFirst.Total, 1), (payment.State, payment.Allocated, payment.Reversals));
+        Assert.Equal((0m, first.Amount - newFirst.Total), (after.Balance.Overdue, after.Balance.Advance));
+
+        // E6: the account on the day after payment 1 as it stands now and as we knew it that day.
+        var day = first.DueDate.AddDays(1);
+        var now = await accountant.GetJson<AccountView>($"/api/billing/contracts/{contract.Id}?on={day:yyyy-MM-dd}");
+        var knew = await accountant.GetJson<AccountView>($"/api/billing/contracts/{contract.Id}?on={day:yyyy-MM-dd}&known={day:yyyy-MM-dd}");
+        Assert.Equal(first.Amount - newFirst.Total, now.Balance.Advance);
+        Assert.Equal((day, 0m, first.Amount), (knew.KnownOn, knew.Balance.Advance, knew.Charges.Single(c => c.Kind == ChargeKind.Lease && c.Number == first.Number).Amount));
+        Assert.Equal((PaymentState.Allocated, 0), (knew.Payments.Single(p => p.Id == paid.Id).State, knew.Payments.Single(p => p.Id == paid.Id).Reversals));
+        Assert.Empty(knew.Annulled);
+        Assert.Empty(knew.Replays);
     }
 
     [Fact]
@@ -145,6 +211,10 @@ public sealed class RevisionsTests(ApiFixture api)
     private static DraftTermsInput Terms(ContractDto contract, int termMonths) => new(
         termMonths, ScheduleType.Annuity, contract.Snapshot.Terms.PaymentDay, contract.Snapshot.Terms.BuyoutPercent, null,
         contract.Snapshot.Items.Select(i => i.Rate.Value ?? 0m).ToList());
+
+    /// <summary>The contract's own schedule type and coefficients over a longer term: every payment gets smaller.</summary>
+    private static DraftTermsInput SameShape(ContractDto contract, int termMonths) =>
+        Terms(contract, termMonths) with { ScheduleType = contract.Snapshot.Terms.ScheduleType, SeasonalCoefficients = contract.Snapshot.Terms.SeasonalCoefficients };
 
     private static Task<HttpResponseMessage> SaveAsync(HttpClient client, long contractId, int version, DraftInput input) =>
         SendAsync(client, HttpMethod.Put, $"/api/contracts/{contractId}/draft", version, input);

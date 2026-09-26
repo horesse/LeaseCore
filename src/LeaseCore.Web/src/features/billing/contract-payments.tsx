@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { DateInput } from "@/components/common/date-input";
@@ -14,10 +15,21 @@ import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
 import { Pagination, paginate } from "@/components/common/pagination";
-import { formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { formatDate, formatMoment, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Roles, useSession } from "@/lib/session";
-import { describeCharge, useAccount, usePaymentMutations, type AccountView, type AllocationView, type ChargeState, type ChargeView, type PaymentView } from "./api";
+import {
+    describeCharge,
+    useAccount,
+    usePaymentMutations,
+    type AccountView,
+    type AllocationView,
+    type AnnulledChargeView,
+    type ChargeState,
+    type ChargeView,
+    type PaymentView,
+    type ReplayView,
+} from "./api";
 
 const DAY = 86_400_000;
 const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
@@ -196,19 +208,36 @@ function chargeRows(charges: ChargeView[], lastPaid: Map<number, string>, nextDu
  */
 export function ContractPayments({ contractId }: { contractId: number }) {
     const [on, setOn] = React.useState<string | null>(null);
-    const account = useAccount(contractId, on);
+    const [known, setKnown] = React.useState<string | null>(null);
+    const account = useAccount(contractId, on, known);
+    const [last, setLast] = React.useState<AccountView | null>(null);
+    React.useEffect(() => {
+        if (account.data) setLast(account.data);
+    }, [account.data]);
 
-    if (account.error) return <ErrorBanner error={account.error} />;
+    // A «known» date before the account was opened is refused: the controls stay, with the error under them.
+    const shown = account.data ?? (account.error ? last : null);
     if (account.isLoading) return <Skeleton className="h-64" />;
-    if (!account.data) {
+    if (!shown) {
+        if (account.error) return <ErrorBanner error={account.error} />;
         return <EmptyState title="Лицевой счёт ещё не открыт">Счёт открывается, когда договор подписан; начисления берутся из графика платежей.</EmptyState>;
     }
-    return <AccountPanel account={account.data} on={on} onDate={setOn} />;
+    return <AccountPanel account={shown} error={account.data ? null : account.error} on={on} onDate={setOn} known={known} onKnown={setKnown} />;
 }
 
-function AccountPanel({ account, on, onDate }: { account: AccountView; on: string | null; onDate: (date: string | null) => void }) {
+interface PanelProps {
+    account: AccountView;
+    error: unknown;
+    on: string | null;
+    onDate: (date: string | null) => void;
+    known: string | null;
+    onKnown: (date: string | null) => void;
+}
+
+function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps) {
     const { balance } = account;
     const { has } = useSession();
+    const history = account.knownOn !== null;
     const [reversing, setReversing] = React.useState<PaymentView | null>(null);
     const [page, setPage] = React.useState(1);
     const date = balance.date;
@@ -260,11 +289,25 @@ function AccountPanel({ account, on, onDate }: { account: AccountView; on: strin
                             На сегодня
                         </Button>
                     )}
+                    <label className="ml-2 flex items-center gap-2">
+                        <Switch checked={known !== null} onCheckedChange={(v) => onKnown(v ? (on ?? date) : null)} aria-label="Как мы знали на дату" />
+                        как мы знали на
+                    </label>
+                    {known !== null && (
+                        <DateInput id="balance-known" aria-label="Знали на дату" className="h-8 w-[120px] px-2.5 text-[13px]" value={known} onValueChange={(v) => v && onKnown(v)} />
+                    )}
                     <span className="text-muted-foreground">
                         суммы в {account.currency}
                         {account.currency !== "BYN" && (balance.rate !== null ? `, в скобках BYN по курсу ${formatRate(balance.rate)} на ${formatDate(balance.rateDate)}` : ", курса на эту дату нет")}
                     </span>
                 </div>
+                <ErrorBanner error={error} />
+                {history && (
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900" data-testid="known-note">
+                        Как лицевой счёт выглядел в конце дня {formatDate(account.knownOn)}: без того, что записано позже (допсоглашения задним числом, переразнесения, сторно,
+                        платежи, внесённые позже).
+                    </p>
+                )}
                 <div className="grid grid-cols-4 gap-3">
                     {cards.map((c) => (
                         <div
@@ -286,6 +329,8 @@ function AccountPanel({ account, on, onDate }: { account: AccountView; on: strin
                     </p>
                 )}
             </section>
+
+            {account.replays.length > 0 && <Replays replays={account.replays} currency={account.currency} />}
 
             <div className="flex items-start gap-5">
                 <section aria-label="Платежи и разнесение" className="flex min-w-0 grow flex-col gap-3">
@@ -312,7 +357,7 @@ function AccountPanel({ account, on, onDate }: { account: AccountView; on: strin
                                         {kind.label}
                                     </Badge>
                                     <span className="ml-auto" />
-                                    {has(Roles.Accountant) && !p.reversedAt && (
+                                    {has(Roles.Accountant) && !p.reversedAt && !history && (
                                         <DropdownMenu>
                                             <DropdownMenuTrigger asChild>
                                                 <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" aria-label="Действия с платежом">
@@ -393,10 +438,117 @@ function AccountPanel({ account, on, onDate }: { account: AccountView; on: strin
                         </TableBody>
                     </Table>
                     <Pagination total={rows.length} page={page} onPage={setPage} />
+                    {account.annulled.length > 0 && <AnnulledCharges charges={account.annulled} />}
                 </section>
             </div>
             <ReverseDialog payment={reversing} onClose={() => setReversing(null)} />
         </div>
+    );
+}
+
+/** PAY-6: the scheduled charges later revisions replaced; kept, struck through, with the revision that did it. */
+function AnnulledCharges({ charges }: { charges: AnnulledChargeView[] }) {
+    const [open, setOpen] = React.useState(false);
+    const [page, setPage] = React.useState(1);
+    return (
+        <div className="flex flex-col gap-2">
+            <Button variant="ghost" size="sm" className="self-start px-0 text-muted-foreground" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+                {open ? "Скрыть аннулированные" : `Аннулированные начисления (${charges.length})`}
+            </Button>
+            {open && (
+                <>
+                    <Table aria-label="Аннулированные начисления">
+                        <TableBody>
+                            {paginate(charges, page).map((c) => (
+                                <TableRow key={c.id} className="h-10 text-muted-foreground" data-testid="annulled-charge">
+                                    <TableCell>
+                                        <div className="flex flex-col">
+                                            <span className="line-through">{describeCharge(c.kind, c.number, c.dueDate, formatDate)}</span>
+                                            <span className="text-[11px]">
+                                                {c.revisionNumber ? `заменено редакцией ${c.revisionNumber}` : "аннулировано"}, {formatMoment(c.annulledAt)}
+                                            </span>
+                                        </div>
+                                    </TableCell>
+                                    <TableCell className="tabular whitespace-nowrap">{formatDate(c.dueDate)}</TableCell>
+                                    <TableCell className="tabular text-right line-through">{formatMoney(c.amount)}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                    <Pagination total={charges.length} page={page} onPage={setPage} />
+                </>
+            )}
+        </div>
+    );
+}
+
+const replayCauses: Record<ReplayView["cause"], (r: ReplayView) => string> = {
+    Revision: (r) => `Допсоглашение задним числом: редакция ${r.revisionNumber ?? ""}`.trim(),
+    Payment: () => "Платёж задним числом",
+    PaymentReversal: () => "Сторно платежа",
+    Job: () => "Пересчёт: курс или пени",
+};
+
+/**
+ * PAY-6: the history of re-allocations, newest first. Each says what moved it and from what date, what was reversed
+ * and allocated again, and what it did to the overdue amount and the advance.
+ */
+function Replays({ replays, currency }: { replays: ReplayView[]; currency: string }) {
+    const change = (before: number, after: number) => (before === after ? formatMoney(after) : `${formatMoney(before)} → ${formatMoney(after)}`);
+    return (
+        <section aria-label="Переразнесения" className="flex flex-col gap-3">
+            <h2 className="text-[15px] font-semibold">Переразнесения</h2>
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>Когда и почему</TableHead>
+                        <TableHead>С даты</TableHead>
+                        <TableHead>Что изменилось</TableHead>
+                        <TableHead className="text-right">Просрочка, {currency}</TableHead>
+                        <TableHead className="text-right">Аванс, {currency}</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {replays.map((r) => (
+                        <TableRow key={r.id} data-testid="replay" className="align-top">
+                            <TableCell className="py-2.5">
+                                <div className="flex flex-col">
+                                    <span data-testid="replay-cause">{replayCauses[r.cause](r)}</span>
+                                    <span className="text-[11px] text-muted-foreground">записано {formatMoment(r.createdAt)}</span>
+                                </div>
+                            </TableCell>
+                            <TableCell className="tabular py-2.5 whitespace-nowrap">{formatDate(r.from)}</TableCell>
+                            <TableCell className="py-2.5 text-[13px]">
+                                <ul className="flex flex-col gap-0.5" data-testid="replay-changes">
+                                    {r.cause === "Revision" && (
+                                        <li>
+                                            Начисления: аннулировано {r.chargesAnnulled}, по новому графику {r.chargesAdded}
+                                        </li>
+                                    )}
+                                    <li>
+                                        Разнесения: сторнировано {r.allocationsReversed} на {formatMoney(r.amountReversed)}, заново {r.allocationsMade} на {formatMoney(r.amountAllocated)}
+                                    </li>
+                                    {(r.penaltiesAnnulled > 0 || r.penaltiesAccrued > 0) && (
+                                        <li>
+                                            Пени: аннулировано {r.penaltiesAnnulled} дн., начислено {r.penaltiesAccrued} дн.
+                                        </li>
+                                    )}
+                                </ul>
+                            </TableCell>
+                            <TableCell className="tabular py-2.5 text-right" data-testid="replay-overdue">
+                                {change(r.overdueBefore, r.overdueAfter)}
+                            </TableCell>
+                            <TableCell className="tabular py-2.5 text-right" data-testid="replay-advance">
+                                {change(r.advanceBefore, r.advanceAfter)}
+                            </TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+            <p className="text-xs leading-normal text-muted-foreground">
+                Переразнесение ничего не удаляет: прежние разнесения отменяются сторнирующими записями, начисления, заменённые допсоглашением, остаются аннулированными.
+            </p>
+        </section>
     );
 }
 

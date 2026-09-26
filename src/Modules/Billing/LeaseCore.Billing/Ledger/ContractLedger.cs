@@ -22,13 +22,17 @@ public sealed class ContractLedger(IMessageBus bus, ILogger<ContractLedger> logg
 {
     /// <summary>
     /// Replays the account through <paramref name="through"/> and stores the difference. Call it inside a transaction:
-    /// the account is locked until it ends. Returns <c>true</c> when the summary the registers show changed.
+    /// the account is locked until it ends. Returns <c>true</c> when the summary the registers show changed. PAY-6: when
+    /// stored rows had to be undone (or <paramref name="reason"/> is a revision), a <see cref="LedgerReplay"/> records it.
     /// </summary>
-    public async Task<bool> ReconcileAsync(BillingDbContext db, Account account, DateOnly through, DateTimeOffset now, CancellationToken ct)
+    public async Task<bool> ReconcileAsync(BillingDbContext db, Account account, DateOnly through, DateTimeOffset now, ReplayReason reason, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(reason);
         await db.LockAccountAsync(account.Id, ct);
+        var (overdueBefore, advanceBefore) = (account.Overdue, account.Advance);
+        var counts = (Reversed: 0, AmountReversed: 0m, Made: 0, AmountMade: 0m, PenaltiesAnnulled: 0, PenaltiesAccrued: 0);
 
         var payments = await db.Payments.IgnoreQueryFilters().Where(p => p.AccountId == account.Id).OrderBy(p => p.Id).ToListAsync(ct);
         foreach (var payment in payments.Where(p => !p.IsReversed && p.ContractAmount is null))
@@ -60,7 +64,11 @@ public sealed class ContractLedger(IMessageBus bus, ILogger<ContractLedger> logg
         var from = FirstDifference(livePenalties, result.Penalties, active, replayed, chargeById);
         if (from is { } date)
         {
+            var reversing = active.Where(a => a.Date >= date).ToList();
             var penaltyIds = Rewrite(db, date, livePenalties, result, active, now);
+            counts.Reversed = reversing.Count;
+            counts.AmountReversed = reversing.Sum(a => a.Amount);
+            counts.PenaltiesAnnulled = livePenalties.Count(p => p.CancelledAt is not null);
             await db.SaveChangesAsync(ct);
 
             // Added after the annulled ones are saved: one live penalty per day is a unique index.
@@ -69,6 +77,7 @@ public sealed class ContractLedger(IMessageBus bus, ILogger<ContractLedger> logg
                 var charge = Charge.Penalty(account.Id, penalty.Day, penalty.Base, account.PenaltyRatePerDay, penalty.Amount, now);
                 db.Charges.Add(charge);
                 penaltyIds[penalty.Day] = charge;
+                counts.PenaltiesAccrued++;
             }
 
             await db.SaveChangesAsync(ct);
@@ -81,6 +90,8 @@ public sealed class ContractLedger(IMessageBus bus, ILogger<ContractLedger> logg
                 db.Allocations.Add(Allocation.Create(
                     account.Id, payment.Id, chargeId, allocation.Date, allocation.Amount, allocation.PaymentAmount, payment.Currency, payment.Rate!.Value,
                     allocation.FromAdvance, now));
+                counts.Made++;
+                counts.AmountMade += allocation.Amount;
             }
 
             logger.LogInformation("Ledger of {Contract} replayed from {From} through {Through}", account.ContractNumber, date, through);
@@ -104,6 +115,21 @@ public sealed class ContractLedger(IMessageBus bus, ILogger<ContractLedger> logg
             overdue.Sum(c => outstanding.GetValueOrDefault(c.Key, c.Amount)),
             overdue.Count > 0 ? overdue.Min(c => c.DueDate) : null,
             advance);
+
+        var undone = counts.Reversed > 0 || counts.PenaltiesAnnulled > 0;
+        if (undone || reason.Cause == ReplayCause.Revision)
+        {
+            db.Replays.Add(LedgerReplay.Record(
+                account.Id,
+                reason,
+                Min(from, reason.From) ?? through,
+                through,
+                new ReplayCounts(
+                    counts.Reversed, counts.AmountReversed, counts.Made, counts.AmountMade, counts.PenaltiesAnnulled, counts.PenaltiesAccrued, overdueBefore,
+                    account.Overdue, advanceBefore, account.Advance),
+                now));
+        }
+
         await db.SaveChangesAsync(ct);
         return summaryChanged;
     }

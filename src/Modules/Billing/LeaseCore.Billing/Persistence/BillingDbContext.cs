@@ -16,6 +16,8 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options,
 
     public DbSet<Allocation> Allocations => Set<Allocation>();
 
+    public DbSet<LedgerReplay> Replays => Set<LedgerReplay>();
+
     /// <summary>
     /// Locks the account's row until the transaction ends, so two replays of one ledger (a payment and the penalty job)
     /// never interleave. Call it inside a transaction.
@@ -108,6 +110,15 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options,
             b.HasOne<Charge>().WithMany().HasForeignKey(a => a.ChargeId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Allocation>().WithOne().HasForeignKey<Allocation>(a => a.Reverses).OnDelete(DeleteBehavior.Restrict);
             b.Ignore(a => a.IsReversal);
+        });
+
+        modelBuilder.Entity<LedgerReplay>(b =>
+        {
+            b.ToTable("replays");
+            b.Property(r => r.Id).UseIdentityByDefaultColumn();
+            b.Property(r => r.Cause).HasConversion<string>().HasMaxLength(20);
+            b.HasIndex(r => r.AccountId);
+            b.HasOne<Account>().WithMany().HasForeignKey(r => r.AccountId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

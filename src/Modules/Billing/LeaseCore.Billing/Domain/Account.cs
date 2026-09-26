@@ -40,7 +40,7 @@ public sealed class Account : IUnitScoped
 
     public string Currency { get; private set; } = null!;
 
-    /// <summary>The revision whose schedule the charges come from (PAY-1).</summary>
+    /// <summary>The latest revision whose schedule the charges come from (PAY-1, PAY-6).</summary>
     public long RevisionId { get; private set; }
 
     public DateOnly OpenedOn { get; private set; }
@@ -90,6 +90,18 @@ public sealed class Account : IUnitScoped
         OwnerUnitId = ownerUnitId,
         OwnerUnitPath = ownerUnitPath,
     };
+
+    /// <summary>PAY-6: the charges now come from a later revision; <c>false</c> when it is not later than the current one.</summary>
+    public bool Follow(long revisionId)
+    {
+        if (revisionId <= RevisionId)
+        {
+            return false;
+        }
+
+        RevisionId = revisionId;
+        return true;
+    }
 
     /// <summary>Records what the ledger computed through <paramref name="through"/>; <c>true</c> when the register must follow.</summary>
     public bool Summarize(DateOnly through, decimal overdue, DateOnly? overdueSince, decimal advance)

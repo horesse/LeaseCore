@@ -152,9 +152,49 @@ export interface AccountView {
     penaltyRatePerDay: number;
     openedOn: string;
     reconciledThrough: string | null;
+    /** PAY-6, E6: the account as the ledger stood at the end of this day; null for now. */
+    knownOn: string | null;
     balance: BalanceView;
     charges: ChargeView[];
     payments: PaymentView[];
+    annulled: AnnulledChargeView[];
+    replays: ReplayView[];
+}
+
+/** PAY-6: a scheduled charge a later revision replaced. */
+export interface AnnulledChargeView {
+    id: number;
+    kind: ChargeKind;
+    number: number;
+    dueDate: string;
+    amount: number;
+    annulledAt: string;
+    revisionNumber: number | null;
+}
+
+export type ReplayCause = "Revision" | "Payment" | "PaymentReversal" | "Job";
+
+/** PAY-6: one re-allocation of the account, newest first. */
+export interface ReplayView {
+    id: number;
+    cause: ReplayCause;
+    revisionNumber: number | null;
+    paymentId: number | null;
+    from: string;
+    through: string;
+    chargesAnnulled: number;
+    chargesAdded: number;
+    allocationsReversed: number;
+    amountReversed: number;
+    allocationsMade: number;
+    amountAllocated: number;
+    penaltiesAnnulled: number;
+    penaltiesAccrued: number;
+    overdueBefore: number;
+    overdueAfter: number;
+    advanceBefore: number;
+    advanceAfter: number;
+    createdAt: string;
 }
 
 export interface AccountRef {
@@ -210,13 +250,20 @@ export function usePayments(search: PaymentsSearch) {
     });
 }
 
-/** PAY-8: the contract's account on a date; null when the account is not opened yet (or not visible). */
-export function useAccount(contractId: number, on: string | null) {
+/**
+ * PAY-8: the contract's account on a date; null when the account is not opened yet (or not visible). PAY-6: with
+ * <paramref>known</paramref>, as the ledger stood at the end of that day.
+ */
+export function useAccount(contractId: number, on: string | null, known: string | null = null) {
+    const params = new URLSearchParams();
+    if (on) params.set("on", on);
+    if (known) params.set("known", known);
+    const query = params.size > 0 ? `?${params}` : "";
     return useQuery({
-        queryKey: ["billing", contractId, on],
+        queryKey: ["billing", contractId, on, known],
         queryFn: async () => {
             try {
-                return await get<AccountView>(`/api/billing/contracts/${contractId}${on ? `?on=${on}` : ""}`);
+                return await get<AccountView>(`/api/billing/contracts/${contractId}${query}`);
             } catch (error) {
                 if (error instanceof ApiError && error.status === 404) return null;
                 throw error;
