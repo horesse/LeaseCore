@@ -5,19 +5,28 @@ Back-office лизинговой компании: от настройки пр�
 
 ## Запуск
 
-Нужны .NET SDK 10, Docker, а для темы входа Keycloak ещё Node.js 20+, Maven и JDK 17+ (`dotnet build` собирает её сам).
+Нужны .NET SDK 10, Docker и Node.js 20+, а для темы входа Keycloak ещё Maven и JDK 17+ (`dotnet build` собирает веб-приложение и тему сам).
 
 ```bash
 dotnet run --project src/LeaseCore.AppHost
 ```
 
-Aspire поднимает PostgreSQL 17, Redis, Elasticsearch 8, RustFS, Keycloak и API, а затем открывает дашборд со ссылками на все ресурсы.
+Aspire поднимает PostgreSQL 17, Redis, Elasticsearch 8, RustFS, Keycloak, API и веб-приложение, а затем открывает дашборд со ссылками на все ресурсы.
 
 | Ресурс | Адрес |
 |--------|-------|
+| Веб-приложение | http://localhost:5173 |
 | Дашборд Aspire | http://localhost:15080 |
 | API | http://localhost:5080 (`/health`, `/api/me`) |
 | Keycloak | http://localhost:8080, realm `leasecore` |
+
+### Веб-приложение
+
+[`src/LeaseCore.Web`](src/LeaseCore.Web): React, TypeScript, Vite, TanStack Query и Router, компоненты в стиле shadcn/ui. Вход через Keycloak по коду с PKCE (клиент `leasecore-web`), адрес Keycloak приходит из `/config.json`, так что одна сборка работает с любым стендом. Только десктоп.
+
+Без Aspire: запустите API и Keycloak, затем `npm run dev` в папке проекта. Vite слушает порт 5173 (на него настроен redirect в realm) и проксирует `/api` на `http://localhost:5080` (или на `API_HTTP`).
+
+Если задан `Web:Root` (папка `dist` после `npm run build`), API сам отдаёт приложение и `/config.json`. Так работают e2e-тесты.
 
 ### Страница входа
 
@@ -75,6 +84,7 @@ dotnet test LeaseCore.slnx
 - `tests/LeaseCore.UnitTests`: доменные правила и расчёты.
 - `tests/LeaseCore.ArchitectureTests`: границы модулей, схемы БД, `IgnoreQueryFilters` только в `[SystemHandler]`.
 - `tests/LeaseCore.Api.IntegrationTests`: API на настоящих PostgreSQL и Keycloak (Testcontainers). Здесь же проверки, что каждый эндпоинт требует политику и что токен из Keycloak принимается.
+- `tests/LeaseCore.Api.IntegrationTests/E2E`: приёмочные сценарии на Playwright. API слушает настоящий порт и отдаёт собранное приложение, браузер входит через форму Keycloak. Chromium ставится один раз: `pwsh tests/LeaseCore.Api.IntegrationTests/bin/Debug/net10.0/playwright.ps1 install chromium`, или укажите готовый в `LEASECORE_E2E_CHROMIUM`.
 
 ## Структура
 
@@ -85,6 +95,7 @@ src/
   LeaseCore.ServiceDefaults/ телеметрия, health checks
   LeaseCore.Infrastructure/ аутентификация, политики, регистрация DbContext
   LeaseCore.KeycloakTheme/  тема страницы входа Keycloak (Keycloakify)
+  LeaseCore.Web/            веб-приложение (React, Vite)
   LeaseCore.SharedKernel/   Money, IUnitScoped, роли
   LeaseCore.Formulas/       движок формул на NCalc: закрытый список функций, decimal, проверка формул
   Modules/<Module>/         Parties, Reference, Catalog, Products, Origination, Contracts, Billing, Search
