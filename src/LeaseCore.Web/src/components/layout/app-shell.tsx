@@ -13,7 +13,13 @@ interface NavItem {
 
 // Work sections (contracts, payments) appear with their days; what a role cannot use is not shown.
 const navigation: { title: string; items: NavItem[] }[] = [
-    { title: "Работа", items: [{ label: "Заявления", to: "/applications" }] },
+    {
+        title: "Работа",
+        items: [
+            { label: "Заявления", to: "/applications" },
+            { label: "Договоры", to: "/contracts" },
+        ],
+    },
     { title: "Данные", items: [{ label: "Лица", to: "/parties" }] },
     {
         title: "Каталог",

@@ -38,6 +38,18 @@ function Row({ label, children, error }: { label: string; children: React.ReactN
     );
 }
 
+/** CTR-2: how the mask reads on today's date with the product code «AGRO», as the server renders it. */
+function preview(mask: string | undefined): string {
+    if (!mask) return "—";
+    const now = new Date();
+    return mask
+        .replace(/\{ПРОДУКТ\}/g, "AGRO")
+        .replace(/\{ГГГГ\}/g, String(now.getFullYear()))
+        .replace(/\{ГГ\}/g, String(now.getFullYear()).slice(2))
+        .replace(/\{ММ\}/g, String(now.getMonth() + 1).padStart(2, "0"))
+        .replace(/\{СЧ[ЁЕ]ТЧИК:(\d+)\}/g, (_, n: string) => "1".padStart(Number(n), "0"));
+}
+
 const monthNames = ["Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"];
 
 function toggle<T>(list: T[], item: T, on: boolean): T[] {
@@ -253,6 +265,21 @@ export function ParamsTab({ value, onChange, readOnly, problems, previous }: Edi
                 </Row>
                 <Row label="Пеня, % в день" error={problems["terms.penaltyRatePerDay"]}>
                     <NumberInput aria-label="Пеня, % в день" className="w-24" value={terms.penaltyRatePerDay} onValueChange={(v) => set({ penaltyRatePerDay: v ?? 0 })} />
+                </Row>
+            </Section>
+
+            <Section title="Договор">
+                <Row label="Маска номера" error={problems["terms.contractNumberMask"]}>
+                    <Input
+                        aria-label="Маска номера договора"
+                        className="w-[320px] font-mono"
+                        value={terms.contractNumberMask ?? ""}
+                        onChange={(e) => set({ contractNumberMask: e.target.value })}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                        {"{ПРОДУКТ}"} — код продукта, {"{ГГГГ}"}, {"{ГГ}"}, {"{ММ}"} — дата подписания, {"{СЧЁТЧИК:6}"} — номер по порядку без пропусков, отдельный для каждого
+                        сочетания остальных частей. Сейчас: {preview(terms.contractNumberMask)}
+                    </p>
                 </Row>
             </Section>
         </fieldset>

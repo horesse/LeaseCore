@@ -1,6 +1,6 @@
 import * as React from "react";
 import { AlertTriangle, RefreshCw, X } from "lucide-react";
-import type { ScheduleLine, SchedulePreview } from "@/api/types";
+import type { PaymentSchedule, ScheduleLine, SchedulePreview } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Pagination, paginate } from "@/components/common/pagination";
@@ -30,13 +30,8 @@ export function SchedulePreviewSection({
     onRefresh: () => void;
     onClose: () => void;
 }) {
-    const [page, setPage] = React.useState(1);
-    React.useEffect(() => setPage(1), [preview]);
     const { schedule } = preview;
-    const lease = schedule.lines.filter((l) => l.kind === "Lease");
-    const last = lease[lease.length - 1];
     const rates = [...new Set(preview.rates)];
-    const advanceLine = schedule.lines.find((l) => l.kind === "Advance");
 
     return (
         <section id="schedule-preview" aria-label="Предварительный график" className="flex scroll-mt-4 flex-col gap-4 rounded-lg border p-5">
@@ -75,12 +70,28 @@ export function SchedulePreviewSection({
                 </div>
             )}
 
-            <div className={cn("grid gap-3", preview.seasonalCoefficients ? "grid-cols-[repeat(4,minmax(0,1fr))_300px]" : "grid-cols-4")}>
-                <Card label="Стоимость предметов" value={formatMoney(schedule.cost)} hint={`${schedule.currency} · предметов: ${preview.rates.length}`} />
+            <ScheduleLines schedule={schedule} items={preview.rates.length} seasonalCoefficients={preview.seasonalCoefficients} />
+            <span className="text-xs text-muted-foreground">Расчёт не сохраняется: график договора строится при его заключении. Платёж, выпавший на выходной, переносится на следующий рабочий день.</span>
+        </section>
+    );
+}
+
+/** SCH-2: the cards, the lines and the totals of a schedule; the application's preview and the contract show the same. */
+export function ScheduleLines({ schedule, items, seasonalCoefficients }: { schedule: PaymentSchedule; items: number; seasonalCoefficients: number[] | null }) {
+    const [page, setPage] = React.useState(1);
+    React.useEffect(() => setPage(1), [schedule]);
+    const lease = schedule.lines.filter((l) => l.kind === "Lease");
+    const last = lease[lease.length - 1];
+    const advanceLine = schedule.lines.find((l) => l.kind === "Advance");
+
+    return (
+        <>
+            <div className={cn("grid gap-3", seasonalCoefficients ? "grid-cols-[repeat(4,minmax(0,1fr))_300px]" : "grid-cols-4")}>
+                <Card label="Стоимость предметов" value={formatMoney(schedule.cost)} hint={`${schedule.currency} · предметов: ${items}`} />
                 <Card label="Аванс" value={formatMoney(schedule.advance)} hint={advanceLine ? `до ${formatDate(advanceLine.date)}` : "без аванса"} />
                 <Card label="Финансирование" value={formatMoney(schedule.financed)} hint="сумма возмещения" />
                 <Card label="Выкупная стоимость" value={formatMoney(schedule.buyout)} hint="по условиям продукта" />
-                {preview.seasonalCoefficients && <Seasons coefficients={preview.seasonalCoefficients} />}
+                {seasonalCoefficients && <Seasons coefficients={seasonalCoefficients} />}
             </div>
 
             <Table aria-label="Строки графика">
@@ -125,8 +136,7 @@ export function SchedulePreviewSection({
                         : undefined
                 }
             />
-            <span className="text-xs text-muted-foreground">Расчёт не сохраняется: график договора строится при его заключении. Платёж, выпавший на выходной, переносится на следующий рабочий день.</span>
-        </section>
+        </>
     );
 }
 

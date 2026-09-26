@@ -8,7 +8,8 @@ namespace LeaseCore.Api.IntegrationTests.E2E;
 /// <summary>
 /// The application half of acceptance scenario E3 in the browser: the manager fills an application for two tractors
 /// with a partner supplier and a guarantor, attaches a file, looks at the preliminary schedule (APP-6), meets the
-/// errors of the full check on submit, fixes them and the application is approved. Compliance, the contract and its docx come with their days.
+/// errors of the full check on submit, fixes them and the application is approved; the compliance officer approves the
+/// client (PER-6) and the manager concludes the contract with its schedule (CTR-1). The contract's docx comes with day 9.
 /// </summary>
 public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browser)
 {
@@ -81,10 +82,53 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         await Expect(page.GetByTestId("application-history")).ToContainTextAsync("Одобрено");
 
         // В реестре заявление с клиентом, статусом и суммой двух тракторов.
+        var applicationUrl = page.Url;
         await page.GotoAsync("/applications");
         var row = page.GetByRole(AriaRole.Row).Filter(new() { HasText = catalog.Client.DisplayName });
         await Expect(row).ToContainTextAsync("Одобрено");
         await Expect(row).ToContainTextAsync("170");
+
+        // PER-6: без комплаенса договор не заключается.
+        await page.GotoAsync(applicationUrl);
+        await Expect(page.GetByTestId("compliance-status")).ToHaveTextAsync("Комплаенс: не проверен");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Заключить договор" }).ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Dialog);
+        await Expect(dialog).ToContainTextAsync("Комплаенс клиента");
+        await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Заключить и построить график" })).ToBeDisabledAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Отмена" }).ClickAsync();
+
+        // Комплаенс-офицер одобряет клиента в боковой панели заявления; статус клиента, не заявления.
+        var officer = await browser.SignInAsync(api, "compliance");
+        await officer.GotoAsync(applicationUrl);
+        await officer.GetByRole(AriaRole.Button, new() { Name = "Комплаенс-проверка" }).ClickAsync();
+        var panel = officer.GetByRole(AriaRole.Dialog, new() { Name = "Комплаенс-проверка" });
+        await panel.GetByText("Одобрен", new() { Exact = true }).ClickAsync();
+        await panel.GetByLabel("Комментарий").FillAsync("Проверка по спискам пройдена, бенефициары раскрыты.");
+        await panel.GetByRole(AriaRole.Button, new() { Name = "Сохранить решение" }).ClickAsync();
+        await Expect(officer.GetByTestId("compliance-status")).ToHaveTextAsync("Комплаенс: одобрен");
+
+        // CTR-1, CTR-2: менеджер заключает договор; номер по маске продукта, график от даты подписания.
+        await page.ReloadAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Заключить договор" }).ClickAsync();
+        await Expect(dialog.GetByTestId("number-pattern")).ToHaveTextAsync($"{catalog.ProductCode.ToUpperInvariant()}-{DateTime.Today.Year}-······");
+        await Expect(dialog).ToContainTextAsync("комплаенс одобрен");
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Заключить и построить график" }).ClickAsync();
+        await page.WaitForURLAsync(ContractUrl());
+        await Expect(page.GetByTestId("contract-number")).ToHaveTextAsync(new Regex($"^{Regex.Escape(catalog.ProductCode.ToUpperInvariant())}-{DateTime.Today.Year}-\\d{{6}}$"));
+        await Expect(page.GetByTestId("contract-status")).ToHaveTextAsync("Подписан");
+        await Expect(page.GetByTestId("schedule-total-principal")).ToHaveTextAsync("119 000,00");
+
+        // Заявление получает статус «Договор заключён» и ссылку на договор (через outbox).
+        var number = await page.GetByTestId("contract-number").TextContentAsync();
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        do
+        {
+            await page.GotoAsync(applicationUrl);
+            await Expect(page.GetByTestId("application-status")).ToBeVisibleAsync();
+        }
+        while (await page.GetByTestId("application-status").TextContentAsync() != "Договор заключён" && DateTime.UtcNow < deadline);
+        await Expect(page.GetByTestId("application-status")).ToHaveTextAsync("Договор заключён");
+        await Expect(page.GetByTestId("contract-link")).ToContainTextAsync(number!);
     }
 
     private static async Task AddTractorAsync(IPage page, int index, ApplicationCatalog catalog, string age, string? color)
@@ -122,4 +166,7 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
 
     [GeneratedRegex(@"/applications/\d+$")]
     private static partial Regex ApplicationUrl();
+
+    [GeneratedRegex(@"/contracts/\d+\?tab=schedule$")]
+    private static partial Regex ContractUrl();
 }
