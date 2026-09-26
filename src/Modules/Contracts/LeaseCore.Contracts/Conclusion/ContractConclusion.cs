@@ -25,7 +25,8 @@ public sealed record ConclusionPreview(string NumberPattern, string? ClientName,
 /// caller's visibility (ORG-4): the application, its product version, the parties, the schemas and dictionary names
 /// on the signing date; the product recomputes the formulas (FRM-8) and the schedule is built (SCH-1–3). Then one
 /// transaction takes the number (CTR-2), saves the contract with its first revision and puts
-/// <see cref="ContractConcluded"/> into the outbox, which marks the application «договор заключён».
+/// <see cref="ContractConcluded"/> into the outbox, which marks the application «договор заключён», and
+/// <see cref="RevisionSigned"/>, from which Billing opens the contract account (PAY-1).
 /// </summary>
 public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, IDbContextOutbox<ContractsDbContext> outbox)
 {
@@ -90,6 +91,7 @@ public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, IDbCont
             // Persisted in this transaction and sent after it commits.
             await outbox.PublishAsync(new ContractChanged(contract.Id));
             await outbox.PublishAsync(new ContractConcluded(contract.Id, number, application.Id, revision.Id, signedOn, now, actor.Subject, actor.Name));
+            await outbox.PublishAsync(new RevisionSigned(contract.Id, revision.Id));
             await outbox.SaveChangesAndFlushMessagesAsync(ct);
             return contract;
         }

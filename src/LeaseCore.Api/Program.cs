@@ -1,5 +1,6 @@
 using JasperFx;
 using LeaseCore.Api;
+using LeaseCore.Billing;
 using LeaseCore.Catalog;
 using LeaseCore.Contracts;
 using LeaseCore.Infrastructure.Persistence;
@@ -67,6 +68,7 @@ app.MapCatalogEndpoints();
 app.MapProductsEndpoints();
 app.MapOriginationEndpoints();
 app.MapContractsEndpoints();
+app.MapBillingEndpoints();
 app.MapSearchEndpoints();
 
 app.Run();

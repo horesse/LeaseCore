@@ -1,5 +1,11 @@
-using LeaseCore.Infrastructure.Persistence;
+using FluentValidation;
+using LeaseCore.Billing.Endpoints;
+using LeaseCore.Billing.Ledger;
+using LeaseCore.Billing.Payments;
 using LeaseCore.Billing.Persistence;
+using LeaseCore.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 namespace LeaseCore.Billing;
@@ -13,6 +19,17 @@ public static class BillingModule
     public static IHostApplicationBuilder AddBillingModule(this IHostApplicationBuilder builder)
     {
         builder.AddModuleDbContext<BillingDbContext>(Schema);
+        builder.Services.Configure<LedgerJobOptions>(builder.Configuration.GetSection(LedgerJobOptions.Section));
+        builder.Services.AddScoped<ContractLedger>();
+        builder.Services.AddScoped<PaymentIntake>();
+        builder.Services.AddHostedService<LedgerJob>();
+        builder.Services.AddValidatorsFromAssemblyContaining<ManualPaymentValidator>(includeInternalTypes: true);
         return builder;
+    }
+
+    public static IEndpointRouteBuilder MapBillingEndpoints(this IEndpointRouteBuilder app)
+    {
+        BillingEndpoints.Map(app);
+        return app;
     }
 }
