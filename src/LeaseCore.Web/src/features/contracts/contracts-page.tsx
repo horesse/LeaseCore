@@ -14,7 +14,8 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { Pagination } from "@/components/common/pagination";
 import { cn } from "@/lib/utils";
-import { EMPTY, formatDate, formatMoney } from "@/lib/format";
+import { useSession } from "@/lib/session";
+import { EMPTY, formatDate, formatMoney, today } from "@/lib/format";
 import { useDebounced } from "@/lib/use-debounced";
 import { useOrgUnits } from "@/features/admin/api";
 import { useProducts } from "@/features/products/api";
@@ -56,6 +57,8 @@ export function ContractsPage() {
     const products = useProducts();
     const characteristics = useSearchableCharacteristics();
     const [adding, setAdding] = React.useState(false);
+    const { isPartner, isStaff } = useSession();
+    const showOverdue = isStaff && !isPartner;
     const setSearch = (patch: Partial<ContractSearch>) =>
         void navigate({ to: ".", search: ((s: ContractSearch) => ({ ...s, page: undefined, ...patch })) as never, replace: true });
 
@@ -67,7 +70,7 @@ export function ContractsPage() {
 
     const contracts = useContractSearch(search);
     const filters = search.chr ?? [];
-    const filtered = !!(search.q || search.product || search.status || search.from || search.to || filters.length);
+    const filtered = !!(search.q || search.product || search.status || search.from || search.to || search.overdue || filters.length);
     const unitName = (id: number) => units.data?.find((u) => u.id === id)?.name ?? EMPTY;
     const onSort = (sort: ContractSort, asc: boolean) => setSearch({ sort, asc: asc || undefined });
 
@@ -75,7 +78,28 @@ export function ContractsPage() {
         <>
             <Breadcrumbs items={[{ label: "Работа" }, { label: "Договоры" }]} />
             <PageTitle title="Договоры" />
-            <div className="flex flex-col gap-3 px-6 pb-6">
+            {showOverdue && (
+                <nav className="flex gap-1 border-b px-6" aria-label="Виды">
+                    {[
+                        { overdue: false, label: "Все" },
+                        { overdue: true, label: "С просрочкой" },
+                    ].map((t) => (
+                        <button
+                            key={t.label}
+                            type="button"
+                            aria-current={!!search.overdue === t.overdue ? "page" : undefined}
+                            onClick={() => setSearch({ overdue: t.overdue || undefined })}
+                            className={cn(
+                                "-mb-px flex h-9 items-center border-b-2 px-3 text-sm",
+                                !!search.overdue === t.overdue ? "border-foreground font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+                            )}
+                        >
+                            {t.label}
+                        </button>
+                    ))}
+                </nav>
+            )}
+            <div className={cn("flex flex-col gap-3 px-6 pb-6", showOverdue && "pt-4")}>
                 <div className="flex flex-wrap items-center gap-2" aria-label="Фильтры по характеристикам">
                     {filters.map((f, i) => (
                         <span key={i} className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-zinc-50 pr-1 pl-2.5 text-[13px]" data-testid="characteristic-filter">
@@ -105,6 +129,7 @@ export function ContractsPage() {
                             <SortHead label="Продукт" field="product" search={search} onSort={onSort} className="w-48" />
                             <SortHead label="Стоимость" field="cost" search={search} onSort={onSort} className="w-36 text-right" />
                             <SortHead label="Финансирование" field="financed" search={search} onSort={onSort} className="w-36 text-right" />
+                            {showOverdue && <SortHead label="Просрочка" field="overdue" search={search} onSort={onSort} className="w-28 text-right" />}
                             <SortHead label="Статус" field="status" search={search} onSort={onSort} className="w-36" />
                             <TableHead className="w-36">Комплаенс</TableHead>
                             <TableHead className="w-44">Подразделение</TableHead>
@@ -144,6 +169,7 @@ export function ContractsPage() {
                             </TableHead>
                             <TableHead className="py-1.5" />
                             <TableHead className="py-1.5" />
+                            {showOverdue && <TableHead className="py-1.5" />}
                             <TableHead className="py-1.5">
                                 <NativeSelect
                                     aria-label="Фильтр: статус"
@@ -167,7 +193,7 @@ export function ContractsPage() {
                         {contracts.isLoading
                             ? [0, 1, 2].map((i) => (
                                   <TableRow key={i}>
-                                      <TableCell colSpan={9}>
+                                      <TableCell colSpan={showOverdue ? 10 : 9}>
                                           <Skeleton className="h-5" />
                                       </TableCell>
                                   </TableRow>
@@ -193,6 +219,15 @@ export function ContractsPage() {
                                           {formatMoney(c.cost)} <span className="text-xs text-muted-foreground">{c.currency}</span>
                                       </TableCell>
                                       <TableCell className="tabular text-right">{formatMoney(c.financed)}</TableCell>
+                                      {showOverdue && (
+                                          <TableCell
+                                              className={cn("tabular text-right", c.overdueSince ? "font-medium text-orange-700" : "text-zinc-400")}
+                                              title={c.overdue ? `${formatMoney(c.overdue)} с ${formatDate(c.overdueSince!)}` : undefined}
+                                              data-testid="contract-overdue"
+                                          >
+                                              {c.overdueSince ? `${overdueDays(c.overdueSince)} дн.` : EMPTY}
+                                          </TableCell>
+                                      )}
                                       <TableCell>
                                           <ContractStatusBadge status={c.status} />
                                       </TableCell>
@@ -212,7 +247,7 @@ export function ContractsPage() {
                                 size="sm"
                                 onClick={() => {
                                     setQ("");
-                                    setSearch({ q: undefined, product: undefined, status: undefined, from: undefined, to: undefined, chr: undefined });
+                                    setSearch({ q: undefined, product: undefined, status: undefined, from: undefined, to: undefined, overdue: undefined, chr: undefined });
                                 }}
                             >
                                 Сбросить фильтры
@@ -235,4 +270,9 @@ export function ContractsPage() {
             />
         </>
     );
+}
+
+/** Whole days from the first unpaid due date to today, as in the register of the design: «12 дн.». */
+function overdueDays(since: string): number {
+    return Math.max(0, Math.round((Date.parse(today()) - Date.parse(since)) / 86_400_000));
 }

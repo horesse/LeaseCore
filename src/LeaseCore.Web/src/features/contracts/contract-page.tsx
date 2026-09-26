@@ -21,14 +21,16 @@ import { ScheduleLines } from "@/features/applications/schedule-preview";
 import { allocationLabels, scheduleTypeLabels } from "@/features/products/api";
 import { ComplianceBadge } from "@/features/parties/compliance";
 import { ContractDocuments } from "@/features/documents/contract-documents";
+import { ContractPayments } from "@/features/billing/contract-payments";
 import { ContractStatusBadge } from "./contracts-page";
 import { contractStatusLabels, useContract, useContractAction, useContractChanges, type ContractAction } from "./api";
 
-export type ContractTab = "terms" | "schedule" | "revisions" | "documents" | "history";
+export type ContractTab = "terms" | "schedule" | "payments" | "revisions" | "documents" | "history";
 
 const tabs: { key: ContractTab; label: string }[] = [
     { key: "terms", label: "Условия" },
     { key: "schedule", label: "График" },
+    { key: "payments", label: "Платежи" },
     { key: "revisions", label: "Редакции" },
     { key: "documents", label: "Документы" },
     { key: "history", label: "История" },
@@ -61,7 +63,9 @@ export function ContractPage({ contractId }: { contractId: number }) {
 function ContractView({ contract }: { contract: Contract }) {
     const search = useSearch({ from: "/contracts/$contractId" }) as { tab?: ContractTab };
     const navigate = useNavigate();
-    const tab = search.tab ?? "terms";
+    const { isStaff, isPartner } = useSession();
+    const visibleTabs = tabs.filter((t) => t.key !== "payments" || (isStaff && !isPartner));
+    const tab = visibleTabs.some((t) => t.key === search.tab) ? search.tab! : "terms";
     const { snapshot } = contract;
 
     return (
@@ -86,7 +90,7 @@ function ContractView({ contract }: { contract: Contract }) {
                 <Actions contract={contract} />
             </div>
             <nav className="mt-4 flex gap-1 border-b px-8" aria-label="Разделы договора">
-                {tabs.map((t) => (
+                {visibleTabs.map((t) => (
                     <button
                         key={t.key}
                         type="button"
@@ -112,6 +116,7 @@ function ContractView({ contract }: { contract: Contract }) {
                         <ScheduleLines schedule={contract.schedule} items={snapshot.items.length} seasonalCoefficients={snapshot.terms.scheduleType === "Seasonal" ? snapshot.terms.seasonalCoefficients : null} />
                     </section>
                 )}
+                {tab === "payments" && <ContractPayments contractId={contract.id} />}
                 {tab === "revisions" && <RevisionsTab contract={contract} />}
                 {tab === "documents" && <ContractDocuments contractId={contract.id} />}
                 {tab === "history" && <HistoryTab contract={contract} />}

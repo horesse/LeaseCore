@@ -1,6 +1,11 @@
 namespace LeaseCore.Contracts.Contracts;
 
 // Integration events published by the Contracts module via the Wolverine outbox.
+
+/// <summary>
+/// A revision was signed; saved in the same transaction (outbox). Billing takes the charges from its schedule
+/// (PAY-1) through <see cref="GetRevisionForBilling"/>.
+/// </summary>
 public sealed record RevisionSigned(long ContractId, long RevisionId);
 
 /// <summary>

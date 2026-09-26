@@ -1,0 +1,444 @@
+import * as React from "react";
+import { MoreHorizontal } from "lucide-react";
+import { toast } from "sonner";
+import { ApiError } from "@/api/client";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { DateInput } from "@/components/common/date-input";
+import { EmptyState } from "@/components/common/empty-state";
+import { ErrorBanner } from "@/components/common/error-banner";
+import { Field } from "@/components/common/field";
+import { Pagination, paginate } from "@/components/common/pagination";
+import { formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { Roles, useSession } from "@/lib/session";
+import { describeCharge, useAccount, usePaymentMutations, type AccountView, type AllocationView, type ChargeState, type ChargeView, type PaymentView } from "./api";
+
+const DAY = 86_400_000;
+const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
+const cents = (value: number) => Math.round(value * 100) / 100;
+
+const nextDay = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + DAY).toISOString().slice(0, 10);
+
+/** «16.10–14.11.2026» for a run of days, one date for a single day. */
+function formatRange(from: string, to: string): string {
+    if (from === to) return formatDate(from);
+    const a = formatDate(from);
+    const b = formatDate(to);
+    return from.slice(0, 4) === to.slice(0, 4) ? `${a.slice(0, 5)}–${b}` : `${a}–${b}`;
+}
+
+/** A rate as the design shows it: «3,4500». */
+const formatRate = (value: number) => value.toFixed(4).replace(".", ",");
+
+const tones = {
+    orange: "bg-orange-100 text-orange-800",
+    green: "bg-green-100 text-green-800",
+    indigo: "bg-indigo-100 text-indigo-800",
+    zinc: "bg-zinc-100 text-zinc-700",
+    amber: "bg-amber-50 text-amber-800 border border-amber-200",
+    red: "bg-red-50 text-red-800 border border-red-200",
+    muted: "border text-muted-foreground line-through",
+};
+
+/** What the payment turned out to be (design G5Pay): partial, full, full with arrears, an overpayment. */
+function paymentKind(p: PaymentView, allocations: AllocationView[]): { label: string; tone: string } {
+    if (p.reversedAt) return { label: "Сторнирован", tone: tones.muted };
+    switch (p.state) {
+        case "AwaitingRate":
+            return { label: "Нет курса", tone: tones.amber };
+        case "Advance":
+            return { label: "Переплата", tone: tones.indigo };
+        case "Partial":
+            return { label: "Частичный", tone: tones.orange };
+        default: {
+            const late = allocations.some((a) => a.chargeKind === "Penalty" || (!a.fromAdvance && a.chargeDue < a.date));
+            return { label: late ? "Полный с просрочкой" : "Полный", tone: tones.green };
+        }
+    }
+}
+
+interface Line {
+    key: string;
+    what: string;
+    note: string;
+    amount: number;
+}
+
+/**
+ * A payment's allocations in the design's words: a run of daily penalties is one line, an overdue rest says how late
+ * it is, a partial one what of the charge it closed. <paramref>paidAfter</paramref>: each allocation's charge paid in
+ * total once it is made.
+ */
+function allocationLines(allocations: AllocationView[], charges: Map<number, ChargeView>, paidAfter: Map<number, number>, rate: number): Line[] {
+    const lines: Line[] = [];
+    let run: { from: string; to: string; amount: number; bases: Set<number>; id: number } | null = null;
+    const flush = () => {
+        if (!run) return;
+        const count = days(run.from, run.to) + 1;
+        const note =
+            run.bases.size === 1
+                ? `${formatNumber(rate)} % в день × ${formatMoney([...run.bases][0])} × ${count} дн.`
+                : `${formatNumber(rate)} % в день от просроченного, ${count} дн.`;
+        lines.push({ key: `p${run.id}`, what: `Пеня ${formatRange(run.from, run.to)}`, note, amount: cents(run.amount) });
+        run = null;
+    };
+    for (const a of allocations) {
+        if (a.chargeKind === "Penalty") {
+            const base = charges.get(a.chargeId)?.penaltyBase ?? 0;
+            if (run && nextDay(run.to) === a.chargeDue) {
+                run.to = a.chargeDue;
+                run.amount += a.amount;
+                run.bases.add(base);
+            } else {
+                flush();
+                run = { from: a.chargeDue, to: a.chargeDue, amount: a.amount, bases: new Set([base]), id: a.id };
+            }
+            continue;
+        }
+        flush();
+        const charge = charges.get(a.chargeId);
+        const paid = paidAfter.get(a.id) ?? a.amount;
+        const name = a.chargeKind === "Lease" ? `Платёж № ${a.chargeNumber}` : describeCharge(a.chargeKind, a.chargeNumber, a.chargeDue, formatDate);
+        let what = a.chargeKind === "Lease" ? `${name} от ${formatDate(a.chargeDue)}` : name;
+        let note = "";
+        if (!a.fromAdvance && a.chargeDue < a.date) {
+            if (paid > a.amount) what = `${name}, просроченный остаток`;
+            note = `просрочка ${days(a.chargeDue, a.date)} дн.`;
+        } else if (charge && paid < charge.amount) {
+            note = `закрыто ${formatMoney(paid)} из ${formatMoney(charge.amount)}`;
+        } else if (a.fromAdvance) {
+            note = `зачтено из аванса ${formatDate(a.date)}`;
+        } else if (a.chargeDue > a.date) {
+            note = "досрочно, по назначению";
+        }
+        lines.push({ key: String(a.id), what, note, amount: a.amount });
+    }
+    flush();
+    return lines;
+}
+
+interface ChargeRow {
+    key: string;
+    what: string;
+    note: string;
+    due: string;
+    amount: number;
+    label: string;
+    tone: string;
+}
+
+const chargeStates: Record<ChargeState, { label: string; penalty: string; tone: string }> = {
+    Paid: { label: "Оплачен", penalty: "Оплачена", tone: tones.green },
+    Future: { label: "Будущий", penalty: "Будущая", tone: tones.zinc },
+    Due: { label: "К оплате", penalty: "К оплате", tone: tones.amber },
+    Overdue: { label: "Просрочен", penalty: "Просрочена", tone: tones.red },
+};
+
+/** Charges for the table (design G5Pay): a run of daily penalties in one state is one row. */
+function chargeRows(charges: ChargeView[], lastPaid: Map<number, string>, nextDue: string | undefined, advance: number): ChargeRow[] {
+    const rows: ChargeRow[] = [];
+    let run: { from: string; to: string; amount: number; amounts: Set<number>; state: ChargeState; id: number } | null = null;
+    const flush = () => {
+        if (!run) return;
+        const count = days(run.from, run.to) + 1;
+        rows.push({
+            key: `p${run.id}`,
+            what: "Пеня",
+            note: run.amounts.size === 1 ? `ежедневно по ${formatMoney([...run.amounts][0])}` : `${count} дн.`,
+            due: run.from === run.to ? formatDate(run.from) : formatRange(run.from, run.to),
+            amount: cents(run.amount),
+            label: chargeStates[run.state].penalty,
+            tone: chargeStates[run.state].tone,
+        });
+        run = null;
+    };
+    for (const c of charges) {
+        if (c.kind === "Penalty") {
+            if (run && run.state === c.state && nextDay(run.to) === c.dueDate) {
+                run.to = c.dueDate;
+                run.amount += c.amount;
+                run.amounts.add(c.amount);
+            } else {
+                flush();
+                run = { from: c.dueDate, to: c.dueDate, amount: c.amount, amounts: new Set([c.amount]), state: c.state, id: c.id };
+            }
+            continue;
+        }
+        flush();
+        const paidOn = lastPaid.get(c.id);
+        let note = "";
+        if (c.state === "Paid" && paidOn && paidOn > c.dueDate) note = `оплачен с просрочкой ${days(c.dueDate, paidOn)} дн.`;
+        else if (c.outstanding > 0 && c.paid > 0) note = `оплачено ${formatMoney(c.paid)} из ${formatMoney(c.amount)}`;
+        else if (c.dueDate === nextDue && advance > 0) note = `аванс ${formatMoney(Math.min(advance, c.outstanding))} зачтётся`;
+        rows.push({
+            key: String(c.id),
+            what: describeCharge(c.kind, c.number, c.dueDate, formatDate),
+            note,
+            due: formatDate(c.dueDate),
+            amount: c.amount,
+            label: chargeStates[c.state].label,
+            tone: chargeStates[c.state].tone,
+        });
+    }
+    flush();
+    return rows;
+}
+
+/**
+ * PAY-4, PAY-5, PAY-7, PAY-8 (design G5Pay): the balance on any date, each payment with where its money went, and the
+ * charges. Nothing here is deleted: a reversal is a new record (PAY-7).
+ */
+export function ContractPayments({ contractId }: { contractId: number }) {
+    const [on, setOn] = React.useState<string | null>(null);
+    const account = useAccount(contractId, on);
+
+    if (account.error) return <ErrorBanner error={account.error} />;
+    if (account.isLoading) return <Skeleton className="h-64" />;
+    if (!account.data) {
+        return <EmptyState title="Лицевой счёт ещё не открыт">Счёт открывается, когда договор подписан; начисления берутся из графика платежей.</EmptyState>;
+    }
+    return <AccountPanel account={account.data} on={on} onDate={setOn} />;
+}
+
+function AccountPanel({ account, on, onDate }: { account: AccountView; on: string | null; onDate: (date: string | null) => void }) {
+    const { balance } = account;
+    const { has } = useSession();
+    const [reversing, setReversing] = React.useState<PaymentView | null>(null);
+    const [page, setPage] = React.useState(1);
+    const date = balance.date;
+    const payments = account.payments.filter((p) => p.valueDate <= date);
+
+    const { charges, paidAfter, lastPaid } = React.useMemo(() => {
+        const charges = new Map(account.charges.map((c) => [c.id, c]));
+        const all = account.payments.flatMap((p) => p.allocations).filter((a) => a.date <= date);
+        all.sort((a, b) => (a.date === b.date ? a.id - b.id : a.date < b.date ? -1 : 1));
+        const total = new Map<number, number>();
+        const paidAfter = new Map<number, number>();
+        const lastPaid = new Map<number, string>();
+        for (const a of all) {
+            const sum = cents((total.get(a.chargeId) ?? 0) + a.amount);
+            total.set(a.chargeId, sum);
+            paidAfter.set(a.id, sum);
+            lastPaid.set(a.chargeId, a.date);
+        }
+        return { charges, paidAfter, lastPaid };
+    }, [account, date]);
+
+    const nextDue = account.charges.find((c) => c.dueDate > date && c.kind !== "Penalty" && c.outstanding > 0)?.dueDate;
+    const rows = React.useMemo(() => chargeRows(account.charges, lastPaid, nextDue, balance.advance), [account.charges, lastPaid, nextDue, balance.advance]);
+    const byn = (value: number | null) => (value === null ? "нет курса" : `(${formatMoney(value)} BYN)`);
+
+    const cards = [
+        { label: "Начислено", value: balance.charged, note: byn(balance.chargedByn), testId: "balance-charged" },
+        { label: "Оплачено", value: balance.paid, note: `поступило ${formatMoney(balance.paidByn)} BYN`, testId: "balance-paid" },
+        {
+            label: "Просрочено",
+            value: balance.overdue,
+            note: balance.overdueSince ? `с ${formatDate(balance.overdueSince)} ${byn(balance.overdueByn)}` : byn(balance.overdueByn),
+            testId: "balance-overdue",
+            alert: balance.overdue > 0,
+        },
+        { label: "Аванс на лицевом счёте", value: balance.advance, note: byn(balance.advanceByn), testId: "balance-advance", highlight: true },
+    ];
+
+    return (
+        <div className="flex flex-col gap-4">
+            <section aria-label="Сальдо" className="flex flex-col gap-4">
+                <div className="flex items-center gap-2.5 text-[13px]">
+                    <label htmlFor="balance-on" className="font-medium">
+                        Сальдо на
+                    </label>
+                    <DateInput id="balance-on" aria-label="Сальдо на дату" className="h-8 w-[120px] px-2.5 text-[13px]" value={on ?? date} onValueChange={(v) => v && v !== date && onDate(v)} />
+                    {on && (
+                        <Button variant="ghost" size="sm" onClick={() => onDate(null)}>
+                            На сегодня
+                        </Button>
+                    )}
+                    <span className="text-muted-foreground">
+                        суммы в {account.currency}
+                        {account.currency !== "BYN" && (balance.rate !== null ? `, в скобках BYN по курсу ${formatRate(balance.rate)} на ${formatDate(balance.rateDate)}` : ", курса на эту дату нет")}
+                    </span>
+                </div>
+                <div className="grid grid-cols-4 gap-3">
+                    {cards.map((c) => (
+                        <div
+                            key={c.label}
+                            data-testid={c.testId}
+                            className={cn("flex flex-col gap-1 rounded-lg border px-4 py-3.5", c.highlight && "border-indigo-200 bg-indigo-50", c.alert && "border-red-200 bg-red-50")}
+                        >
+                            <span className="text-xs text-muted-foreground">{c.label}</span>
+                            <span className="tabular text-xl font-semibold" data-testid="amount">
+                                {formatMoney(c.value)}
+                            </span>
+                            <span className="tabular text-xs text-muted-foreground">{c.note}</span>
+                        </div>
+                    ))}
+                </div>
+                {balance.debt > balance.overdue && balance.debt > 0 && (
+                    <p className="text-[13px] text-muted-foreground" data-testid="balance-debt">
+                        Всего к оплате на эту дату, с пенями: {formatMoney(balance.debt)} {account.currency}
+                    </p>
+                )}
+            </section>
+
+            <div className="flex items-start gap-5">
+                <section aria-label="Платежи и разнесение" className="flex min-w-0 grow flex-col gap-3">
+                    <h2 className="text-[15px] font-semibold">Платежи и разнесение</h2>
+                    {payments.length === 0 && <p className="text-[13px] text-muted-foreground">Платежей по договору на эту дату нет.</p>}
+                    {payments.map((p) => {
+                        const allocations = p.allocations.filter((a) => a.date <= date);
+                        const lines = allocationLines(allocations, charges, paidAfter, account.penaltyRatePerDay);
+                        const advance = p.reversedAt || p.contractAmount === null ? 0 : cents(p.contractAmount - allocations.reduce((s, a) => s + a.amount, 0));
+                        const kind = paymentKind(p, allocations);
+                        return (
+                            <div key={p.id} className="overflow-hidden rounded-lg border" data-testid="account-payment">
+                                <div className="flex items-center gap-3 border-b bg-zinc-50 px-4 py-3">
+                                    <span className="tabular font-medium">{formatDate(p.valueDate)}</span>
+                                    <span className={cn("tabular", p.reversedAt && "line-through")}>
+                                        {formatMoney(p.amount)} {p.currency}
+                                    </span>
+                                    {p.contractAmount !== null && p.currency !== account.currency && p.contractRate && p.paymentRate && (
+                                        <span className="tabular text-xs text-muted-foreground" title={`${p.currency} за 1 ${account.currency} по курсу НБ РБ на ${formatDate(p.rateDate)}`}>
+                                            курс {formatRate(p.contractRate / p.paymentRate)} → {formatMoney(p.contractAmount)} {account.currency}
+                                        </span>
+                                    )}
+                                    <Badge className={kind.tone} data-testid="payment-kind">
+                                        {kind.label}
+                                    </Badge>
+                                    <span className="ml-auto" />
+                                    {has(Roles.Accountant) && !p.reversedAt && (
+                                        <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
+                                                <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" aria-label="Действия с платежом">
+                                                    <MoreHorizontal />
+                                                </Button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="end">
+                                                <DropdownMenuItem onSelect={() => setReversing(p)}>Сторнировать</DropdownMenuItem>
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
+                                    )}
+                                </div>
+                                {p.reversedAt ? (
+                                    <p className="px-4 py-2.5 text-[13px] text-muted-foreground">
+                                        Сторнирован {formatDate(p.reversedAt)}
+                                        {p.reversedByName ? `, ${p.reversedByName}` : ""}: {p.reversalReason}. Разнесение отменено сторнирующими записями ({p.reversals}).
+                                    </p>
+                                ) : p.state === "AwaitingRate" ? (
+                                    <p className="px-4 py-2.5 text-[13px] text-amber-800">Нет курса {p.currency} на {formatDate(p.valueDate)}: платёж разнесётся, когда курс появится в НСИ.</p>
+                                ) : (
+                                    <table className="w-full border-collapse text-[13px]" aria-label="Разнесение">
+                                        <tbody className="[&_tr:last-child]:border-0">
+                                            {lines.map((l) => (
+                                                <tr key={l.key} className="h-9 border-b border-zinc-100" data-testid="allocation-line">
+                                                    <td className="w-5 pl-4 text-zinc-400">↳</td>
+                                                    <td className="px-2">{l.what}</td>
+                                                    <td className="px-2 text-xs text-muted-foreground">{l.note}</td>
+                                                    <td className="tabular pr-4 pl-2 text-right font-medium">{formatMoney(l.amount)}</td>
+                                                </tr>
+                                            ))}
+                                            {advance > 0 && (
+                                                <tr className="h-9 border-b border-zinc-100" data-testid="allocation-line">
+                                                    <td className="w-5 pl-4 text-zinc-400">↳</td>
+                                                    <td className="px-2">Аванс на лицевой счёт</td>
+                                                    <td className="px-2 text-xs text-muted-foreground">{nextDue ? `будет зачтён ${formatDate(nextDue)}` : "зачтётся в следующий платёж"}</td>
+                                                    <td className="tabular pr-4 pl-2 text-right font-medium">{formatMoney(advance)}</td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
+                                )}
+                            </div>
+                        );
+                    })}
+                    <p className="text-xs leading-normal text-muted-foreground">
+                        Очерёдность: {account.strategy === "ByPurpose" ? "сначала начисление из назначения платежа, затем " : ""}пени → просроченные → текущие. Переплата уходит в аванс и
+                        зачитывается при наступлении следующего срока. Разнесения не удаляются: отмена оформляется сторнирующей записью из меню «⋯».
+                    </p>
+                </section>
+
+                <section aria-label="Начисления" className="flex w-[420px] shrink-0 flex-col gap-3">
+                    <h2 className="text-[15px] font-semibold">Начисления</h2>
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Начисление</TableHead>
+                                <TableHead>Срок</TableHead>
+                                <TableHead className="text-right">Сумма</TableHead>
+                                <TableHead>Статус</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {paginate(rows, page).map((r) => (
+                                <TableRow key={r.key} className="h-11" data-testid="charge-row">
+                                    <TableCell>
+                                        <div className="flex flex-col">
+                                            <span>{r.what}</span>
+                                            {r.note && <span className="text-[11px] text-muted-foreground">{r.note}</span>}
+                                        </div>
+                                    </TableCell>
+                                    <TableCell className="tabular whitespace-nowrap">{r.due}</TableCell>
+                                    <TableCell className="tabular text-right">{formatMoney(r.amount)}</TableCell>
+                                    <TableCell>
+                                        <Badge className={r.tone}>{r.label}</Badge>
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                    <Pagination total={rows.length} page={page} onPage={setPage} />
+                </section>
+            </div>
+            <ReverseDialog payment={reversing} onClose={() => setReversing(null)} />
+        </div>
+    );
+}
+
+/** PAY-7: a reversal needs a reason; the allocations get reversing records and the account is replayed. */
+function ReverseDialog({ payment, onClose }: { payment: PaymentView | null; onClose: () => void }) {
+    const { reverse } = usePaymentMutations();
+    const [reason, setReason] = React.useState("");
+    const errors = reverse.error instanceof ApiError ? reverse.error.fieldErrors : {};
+
+    React.useEffect(() => {
+        setReason("");
+        reverse.reset();
+    }, [payment?.id]);
+
+    return (
+        <Dialog open={payment !== null} onOpenChange={(open) => !open && onClose()}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Сторнировать платёж?</DialogTitle>
+                    <DialogDescription>
+                        {payment && `${formatDate(payment.valueDate)} · ${payment.payerName} · ${formatMoney(payment.amount)} ${payment.currency}. `}
+                        Его разнесение отменится сторнирующими записями, остальные платежи договора разнесутся заново. Записи не удаляются.
+                    </DialogDescription>
+                </DialogHeader>
+                <ErrorBanner error={reverse.error instanceof ApiError && reverse.error.status === 400 ? null : reverse.error} />
+                <Field label="Причина" htmlFor="reverse-reason" error={errors.reason}>
+                    <Textarea id="reverse-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+                </Field>
+                <DialogFooter>
+                    <Button variant="outline" onClick={onClose}>
+                        Отмена
+                    </Button>
+                    <Button
+                        variant="destructive"
+                        disabled={!reason.trim()}
+                        pending={reverse.isPending}
+                        onClick={() => payment && reverse.mutate({ id: payment.id, reason: reason.trim() }, { onSuccess: () => (toast.success("Платёж сторнирован"), onClose()) })}
+                    >
+                        Сторнировать
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}

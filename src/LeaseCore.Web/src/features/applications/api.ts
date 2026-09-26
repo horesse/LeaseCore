@@ -19,11 +19,16 @@ export const fileKindLabels: Record<FileKind, string> = { Pdf: "PDF", Jpeg: "JPG
 /** Section 5 limits, repeated for the hint; the server enforces them. */
 export const fileLimits = { maxFileMb: 20, maxFiles: 20, maxTotalMb: 100, accept: ".pdf,.jpg,.jpeg,.png,.docx,.xlsx" };
 
+export type ApplicationSort = "number" | "date" | "client" | "product" | "cost" | "status";
+
 export interface ApplicationsFilter {
     number?: string;
     client?: string;
     product?: number;
     status?: ApplicationStatus;
+    /** SRC-1: newest first when not given. */
+    sort?: ApplicationSort;
+    asc?: boolean;
     page?: number;
 }
 
@@ -33,6 +38,8 @@ export function useApplications(filter: ApplicationsFilter) {
     if (filter.client) params.set("client", filter.client);
     if (filter.product) params.set("productId", String(filter.product));
     if (filter.status) params.set("status", filter.status);
+    if (filter.sort) params.set("sort", filter.sort);
+    if (filter.asc) params.set("desc", "false");
     return useQuery({
         queryKey: ["applications", "list", params.toString()],
         queryFn: () => get<Paged<ApplicationListItem>>(`/api/applications?${params}`),

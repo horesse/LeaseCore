@@ -11,12 +11,13 @@ import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { Pagination } from "@/components/common/pagination";
+import { SortHead } from "@/components/common/sort-head";
 import { EMPTY, formatDate, formatMoney } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 import { useOrgUnits } from "@/features/admin/api";
 import { useProducts } from "@/features/products/api";
-import { statusLabels, useApplications, type ApplicationsFilter } from "./api";
+import { statusLabels, useApplications, type ApplicationSort, type ApplicationsFilter } from "./api";
 
 export function StatusBadge({ status }: { status: ApplicationStatus }) {
     const variant = status === "Approved" || status === "Contracted" ? "success" : status === "UnderReview" ? "warning" : status === "Rejected" ? "outline" : "secondary";
@@ -50,6 +51,7 @@ export function ApplicationsPage() {
     const filtered = !!(search.number || search.client || search.product || search.status);
     const unitName = (id: number) => units.data?.find((u) => u.id === id)?.name ?? EMPTY;
     const page = search.page ?? 1;
+    const sorting = { sort: search.sort, ascending: !!search.asc, onSort: (sort: ApplicationSort, asc: boolean) => setSearch({ sort, asc: asc || undefined }) };
 
     return (
         <>
@@ -66,13 +68,13 @@ export function ApplicationsPage() {
                 <Table>
                     <TableHeader>
                         <TableRow>
-                            <TableHead className="w-44">Номер</TableHead>
-                            <TableHead className="w-28">Дата</TableHead>
-                            <TableHead>Клиент</TableHead>
-                            <TableHead className="w-64">Продукт</TableHead>
-                            <TableHead className="w-36 text-right">Стоимость</TableHead>
+                            <SortHead label="Номер" field="number" {...sorting} className="w-44" />
+                            <SortHead label="Дата" field="date" {...sorting} className="w-28" />
+                            <SortHead label="Клиент" field="client" {...sorting} first="asc" />
+                            <SortHead label="Продукт" field="product" {...sorting} first="asc" className="w-64" />
+                            <SortHead label="Стоимость" field="cost" {...sorting} className="w-36 text-right" />
                             <TableHead className="w-20">Валюта</TableHead>
-                            <TableHead className="w-44">Статус</TableHead>
+                            <SortHead label="Статус" field="status" {...sorting} first="asc" className="w-44" />
                             <TableHead className="w-48">Подразделение</TableHead>
                         </TableRow>
                         <TableRow className="bg-background">

@@ -2,6 +2,7 @@ using LeaseCore.Catalog.Contracts;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Search.Index;
+using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Masking;
 using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Builder;
@@ -13,7 +14,7 @@ namespace LeaseCore.Search.Endpoints;
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
-/// <summary>A row of the contract register.</summary>
+/// <summary>A row of the contract register. <see cref="Overdue"/> is the account's (SRC-1); a partner never gets it (E7).</summary>
 public sealed record ContractHit(
     long Id,
     string Number,
@@ -32,11 +33,18 @@ public sealed record ContractHit(
     int TermMonths,
     string? ManagerName,
     IReadOnlyList<string> AssetTypes,
-    long OwnerUnitId)
+    long OwnerUnitId,
+    decimal? Overdue,
+    DateOnly? OverdueSince)
 {
-    public static ContractHit From(ContractSearchDocument d) => new(
-        d.Id, d.Number, d.SignedOn, d.Status, d.Compliance, d.ProductId, d.ProductName, d.ClientId, d.ClientName, d.ApplicationId,
-        d.ApplicationNumber, d.Currency, d.Cost, d.Financed, d.TermMonths, d.ManagerName, d.AssetTypes, d.OwnerUnitId);
+    public static ContractHit From(IndexedContract hit, bool partner)
+    {
+        var d = hit.Contract;
+        return new(
+            d.Id, d.Number, d.SignedOn, d.Status, d.Compliance, d.ProductId, d.ProductName, d.ClientId, d.ClientName, d.ApplicationId,
+            d.ApplicationNumber, d.Currency, d.Cost, d.Financed, d.TermMonths, d.ManagerName, d.AssetTypes, d.OwnerUnitId,
+            partner ? null : hit.Overdue, partner ? null : hit.OverdueSince);
+    }
 }
 
 /// <summary>SRC-2: a characteristic the register filters by, with the operators its type allows.</summary>
@@ -52,11 +60,17 @@ internal static class SearchEndpoints
 
         group.MapPost("/contracts", async (ContractSearchRequest request, ContractIndex index, UnitScope scope, IMessageBus bus, CancellationToken ct) =>
             {
+                // E7: a partner sees no payments, so neither the overdue amount nor an order or a filter by it.
+                if (scope.IsPartner && (request.Overdue == true || string.Equals(request.Sort, "overdue", StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new ForbiddenException("Просрочка по договорам партнёру недоступна.");
+                }
+
                 var kinds = (await SearchableAsync(bus, ct)).ToDictionary(c => c.Code, c => c.Type, StringComparer.Ordinal);
                 var query = ContractQuery.Build(request, scope.RequireViewer(), kinds);
                 var (items, total) = await index.SearchAsync(query, ct);
                 var size = query["size"]!.GetValue<int>();
-                return new PagedResult<ContractHit>(items.Select(ContractHit.From).ToList(), total, Math.Max(request.Page, 1), size);
+                return new PagedResult<ContractHit>(items.Select(i => ContractHit.From(i, scope.IsPartner)).ToList(), total, Math.Max(request.Page, 1), size);
             })
             .RequireAuthorization(Policies.Workspace);
 
@@ -70,7 +84,7 @@ internal static class SearchEndpoints
 
                 var query = ContractQuery.Build(new ContractSearchRequest(Q: q, PageSize: 8), scope.RequireViewer(), new Dictionary<string, CharacteristicKind>());
                 var (items, _) = await index.SearchAsync(query, ct);
-                return items.Select(ContractHit.From).ToList();
+                return items.Select(i => ContractHit.From(i, scope.IsPartner)).ToList();
             })
             .RequireAuthorization(Policies.Workspace);
 

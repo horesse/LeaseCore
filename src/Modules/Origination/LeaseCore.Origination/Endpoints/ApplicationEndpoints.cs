@@ -30,13 +30,31 @@ namespace LeaseCore.Origination.Endpoints;
 /// </summary>
 internal static class ApplicationEndpoints
 {
+    /// <summary>SRC-1: sorting by a register column; ties and the default (newest first) go by id.</summary>
+    private static IQueryable<Application> Sort(IQueryable<Application> query, string? sort, bool descending)
+    {
+        IOrderedQueryable<Application> ordered = sort?.ToUpperInvariant() switch
+        {
+            "NUMBER" => descending ? query.OrderByDescending(a => a.Number) : query.OrderBy(a => a.Number),
+            "DATE" => descending ? query.OrderByDescending(a => a.Date) : query.OrderBy(a => a.Date),
+            "CLIENT" => descending ? query.OrderByDescending(a => a.ClientName) : query.OrderBy(a => a.ClientName),
+            "PRODUCT" => descending ? query.OrderByDescending(a => a.ProductName) : query.OrderBy(a => a.ProductName),
+            "STATUS" => descending ? query.OrderByDescending(a => a.Status) : query.OrderBy(a => a.Status),
+            "COST" => descending ? query.OrderByDescending(a => a.TotalCost) : query.OrderBy(a => a.TotalCost),
+            "UPDATED" => descending ? query.OrderByDescending(a => a.UpdatedAt) : query.OrderBy(a => a.UpdatedAt),
+            null or "" => descending ? query.OrderByDescending(a => a.Id) : query.OrderBy(a => a.Id),
+            _ => throw new DomainException($"Сортировка «{sort}» не поддерживается."),
+        };
+        return descending ? ordered.ThenByDescending(a => a.Id) : ordered.ThenBy(a => a.Id);
+    }
+
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/applications").WithTags("Origination");
 
         group.MapGet("/", async (
-                OriginationDbContext db, string? number, string? client, long? productId, ApplicationStatus? status, int? page, int? pageSize,
-                CancellationToken ct) =>
+                OriginationDbContext db, string? number, string? client, long? productId, ApplicationStatus? status, string? sort, bool? desc,
+                int? page, int? pageSize, CancellationToken ct) =>
             {
                 var size = Math.Clamp(pageSize ?? 50, 1, 200);
                 var current = Math.Max(page ?? 1, 1);
@@ -62,8 +80,7 @@ internal static class ApplicationEndpoints
                 }
 
                 var total = await query.CountAsync(ct);
-                var items = await query
-                    .OrderByDescending(a => a.Id)
+                var items = await Sort(query, sort, desc ?? true)
                     .Skip((current - 1) * size)
                     .Take(size)
                     .Select(a => new ApplicationListItem(

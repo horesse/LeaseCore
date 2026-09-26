@@ -10,11 +10,12 @@ import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { Pagination } from "@/components/common/pagination";
+import { SortHead } from "@/components/common/sort-head";
 import { EMPTY } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 import { useOrgUnits } from "@/features/admin/api";
-import { kindLabels, roleLabel, useParties, type PartiesFilter } from "./api";
+import { kindLabels, roleLabel, useParties, type PartiesFilter, type PartySort } from "./api";
 
 /** PER-1, PER-2: the party register. A wide register, so filters sit in the column headers. */
 export function PartiesPage() {
@@ -36,6 +37,7 @@ export function PartiesPage() {
     const filtered = !!(search.q || search.kind || search.role);
     const unitName = (id: number) => units.data?.find((u) => u.id === id)?.name ?? EMPTY;
     const page = search.page ?? 1;
+    const sorting = { sort: search.sort ?? ("name" as PartySort), ascending: !search.desc, first: "asc" as const, onSort: (sort: PartySort, asc: boolean) => setSearch({ sort: sort === "name" ? undefined : sort, desc: asc ? undefined : true }) };
 
     return (
         <>
@@ -52,9 +54,9 @@ export function PartiesPage() {
                 <Table>
                     <TableHeader>
                         <TableRow>
-                            <TableHead>Наименование</TableHead>
-                            <TableHead className="w-40">Тип</TableHead>
-                            <TableHead className="w-36">УНП</TableHead>
+                            <SortHead label="Наименование" field="name" {...sorting} />
+                            <SortHead label="Тип" field="kind" {...sorting} className="w-40" />
+                            <SortHead label="УНП" field="unp" {...sorting} className="w-36" />
                             <TableHead className="w-64">Роли</TableHead>
                             <TableHead className="w-56">Подразделение</TableHead>
                         </TableRow>
