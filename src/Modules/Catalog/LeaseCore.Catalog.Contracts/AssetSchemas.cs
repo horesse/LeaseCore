@@ -49,3 +49,12 @@ public sealed record PublishedAssetSchemas(IReadOnlyList<AssetSchemaInfo> Schema
 public sealed record GetCharacteristics(IReadOnlyList<long> Ids);
 
 public sealed record CharacteristicsInfo(IReadOnlyList<CharacteristicInfo> Characteristics);
+
+/// <summary>
+/// CTR-1: query (Wolverine mediator) for the schema versions objects were filled in by (CHR-3), published or not,
+/// with the fields of each version. A contract snapshot takes the characteristic names from here. Unknown ids are
+/// left out of the answer.
+/// </summary>
+public sealed record GetAssetSchemaVersions(IReadOnlyList<long> SchemaVersionIds);
+
+public sealed record AssetSchemaVersions(IReadOnlyList<AssetSchemaInfo> Schemas);

@@ -46,7 +46,7 @@ internal static class PartyEndpoints
                 }
 
                 var items = rows.Skip((number - 1) * size).Take(size)
-                    .Select(p => new PartyListItem(p.Id, p.Kind, p.DisplayName, p.Unp, p.Roles, p.OwnerUnitId))
+                    .Select(p => new PartyListItem(p.Id, p.Kind, p.DisplayName, p.Unp, p.Roles, p.Compliance, p.OwnerUnitId))
                     .ToList();
                 return new PagedResult<PartyListItem>(items, rows.Count, number, size);
             })

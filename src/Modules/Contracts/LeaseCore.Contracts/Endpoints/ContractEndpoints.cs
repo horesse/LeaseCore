@@ -1,0 +1,182 @@
+using System.Globalization;
+using System.Security.Claims;
+using LeaseCore.Contracts.Conclusion;
+using LeaseCore.Contracts.Domain;
+using LeaseCore.Contracts.Persistence;
+using LeaseCore.SharedKernel.Security;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+
+namespace LeaseCore.Contracts.Endpoints;
+
+/// <summary>
+/// CTR-1, CTR-2, CTR-7. Visibility (ORG-4) comes from the global filter on contracts: an invisible contract is a 404,
+/// and so are its revisions. Revisions are read-only here: a signed revision never changes.
+/// </summary>
+internal static class ContractEndpoints
+{
+    public static void Map(IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/contracts").WithTags("Contracts");
+
+        group.MapGet("/", async (
+                ContractsDbContext db, string? number, string? client, long? productId, long? applicationId, ContractStatus? status,
+                DateOnly? signedFrom, DateOnly? signedTo, int? page, int? pageSize, CancellationToken ct) =>
+            {
+                var size = Math.Clamp(pageSize ?? 50, 1, 200);
+                var current = Math.Max(page ?? 1, 1);
+                var query = db.Contracts.AsNoTracking();
+                if (!string.IsNullOrWhiteSpace(number))
+                {
+                    query = query.Where(c => EF.Functions.ILike(c.Number, $"%{number.Trim()}%"));
+                }
+
+                if (!string.IsNullOrWhiteSpace(client))
+                {
+                    query = query.Where(c => EF.Functions.ILike(c.ClientName, $"%{client.Trim()}%"));
+                }
+
+                if (productId is not null)
+                {
+                    query = query.Where(c => c.ProductId == productId);
+                }
+
+                if (applicationId is not null)
+                {
+                    query = query.Where(c => c.ApplicationId == applicationId);
+                }
+
+                if (status is not null)
+                {
+                    query = query.Where(c => c.Status == status);
+                }
+
+                if (signedFrom is not null)
+                {
+                    query = query.Where(c => c.SignedOn >= signedFrom);
+                }
+
+                if (signedTo is not null)
+                {
+                    query = query.Where(c => c.SignedOn <= signedTo);
+                }
+
+                var total = await query.CountAsync(ct);
+                var items = await query
+                    .OrderByDescending(c => c.Id)
+                    .Skip((current - 1) * size)
+                    .Take(size)
+                    .Select(c => new ContractListItem(
+                        c.Id, c.Number, c.SignedOn, c.Status, c.Compliance, c.ProductId, c.ProductName, c.ClientId, c.ClientName, c.ApplicationId,
+                        c.ApplicationNumber, c.Currency, c.Cost, c.Financed, c.OwnerUnitId))
+                    .ToListAsync(ct);
+                return new PagedResult<ContractListItem>(items, total, current, size);
+            })
+            .RequireAuthorization(Policies.Staff);
+
+        group.MapGet("/{id:long}", async Task<Results<Ok<ContractDto>, NotFound>> (long id, ContractsDbContext db, HttpResponse response, CancellationToken ct) =>
+            {
+                var contract = await db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
+                return contract is null ? TypedResults.NotFound() : TypedResults.Ok(await ToDtoAsync(db, contract, response, ct));
+            })
+            .RequireAuthorization(Policies.Staff);
+
+        // E4: what the parties, dictionaries and product say today about what the revision copied.
+        group.MapGet("/{id:long}/changes", async Task<Results<Ok<IReadOnlyList<ContractChange>>, NotFound>> (
+                long id, ContractsDbContext db, ContractChanges changes, TimeProvider clock, CancellationToken ct) =>
+            {
+                var contract = await db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
+                if (contract is null)
+                {
+                    return TypedResults.NotFound();
+                }
+
+                var revision = await CurrentRevisionAsync(db, contract.Id, ct);
+                return TypedResults.Ok(await changes.FindAsync(contract, revision, Today(clock), ct));
+            })
+            .RequireAuthorization(Policies.Staff);
+
+        // CTR-1, CTR-2: what the conclusion dialog shows: the number pattern and what stops the conclusion.
+        group.MapGet("/conclusion-preview", async (long applicationId, DateOnly? signedOn, ContractConclusion conclusion, TimeProvider clock, CancellationToken ct) =>
+            {
+                var today = Today(clock);
+                return await conclusion.PreviewAsync(applicationId, signedOn ?? today, today, ct);
+            })
+            .RequireAuthorization(Policies.DealManager);
+
+        group.MapPost("/", async (
+                ConcludeContractRequest request, ContractConclusion conclusion, ContractsDbContext db, TimeProvider clock, ClaimsPrincipal user,
+                HttpResponse response, CancellationToken ct) =>
+            {
+                var today = Today(clock);
+                var contract = await conclusion.ConcludeAsync(request.ApplicationId, request.SignedOn ?? today, today, Author(user), clock.GetUtcNow(), ct);
+                return TypedResults.Created($"/api/contracts/{contract.Id}", await ToDtoAsync(db, contract, response, ct));
+            })
+            .RequireAuthorization(Policies.DealManager);
+
+        MapAction(group, "activate", (contract, request, actor, now, today) =>
+            contract.Activate(request.Date ?? today, request.Comment, actor, now, today));
+        MapAction(group, "complete", (contract, request, actor, now, today) =>
+            contract.Complete(request.Date ?? today, request.Comment, actor, now, today));
+        MapAction(group, "buyout", (contract, request, actor, now, today) =>
+            contract.BuyOut(request.Date ?? today, request.Comment, actor, now, today));
+        MapAction(group, "terminate", (contract, request, actor, now, today) =>
+            contract.Terminate(request.Date ?? today, request.Comment, actor, now, today));
+    }
+
+    /// <summary>CTR-7: a lifecycle step with its business date; <c>If-Match</c> is checked when sent.</summary>
+    private static void MapAction(
+        RouteGroupBuilder group, string action, Action<Contract, ContractActionRequest, Actor, DateTimeOffset, DateOnly> change) =>
+        group.MapPost($"/{{id:long}}/{action}", async Task<Results<Ok<ContractDto>, NotFound>> (
+                long id, ContractActionRequest? request, HttpRequest http, ContractsDbContext db, TimeProvider clock, CancellationToken ct) =>
+            {
+                var contract = await db.Contracts.SingleOrDefaultAsync(c => c.Id == id, ct);
+                if (contract is null)
+                {
+                    return TypedResults.NotFound();
+                }
+
+                if (ExpectedVersion(http) is { } expected)
+                {
+                    contract.EnsureVersion(expected);
+                }
+
+                change(contract, request ?? new ContractActionRequest(null, null), Author(http.HttpContext.User), clock.GetUtcNow(), Today(clock));
+                await db.SaveChangesAsync(ct);
+                return TypedResults.Ok(await ToDtoAsync(db, contract, http.HttpContext.Response, ct));
+            })
+            .RequireAuthorization(Policies.DealManager);
+
+    private static async Task<ContractDto> ToDtoAsync(ContractsDbContext db, Contract contract, HttpResponse response, CancellationToken ct)
+    {
+        response.Headers.ETag = $"\"{contract.Version.ToString(CultureInfo.InvariantCulture)}\"";
+        var revisions = await db.Revisions.AsNoTracking().Where(r => r.ContractId == contract.Id).ToListAsync(ct);
+        return ContractDto.From(contract, Current(revisions), revisions);
+    }
+
+    private static async Task<Revision> CurrentRevisionAsync(ContractsDbContext db, long contractId, CancellationToken ct) =>
+        Current(await db.Revisions.AsNoTracking().Where(r => r.ContractId == contractId).ToListAsync(ct));
+
+    /// <summary>CTR-5: the contract today is the latest signed revision by effective date, then by when we learned of it.</summary>
+    private static Revision Current(IReadOnlyList<Revision> revisions) =>
+        revisions.OrderByDescending(r => r.EffectiveFrom).ThenByDescending(r => r.SignedAt).First();
+
+    private static int? ExpectedVersion(HttpRequest http)
+    {
+        var header = http.Headers.IfMatch.ToString().Trim();
+        if (header.StartsWith("W/", StringComparison.Ordinal))
+        {
+            header = header[2..];
+        }
+
+        return int.TryParse(header.Trim('"'), NumberStyles.None, CultureInfo.InvariantCulture, out var version) ? version : null;
+    }
+
+    private static Actor Author(ClaimsPrincipal user) =>
+        new(user.FindFirst("sub")?.Value, user.FindFirst("name")?.Value ?? user.Identity?.Name);
+
+    private static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(clock.GetLocalNow().Date);
+}

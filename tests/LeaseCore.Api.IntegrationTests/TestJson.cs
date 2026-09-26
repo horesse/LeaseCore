@@ -31,6 +31,8 @@ internal static class TestJson
     public static async Task<T> GetJson<T>(this HttpClient client, string url) =>
         await (await client.GetAsync(url, TestContext.Current.CancellationToken)).Read<T>();
 
+    public static string Serialize<T>(T value) => JsonSerializer.Serialize(value, Options);
+
     /// <summary>Unique suffix so tests sharing one database never collide on UNP or document numbers.</summary>
     public static string Unique(int digits) =>
         Random.Shared.NextInt64((long)Math.Pow(10, digits - 1), (long)Math.Pow(10, digits)).ToString(System.Globalization.CultureInfo.InvariantCulture);

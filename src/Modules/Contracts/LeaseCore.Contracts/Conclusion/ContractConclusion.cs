@@ -1,0 +1,114 @@
+using LeaseCore.Catalog.Contracts;
+using LeaseCore.Contracts.Contracts;
+using LeaseCore.Contracts.Domain;
+using LeaseCore.Contracts.Persistence;
+using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.Origination.Contracts;
+using LeaseCore.Parties.Contracts;
+using LeaseCore.Products.Contracts;
+using LeaseCore.Reference.Contracts;
+using LeaseCore.SharedKernel.Errors;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Wolverine;
+using Wolverine.EntityFrameworkCore;
+
+namespace LeaseCore.Contracts.Conclusion;
+
+/// <summary>What the conclusion dialog shows before the contract exists.</summary>
+/// <param name="NumberPattern">CTR-2: the number with the counter hidden, e.g. <c>AGRO-2026-······</c>.</param>
+/// <param name="Problems">Why the contract cannot be concluded now; empty when it can.</param>
+public sealed record ConclusionPreview(string NumberPattern, string? ClientName, ClientComplianceStatus? ClientCompliance, IReadOnlyList<string> Problems);
+
+/// <summary>
+/// CTR-1: concludes a contract from an approved application. First everything is read from the other modules with the
+/// caller's visibility (ORG-4): the application, its product version, the parties, the schemas and dictionary names
+/// on the signing date; the product recomputes the formulas (FRM-8) and the schedule is built (SCH-1–3). Then one
+/// transaction takes the number (CTR-2), saves the contract with its first revision and puts
+/// <see cref="ContractConcluded"/> into the outbox, which marks the application «договор заключён».
+/// </summary>
+public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, IDbContextOutbox<ContractsDbContext> outbox)
+{
+    public async Task<ConclusionPreview> PreviewAsync(long applicationId, DateOnly signedOn, DateOnly today, CancellationToken ct)
+    {
+        var (application, client) = await LoadApplicationAsync(applicationId, ct);
+        var product = await bus.InvokeAsync<ProductVersionSummary>(new GetProductVersionSummary(application.ProductVersionId), ct);
+        var pattern = ContractNumberMask.CounterKey(product.Contract.NumberMask, product.ProductCode, signedOn).Replace("{#}", new string('·', 6), StringComparison.Ordinal);
+        return new ConclusionPreview(pattern, client?.DisplayName, client?.Compliance, SnapshotBuilder.Check(application, client, signedOn, today));
+    }
+
+    public async Task<Contract> ConcludeAsync(long applicationId, DateOnly signedOn, DateOnly today, Actor actor, DateTimeOffset now, CancellationToken ct)
+    {
+        var (application, client) = await LoadApplicationAsync(applicationId, ct);
+        if (SnapshotBuilder.Check(application, client, signedOn, today) is { Count: > 0 } problems)
+        {
+            throw application.Status == ApplicationState.Contracted
+                ? new ConflictException(problems[0])
+                : new DomainException(string.Join(" ", problems));
+        }
+
+        var (unitId, unitPath) = scope.RequireUnit();
+        var product = await bus.InvokeAsync<ProductVersionSummary>(new GetProductVersionSummary(application.ProductVersionId), ct);
+        var parties = (await bus.InvokeAsync<PartySnapshots>(
+            new GetPartySnapshots(SnapshotBuilder.PartyIds(application), unitId, unitPath.ToString()), ct)).Parties;
+        var schemas = (await bus.InvokeAsync<AssetSchemaVersions>(
+            new GetAssetSchemaVersions(application.Items.Select(i => i.SchemaVersionId).ToList()), ct)).Schemas;
+
+        var names = new List<DictionaryNames>();
+        foreach (var date in new[] { signedOn, application.Date }.Distinct())
+        {
+            var entries = new Dictionary<string, IReadOnlyList<DictionaryEntryRef>>(StringComparer.Ordinal);
+            foreach (var code in SnapshotBuilder.DictionaryCodes(schemas))
+            {
+                entries[code] = (await bus.InvokeAsync<ActiveDictionaryEntries>(new GetActiveDictionaryEntries(code, date), ct)).Entries;
+            }
+
+            names.Add(new DictionaryNames(date, entries));
+        }
+
+        // FRM-7: the formulas run on the application's data and date, as when it was approved; FRM-8 keeps both sides.
+        var evaluation = await bus.InvokeAsync<ProductTermsEvaluation>(
+            new EvaluateProductTerms(application.ProductVersionId, SnapshotBuilder.ToProductTerms(application, client!)), ct);
+        var schedule = await bus.InvokeAsync<PaymentSchedule>(SnapshotBuilder.ToScheduleQuery(application, product, evaluation, signedOn), ct);
+        var snapshot = SnapshotBuilder.Build(new ConclusionInputs(application, product, parties, schemas, evaluation, names), schedule, signedOn);
+
+        // ORG-3: the contract belongs to the unit of the application, not of whoever concludes it.
+        var db = outbox.DbContext;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            var key = ContractNumberMask.CounterKey(product.Contract.NumberMask, product.ProductCode, signedOn);
+            var number = ContractNumberMask.Render(product.Contract.NumberMask, product.ProductCode, signedOn, await db.NextNumberAsync(key, ct));
+            var contract = Contract.Conclude(number, snapshot, signedOn, application.OwnerUnitId, new LTree(application.OwnerUnitPath), actor, now);
+            db.Contracts.Add(contract);
+            await db.SaveChangesAsync(ct);
+
+            var revision = Revision.Initial(contract, snapshot, schedule, signedOn, actor, now);
+            db.Revisions.Add(revision);
+            await db.SaveChangesAsync(ct);
+
+            // Persisted in this transaction and sent after it commits.
+            await outbox.PublishAsync(new ContractConcluded(contract.Id, number, application.Id, revision.Id, signedOn, now, actor.Subject, actor.Name));
+            await outbox.SaveChangesAndFlushMessagesAsync(ct);
+            return contract;
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ix_contracts_application_id" })
+        {
+            throw new ConflictException($"По заявлению {application.Number} договор уже заключён.");
+        }
+    }
+
+    private async Task<(ApplicationForContract Application, PartySnapshot? Client)> LoadApplicationAsync(long applicationId, CancellationToken ct)
+    {
+        var (unitId, unitPath) = scope.RequireUnit();
+        var application = await bus.InvokeAsync<ApplicationForContract?>(new GetApplicationForContract(applicationId, unitId, unitPath.ToString()), ct)
+            ?? throw new NotFoundException($"Заявление {applicationId} не найдено.");
+        PartySnapshot? client = null;
+        if (application.ClientId is { } clientId)
+        {
+            client = (await bus.InvokeAsync<PartySnapshots>(new GetPartySnapshots([clientId], unitId, unitPath.ToString()), ct)).Parties.SingleOrDefault();
+        }
+
+        return (application, client);
+    }
+}
