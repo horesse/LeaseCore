@@ -194,6 +194,42 @@ public sealed class ApplicationsTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task At_most_20_files_per_application_also_when_uploaded_at_once()
+    {
+        var setup = await ApplicationCatalog.ArrangeAsync(api);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(setup.ProductId, null)).Read<ApplicationDto>();
+
+        var responses = await Task.WhenAll(Enumerable.Range(1, 24).Select(i => Upload(manager, created.Id, $"scan-{i}.pdf", Pdf)));
+        var stored = (await manager.GetJson<ApplicationDto>($"/api/applications/{created.Id}")).Files;
+
+        Assert.Equal(20, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(4, responses.Count(r => r.StatusCode == HttpStatusCode.UnprocessableEntity));
+        Assert.Equal(20, stored.Count);
+    }
+
+    [Fact]
+    public async Task Files_of_one_application_stay_within_100_MB()
+    {
+        var setup = await ApplicationCatalog.ArrangeAsync(api);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(setup.ProductId, null)).Read<ApplicationDto>();
+        var twenty = new byte[20 * 1024 * 1024];
+        Pdf.CopyTo(twenty, 0);
+
+        for (var i = 0; i < 5; i++)
+        {
+            (await Upload(manager, created.Id, $"part-{i}.pdf", twenty)).EnsureSuccessStatusCode();
+        }
+
+        var over = await Upload(manager, created.Id, "one-more.pdf", Pdf);
+        var problem = await over.Content.ReadFromJsonAsync<JsonObject>(TestJson.Options, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, over.StatusCode);
+        Assert.Contains("100 МБ", (string?)problem!["detail"], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Only_a_deal_manager_changes_applications()
     {
         var setup = await ApplicationCatalog.ArrangeAsync(api);

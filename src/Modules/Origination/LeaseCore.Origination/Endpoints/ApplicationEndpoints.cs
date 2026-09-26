@@ -275,19 +275,33 @@ internal static class ApplicationEndpoints
                 }
 
                 await using var upload = await FileUpload.ReadAsync(http, FileLimits.MaxFileBytes, ct);
-                var existing = await db.Files.Where(f => f.ApplicationId == id).ToListAsync(ct);
-                ApplicationFile.EnsureWithinLimits(existing, upload.Size);
 
                 // ORG-10: staff may mark a file internal; a partner never sees such files, so its own uploads are not.
                 var isInternal = !scope.IsPartner && bool.TryParse(http.Query["internal"], out var flag) && flag;
                 var file = ApplicationFile.Create(id, upload.Name, upload.Kind, upload.Size, isInternal, Author(http.HttpContext.User), clock.GetUtcNow());
+
+                // The limits are checked under the application's lock, and the object is stored before it, so the lock
+                // is not held while the file travels to the storage; a file over the limits is removed again.
                 await using (var content = upload.OpenRead())
                 {
                     await storage.PutAsync(file.StorageKey, content, FileKinds.ContentType(file.Kind), ct);
                 }
 
-                db.Files.Add(file);
-                await db.SaveChangesAsync(ct);
+                try
+                {
+                    await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                    await db.LockApplicationAsync(id, ct);
+                    var existing = await db.Files.Where(f => f.ApplicationId == id).ToListAsync(ct);
+                    ApplicationFile.EnsureWithinLimits(existing, upload.Size);
+                    db.Files.Add(file);
+                    await db.SaveChangesAsync(ct);
+                    await transaction.CommitAsync(ct);
+                }
+                catch
+                {
+                    await storage.DeleteAsync(file.StorageKey, CancellationToken.None);
+                    throw;
+                }
                 return TypedResults.Created(
                     $"/api/applications/{id}/files/{file.Id}",
                     new ApplicationFileDto(file.Id, file.Name, file.Kind, file.Size, file.Internal, file.UploadedAt, file.UploadedByName));
