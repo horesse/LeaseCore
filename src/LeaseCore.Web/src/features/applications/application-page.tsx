@@ -312,6 +312,7 @@ function ApplicationEditor({ application }: { application: Application }) {
                     <Estimate
                         value={value}
                         terms={check.data?.terms ?? null}
+                        agentFeePercent={check.data?.agentFeePercent ?? 0}
                         dirty={dirty}
                         calculating={scheduleQuery.isPending}
                         onShowSchedule={() => void showSchedule()}
@@ -449,12 +450,14 @@ function Stepper({ application }: { application: Application }) {
 function Estimate({
     value,
     terms,
+    agentFeePercent,
     dirty,
     calculating,
     onShowSchedule,
 }: {
     value: FormValue;
     terms: ItemTerms[] | null;
+    agentFeePercent: number;
     dirty: boolean;
     calculating: boolean;
     onShowSchedule: () => void;
@@ -467,6 +470,7 @@ function Estimate({
     const rates = [...new Set((terms ?? []).map((t) => t.rate.value).filter((r): r is number => r !== null))];
     const minAdvance = Math.max(...(terms ?? []).map((t) => t.minAdvance.value ?? 0), 0);
     const currency = typeof termsValue.currency === "string" ? termsValue.currency : "";
+    const hasAgent = ((value.participants as Json[] | undefined) ?? []).some((p) => p.role === "Agent");
     const row = (label: string, text: string) => (
         <div className="flex justify-between gap-2">
             <span className="text-muted-foreground">{label}</span>
@@ -481,6 +485,11 @@ function Estimate({
             {row("Финансирование", advance === null || cost === 0 ? EMPTY : formatMoney(cost - advance))}
             {row("Ставка по продукту", rates.length === 0 ? EMPTY : rates.map((r) => `${formatNumber(r)} %`).join(", "))}
             {minAdvance > 0 && row("Минимальный аванс", `${formatNumber(minAdvance)} %`)}
+            {agentFeePercent > 0 &&
+                hasAgent &&
+                advance !== null &&
+                cost > 0 &&
+                row(`Агенту, ${formatNumber(agentFeePercent)} %`, formatMoney(Math.round((cost - advance) * agentFeePercent) / 100))}
             <Trace terms={terms} />
             <Button variant="outline" size="sm" className="mt-1" disabled={calculating} onClick={onShowSchedule}>
                 {calculating ? "Считаю…" : "Показать график"}

@@ -215,4 +215,6 @@ public sealed record TermsSnapshot(
     IReadOnlyList<decimal>? SeasonalCoefficients,
     decimal ExchangeRateMarkupPercent,
     string AllocationStrategy,
-    decimal PenaltyRatePerDay);
+    decimal PenaltyRatePerDay,
+    decimal AgentFeePercent = 0,
+    decimal? AgentFee = null);

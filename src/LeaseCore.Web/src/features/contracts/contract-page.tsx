@@ -225,6 +225,11 @@ function TermsTab({ contract }: { contract: Contract }) {
                         {allocationLabels[snapshot.terms.allocationStrategy]} · курс НБ РБ {snapshot.terms.exchangeRateMarkupPercent >= 0 ? "+" : ""}
                         {formatNumber(snapshot.terms.exchangeRateMarkupPercent)} % · пеня {formatNumber(snapshot.terms.penaltyRatePerDay)} % в день
                     </Fact>
+                    {snapshot.terms.agentFee != null && (
+                        <Fact label="Вознаграждение агента">
+                            {formatNumber(snapshot.terms.agentFeePercent ?? 0)} % · {formatMoney(snapshot.terms.agentFee)} {snapshot.terms.currency}
+                        </Fact>
+                    )}
                 </Facts>
             </Section>
 

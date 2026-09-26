@@ -87,9 +87,10 @@ public sealed record StatusActionRequest(string? Comment);
 
 /// <param name="Errors">APP-4 errors by field path; empty when the application can go to review.</param>
 /// <param name="Terms">FRM-6: rate, minimum advance and commission per item, once the terms are complete.</param>
-public sealed record ApplicationCheckDto(IReadOnlyDictionary<string, string[]> Errors, IReadOnlyList<ItemTerms>? Terms)
+/// <param name="AgentFeePercent">PRD-7: the product's agent fee, percent of the financed amount.</param>
+public sealed record ApplicationCheckDto(IReadOnlyDictionary<string, string[]> Errors, IReadOnlyList<ItemTerms>? Terms, decimal AgentFeePercent = 0)
 {
-    public static ApplicationCheckDto From(ApplicationCheck check) => new(check.Errors, check.Terms);
+    public static ApplicationCheckDto From(ApplicationCheck check) => new(check.Errors, check.Terms, check.AgentFeePercent);
 }
 
 /// <summary>APP-6: the preliminary schedule of an application. Nothing of it is stored.</summary>

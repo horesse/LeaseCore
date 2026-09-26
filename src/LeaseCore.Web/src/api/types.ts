@@ -179,6 +179,8 @@ export interface ProductTerms {
     exchangeRateMarkupPercent: number;
     allocationStrategy: AllocationStrategy;
     penaltyRatePerDay: number;
+    /** PRD-7: percent of the financed amount. */
+    agentFeePercent?: number;
     /** CTR-2: e.g. «{ПРОДУКТ}-{ГГГГ}-{СЧЁТЧИК:6}». */
     contractNumberMask: string;
 }
@@ -574,6 +576,15 @@ export interface ItemTerms {
 export interface ApplicationCheck {
     errors: Record<string, string[]>;
     terms: ItemTerms[] | null;
+    /** PRD-7 */
+    agentFeePercent?: number;
+}
+
+/** PRD-6: one changed field between two product versions; values are JSON text. */
+export interface VersionChange {
+    path: string;
+    before: string | null;
+    after: string | null;
 }
 
 export type ScheduleLineKind = "Advance" | "Lease" | "Buyout";
@@ -796,6 +807,8 @@ export interface RevisionSnapshot {
         exchangeRateMarkupPercent: number;
         allocationStrategy: AllocationStrategy;
         penaltyRatePerDay: number;
+        agentFeePercent?: number;
+        agentFee?: number | null;
     };
     financed: number;
     extra: { code: string; value: unknown }[];

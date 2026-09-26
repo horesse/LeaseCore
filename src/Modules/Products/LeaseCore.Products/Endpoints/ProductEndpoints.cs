@@ -37,6 +37,9 @@ public sealed record CreateProductRequest(string Code, string Name);
 
 public sealed record RenameProductRequest(string Name);
 
+/// <param name="FromVersion">PRD-6: the version to copy; the latest one when omitted.</param>
+public sealed record CopyProductRequest(string Code, string Name, int? FromVersion);
+
 public sealed record SaveProductDraftRequest(ProductTerms Terms, ApplicationForm Form, IReadOnlyList<EligibilityRule> Rules);
 
 /// <param name="ValidTo">Exclusive end of the period; usually empty, the next version closes it.</param>
@@ -114,6 +117,43 @@ internal static class ProductEndpoints
             })
             .Validate<CreateProductRequest>()
             .RequireAuthorization(Policies.ProductOwner);
+
+        // PRD-6: a new product starts as a draft copy of a version of another one.
+        group.MapPost("/{id:long}/copy", async (long id, CopyProductRequest request, ProductsDbContext db, CancellationToken ct) =>
+            {
+                var versions = await db.Versions.AsNoTracking().Where(v => v.ProductId == id).ToListAsync(ct);
+                var source = (request.FromVersion is { } number ? versions.SingleOrDefault(v => v.Number == number) : versions.MaxBy(v => v.Number))
+                    ?? throw new NotFoundException($"Версия продукта {id} для копирования не найдена.");
+                var product = Product.Create(request.Code, request.Name);
+                if (await db.Products.AnyAsync(p => p.Code == product.Code, ct))
+                {
+                    throw new ConflictException($"Продукт с кодом «{product.Code}» уже есть.");
+                }
+
+                var strategy = db.Database.CreateExecutionStrategy();
+                await strategy.ExecuteAsync(async () =>
+                {
+                    await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                    db.Products.Add(product);
+                    await db.SaveChangesAsync(ct);
+                    db.Versions.Add(ProductVersion.Draft(product, 1, source));
+                    await db.SaveChangesAsync(ct);
+                    await transaction.CommitAsync(ct);
+                });
+
+                return TypedResults.Created($"/api/products/{product.Id}", new ProductDto(product.Id, product.Code, product.Name, null, null, true));
+            })
+            .RequireAuthorization(Policies.ProductOwner);
+
+        // PRD-6: what changed between two versions.
+        group.MapGet("/{id:long}/diff", async (long id, int from, int to, ProductsDbContext db, CancellationToken ct) =>
+            {
+                var versions = await db.Versions.AsNoTracking().Where(v => v.ProductId == id && (v.Number == from || v.Number == to)).ToListAsync(ct);
+                var before = versions.SingleOrDefault(v => v.Number == from) ?? throw new NotFoundException($"Версии {from} нет.");
+                var after = versions.SingleOrDefault(v => v.Number == to) ?? throw new NotFoundException($"Версии {to} нет.");
+                return ProductDiff.Compare(before, after);
+            })
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapPut("/{id:long}", async (long id, RenameProductRequest request, ProductsDbContext db, CancellationToken ct) =>
             {

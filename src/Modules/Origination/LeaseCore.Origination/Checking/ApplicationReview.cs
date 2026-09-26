@@ -10,7 +10,8 @@ namespace LeaseCore.Origination.Checking;
 
 /// <param name="Errors">APP-4 errors by field path; empty when the application can go to review.</param>
 /// <param name="Terms">The product's rate, minimum advance and commission per item (FRM-6), once the terms are complete.</param>
-public sealed record ApplicationCheck(IReadOnlyDictionary<string, string[]> Errors, IReadOnlyList<ItemTerms>? Terms)
+/// <param name="AgentFeePercent">PRD-7: the product's agent fee, percent of the financed amount.</param>
+public sealed record ApplicationCheck(IReadOnlyDictionary<string, string[]> Errors, IReadOnlyList<ItemTerms>? Terms, decimal AgentFeePercent = 0)
 {
     public bool IsValid => Errors.Count == 0;
 }
@@ -55,14 +56,16 @@ public sealed class ApplicationReview(IMessageBus bus, UnitScope scope)
         }
 
         IReadOnlyList<ItemTerms>? terms = null;
+        var agentFee = 0m;
         var client = parties.FirstOrDefault(p => p.Id == document.Client?.PartyId);
         if (ApplicationRules.ToProductTerms(document, application.Date, client) is { } applicationTerms)
         {
             var evaluation = await bus.InvokeAsync<ProductTermsEvaluation>(new EvaluateProductTerms(application.ProductVersionId, applicationTerms), ct);
             ApplicationRules.AddViolations(evaluation, errors);
             terms = evaluation.Items;
+            agentFee = evaluation.AgentFeePercent;
         }
 
-        return new ApplicationCheck(errors.ToDictionary(), terms);
+        return new ApplicationCheck(errors.ToDictionary(), terms, agentFee);
     }
 }

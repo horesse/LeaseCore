@@ -275,12 +275,20 @@ public static class SnapshotBuilder
                 terms.ScheduleType == ScheduleType.Seasonal ? product.Schedule.SeasonalCoefficients : null,
                 product.Contract.ExchangeRateMarkupPercent,
                 product.Contract.AllocationStrategy,
-                product.Contract.PenaltyRatePerDay),
+                product.Contract.PenaltyRatePerDay,
+                product.Contract.AgentFeePercent,
+                AgentFee(participants, schedule.Financed, product.Contract.AgentFeePercent)),
             schedule.Financed,
             (application.Extra ?? []).Select(e => new ExtraValue(e.Key, e.Value?.DeepClone())).ToList(),
             application.Files.Select(f => new FileRef(f.FileId, f.Name, f.Internal)).ToList(),
             used);
     }
+
+    /// <summary>PRD-7: the agent's fee in the contract currency, rounded once to 0.01; none without an agent.</summary>
+    public static decimal? AgentFee(IReadOnlyList<ParticipantCard> participants, decimal financed, decimal percent) =>
+        percent > 0 && participants.Any(p => p.Role == "Agent")
+            ? Math.Round(financed * percent / 100m, 2, MidpointRounding.AwayFromZero)
+            : null;
 
     public static string Describe(ClientComplianceStatus status) => status switch
     {

@@ -176,6 +176,11 @@ public static class ProductCheck
         {
             problems.Add("terms.penaltyRatePerDay", "Ставка пени: от 0 до 10% в день.");
         }
+
+        if (terms.AgentFeePercent is < 0 or > 20)
+        {
+            problems.Add("terms.agentFeePercent", "Вознаграждение агента: от 0 до 20% суммы финансирования.");
+        }
     }
 
     private static void CheckPricing(string path, Pricing pricing, Problems problems)

@@ -69,7 +69,7 @@ public static class ProductCalculator
             }
         }
 
-        return new ProductTermsEvaluation(items, violations);
+        return new ProductTermsEvaluation(items, violations, product.AgentFeePercent);
     }
 
     private static void CheckTerms(ProductTerms product, ApplicationTerms terms, List<TermsViolation> violations)

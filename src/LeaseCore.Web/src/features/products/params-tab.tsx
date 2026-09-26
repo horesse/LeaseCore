@@ -266,6 +266,14 @@ export function ParamsTab({ value, onChange, readOnly, problems, previous }: Edi
                 <Row label="Пеня, % в день" error={problems["terms.penaltyRatePerDay"]}>
                     <NumberInput aria-label="Пеня, % в день" className="w-24" value={terms.penaltyRatePerDay} onValueChange={(v) => set({ penaltyRatePerDay: v ?? 0 })} />
                 </Row>
+                <Row label="Вознаграждение агента, % от финансирования" error={problems["terms.agentFeePercent"]}>
+                    <NumberInput
+                        aria-label="Вознаграждение агента, %"
+                        className="w-24"
+                        value={terms.agentFeePercent ?? 0}
+                        onValueChange={(v) => set({ agentFeePercent: v ?? 0 })}
+                    />
+                </Row>
             </Section>
 
             <Section title="Договор">

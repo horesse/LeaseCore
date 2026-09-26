@@ -52,7 +52,8 @@ public static class ProductQueryHandler
                 version.Terms.ContractNumberMask,
                 version.Terms.ExchangeRateMarkupPercent,
                 version.Terms.AllocationStrategy.ToString(),
-                version.Terms.PenaltyRatePerDay),
+                version.Terms.PenaltyRatePerDay,
+                version.Terms.AgentFeePercent),
             version.ValidFrom,
             version.ValidTo);
     }
