@@ -160,9 +160,18 @@ public sealed class DemoSeeder(Func<string, Task<HttpClient>> login, DateOnly to
 
     private async Task SeedRatesAsync(HttpClient admin, CancellationToken ct)
     {
-        log.WriteLine("Курсы НБ РБ: евро на последние 10 дней.");
-        for (var day = today.AddDays(-9); day <= today; day = day.AddDays(1))
+        // Working days only, and never over a rate already set (an import or a hand-entered one): on days off the
+        // last established rate applies (REF-3).
+        log.WriteLine("Курсы НБ РБ: евро на рабочие дни последних двух недель.");
+        var from = today.AddDays(-13);
+        var set = await admin.GetFromJsonAsync<List<ExchangeRateRow>>($"/api/exchange-rates?from={from:yyyy-MM-dd}&to={today:yyyy-MM-dd}", Json, ct) ?? [];
+        for (var day = from; day <= today; day = day.AddDays(1))
         {
+            if (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || set.Exists(r => r.CurrencyCode == "EUR" && r.Date == day))
+            {
+                continue;
+            }
+
             await SendAsync(admin.PutAsJsonAsync("/api/exchange-rates", new SetExchangeRateRequest("EUR", day, EurRate, 1), Json, ct), ct);
         }
     }
