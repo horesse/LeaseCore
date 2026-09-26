@@ -18,6 +18,7 @@ import { TemplatesPage } from "@/features/documents/templates-page";
 import type { DocumentType } from "@/features/documents/api";
 import type { CharacteristicFilter, ContractSearch, ContractSort } from "@/features/search/api";
 import { ContractPage, type ContractTab } from "@/features/contracts/contract-page";
+import { DraftPage } from "@/features/contracts/draft-page";
 import { PaymentsPage } from "@/features/billing/payments-page";
 import type { PaymentSort, PaymentState, PaymentsSearch } from "@/features/billing/api";
 import type { ApplicationStatus, ContractStatus } from "@/api/types";
@@ -257,6 +258,16 @@ const contractRoute = createRoute({
     },
 });
 
+// CTR-6: the draft of a supplementary agreement, a page of its own.
+const contractDraftRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/contracts/$contractId/draft",
+    component: function ContractDraftRoute() {
+        const { contractId } = contractDraftRoute.useParams();
+        return <DraftPage key={contractId} contractId={Number(contractId)} />;
+    },
+});
+
 const paymentStates: PaymentState[] = ["Unmatched", "AwaitingRate", "Allocated", "Partial", "Advance", "Reversed"];
 const paymentSorts: PaymentSort[] = ["date", "amount", "payer", "contract"];
 
@@ -315,6 +326,7 @@ const routeTree = rootRoute.addChildren([
     applicationRoute,
     contractsRoute,
     contractRoute,
+    contractDraftRoute,
     paymentsRoute,
     orgUnitsRoute,
     employeesRoute,
