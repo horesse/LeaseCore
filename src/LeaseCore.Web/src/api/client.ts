@@ -12,6 +12,8 @@ export class ApiError extends Error {
     constructor(
         readonly status: number,
         readonly problem: Problem,
+        /** CMN-3: the request's id in the audit journal and the logs (X-Correlation-Id). */
+        readonly correlationId: string | null = null,
     ) {
         super(problem.detail ?? problem.title ?? `Ошибка ${status}`);
     }
@@ -70,7 +72,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
         } catch {
             // Not a problem document.
         }
-        throw new ApiError(response.status, problem);
+        throw new ApiError(response.status, problem, response.headers.get("X-Correlation-Id"));
     }
 
     if (response.status === 204 || response.headers.get("Content-Length") === "0") {

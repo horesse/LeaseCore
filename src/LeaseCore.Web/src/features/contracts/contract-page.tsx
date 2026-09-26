@@ -22,6 +22,8 @@ import { allocationLabels, scheduleTypeLabels } from "@/features/products/api";
 import { ComplianceBadge } from "@/features/parties/compliance";
 import { ContractDocuments } from "@/features/documents/contract-documents";
 import { ContractPayments } from "@/features/billing/contract-payments";
+import { AuditTable } from "@/features/audit/audit-table";
+import { useContractAudit } from "@/features/audit/api";
 import { ContractStatusBadge } from "./contracts-page";
 import { contractStatusLabels, useContract, useContractAction, useContractChanges, type ContractAction } from "./api";
 import { agreementKinds, useContractAsOf, useDraftMutations } from "./revisions-api";
@@ -534,29 +536,49 @@ function AgreementButton({ contract }: { contract: Contract }) {
 }
 
 function HistoryTab({ contract }: { contract: Contract }) {
+    const { isStaff, isPartner } = useSession();
+    const staff = isStaff && !isPartner;
+    const audit = useContractAudit(contract.id, staff);
     return (
-        <Table aria-label="История статусов" className="max-w-[900px]">
-            <TableHeader>
-                <TableRow>
-                    <TableHead className="w-32">Статус</TableHead>
-                    <TableHead className="w-28">Дата</TableHead>
-                    <TableHead className="w-44">Записано</TableHead>
-                    <TableHead className="w-48">Кем</TableHead>
-                    <TableHead>Комментарий</TableHead>
-                </TableRow>
-            </TableHeader>
-            <TableBody>
-                {[...contract.history].reverse().map((h, i) => (
-                    <TableRow key={i}>
-                        <TableCell>{contractStatusLabels[h.status]}</TableCell>
-                        <TableCell className="tabular">{formatDate(h.on)}</TableCell>
-                        <TableCell className="tabular">{formatMoment(h.at)}</TableCell>
-                        <TableCell>{h.byName ?? EMPTY}</TableCell>
-                        <TableCell>{h.comment ?? EMPTY}</TableCell>
-                    </TableRow>
-                ))}
-            </TableBody>
-        </Table>
+        <div className="flex flex-col gap-6">
+            <section className="flex flex-col gap-2">
+                <h2 className="text-sm font-medium">Статусы</h2>
+                <Table aria-label="История статусов" className="max-w-[900px]">
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead className="w-32">Статус</TableHead>
+                            <TableHead className="w-28">Дата</TableHead>
+                            <TableHead className="w-44">Записано</TableHead>
+                            <TableHead className="w-48">Кем</TableHead>
+                            <TableHead>Комментарий</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {[...contract.history].reverse().map((h, i) => (
+                            <TableRow key={i}>
+                                <TableCell>{contractStatusLabels[h.status]}</TableCell>
+                                <TableCell className="tabular">{formatDate(h.on)}</TableCell>
+                                <TableCell className="tabular">{formatMoment(h.at)}</TableCell>
+                                <TableCell>{h.byName ?? EMPTY}</TableCell>
+                                <TableCell>{h.comment ?? EMPTY}</TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </section>
+            {staff && (
+                <section className="flex flex-col gap-2">
+                    <div className="flex items-baseline justify-between">
+                        <h2 className="text-sm font-medium">Журнал изменений</h2>
+                        <Link to="/admin/audit" search={{ entity: "contracts.Contract", id: contract.id }} className="text-[13px] text-muted-foreground hover:text-foreground hover:underline">
+                            Открыть в журнале
+                        </Link>
+                    </div>
+                    <ErrorBanner error={audit.error} />
+                    {audit.isLoading ? <Skeleton className="h-24" /> : audit.data && <AuditTable entries={audit.data} showObject={false} />}
+                </section>
+            )}
+        </div>
     );
 }
 

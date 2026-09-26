@@ -9,6 +9,8 @@ import { ProductPage, type ProductTab } from "@/features/products/product-page";
 import { PartiesPage } from "@/features/parties/parties-page";
 import { NewPartyPage, PartyPage } from "@/features/parties/party-page";
 import { OrgUnitsPage } from "@/features/admin/org-units-page";
+import { AuditPage } from "@/features/audit/audit-page";
+import type { AuditSearch } from "@/features/audit/api";
 import { EmployeesPage } from "@/features/admin/employees-page";
 import { ApplicationsPage } from "@/features/applications/applications-page";
 import { NewApplicationPage } from "@/features/applications/new-application-page";
@@ -307,6 +309,21 @@ const employeesRoute = createRoute({
     component: EmployeesPage,
 });
 
+const auditRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin/audit",
+    validateSearch: (s: Record<string, unknown>): AuditSearch => ({
+        entity: text(s.entity),
+        id: id(s.id),
+        user: text(s.user),
+        correlation: text(s.correlation),
+        from: isoDate(s.from),
+        to: isoDate(s.to),
+        page: page(s.page),
+    }),
+    component: AuditPage,
+});
+
 const routeTree = rootRoute.addChildren([
     indexRoute,
     dictionariesRoute,
@@ -330,6 +347,7 @@ const routeTree = rootRoute.addChildren([
     paymentsRoute,
     orgUnitsRoute,
     employeesRoute,
+    auditRoute,
 ]);
 
 export function createAppRouter() {

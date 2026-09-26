@@ -48,6 +48,7 @@ const navigation: { title: string; items: NavItem[] }[] = [
         items: [
             { label: "Оргструктура", to: "/admin/org-units" },
             { label: "Сотрудники", to: "/admin/employees" },
+            { label: "Журнал изменений", to: "/admin/audit" },
         ],
     },
 ];
