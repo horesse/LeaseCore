@@ -136,6 +136,7 @@
 - [x] Страница входа по макету: тема Keycloak на Keycloakify, подключена в Aspire и Testcontainers (вне ТЗ)
 - [x] Веб-приложение (день 5): каркас, админки НСИ, лиц, оргструктуры, сотрудников, каталога и продуктов, рендерер формы по схеме PRD-5. API отдаёт собранный SPA из `Web:Root`
 - [x] Блок пользователя «табельный – ФИО» по макету: `GET /api/employees/me` (вне ТЗ)
+- [x] Справочник API на Scalar (`/scalar`, OpenAPI `/openapi/v1.json`) со входом через Keycloak по коду с PKCE, клиент `leasecore-scalar`; только при `OpenApi:Enabled` (вне ТЗ)
 
 ## 4.12 Формулы
 

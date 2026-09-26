@@ -36,6 +36,8 @@ public static class WebApp
                 && !path.StartsWithSegments("/api")
                 && !path.StartsWithSegments("/health")
                 && !path.StartsWithSegments("/alive")
+                && !path.StartsWithSegments("/openapi")
+                && !path.StartsWithSegments("/scalar")
                 && !Path.HasExtension(path.Value))
             {
                 http.Request.Path = "/index.html";

@@ -25,6 +25,7 @@ builder.AddLeaseCoreAuthentication();
 builder.Services.AddLeaseCoreWeb();
 builder.AddAudit();
 builder.AddModules();
+builder.AddApiReference();
 
 builder.UseWolverine(opts =>
 {
@@ -54,6 +55,7 @@ app.UseUnitScope();
 app.UseAuthorization();
 
 app.MapDefaultEndpoints();
+app.MapApiReference();
 
 app.MapGet("/api/me", (HttpContext http) => Results.Ok(new
 {
@@ -63,7 +65,8 @@ app.MapGet("/api/me", (HttpContext http) => Results.Ok(new
     Roles = http.User.FindAll("roles").Select(c => c.Value).Order().ToArray(),
 }))
 .RequireAuthorization(Policies.Authenticated)
-.WithName("GetCurrentUser");
+.WithName("GetCurrentUser")
+.WithTags("Account");
 
 app.MapPartiesEndpoints();
 app.MapReferenceEndpoints();
