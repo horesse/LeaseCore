@@ -5,6 +5,8 @@ using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using LeaseCore.Api.IntegrationTests;
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Containers;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Testcontainers.Keycloak;
 using Testcontainers.PostgreSql;
@@ -14,7 +16,7 @@ using Testcontainers.PostgreSql;
 namespace LeaseCore.Api.IntegrationTests;
 
 /// <summary>
-/// Runs the API against real PostgreSQL and a real Keycloak with the repository realm
+/// Runs the API against real PostgreSQL, real RustFS (CMN-2 files) and a real Keycloak with the repository realm
 /// (deploy/keycloak) and login theme, so tokens and the login page are exactly as in local development.
 /// The API listens on a real port and serves the built SPA (src/LeaseCore.Web/dist), so the Playwright
 /// scenarios sign in through Keycloak exactly as a user does.
@@ -24,8 +26,18 @@ public sealed class ApiFixture : IAsyncLifetime
     public const string Realm = "leasecore";
     public const string DevPassword = "dev";
 
+    private const string StorageAccessKey = "leasecore";
+    private const string StorageSecretKey = "leasecore-test-secret";
+
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17")
         .WithDatabase("leasecore")
+        .Build();
+
+    private readonly IContainer _rustfs = new ContainerBuilder("rustfs/rustfs:1.0.0")
+        .WithPortBinding(9000, true)
+        .WithEnvironment("RUSTFS_ACCESS_KEY", StorageAccessKey)
+        .WithEnvironment("RUSTFS_SECRET_KEY", StorageSecretKey)
+        .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(9000).ForPath("/health")))
         .Build();
 
     // Picked before Keycloak starts: the realm must list the SPA's redirect URI on this port.
@@ -48,7 +60,7 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync());
+        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync());
 
         // Program reads configuration while building, so pass it through the environment.
         Environment.SetEnvironmentVariable("ConnectionStrings__leasecore", _postgres.GetConnectionString());
@@ -56,6 +68,9 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Auth__RequireHttpsMetadata", "false");
         Environment.SetEnvironmentVariable("Reference__Nbrb__Enabled", "false");
         Environment.SetEnvironmentVariable("Web__Root", WebRoot());
+        Environment.SetEnvironmentVariable("Storage__ServiceUrl", $"http://{_rustfs.Hostname}:{_rustfs.GetMappedPublicPort(9000)}");
+        Environment.SetEnvironmentVariable("Storage__AccessKey", StorageAccessKey);
+        Environment.SetEnvironmentVariable("Storage__SecretKey", StorageSecretKey);
 
         _factory = new WebApplicationFactory<Program>();
         _factory.UseKestrel(_webPort);
@@ -104,6 +119,7 @@ public sealed class ApiFixture : IAsyncLifetime
         }
 
         await _keycloak.DisposeAsync();
+        await _rustfs.DisposeAsync();
         await _postgres.DisposeAsync();
     }
 

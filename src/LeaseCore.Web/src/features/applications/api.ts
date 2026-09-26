@@ -1,0 +1,89 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, get, post, upload } from "@/api/client";
+import type { Application, ApplicationCheck, ApplicationDocument, ApplicationFile, ApplicationListItem, ApplicationStatus, FileKind, Paged, ParticipantRole } from "@/api/types";
+import { PAGE_SIZE } from "@/components/common/pagination";
+
+export const statusLabels: Record<ApplicationStatus, string> = {
+    Draft: "Черновик",
+    UnderReview: "На рассмотрении",
+    Approved: "Одобрено",
+    Rejected: "Отклонено",
+    Contracted: "Договор заключён",
+    Withdrawn: "Отозвано клиентом",
+};
+
+export const participantRoleLabels: Record<ParticipantRole, string> = { Guarantor: "Поручитель", CoLessee: "Солизингополучатель", Agent: "Агент" };
+
+export const fileKindLabels: Record<FileKind, string> = { Pdf: "PDF", Jpeg: "JPG", Png: "PNG", Docx: "DOCX", Xlsx: "XLSX" };
+
+/** Section 5 limits, repeated for the hint; the server enforces them. */
+export const fileLimits = { maxFileMb: 20, maxFiles: 20, maxTotalMb: 100, accept: ".pdf,.jpg,.jpeg,.png,.docx,.xlsx" };
+
+export interface ApplicationsFilter {
+    number?: string;
+    client?: string;
+    product?: number;
+    status?: ApplicationStatus;
+    page?: number;
+}
+
+export function useApplications(filter: ApplicationsFilter) {
+    const params = new URLSearchParams({ page: String(filter.page ?? 1), pageSize: String(PAGE_SIZE) });
+    if (filter.number) params.set("number", filter.number);
+    if (filter.client) params.set("client", filter.client);
+    if (filter.product) params.set("productId", String(filter.product));
+    if (filter.status) params.set("status", filter.status);
+    return useQuery({
+        queryKey: ["applications", "list", params.toString()],
+        queryFn: () => get<Paged<ApplicationListItem>>(`/api/applications?${params}`),
+        placeholderData: keepPreviousData,
+    });
+}
+
+export function useApplication(id: number) {
+    return useQuery({ queryKey: ["applications", id], queryFn: () => get<Application>(`/api/applications/${id}`) });
+}
+
+/** APP-4: what stops the application from going to review, and the product's terms for the summary. */
+export function useApplicationCheck(id: number, version: number | undefined) {
+    return useQuery({
+        queryKey: ["applications", id, "check", version],
+        queryFn: () => post<ApplicationCheck>(`/api/applications/${id}/check`),
+        enabled: version !== undefined,
+        staleTime: Infinity,
+    });
+}
+
+/** APP-3: every change sends the version it was made on; a stale one is a 409. */
+const ifMatch = (version: number) => ({ "If-Match": `"${version}"` });
+
+export function useApplicationMutations(id?: number) {
+    const client = useQueryClient();
+    const store = (application: Application) => {
+        client.setQueryData(["applications", application.id], application);
+        void client.invalidateQueries({ queryKey: ["applications", "list"] });
+    };
+    const action = (name: string) =>
+        useMutation({
+            mutationFn: ({ version, comment }: { version: number; comment?: string }) =>
+                api<Application>(`/api/applications/${id}/${name}`, { method: "POST", body: { comment: comment ?? null }, headers: ifMatch(version) }),
+            onSuccess: store,
+        });
+
+    return {
+        create: useMutation({
+            mutationFn: (body: { productId: number; document: ApplicationDocument }) => post<Application>("/api/applications", body),
+            onSuccess: store,
+        }),
+        save: useMutation({
+            mutationFn: ({ version, document }: { version: number; document: ApplicationDocument }) =>
+                api<Application>(`/api/applications/${id}`, { method: "PUT", body: { document }, headers: ifMatch(version) }),
+            onSuccess: store,
+        }),
+        submit: action("submit"),
+        approve: action("approve"),
+        reject: action("reject"),
+        withdraw: action("withdraw"),
+        upload: useMutation({ mutationFn: (file: File) => upload<ApplicationFile>(`/api/applications/${id}/files`, file) }),
+    };
+}

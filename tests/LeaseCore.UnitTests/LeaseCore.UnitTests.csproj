@@ -6,5 +6,6 @@
     <ProjectReference Include="..\..\src\Modules\Reference\LeaseCore.Reference\LeaseCore.Reference.csproj" />
     <ProjectReference Include="..\..\src\Modules\Catalog\LeaseCore.Catalog\LeaseCore.Catalog.csproj" />
     <ProjectReference Include="..\..\src\Modules\Products\LeaseCore.Products\LeaseCore.Products.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Origination\LeaseCore.Origination\LeaseCore.Origination.csproj" />
   </ItemGroup>
 </Project>

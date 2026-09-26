@@ -18,6 +18,13 @@ public abstract class ModuleDbContext(DbContextOptions options, UnitScope unitSc
 
     public string Schema { get; } = schema;
 
+    /// <summary>
+    /// Filters this context by the given caller's unit. A Wolverine handler runs in a scope of its own, where the
+    /// request's <see cref="UnitScope"/> is not resolved, so a cross-module query carries the caller's unit and a
+    /// handler applies it here before reading scoped entities.
+    /// </summary>
+    public void ViewAs(long unitId, LTree unitPath) => unitScope.Set(unitId, unitPath);
+
     protected abstract void ConfigureModel(ModelBuilder modelBuilder);
 
     protected sealed override void OnModelCreating(ModelBuilder modelBuilder)

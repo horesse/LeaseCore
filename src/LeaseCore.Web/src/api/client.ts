@@ -36,17 +36,26 @@ export class ApiError extends Error {
     }
 }
 
-export async function api<T>(path: string, init?: { method?: string; body?: unknown; signal?: AbortSignal }): Promise<T> {
+export interface RequestInit {
+    method?: string;
+    body?: unknown;
+    signal?: AbortSignal;
+    headers?: Record<string, string>;
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     const token = await accessToken();
+    const isForm = init?.body instanceof FormData;
     const response = await fetch(path, {
         method: init?.method ?? "GET",
         signal: init?.signal,
         headers: {
             Accept: "application/json",
-            ...(init?.body !== undefined ? { "Content-Type": "application/json" } : {}),
+            ...(init?.body !== undefined && !isForm ? { "Content-Type": "application/json" } : {}),
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...init?.headers,
         },
-        body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
+        body: init?.body === undefined ? undefined : isForm ? (init.body as FormData) : JSON.stringify(init.body),
     });
 
     if (response.status === 401) {
@@ -75,3 +84,23 @@ export const get = <T>(path: string, signal?: AbortSignal) => api<T>(path, { sig
 export const post = <T>(path: string, body: unknown = {}) => api<T>(path, { method: "POST", body });
 export const put = <T>(path: string, body: unknown) => api<T>(path, { method: "PUT", body });
 export const del = <T>(path: string) => api<T>(path, { method: "DELETE" });
+
+/** CMN-2: one file as multipart/form-data, a request of its own. */
+export function upload<T>(path: string, file: File): Promise<T> {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    return api<T>(path, { method: "POST", body: form });
+}
+
+/** Opens a file the API serves behind the bearer token (a plain link cannot carry it). */
+export async function download(path: string, name: string): Promise<void> {
+    const token = await accessToken();
+    const response = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!response.ok) throw new ApiError(response.status, { status: response.status });
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}

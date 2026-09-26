@@ -5,6 +5,7 @@ using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
 using LeaseCore.Infrastructure.Web;
+using LeaseCore.Origination;
 using LeaseCore.Parties;
 using LeaseCore.Products;
 using LeaseCore.Reference;
@@ -62,6 +63,7 @@ app.MapPartiesEndpoints();
 app.MapReferenceEndpoints();
 app.MapCatalogEndpoints();
 app.MapProductsEndpoints();
+app.MapOriginationEndpoints();
 
 app.Run();
 

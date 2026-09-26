@@ -415,3 +415,106 @@ export interface Employee {
     hiredOn: string;
     dismissedOn: string | null;
 }
+
+// Applications (APP-*) and their files (CMN-2)
+
+export type ApplicationStatus = "Draft" | "UnderReview" | "Approved" | "Rejected" | "Contracted" | "Withdrawn";
+export type ParticipantRole = "Guarantor" | "CoLessee" | "Agent";
+export type FileKind = "Pdf" | "Jpeg" | "Png" | "Docx" | "Xlsx";
+
+export interface LeaseItem {
+    assetTypeId?: number | null;
+    schemaVersionId?: number | null;
+    cost?: number | null;
+    supplierId?: number | null;
+    characteristics?: Record<string, unknown> | null;
+}
+
+export interface LeaseTerms {
+    currency?: string | null;
+    termMonths?: number | null;
+    advancePercent?: number | null;
+    scheduleType?: ScheduleType | null;
+    paymentDay?: number | null;
+}
+
+export interface ApplicationDocument {
+    client?: { partyId?: number | null } | null;
+    items?: LeaseItem[] | null;
+    terms?: LeaseTerms | null;
+    participants?: { role?: ParticipantRole | null; partyId?: number | null }[] | null;
+    files?: { fileId: number; name?: string | null }[] | null;
+    extra?: Record<string, unknown> | null;
+}
+
+export interface ApplicationFile {
+    id: number;
+    name: string;
+    kind: FileKind;
+    size: number;
+    uploadedAt: string;
+    uploadedByName: string | null;
+}
+
+export interface StatusChange {
+    status: ApplicationStatus;
+    at: string;
+    by: string | null;
+    byName: string | null;
+    comment: string | null;
+}
+
+export interface Application {
+    id: number;
+    number: string;
+    date: string;
+    status: ApplicationStatus;
+    version: number;
+    productId: number;
+    productName: string;
+    productVersionId: number;
+    productVersionNumber: number;
+    document: ApplicationDocument;
+    clientName: string | null;
+    files: ApplicationFile[];
+    history: StatusChange[];
+    createdByName: string | null;
+    createdAt: string;
+    updatedAt: string;
+    ownerUnitId: number;
+}
+
+export interface ApplicationListItem {
+    id: number;
+    number: string;
+    date: string;
+    status: ApplicationStatus;
+    productId: number;
+    productName: string;
+    productVersionNumber: number;
+    clientId: number | null;
+    clientName: string | null;
+    totalCost: number | null;
+    currency: string | null;
+    ownerUnitId: number;
+    updatedAt: string;
+}
+
+export interface EvaluatedFormula {
+    code: string;
+    expression: string | null;
+    value: number | null;
+    error: string | null;
+}
+
+export interface ItemTerms {
+    index: number;
+    rate: EvaluatedFormula;
+    minAdvance: EvaluatedFormula;
+    commission: EvaluatedFormula;
+}
+
+export interface ApplicationCheck {
+    errors: Record<string, string[]>;
+    terms: ItemTerms[] | null;
+}

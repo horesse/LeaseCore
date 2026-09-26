@@ -10,6 +10,10 @@ import { PartiesPage } from "@/features/parties/parties-page";
 import { NewPartyPage, PartyPage } from "@/features/parties/party-page";
 import { OrgUnitsPage } from "@/features/admin/org-units-page";
 import { EmployeesPage } from "@/features/admin/employees-page";
+import { ApplicationsPage } from "@/features/applications/applications-page";
+import { NewApplicationPage } from "@/features/applications/new-application-page";
+import { ApplicationPage } from "@/features/applications/application-page";
+import type { ApplicationStatus } from "@/api/types";
 
 const text = (value: unknown) => (typeof value === "string" && value.length > 0 ? value : undefined);
 const page = (value: unknown) => (Number(value) > 1 ? Math.floor(Number(value)) : undefined);
@@ -143,6 +147,36 @@ const partyRoute = createRoute({
     },
 });
 
+const applicationStatuses: ApplicationStatus[] = ["Draft", "UnderReview", "Approved", "Rejected", "Contracted", "Withdrawn"];
+
+const applicationsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/applications",
+    validateSearch: (s: Record<string, unknown>): { number?: string; client?: string; product?: number; status?: ApplicationStatus; page?: number } => ({
+        number: text(s.number),
+        client: text(s.client),
+        product: id(s.product),
+        status: applicationStatuses.includes(s.status as ApplicationStatus) ? (s.status as ApplicationStatus) : undefined,
+        page: page(s.page),
+    }),
+    component: ApplicationsPage,
+});
+
+const newApplicationRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/applications/new",
+    component: NewApplicationPage,
+});
+
+const applicationRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/applications/$applicationId",
+    component: function ApplicationRoute() {
+        const { applicationId } = applicationRoute.useParams();
+        return <ApplicationPage key={applicationId} applicationId={Number(applicationId)} />;
+    },
+});
+
 const orgUnitsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/admin/org-units",
@@ -175,6 +209,9 @@ const routeTree = rootRoute.addChildren([
     partiesRoute,
     newPartyRoute,
     partyRoute,
+    applicationsRoute,
+    newApplicationRoute,
+    applicationRoute,
     orgUnitsRoute,
     employeesRoute,
 ]);
