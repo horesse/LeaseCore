@@ -117,7 +117,7 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
         var @base = RevisionTimeline.Latest(revisions);
         var draft = RevisionDraft.Open(contract, @base, kind, revisions.Max(r => r.Number) + 1, actor, now);
         var effectiveFrom = today < @base.EffectiveFrom ? @base.EffectiveFrom : today;
-        var payload = Rebuild(draft, @base, PayloadOf(@base) with { SignedOn = today, EffectiveFrom = effectiveFrom, Basis = null });
+        var payload = await RebuildAsync(draft, @base, PayloadOf(@base) with { SignedOn = today, EffectiveFrom = effectiveFrom, Basis = null }, ct);
 
         await using var transaction = await Db.Database.BeginTransactionAsync(ct);
         try
@@ -321,14 +321,17 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
             throw new DomainValidationException("Черновик не сохранён: проверьте поля.", errors);
         }
 
-        return Rebuild(state.Draft, state.Base, payload);
+        return await RebuildAsync(state.Draft, state.Base, payload, ct);
     }
 
     /// <summary>SCH-4: the schedule of the payload from the base revision's schedule, the kind and the effective date.</summary>
-    private static DraftPayload Rebuild(RevisionDraft draft, Revision @base, DraftPayload payload)
+    private async Task<DraftPayload> RebuildAsync(RevisionDraft draft, Revision @base, DraftPayload payload, CancellationToken ct)
     {
         var snapshot = payload.Snapshot;
         var terms = snapshot.Terms;
+        var start = @base.Schedule.Lines.Min(l => l.PlannedDate);
+        var months = ((payload.EffectiveFrom.Year - start.Year) * 12) + payload.EffectiveFrom.Month - start.Month + terms.TermMonths + 1;
+        var calendar = await WorkingCalendar.LoadAsync(bus, start, months, ct);
         var schedule = RevisionSchedule.Rebuild(
             @base.Schedule,
             draft.Kind,
@@ -336,7 +339,7 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
             snapshot.Items.Select(i => i.Cost).ToList(),
             new RestructuringTerms(terms.ScheduleType, terms.TermMonths, terms.PaymentDay, terms.BuyoutPercent, terms.SeasonalCoefficients, snapshot.Items.Select(i => i.Rate.Value ?? 0m).ToList()),
             terms.VatPercent,
-            WorkingCalendar.Weekends);
+            calendar);
         return payload with { Schedule = schedule };
     }
 

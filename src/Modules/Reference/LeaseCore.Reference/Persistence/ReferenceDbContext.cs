@@ -16,6 +16,8 @@ public sealed class ReferenceDbContext(DbContextOptions<ReferenceDbContext> opti
 
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
 
+    public DbSet<CalendarDay> CalendarDays => Set<CalendarDay>();
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ReferenceDictionary>(b =>
@@ -48,6 +50,15 @@ public sealed class ReferenceDbContext(DbContextOptions<ReferenceDbContext> opti
             b.HasIndex(r => new { r.CurrencyCode, r.Date }).IsUnique();
             b.Ignore(r => r.PerUnit);
             b.IsTemporal(t => t.HasPeriodStart(TemporalColumns.From).HasPeriodEnd(TemporalColumns.To));
+        });
+
+        modelBuilder.Entity<CalendarDay>(b =>
+        {
+            b.ToTable("calendar_days");
+            b.Property(d => d.Id).UseIdentityByDefaultColumn();
+            b.Property(d => d.Kind).HasConversion<string>().HasMaxLength(12);
+            b.Property(d => d.Name).HasMaxLength(200);
+            b.HasIndex(d => d.Date).IsUnique();
         });
     }
 }
