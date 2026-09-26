@@ -7,7 +7,11 @@ using System.Text.Json.Serialization;
 using LeaseCore.Api.IntegrationTests;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.Keycloak;
 using Testcontainers.PostgreSql;
 
@@ -66,6 +70,12 @@ public sealed class ApiFixture : IAsyncLifetime
             .Build();
     }
 
+    /// <summary>
+    /// The API's clock. It runs with real time; E5 moves it forward, which is only safe in a collection that runs alone
+    /// (<see cref="ClockCollection"/>).
+    /// </summary>
+    public TestClock Clock { get; } = new();
+
     public WebApplicationFactory<Program> Factory => _factory ?? throw new InvalidOperationException("Fixture is not initialized.");
 
     public async ValueTask InitializeAsync()
@@ -83,7 +93,7 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Storage__SecretKey", StorageSecretKey);
         Environment.SetEnvironmentVariable("ConnectionStrings__elasticsearch", $"http://{_elasticsearch.Hostname}:{_elasticsearch.GetMappedPublicPort(9200)}");
 
-        _factory = new WebApplicationFactory<Program>();
+        _factory = new LeaseCoreFactory(Clock);
         _factory.UseKestrel(_webPort);
         _factory.StartServer();
     }
@@ -164,6 +174,18 @@ public sealed class ApiFixture : IAsyncLifetime
         return File.Exists(Path.Combine(root, "index.html"))
             ? root
             : throw new InvalidOperationException($"The SPA is not built: {root}/index.html is missing. Build src/LeaseCore.Web first.");
+    }
+
+    private sealed class LeaseCoreFactory(TestClock clock) : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<TimeProvider>(clock);
+
+                // Keycloak issues tokens on real time: the moved clock must not expire them.
+                services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o => o.TimeProvider = TimeProvider.System);
+            });
     }
 
     private sealed record TokenResponse([property: JsonPropertyName("access_token")] string AccessToken);
