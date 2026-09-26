@@ -12,7 +12,7 @@ namespace LeaseCore.Api.IntegrationTests;
 
 /// <summary>
 /// Runs the API against real PostgreSQL and a real Keycloak with the repository realm
-/// (deploy/keycloak), so tokens are issued exactly as in local development.
+/// (deploy/keycloak) and login theme, so tokens and the login page are exactly as in local development.
 /// </summary>
 public sealed class ApiFixture : IAsyncLifetime
 {
@@ -25,6 +25,7 @@ public sealed class ApiFixture : IAsyncLifetime
 
     private readonly KeycloakContainer _keycloak = new KeycloakBuilder("keycloak/keycloak:26.6")
         .WithResourceMapping(new FileInfo(Path.Combine(AppContext.BaseDirectory, "keycloak", "leasecore-realm.json")), "/opt/keycloak/data/import/")
+        .WithResourceMapping(new FileInfo(Path.Combine(AppContext.BaseDirectory, "keycloak", "leasecore-keycloak-theme.jar")), "/opt/keycloak/providers/")
         .WithCommand("--import-realm")
         .Build();
 

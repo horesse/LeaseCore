@@ -3,6 +3,7 @@
     <Project Path="src/LeaseCore.Api/LeaseCore.Api.csproj" />
     <Project Path="src/LeaseCore.AppHost/LeaseCore.AppHost.csproj" />
     <Project Path="src/LeaseCore.Infrastructure/LeaseCore.Infrastructure.csproj" />
+    <Project Path="src/LeaseCore.KeycloakTheme/LeaseCore.KeycloakTheme.csproj" />
     <Project Path="src/LeaseCore.ServiceDefaults/LeaseCore.ServiceDefaults.csproj" />
     <Project Path="src/LeaseCore.SharedKernel/LeaseCore.SharedKernel.csproj" />
   </Folder>
