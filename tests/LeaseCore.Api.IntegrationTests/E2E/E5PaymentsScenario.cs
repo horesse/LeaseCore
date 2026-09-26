@@ -72,18 +72,22 @@ public sealed class E5PaymentsScenario(ApiFixture api, Browser browser)
         });
 
         // PAY-2: four matched (by the number in the purpose or by the client's UNP), one waits for manual binding.
-        await Expect(page.GetByTestId("import-result")).ToContainTextAsync("платежей 5");
-        await Expect(page.GetByTestId("import-result")).ToContainTextAsync("разнесено: 4, ждут ручной привязки: 1");
-        await page.GetByPlaceholder("Плательщик, УНП, назначение, договор").FillAsync(client.Unp!);
+        await Expect(page.GetByTestId("import-result")).ToContainTextAsync("5 платежей.");
+        await Expect(page.GetByTestId("import-result")).ToContainTextAsync("разнесено: 4, ждёт ручной привязки: 1");
+        await page.Locator("[aria-label='Фильтры']").GetByRole(AriaRole.Button, new() { Name = "Дата" }).ClickAsync();
+        await page.GetByLabel("Дата с").FillAsync(first.DueDate.ToString("dd.MM.yyyy", Invariant));
+        await page.GetByLabel("Дата по").FillAsync(third.DueDate.ToString("dd.MM.yyyy", Invariant));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Применить" }).ClickAsync();
+        await Expect(page.GetByTestId("filter-chip")).ToContainTextAsync($"{first.DueDate:dd.MM.yyyy}");
         var rows = page.GetByTestId("payment-row");
-        await Expect(rows).ToHaveCountAsync(4);
+        await Expect(rows.Filter(new() { HasText = client.Unp! })).ToHaveCountAsync(3);
         await Expect(rows.Filter(new() { HasText = Money(partial * 3.45m) }).GetByTestId("payment-state")).ToHaveTextAsync("Частично");
         await Expect(rows.Filter(new() { HasText = Money(full * 3.46m) }).GetByTestId("payment-state")).ToHaveTextAsync("Разнесён");
         await Expect(rows.Filter(new() { HasText = Money(over * 3.44m) }).GetByTestId("payment-state")).ToHaveTextAsync("С авансом");
+        await Expect(rows.Filter(new() { HasText = stranger }).GetByTestId("payment-state")).ToHaveTextAsync("Ожидает");
         await page.GetByRole(AriaRole.Button, new() { Name = "Неопознанные" }).ClickAsync();
-        await page.GetByPlaceholder("Плательщик, УНП, назначение, договор").FillAsync(stranger);
-        await Expect(rows).ToHaveCountAsync(1);
-        await Expect(rows.GetByRole(AriaRole.Button, new() { Name = "Привязать к договору" })).ToBeVisibleAsync();
+        await Expect(rows.Filter(new() { HasText = client.Unp! })).ToHaveCountAsync(0);
+        await Expect(rows.Filter(new() { HasText = stranger }).GetByRole(AriaRole.Button, new() { Name = "Привязать к договору" })).ToBeVisibleAsync();
 
         // PAY-8 on the day of the third payment: nothing overdue, the overpayment of 500 EUR lies on the account.
         await page.GotoAsync($"/contracts/{contract.Id}?tab=payments");
@@ -97,17 +101,22 @@ public sealed class E5PaymentsScenario(ApiFixture api, Browser browser)
         var payments = page.GetByTestId("account-payment");
         await Expect(payments).ToHaveCountAsync(4);
         var latePayment = payments.Filter(new() { HasText = Money(full * 3.46m) });
-        await Expect(latePayment).ToContainTextAsync($"курс 3,46 → {Money(full)} EUR");
+        await Expect(latePayment).ToContainTextAsync($"курс 3,4600 → {Money(full)} EUR");
+        await Expect(latePayment.GetByTestId("payment-kind")).ToHaveTextAsync("Полный с просрочкой");
+        await Expect(payments.Filter(new() { HasText = Money(partial * 3.45m) }).GetByTestId("payment-kind")).ToHaveTextAsync("Частичный");
         var lines = latePayment.GetByTestId("allocation-line");
         await Expect(lines).ToHaveCountAsync(3);
         var from = first.DueDate.AddDays(1);
         await Expect(lines.Nth(0)).ToContainTextAsync($"Пеня {from.ToString(from.Year == late.Year ? "dd.MM" : "dd.MM.yyyy", Invariant)}–{late:dd.MM.yyyy}");
+        await Expect(lines.Nth(0)).ToContainTextAsync($"0,1 % в день × {Money(overdue)} × {days} дн.");
         await Expect(lines.Nth(0)).ToContainTextAsync(Money(days * penalty));
-        await Expect(lines.Nth(1)).ToContainTextAsync($"Платёж № {first.Number} от {first.DueDate:dd.MM.yyyy}");
+        await Expect(lines.Nth(1)).ToContainTextAsync($"Платёж № {first.Number}, просроченный остаток");
+        await Expect(lines.Nth(1)).ToContainTextAsync($"просрочка {days} дн.");
         await Expect(lines.Nth(1)).ToContainTextAsync(Money(overdue));
         await Expect(lines.Nth(2)).ToContainTextAsync($"Платёж № {second.Number} от {second.DueDate:dd.MM.yyyy}");
         await Expect(lines.Nth(2)).ToContainTextAsync($"зачтено из аванса {second.DueDate:dd.MM.yyyy}");
         var overpayment = payments.Filter(new() { HasText = Money(over * 3.44m) });
+        await Expect(overpayment.GetByTestId("payment-kind")).ToHaveTextAsync("Переплата");
         await Expect(overpayment.GetByTestId("allocation-line").Last).ToContainTextAsync("Аванс на лицевой счёт");
         await Expect(overpayment.GetByTestId("allocation-line").Last).ToContainTextAsync("500,00");
 

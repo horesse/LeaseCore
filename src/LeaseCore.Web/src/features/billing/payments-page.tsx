@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Check, X } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +16,7 @@ import { DateInput } from "@/components/common/date-input";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
+import { FilterChip, FilterOption } from "@/components/common/filter-chip";
 import { NumberInput } from "@/components/common/number-input";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { Pagination } from "@/components/common/pagination";
@@ -55,11 +57,37 @@ export function PaymentStateBadge({ state }: { state: PaymentState }) {
     );
 }
 
+const plural = (n: number, one: string, few: string, many: string) => {
+    const tens = n % 100;
+    const units = n % 10;
+    return tens > 10 && tens < 20 ? many : units === 1 ? one : units > 1 && units < 5 ? few : many;
+};
+
+/** «2 платежа. Один привязан по номеру договора и разнесён, второй ждёт ручной привязки.» in the design's words. */
 function describeImport(r: StatementImport): string {
-    const parts = [`${r.fileName} загружена: платежей ${r.imported}.`];
-    if (r.imported > 0) parts.push(`Привязано к договорам и разнесено: ${r.matched}, ждут ручной привязки: ${r.unmatched}.`);
+    const parts = [`${r.imported} ${plural(r.imported, "платёж", "платежа", "платежей")}.`];
+    if (r.imported > 0) {
+        parts.push(`Привязано к договорам и разнесено: ${r.matched}, ${plural(r.unmatched, "ждёт", "ждут", "ждут")} ручной привязки: ${r.unmatched}.`);
+    }
     if (r.duplicates > 0) parts.push(`Уже были загружены раньше и пропущены: ${r.duplicates}.`);
     return parts.join(" ");
+}
+
+/** The «Дата» chip's popover: a period of value dates. */
+function DateRangeForm({ from, to, onApply }: { from?: string; to?: string; onApply: (from?: string, to?: string) => void }) {
+    const [range, setRange] = React.useState({ from: from ?? null, to: to ?? null });
+    return (
+        <div className="flex flex-col gap-2 p-1">
+            <div className="flex items-center gap-2">
+                <DateInput aria-label="Дата с" className="h-8 w-[108px] px-2 text-[13px]" value={range.from} onValueChange={(v) => setRange({ ...range, from: v })} />
+                <span className="text-muted-foreground">–</span>
+                <DateInput aria-label="Дата по" className="h-8 w-[108px] px-2 text-[13px]" value={range.to} onValueChange={(v) => setRange({ ...range, to: v })} />
+            </div>
+            <Button size="sm" className="self-end" onClick={() => onApply(range.from ?? undefined, range.to ?? undefined)}>
+                Применить
+            </Button>
+        </div>
+    );
 }
 
 /**
@@ -80,12 +108,6 @@ export function PaymentsPage() {
     const file = React.useRef<HTMLInputElement>(null);
     const setSearch = (patch: Partial<PaymentsSearch>) =>
         void navigate({ to: ".", search: ((s: PaymentsSearch) => ({ ...s, page: undefined, ...patch })) as never, replace: true });
-
-    const [q, setQ] = React.useState(search.q ?? "");
-    const debounced = useDebounced(q.trim());
-    React.useEffect(() => {
-        if (debounced !== (search.q ?? "")) setSearch({ q: debounced || undefined });
-    }, [debounced]);
 
     const filtered = !!(search.q || search.state || search.from || search.to || search.currency);
     const sorting = { sort: search.sort ?? ("date" as PaymentSort), ascending: !!search.asc, onSort: (sort: PaymentSort, asc: boolean) => setSearch({ sort: sort === "date" ? undefined : sort, asc: asc || undefined }) };
@@ -132,7 +154,7 @@ export function PaymentsPage() {
                     >
                         {t.label}
                         {t.queue && !!payments.data?.unmatched && (
-                            <span className="tabular rounded-full bg-amber-100 px-1.5 text-xs font-medium text-amber-800" data-testid="unmatched-count">
+                            <span className="tabular rounded-full bg-orange-100 px-1.5 text-xs font-medium text-orange-800" data-testid="unmatched-count">
                                 {payments.data.unmatched}
                             </span>
                         )}
@@ -141,49 +163,46 @@ export function PaymentsPage() {
             </nav>
             <div className="flex flex-col gap-3 px-6 pt-4 pb-6">
                 {imported && (
-                    <div role="status" className="flex items-start justify-between gap-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-[13px] text-green-900" data-testid="import-result">
-                        <span>{describeImport(imported)}</span>
-                        <button type="button" className="text-green-800 hover:underline" onClick={() => setImported(null)}>
-                            Скрыть
+                    <div role="status" className="flex items-center gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-[13px] text-green-800" data-testid="import-result">
+                        <Check className="size-4 shrink-0" strokeWidth={2.4} aria-hidden />
+                        <span className="grow">
+                            <b className="font-medium">{imported.fileName} загружена:</b> {describeImport(imported)}
+                        </span>
+                        <button type="button" aria-label="Скрыть" className="text-green-700 hover:text-green-900" onClick={() => setImported(null)}>
+                            <X className="size-4" />
                         </button>
                     </div>
                 )}
-                <div className="flex flex-wrap items-center gap-2">
-                    <label className="flex items-center gap-2 text-[13px] text-zinc-700">
-                        Дата с
-                        <DateInput aria-label="Дата с" value={search.from} onValueChange={(v) => (v ?? undefined) !== search.from && setSearch({ from: v ?? undefined })} />
-                    </label>
-                    <label className="flex items-center gap-2 text-[13px] text-zinc-700">
-                        по
-                        <DateInput aria-label="Дата по" value={search.to} onValueChange={(v) => (v ?? undefined) !== search.to && setSearch({ to: v ?? undefined })} />
-                    </label>
+                <div className="flex flex-wrap items-center gap-2" aria-label="Фильтры">
+                    <FilterChip
+                        label="Дата"
+                        value={search.from || search.to ? `${search.from ? formatDate(search.from) : "…"} – ${search.to ? formatDate(search.to) : "…"}` : null}
+                        onClear={() => setSearch({ from: undefined, to: undefined })}
+                    >
+                        {(close) => <DateRangeForm from={search.from} to={search.to} onApply={(from, to) => (setSearch({ from, to }), close())} />}
+                    </FilterChip>
                     {!search.queue && (
-                        <NativeSelect aria-label="Статус" className="w-[180px]" value={search.state ?? ""} onChange={(e) => setSearch({ state: (e.target.value || undefined) as PaymentState | undefined })}>
-                            <option value="">Все статусы</option>
-                            {Object.entries(paymentStateLabels).map(([k, label]) => (
-                                <option key={k} value={k}>
-                                    {label}
-                                </option>
-                            ))}
-                        </NativeSelect>
+                        <FilterChip label="Статус" value={search.state ? paymentStateLabels[search.state] : null} onClear={() => setSearch({ state: undefined })}>
+                            {(close) =>
+                                (Object.keys(paymentStateLabels) as PaymentState[]).map((k) => (
+                                    <FilterOption key={k} selected={search.state === k} onSelect={() => (setSearch({ state: k }), close())}>
+                                        {paymentStateLabels[k]}
+                                    </FilterOption>
+                                ))
+                            }
+                        </FilterChip>
                     )}
-                    <NativeSelect aria-label="Валюта" className="w-[140px]" value={search.currency ?? ""} onChange={(e) => setSearch({ currency: e.target.value || undefined })}>
-                        <option value="">Все валюты</option>
-                        {(currencies.data ?? []).map((c) => (
-                            <option key={c.code} value={c.code}>
-                                {c.code}
-                            </option>
-                        ))}
-                    </NativeSelect>
+                    <FilterChip label="Валюта" value={search.currency ?? null} onClear={() => setSearch({ currency: undefined })}>
+                        {(close) =>
+                            (currencies.data ?? []).map((c) => (
+                                <FilterOption key={c.code} selected={search.currency === c.code} onSelect={() => (setSearch({ currency: c.code }), close())}>
+                                    {c.code} · {c.name}
+                                </FilterOption>
+                            ))
+                        }
+                    </FilterChip>
                     {filtered && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
-                                setQ("");
-                                setSearch({ q: undefined, state: undefined, from: undefined, to: undefined, currency: undefined });
-                            }}
-                        >
+                        <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setSearch({ q: undefined, state: undefined, from: undefined, to: undefined, currency: undefined })}>
                             Сбросить
                         </Button>
                     )}
@@ -200,13 +219,6 @@ export function PaymentsPage() {
                             <SortHead label="Договор" field="contract" {...sorting} first="asc" className="w-60" />
                             <TableHead className="w-36">Разнесение</TableHead>
                         </TableRow>
-                        <TableRow className="bg-background">
-                            <TableHead className="py-1.5" />
-                            <TableHead className="py-1.5" colSpan={2}>
-                                <Input aria-label="Плательщик, УНП, назначение, договор" className="h-8 text-[13px]" placeholder="Плательщик, УНП, назначение, договор" value={q} onChange={(e) => setQ(e.target.value)} />
-                            </TableHead>
-                            <TableHead className="py-1.5" colSpan={4} />
-                        </TableRow>
                     </TableHeader>
                     <TableBody>
                         {payments.isLoading
@@ -218,25 +230,27 @@ export function PaymentsPage() {
                                   </TableRow>
                               ))
                             : payments.data?.items.map((p) => (
-                                  <TableRow key={p.id} data-testid="payment-row" className={cn(p.contractId === null && "bg-amber-50/60")}>
+                                  <TableRow key={p.id} data-testid="payment-row" className={cn("h-[52px]", p.contractId === null && "bg-amber-50 hover:bg-amber-100/60")}>
                                       <TableCell className="tabular">{formatDate(p.valueDate)}</TableCell>
                                       <TableCell>
                                           {p.payerName}
                                           {p.payerUnp && <div className="text-xs text-muted-foreground">УНП {p.payerUnp}</div>}
                                       </TableCell>
-                                      <TableCell className="text-zinc-700">{p.purpose || EMPTY}</TableCell>
+                                      <TableCell className="max-w-[260px] truncate text-zinc-700" title={p.purpose}>
+                                          {p.purpose || EMPTY}
+                                      </TableCell>
                                       <TableCell className="tabular text-right">{formatMoney(p.amount)}</TableCell>
-                                      <TableCell className="font-mono text-xs">{p.currency}</TableCell>
+                                      <TableCell className="text-muted-foreground">{p.currency}</TableCell>
                                       <TableCell>
                                           {p.contractId !== null ? (
                                               <>
-                                                  <Link to="/contracts/$contractId" params={{ contractId: String(p.contractId) }} search={{ tab: "payments" }} className="font-mono text-[13px] font-medium hover:underline">
+                                                  <Link to="/contracts/$contractId" params={{ contractId: String(p.contractId) }} search={{ tab: "payments" }} className="font-mono text-xs hover:underline">
                                                       {p.contractNumber}
                                                   </Link>
-                                                  {p.matchedBy && <div className="text-xs text-muted-foreground">{matchLabels[p.matchedBy]}</div>}
+                                                  {p.matchedBy && <div className="text-[11px] text-muted-foreground">{matchLabels[p.matchedBy]}</div>}
                                               </>
                                           ) : accountant ? (
-                                              <Button variant="outline" size="sm" onClick={() => setBinding(p)}>
+                                              <Button variant="outline" size="sm" className="h-7 border-orange-300 bg-orange-50 px-2.5 text-xs text-orange-800 hover:bg-orange-100" onClick={() => setBinding(p)}>
                                                   Привязать к договору
                                               </Button>
                                           ) : (

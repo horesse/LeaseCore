@@ -9,7 +9,7 @@ export type ChargeState = "Paid" | "Future" | "Due" | "Overdue";
 export type PaymentSort = "date" | "amount" | "payer" | "contract";
 
 export const paymentStateLabels: Record<PaymentState, string> = {
-    Unmatched: "Ожидает привязки",
+    Unmatched: "Ожидает",
     AwaitingRate: "Нет курса",
     Allocated: "Разнесён",
     Partial: "Частично",
