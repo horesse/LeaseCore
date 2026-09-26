@@ -52,7 +52,7 @@ TOKEN=$(curl -s -X POST http://localhost:8080/realms/leasecore/protocol/openid-c
 curl -H "Authorization: Bearer $TOKEN" http://localhost:5080/api/me
 ```
 
-### API дня 2
+### API
 
 | Раздел | Эндпоинты |
 |--------|-----------|
@@ -60,6 +60,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:5080/api/me
 | Лица (PER-1–5) | `GET/POST /api/parties`, `GET/PUT /api/parties/{id}`, `GET /api/parties/{id}?asOf=…`, `GET /api/parties/{id}/history`, `POST /api/parties/check-duplicate` |
 | Справочники (REF-1, REF-2) | `GET/POST /api/dictionaries`, `GET/POST /api/dictionaries/{code}/entries?onDate=…`, `PUT …/entries/{id}`, `POST …/entries/{id}/close` |
 | Курсы (REF-3) | `GET /api/exchange-rates/effective?currency=&date=`, `GET /api/exchange-rates`, `PUT /api/exchange-rates`, `POST /api/exchange-rates/import` |
+| Каталог (CHR-1–5) | `GET/POST /api/characteristics`, `PUT/DELETE /api/characteristics/{id}`, `POST …/{id}/archive`, `POST …/{id}/restore`, `GET/POST /api/asset-types`, `POST/PUT /api/asset-types/{id}/draft`, `POST …/draft/publish`, `GET …/versions/{n}`, `GET /api/asset-schemas/{versionId}`, `POST /api/asset-schemas/{versionId}/validate` |
 
 Курсы НБ РБ подгружаются фоном (`Reference:Nbrb`, по умолчанию EUR, USD, RUB за последние 30 дней). История лиц и справочников хранится через [Hindsight](https://github.com/horesse/hindsight-efcore).
 
