@@ -14,6 +14,7 @@ import { DateInput } from "@/components/common/date-input";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
+import { ComplianceBadge, CompliancePanel } from "./compliance";
 import { EMPTY, formatDate, formatMoment } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -34,6 +35,8 @@ export function PartyPage({ partyId }: { partyId: number }) {
     const party = useParty(partyId, search.asOf);
     const history = usePartyHistory(partyId);
     const canEdit = has(Roles.DealManager) && !search.asOf;
+    const [complianceOpen, setComplianceOpen] = React.useState(false);
+    const isClient = party.data?.roles.some((r) => r.kind === "Client") ?? false;
     const setSearch = (patch: Partial<PartySearch>) => void navigate({ to: ".", search: ((s: PartySearch) => ({ ...s, ...patch })) as never, replace: true });
 
     if (party.error) {
@@ -69,9 +72,15 @@ export function PartyPage({ partyId }: { partyId: number }) {
                             <span className="flex items-center gap-3">
                                 {data.displayName}
                                 <Badge variant="outline">{kindLabels[data.kind]}</Badge>
+                                {isClient && <ComplianceBadge status={data.compliance} />}
                             </span>
                         }
                     >
+                        {isClient && has(Roles.Compliance) && !search.asOf && (
+                            <Button variant="outline" onClick={() => setComplianceOpen(true)}>
+                                Комплаенс-проверка
+                            </Button>
+                        )}
                         {canEdit && (
                             <Button variant="outline" onClick={() => setSearch({ edit: true })}>
                                 Изменить
@@ -93,6 +102,7 @@ export function PartyPage({ partyId }: { partyId: number }) {
                             )}
                             <PartyDetails party={data} />
                         </div>
+                        {isClient && <CompliancePanel partyId={data.id} partyName={data.displayName} open={complianceOpen} onOpenChange={setComplianceOpen} />}
                         <HistoryPanel versions={history.data} loading={history.isLoading} asOf={search.asOf} onOpen={(asOf) => setSearch({ asOf, edit: undefined })} />
                     </div>
                 </>

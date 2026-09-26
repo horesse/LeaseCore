@@ -57,7 +57,7 @@ public sealed class ApplicationTests
 
         application.Submit(Manager, Now);
         application.Approve(Manager, null, Now);
-        application.MarkContracted(Manager, Now);
+        application.MarkContracted(Manager, "Договор AGRO-2026-000001", Now);
 
         Assert.Equal(ApplicationStatus.Contracted, application.Status);
         Assert.Equal(

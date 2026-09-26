@@ -13,7 +13,9 @@ import { EmployeesPage } from "@/features/admin/employees-page";
 import { ApplicationsPage } from "@/features/applications/applications-page";
 import { NewApplicationPage } from "@/features/applications/new-application-page";
 import { ApplicationPage } from "@/features/applications/application-page";
-import type { ApplicationStatus } from "@/api/types";
+import { ContractsPage } from "@/features/contracts/contracts-page";
+import { ContractPage, type ContractTab } from "@/features/contracts/contract-page";
+import type { ApplicationStatus, ContractStatus } from "@/api/types";
 
 const text = (value: unknown) => (typeof value === "string" && value.length > 0 ? value : undefined);
 const page = (value: unknown) => (Number(value) > 1 ? Math.floor(Number(value)) : undefined);
@@ -177,6 +179,40 @@ const applicationRoute = createRoute({
     },
 });
 
+const contractStatuses: ContractStatus[] = ["Signed", "Active", "Completed", "Terminated", "BoughtOut"];
+const isoDate = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined);
+
+const contractsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/contracts",
+    validateSearch: (
+        s: Record<string, unknown>,
+    ): { number?: string; client?: string; product?: number; status?: ContractStatus; from?: string; to?: string; page?: number } => ({
+        number: text(s.number),
+        client: text(s.client),
+        product: id(s.product),
+        status: contractStatuses.includes(s.status as ContractStatus) ? (s.status as ContractStatus) : undefined,
+        from: isoDate(s.from),
+        to: isoDate(s.to),
+        page: page(s.page),
+    }),
+    component: ContractsPage,
+});
+
+const contractTabs: ContractTab[] = ["schedule", "revisions", "history"];
+
+const contractRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/contracts/$contractId",
+    validateSearch: (s: Record<string, unknown>): { tab?: ContractTab } => ({
+        tab: contractTabs.includes(s.tab as ContractTab) ? (s.tab as ContractTab) : undefined,
+    }),
+    component: function ContractRoute() {
+        const { contractId } = contractRoute.useParams();
+        return <ContractPage key={contractId} contractId={Number(contractId)} />;
+    },
+});
+
 const orgUnitsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/admin/org-units",
@@ -212,6 +248,8 @@ const routeTree = rootRoute.addChildren([
     applicationsRoute,
     newApplicationRoute,
     applicationRoute,
+    contractsRoute,
+    contractRoute,
     orgUnitsRoute,
     employeesRoute,
 ]);

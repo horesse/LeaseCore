@@ -38,14 +38,16 @@ public sealed record PartyDto(
     IReadOnlyList<Contact> Contacts,
     IReadOnlyList<Address> Addresses,
     IReadOnlyList<BankAccount> BankAccounts,
+    ComplianceStatus Compliance,
     long OwnerUnitId)
 {
     internal static PartyDto From(Party p) => new(
         p.Id, p.Kind, p.DisplayName, p.Unp, PersonDto.From(p.Person), OrganizationDto.From(p.Organization),
-        p.Roles, p.Contacts, p.Addresses, p.BankAccounts, p.OwnerUnitId);
+        p.Roles, p.Contacts, p.Addresses, p.BankAccounts, p.Compliance, p.OwnerUnitId);
 }
 
-public sealed record PartyListItem(long Id, PartyKind Kind, string DisplayName, string? Unp, IReadOnlyList<PartyRole> Roles, long OwnerUnitId);
+public sealed record PartyListItem(
+    long Id, PartyKind Kind, string DisplayName, string? Unp, IReadOnlyList<PartyRole> Roles, ComplianceStatus Compliance, long OwnerUnitId);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 

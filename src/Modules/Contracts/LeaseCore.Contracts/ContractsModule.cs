@@ -1,5 +1,9 @@
-using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.Contracts.Conclusion;
+using LeaseCore.Contracts.Endpoints;
 using LeaseCore.Contracts.Persistence;
+using LeaseCore.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 namespace LeaseCore.Contracts;
@@ -13,6 +17,14 @@ public static class ContractsModule
     public static IHostApplicationBuilder AddContractsModule(this IHostApplicationBuilder builder)
     {
         builder.AddModuleDbContext<ContractsDbContext>(Schema);
+        builder.Services.AddScoped<ContractConclusion>();
+        builder.Services.AddScoped<ContractChanges>();
         return builder;
+    }
+
+    public static IEndpointRouteBuilder MapContractsEndpoints(this IEndpointRouteBuilder app)
+    {
+        ContractEndpoints.Map(app);
+        return app;
     }
 }

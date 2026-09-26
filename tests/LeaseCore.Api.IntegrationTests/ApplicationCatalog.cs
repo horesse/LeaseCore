@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
 using LeaseCore.Catalog.Domain;
 using LeaseCore.Catalog.Endpoints;
+using LeaseCore.Origination.Domain;
+using LeaseCore.Origination.Endpoints;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Endpoints;
 using LeaseCore.Products.Contracts;
@@ -16,12 +18,15 @@ namespace LeaseCore.Api.IntegrationTests;
 /// </summary>
 internal sealed record ApplicationCatalog(
     long ProductId,
+    string ProductCode,
     string ProductName,
     long VersionId,
     long TypeId,
     long SchemaVersionId,
     string Age,
     string Color,
+    string ColorDictionary,
+    long GreenEntryId,
     PartyDto Client,
     PartyDto Supplier,
     PartyDto Guarantor)
@@ -32,14 +37,15 @@ internal sealed record ApplicationCatalog(
 
     public long GuarantorId => Guarantor.Id;
 
-    public static async Task<ApplicationCatalog> ArrangeAsync(ApiFixture api)
+    /// <param name="advance">The product's minimum advance from the age characteristic's code; a fixed 10% when omitted.</param>
+    public static async Task<ApplicationCatalog> ArrangeAsync(ApiFixture api, Func<string, Pricing>? advance = null)
     {
         using var admin = await api.CreateClientAsync("hq.admin");
         var suffix = TestJson.Unique(6);
         var dictionary = $"color_{suffix}";
         (await admin.PostJson("/api/dictionaries", new CreateDictionaryRequest(dictionary, "Цвет", false))).EnsureSuccessStatusCode();
-        (await admin.PostJson($"/api/dictionaries/{dictionary}/entries", new CreateEntryRequest("green", "Зелёный", 1, new DateOnly(2020, 1, 1), null, null)))
-            .EnsureSuccessStatusCode();
+        var green = await admin.PostJson($"/api/dictionaries/{dictionary}/entries", new CreateEntryRequest("green", "Зелёный", 1, new DateOnly(2020, 1, 1), null, null))
+            .Read<EntryDto>();
 
         var age = await admin.PostJson("/api/characteristics", new SaveCharacteristicRequest(
             $"age_{suffix}", "Возраст", CharacteristicType.Integer, null, "лет", null, false, new CharacteristicRules { Min = 0 })).Read<CharacteristicDto>();
@@ -60,6 +66,7 @@ internal sealed record ApplicationCatalog(
             BuyoutPercent = 1,
             AdvancePercent = new NumberRange(10, 50),
             Rate = Pricing.Fixed(12),
+            Advance = advance?.Invoke(age.Code) ?? Pricing.Fixed(10),
         };
         var rule = new EligibilityRule("old_advance", "Старая техника", $"[item.chr.{age.Code}] > 5", "[app.advance] >= 30", "Для техники старше 5 лет аванс не меньше 30%.");
         (await admin.PutJson($"/api/products/{product.Id}/draft", new SaveProductDraftRequest(terms, new ApplicationForm(), [rule]))).EnsureSuccessStatusCode();
@@ -75,9 +82,38 @@ internal sealed record ApplicationCatalog(
         var supplier = await manager.PostJson("/api/parties", Company("Сигма Техника", [new PartyRole(PartyRoleKind.Partner, PartnerKind.Supplier)])).Read<PartyDto>();
         var guarantor = await manager.PostJson("/api/parties", Company("Омега Холдинг", [new PartyRole(PartyRoleKind.Client)])).Read<PartyDto>();
 
-        return new ApplicationCatalog(product.Id, product.Name, version.Id, type.Id, schemaVersionId, age.Code, color.Code, client, supplier, guarantor);
+        return new ApplicationCatalog(
+            product.Id, product.Code, product.Name, version.Id, type.Id, schemaVersionId, age.Code, color.Code, dictionary, green.Id, client, supplier, guarantor);
     }
 
+    /// <summary>The complete document of E3: two tractors of 85 000 EUR (1 and 7 years old, green), 30% advance, a guarantor.</summary>
+    public ApplicationDocument Document(decimal advance = 30) => new(
+        new ClientRef(ClientId),
+        [Tractor(1), Tractor(7)],
+        new LeaseTerms("EUR", 36, advance, ScheduleType.Seasonal, 15),
+        [new Participant(ParticipantRole.Guarantor, GuarantorId)],
+        [],
+        null);
+
+    /// <summary>An application with <see cref="Document"/>, submitted and approved by the Minsk-1 manager.</summary>
+    public async Task<ApplicationDto> ApproveApplicationAsync(ApiFixture api)
+    {
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(ProductId, Document())).Read<ApplicationDto>();
+        var submitted = await manager.PostJson($"/api/applications/{created.Id}/submit", new StatusActionRequest(null)).Read<ApplicationDto>();
+        return await manager.PostJson($"/api/applications/{created.Id}/approve", new StatusActionRequest(null)).Read<ApplicationDto>();
+    }
+
+    /// <summary>PER-6: the compliance officer approves the client.</summary>
+    public async Task ApproveClientAsync(ApiFixture api)
+    {
+        using var officer = await api.CreateClientAsync("compliance");
+        (await officer.PostJson($"/api/parties/{ClientId}/compliance", new DecideComplianceRequest(ComplianceStatus.Approved, "Проверка по спискам пройдена")))
+            .EnsureSuccessStatusCode();
+    }
+
+    private LeaseItem Tractor(int age) => new(TypeId, SchemaVersionId, 85_000, SupplierId, new JsonObject { [Age] = age, [Color] = "green" });
+
     private static SavePartyRequest Company(string name, IReadOnlyList<PartyRole> roles) => new(
-        PartyKind.Organization, null, new OrganizationDto($"{name} {TestJson.Unique(4)}", "ООО", null), TestJson.Unique(9), roles, [], [], []);
+        PartyKind.Organization, null, new OrganizationDto($"{name} {TestJson.Unique(4)}", "ooo", null), TestJson.Unique(9), roles, [], [], []);
 }

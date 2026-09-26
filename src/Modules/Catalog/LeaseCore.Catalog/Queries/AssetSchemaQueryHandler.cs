@@ -34,6 +34,26 @@ public static class AssetSchemaQueryHandler
         return new PublishedAssetSchemas(schemas);
     }
 
+    public static async Task<AssetSchemaVersions> Handle(GetAssetSchemaVersions query, CatalogDbContext db, CancellationToken ct)
+    {
+        var ids = query.SchemaVersionIds.Distinct().ToList();
+        var versions = await db.SchemaVersions.AsNoTracking().Where(v => ids.Contains(v.Id)).ToListAsync(ct);
+        var typeIds = versions.Select(v => v.AssetTypeId).Distinct().ToList();
+        var types = await db.AssetTypes.AsNoTracking().Where(t => typeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
+        var characteristicIds = versions.SelectMany(v => v.Items).Select(i => i.CharacteristicId).Distinct().ToList();
+        var definitions = await db.Characteristics.AsNoTracking()
+            .Where(c => characteristicIds.Contains(c.Id))
+            .ToDictionaryAsync(c => c.Id, ct);
+
+        return new AssetSchemaVersions(versions
+            .OrderBy(v => ids.IndexOf(v.Id))
+            .Select(v => new AssetSchemaInfo(v.AssetTypeId, types[v.AssetTypeId].Code, types[v.AssetTypeId].Name, v.Id, v.Number, v.Items
+                .OrderBy(i => i.Order)
+                .Select(i => new SchemaFieldInfo(ToInfo(definitions[i.CharacteristicId]), i.Order, i.Required, i.Group, i.Inherited))
+                .ToList()))
+            .ToList());
+    }
+
     public static async Task<CharacteristicsInfo> Handle(GetCharacteristics query, CatalogDbContext db, CancellationToken ct)
     {
         var ids = query.Ids.Distinct().ToList();

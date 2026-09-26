@@ -1,0 +1,51 @@
+using System.Text.Json.Nodes;
+using LeaseCore.Products.Contracts;
+
+namespace LeaseCore.Origination.Contracts;
+
+/// <summary>APP-5 statuses of an application, as other modules see them.</summary>
+public enum ApplicationState
+{
+    Draft = 1,
+    UnderReview,
+    Approved,
+    Rejected,
+    Contracted,
+    Withdrawn,
+}
+
+/// <summary>
+/// CTR-1: query (Wolverine mediator) for an application to conclude a contract from: the whole document with the
+/// product version it is bound to (APP-1) and its owner unit, which the contract inherits (ORG-3). Answers
+/// <c>null</c> when the application does not exist or <paramref name="ViewerUnitPath"/> does not see it (ORG-4).
+/// </summary>
+public sealed record GetApplicationForContract(long ApplicationId, long ViewerUnitId, string ViewerUnitPath);
+
+/// <param name="Date">The application date: product terms and dictionary values of the application are taken on it.</param>
+/// <param name="ClientId">With <see cref="Terms"/> and <see cref="Items"/>, filled only for an approved or contracted application: its document passed the full check (APP-4).</param>
+/// <param name="Extra">Additional fields keyed by characteristic code (PRD-2).</param>
+public sealed record ApplicationForContract(
+    long Id,
+    string Number,
+    DateOnly Date,
+    ApplicationState Status,
+    long ProductId,
+    long ProductVersionId,
+    long? ClientId,
+    IReadOnlyList<ApplicationItemData> Items,
+    ApplicationTermsData? Terms,
+    IReadOnlyList<ApplicationParticipantData> Participants,
+    IReadOnlyList<ApplicationFileData> Files,
+    JsonObject? Extra,
+    long OwnerUnitId,
+    string OwnerUnitPath);
+
+/// <param name="Characteristics">Values keyed by characteristic code (CHR-4 shapes).</param>
+public sealed record ApplicationItemData(long AssetTypeId, long SchemaVersionId, decimal Cost, long? SupplierId, JsonObject? Characteristics);
+
+public sealed record ApplicationTermsData(string Currency, int TermMonths, decimal AdvancePercent, ScheduleType ScheduleType, int PaymentDay);
+
+/// <param name="Role"><c>Guarantor</c>, <c>CoLessee</c> or <c>Agent</c>.</param>
+public sealed record ApplicationParticipantData(string Role, long PartyId);
+
+public sealed record ApplicationFileData(long FileId, string Name);

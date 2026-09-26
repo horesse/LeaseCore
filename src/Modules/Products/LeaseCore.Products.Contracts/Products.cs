@@ -81,6 +81,8 @@ public sealed record GetProductVersionSummary(long ProductVersionId);
 
 /// <param name="Sections">Enabled sections only; <c>Required</c> on a list section means at least one entry.</param>
 /// <param name="Schedule">What the payment schedule takes from the product (SCH-1, SCH-2).</param>
+/// <param name="Contract">What a contract on the version takes from the product (CTR-2, PAY-3–5).</param>
+/// <param name="ValidTo">Exclusive end of the version's period; <c>null</c> while open or for a draft.</param>
 public sealed record ProductVersionSummary(
     long ProductId,
     string ProductCode,
@@ -92,10 +94,19 @@ public sealed record ProductVersionSummary(
     IReadOnlyList<long> AssetTypeIds,
     IReadOnlyList<FormSectionRule> Sections,
     IReadOnlyList<ExtraFieldRule> ExtraFields,
-    ScheduleSettings Schedule);
+    ScheduleSettings Schedule,
+    ContractSettings Contract,
+    DateOnly? ValidFrom,
+    DateOnly? ValidTo);
 
 /// <param name="SeasonalCoefficients">Weights of cost reimbursement by month, January to December.</param>
 public sealed record ScheduleSettings(decimal VatPercent, decimal BuyoutPercent, IReadOnlyList<decimal> SeasonalCoefficients);
+
+/// <param name="NumberMask">CTR-2: see <see cref="ContractNumberMask"/>.</param>
+/// <param name="ExchangeRateMarkupPercent">PAY-3: NBRB rate on the payment date ± this percent.</param>
+/// <param name="AllocationStrategy">PAY-4: the default allocation order, e.g. <c>PenaltiesOverdueCurrent</c>.</param>
+/// <param name="PenaltyRatePerDay">PAY-5: percent of the overdue amount per day.</param>
+public sealed record ContractSettings(string NumberMask, decimal ExchangeRateMarkupPercent, string AllocationStrategy, decimal PenaltyRatePerDay);
 
 public sealed record FormSectionRule(ApplicationSection Section, bool Required);
 

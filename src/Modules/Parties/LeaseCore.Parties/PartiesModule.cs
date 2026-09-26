@@ -32,6 +32,7 @@ public static class PartiesModule
         OrgUnitEndpoints.Map(app);
         EmployeeEndpoints.Map(app);
         PartyEndpoints.Map(app);
+        ComplianceEndpoints.Map(app);
         return app;
     }
 }

@@ -25,6 +25,53 @@ namespace LeaseCore.Parties.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "ltree");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("LeaseCore.Parties.Domain.ComplianceDecision", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("comment");
+
+                    b.Property<DateTimeOffset>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("DecidedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("decided_by_name");
+
+                    b.Property<long>("PartyId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("party_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_compliance_decisions");
+
+                    b.HasIndex("PartyId", "DecidedAt")
+                        .HasDatabaseName("ix_compliance_decisions_party_id_decided_at");
+
+                    b.ToTable("compliance_decisions", "parties");
+                });
+
             modelBuilder.Entity("LeaseCore.Parties.Domain.Employee", b =>
                 {
                     b.Property<long>("Id")
@@ -175,6 +222,12 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("bank_accounts");
 
+                    b.Property<string>("Compliance")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("compliance");
+
                     b.Property<string>("Contacts")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -317,6 +370,11 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("changed_by_name");
 
+                    b.Property<string>("compliance")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("compliance");
+
                     b.Property<string>("contacts")
                         .HasColumnType("jsonb")
                         .HasColumnName("contacts");
@@ -432,6 +490,16 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     b.ToTable("parties_history", "parties");
 
                     b.HasAnnotation("Hindsight:IsHistoryTable", true);
+                });
+
+            modelBuilder.Entity("LeaseCore.Parties.Domain.ComplianceDecision", b =>
+                {
+                    b.HasOne("LeaseCore.Parties.Domain.Party", null)
+                        .WithMany()
+                        .HasForeignKey("PartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_compliance_decisions_parties_party_id");
                 });
 
             modelBuilder.Entity("LeaseCore.Parties.Domain.Employee", b =>

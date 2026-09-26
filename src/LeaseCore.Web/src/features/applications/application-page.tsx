@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useBlocker } from "@tanstack/react-router";
+import { Link, useBlocker } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Download, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
@@ -21,6 +21,9 @@ import { useFormSchema } from "@/features/products/api";
 import { StatusBadge } from "./applications-page";
 import { fileKindLabels, fileLimits, statusLabels, useApplication, useApplicationCheck, useApplicationMutations, useSchedulePreview } from "./api";
 import { SchedulePreviewSection } from "./schedule-preview";
+import { ComplianceBadge, CompliancePanel, useCompliance } from "@/features/parties/compliance";
+import { ConcludeDialog } from "@/features/contracts/conclude-dialog";
+import { useContracts } from "@/features/contracts/api";
 
 type Json = Record<string, unknown>;
 type Errors = Record<string, string[]>;
@@ -61,6 +64,12 @@ function ApplicationEditor({ application }: { application: Application }) {
     const queryClient = useQueryClient();
     const { has } = useSession();
     const isManager = has(Roles.DealManager);
+    const isCompliance = has(Roles.Compliance);
+    const clientId = application.document.client?.partyId ?? undefined;
+    const compliance = useCompliance(clientId, application.status !== "Draft");
+    const [complianceOpen, setComplianceOpen] = React.useState(false);
+    const [concluding, setConcluding] = React.useState(false);
+    const contract = useContracts({ application: application.id }, application.status === "Contracted");
     const editable = application.status === "Draft" && isManager;
 
     const [value, setValue] = React.useState<FormValue>(() => toForm(application.document));
@@ -203,14 +212,29 @@ function ApplicationEditor({ application }: { application: Application }) {
             <div className="flex items-start justify-between gap-4 px-8 pt-5">
                 <div className="flex flex-col gap-1.5">
                     <div className="flex items-center gap-2.5">
-                        <h1 className="text-[22px] font-semibold tracking-tight">
+                        <h1 className="text-[22px] font-semibold tracking-tight whitespace-nowrap">
                             Заявление <span className="font-mono text-xl">{application.number}</span>
                         </h1>
                         <StatusBadge status={application.status} />
+                        {compliance.data && <ComplianceBadge status={compliance.data.status} />}
                     </div>
                     <div className="text-[13px] text-muted-foreground">
                         {application.clientName ?? "Клиент не выбран"} · {application.productName},{" "}
                         <b className="font-medium text-zinc-700">версия {application.productVersionNumber}</b> (действовала на дату заявления {formatDate(application.date)})
+                        {contract.data?.items[0] && (
+                            <>
+                                {" "}
+                                ·{" "}
+                                <Link
+                                    to="/contracts/$contractId"
+                                    params={{ contractId: String(contract.data.items[0].id) }}
+                                    className="text-foreground underline"
+                                    data-testid="contract-link"
+                                >
+                                    договор <span className="font-mono">{contract.data.items[0].number}</span>
+                                </Link>
+                            </>
+                        )}
                     </div>
                 </div>
                 <Stepper application={application} />
@@ -324,6 +348,16 @@ function ApplicationEditor({ application }: { application: Application }) {
                             </Button>
                         </>
                     )}
+                    {isCompliance && clientId !== undefined && ["UnderReview", "Approved"].includes(application.status) && (
+                        <Button variant="outline" onClick={() => setComplianceOpen(true)}>
+                            Комплаенс-проверка
+                        </Button>
+                    )}
+                    {isManager && application.status === "Approved" && (
+                        <Button disabled={busy} onClick={() => setConcluding(true)}>
+                            Заключить договор
+                        </Button>
+                    )}
                     {isManager && application.status === "UnderReview" && (
                         <>
                             <Button variant="outline" disabled={busy} onClick={() => setDialog("reject")}>
@@ -337,6 +371,10 @@ function ApplicationEditor({ application }: { application: Application }) {
                 </div>
             </div>
 
+            {clientId !== undefined && (
+                <CompliancePanel partyId={clientId} partyName={application.clientName ?? "Клиент"} open={complianceOpen} onOpenChange={setComplianceOpen} />
+            )}
+            {isManager && application.status === "Approved" && <ConcludeDialog application={application} open={concluding} onOpenChange={setConcluding} />}
             <ReasonDialog
                 open={dialog === "reject"}
                 title={`Отклонить заявление ${application.number}?`}

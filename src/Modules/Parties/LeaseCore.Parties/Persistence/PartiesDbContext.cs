@@ -18,6 +18,9 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
 
     public DbSet<Employee> Employees => Set<Employee>();
 
+    /// <summary>PER-6: append-only; the party's history of compliance decisions.</summary>
+    public DbSet<ComplianceDecision> ComplianceDecisions => Set<ComplianceDecision>();
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         modelBuilder.HasPostgresExtension("ltree");
@@ -43,6 +46,7 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
             b.Property(p => p.OwnerUnitPath);
             b.HasIndex(p => p.OwnerUnitPath).HasMethod("gist");
             b.HasIndex(p => p.DisplayName);
+            b.Property(p => p.Compliance).HasConversion<string>().HasMaxLength(20);
 
             // Subtype details are table-split complex properties (person_*, organization_* columns),
             // versioned by Hindsight since 1.4.
@@ -68,6 +72,18 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
 
             // PER-4: every version is kept in parties_history with who and when.
             b.IsTemporal(t => t.HasPeriodStart(TemporalColumns.From).HasPeriodEnd(TemporalColumns.To));
+        });
+
+        modelBuilder.Entity<ComplianceDecision>(b =>
+        {
+            b.ToTable("compliance_decisions");
+            b.Property(d => d.Id).UseIdentityByDefaultColumn();
+            b.Property(d => d.Status).HasConversion<string>().HasMaxLength(20);
+            b.Property(d => d.Comment).HasMaxLength(2000);
+            b.Property(d => d.DecidedBy).HasMaxLength(100);
+            b.Property(d => d.DecidedByName).HasMaxLength(200);
+            b.HasIndex(d => new { d.PartyId, d.DecidedAt });
+            b.HasOne<Party>().WithMany().HasForeignKey(d => d.PartyId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Employee>(b =>

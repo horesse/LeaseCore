@@ -4,6 +4,7 @@ using LeaseCore.Contracts.Contracts;
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Origination.Checking;
+using LeaseCore.Origination.Contracts;
 using LeaseCore.Origination.Domain;
 using LeaseCore.Origination.Persistence;
 using LeaseCore.Parties.Contracts;
@@ -17,6 +18,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Wolverine;
+using Wolverine.EntityFrameworkCore;
 
 namespace LeaseCore.Origination.Endpoints;
 
@@ -200,12 +202,15 @@ internal static class ApplicationEndpoints
                 }))
             .RequireAuthorization(Policies.DealManager);
 
-        group.MapPost("/{id:long}/approve", (long id, StatusActionRequest? request, HttpRequest http, OriginationDbContext db, TimeProvider clock, CancellationToken ct) =>
-                ChangeStatusAsync(id, http, db, clock, ct, (application, actor, now) =>
+        // The status and ApplicationApproved are one transaction: the event leaves the outbox only if the approval is saved.
+        group.MapPost("/{id:long}/approve", (
+                long id, StatusActionRequest? request, HttpRequest http, IDbContextOutbox<OriginationDbContext> outbox, TimeProvider clock,
+                CancellationToken ct) =>
+                ChangeStatusAsync(id, http, outbox.DbContext, clock, ct, async (application, actor, now) =>
                 {
                     application.Approve(actor, request?.Comment, now);
-                    return Task.CompletedTask;
-                }))
+                    await outbox.PublishAsync(new ApplicationApproved(application.Id, application.Number, application.ClientId, application.OwnerUnitId, now));
+                }, save: outbox.SaveChangesAndFlushMessagesAsync))
             .RequireAuthorization(Policies.DealManager);
 
         group.MapPost("/{id:long}/reject", (long id, StatusActionRequest? request, HttpRequest http, OriginationDbContext db, TimeProvider clock, CancellationToken ct) =>
@@ -328,7 +333,8 @@ internal static class ApplicationEndpoints
     }
 
     private static async Task<IResult> ChangeStatusAsync(
-        long id, HttpRequest http, OriginationDbContext db, TimeProvider clock, CancellationToken ct, Func<Application, Actor, DateTimeOffset, Task> change)
+        long id, HttpRequest http, OriginationDbContext db, TimeProvider clock, CancellationToken ct, Func<Application, Actor, DateTimeOffset, Task> change,
+        Func<CancellationToken, Task>? save = null)
     {
         var application = await db.Applications.SingleOrDefaultAsync(a => a.Id == id, ct);
         if (application is null)
@@ -342,7 +348,7 @@ internal static class ApplicationEndpoints
         }
 
         await change(application, Author(http.HttpContext.User), clock.GetUtcNow());
-        await db.SaveChangesAsync(ct);
+        await (save ?? (token => db.SaveChangesAsync(token)))(ct);
         return TypedResults.Ok(await ToDtoAsync(db, application, http.HttpContext.Response, ct));
     }
 

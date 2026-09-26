@@ -147,8 +147,9 @@ public sealed class Application : IUnitScoped
     public void Withdraw(Actor actor, string? reason, DateTimeOffset now) => Move(
         ApplicationStatus.Withdrawn, [ApplicationStatus.Draft, ApplicationStatus.UnderReview, ApplicationStatus.Approved], actor, reason, now);
 
-    /// <summary>APP-5, CTR-1: a contract was concluded from the approved application (day 8).</summary>
-    public void MarkContracted(Actor actor, DateTimeOffset now) => Move(ApplicationStatus.Contracted, [ApplicationStatus.Approved], actor, null, now);
+    /// <summary>APP-5, CTR-1: a contract was concluded from the approved application.</summary>
+    public void MarkContracted(Actor actor, string? comment, DateTimeOffset now) =>
+        Move(ApplicationStatus.Contracted, [ApplicationStatus.Approved], actor, comment, now);
 
     public static string Describe(ApplicationStatus status) => status switch
     {

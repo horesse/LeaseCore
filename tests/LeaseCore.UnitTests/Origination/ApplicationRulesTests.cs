@@ -19,11 +19,14 @@ public sealed class ApplicationRulesTests
             new FormSectionRule(ApplicationSection.Files, false),
         ],
         [new ExtraFieldRule("purpose", true)],
-        new ScheduleSettings(20, 0, [.. Enumerable.Repeat(1m, 12)]));
+        new ScheduleSettings(20, 0, [.. Enumerable.Repeat(1m, 12)]),
+        new ContractSettings(ContractNumberMask.Default, 0, "PenaltiesOverdueCurrent", 0.1m),
+        new DateOnly(2020, 1, 1),
+        null);
 
-    private static readonly PartySummary Client = new(1, PartyType.Organization, "Альфа Агро", "191234567", true, false, false);
-    private static readonly PartySummary Supplier = new(2, PartyType.Organization, "Сигма Техника", "191234568", false, true, false);
-    private static readonly PartySummary Guarantor = new(3, PartyType.Organization, "Омега Холдинг", "191234569", true, false, false);
+    private static readonly PartySummary Client = new(1, PartyType.Organization, "Альфа Агро", "191234567", true, false, false, ClientComplianceStatus.Approved);
+    private static readonly PartySummary Supplier = new(2, PartyType.Organization, "Сигма Техника", "191234568", false, true, false, ClientComplianceStatus.NotChecked);
+    private static readonly PartySummary Guarantor = new(3, PartyType.Organization, "Омега Холдинг", "191234569", true, false, false, ClientComplianceStatus.NotChecked);
 
     private static readonly ApplicationDocument Complete = new(
         new ClientRef(1),

@@ -171,6 +171,8 @@ export interface ProductTerms {
     exchangeRateMarkupPercent: number;
     allocationStrategy: AllocationStrategy;
     penaltyRatePerDay: number;
+    /** CTR-2: e.g. «{ПРОДУКТ}-{ГГГГ}-{СЧЁТЧИК:6}». */
+    contractNumberMask: string;
 }
 
 export interface FormSectionSettings {
@@ -327,6 +329,7 @@ export interface PartyListItem {
     displayName: string;
     unp: string | null;
     roles: PartyRole[];
+    compliance: ComplianceStatus;
     ownerUnitId: number;
 }
 
@@ -383,7 +386,24 @@ export interface Party {
     contacts: Contact[];
     addresses: Address[];
     bankAccounts: BankAccount[];
+    compliance: ComplianceStatus;
     ownerUnitId: number;
+}
+
+/** PER-6: the compliance status of a client; a status of the party, not of an application. */
+export type ComplianceStatus = "NotChecked" | "Approved" | "Rejected" | "ManualReview";
+
+export interface ComplianceDecision {
+    id: number;
+    status: ComplianceStatus;
+    comment: string | null;
+    decidedAt: string;
+    decidedByName: string | null;
+}
+
+export interface Compliance {
+    status: ComplianceStatus;
+    decisions: ComplianceDecision[];
 }
 
 export interface PartyVersion {
@@ -557,4 +577,161 @@ export interface SchedulePreview {
     seasonalCoefficients: number[] | null;
     vatPercent: number;
     warnings: string[];
+}
+
+// Contracts (CTR-1, CTR-2, CTR-7). The snapshot is what the revision copied at signing (E4).
+
+export type ContractStatus = "Signed" | "Active" | "Completed" | "Terminated" | "BoughtOut";
+
+export interface ContractListItem {
+    id: number;
+    number: string;
+    signedOn: string;
+    status: ContractStatus;
+    compliance: ComplianceStatus;
+    productId: number;
+    productName: string;
+    clientId: number;
+    clientName: string;
+    applicationId: number;
+    applicationNumber: string;
+    currency: string;
+    cost: number;
+    financed: number;
+    ownerUnitId: number;
+}
+
+export interface ContractStatusChange {
+    status: ContractStatus;
+    on: string;
+    at: string;
+    by: string | null;
+    byName: string | null;
+    comment: string | null;
+}
+
+export interface RevisionSummary {
+    id: number;
+    number: number;
+    kind: "Initial";
+    signedOn: string;
+    signedAt: string;
+    effectiveFrom: string;
+    signedByName: string | null;
+}
+
+export interface PartySnapshot {
+    id: number;
+    type: PartyKind;
+    displayName: string;
+    unp: string | null;
+    person: Person | null;
+    organization: Organization | null;
+    addresses: { kind: string; countryCode: string; city: string; line: string; postalCode: string | null }[];
+    bankAccounts: { iban: string; currencyCode: string; bankBic: string }[];
+    contacts: { kind: string; value: string }[];
+    compliance: ComplianceStatus;
+}
+
+export interface PartyCard {
+    party: PartySnapshot;
+    legalFormName: string | null;
+    documentTypeName: string | null;
+}
+
+export interface CharacteristicValue {
+    code: string;
+    name: string;
+    type: string;
+    unit: string | null;
+    dictionaryCode: string | null;
+    value: unknown;
+    display: string | null;
+}
+
+export interface ItemSnapshot {
+    index: number;
+    assetTypeId: number;
+    assetTypeCode: string;
+    assetTypeName: string;
+    schemaVersionId: number;
+    schemaVersion: number;
+    cost: number;
+    supplierId: number | null;
+    characteristics: CharacteristicValue[];
+    rate: EvaluatedFormula;
+    minAdvance: EvaluatedFormula;
+    commission: EvaluatedFormula;
+}
+
+export interface RevisionSnapshot {
+    application: { id: number; number: string; date: string };
+    product: { id: number; code: string; name: string; versionId: number; versionNumber: number; validFrom: string | null; validTo: string | null };
+    client: PartyCard;
+    participants: { role: ParticipantRole; roleName: string; card: PartyCard }[];
+    suppliers: PartyCard[];
+    items: ItemSnapshot[];
+    terms: {
+        currency: string;
+        termMonths: number;
+        advancePercent: number;
+        scheduleType: ScheduleType;
+        paymentDay: number;
+        scheduleStart: string;
+        vatPercent: number;
+        buyoutPercent: number;
+        seasonalCoefficients: number[] | null;
+        exchangeRateMarkupPercent: number;
+        allocationStrategy: AllocationStrategy;
+        penaltyRatePerDay: number;
+    };
+    financed: number;
+    extra: { code: string; value: unknown }[];
+    files: { fileId: number; name: string }[];
+    dictionaries: { dictionaryCode: string; code: string; name: string | null; onDate: string }[];
+}
+
+export interface Contract {
+    id: number;
+    number: string;
+    signedOn: string;
+    status: ContractStatus;
+    version: number;
+    compliance: ComplianceStatus;
+    applicationId: number;
+    applicationNumber: string;
+    productId: number;
+    productName: string;
+    productVersionNumber: number;
+    clientId: number;
+    clientName: string;
+    currency: string;
+    cost: number;
+    financed: number;
+    termMonths: number;
+    activatedOn: string | null;
+    closedOn: string | null;
+    history: ContractStatusChange[];
+    revision: RevisionSummary;
+    snapshot: RevisionSnapshot;
+    schedule: PaymentSchedule;
+    revisions: RevisionSummary[];
+    concludedAt: string;
+    concludedByName: string | null;
+    ownerUnitId: number;
+}
+
+/** E4: what a party, dictionary or the product says today about what the revision copied. */
+export interface ContractChange {
+    path: string;
+    label: string;
+    then: string;
+    now: string;
+}
+
+export interface ConclusionPreview {
+    numberPattern: string;
+    clientName: string | null;
+    clientCompliance: ComplianceStatus | null;
+    problems: string[];
 }

@@ -39,6 +39,9 @@ public sealed class Party : IUnitScoped
 
     public List<BankAccount> BankAccounts { get; private set; } = [];
 
+    /// <summary>PER-6: the latest compliance decision; its history is the list of <see cref="ComplianceDecision"/>.</summary>
+    public ComplianceStatus Compliance { get; private set; } = ComplianceStatus.NotChecked;
+
     public long OwnerUnitId { get; private set; }
 
     public LTree OwnerUnitPath { get; private set; }
@@ -88,6 +91,31 @@ public sealed class Party : IUnitScoped
 
     public bool HasRole(PartyRoleKind kind) => Roles.Any(r => r.Kind == kind);
 
+    /// <summary>
+    /// PER-6: a compliance officer's decision on a client. The status becomes the party's current one; the returned
+    /// decision is its history entry. A rejection or a manual review needs a reason.
+    /// </summary>
+    public ComplianceDecision DecideCompliance(ComplianceStatus status, string? comment, string? by, string? byName, DateTimeOffset at)
+    {
+        if (!HasRole(PartyRoleKind.Client))
+        {
+            throw new DomainException("Комплаенс-проверку проходит клиент: у лица нет роли «Клиент».");
+        }
+
+        if (status == ComplianceStatus.NotChecked)
+        {
+            throw new DomainException("Решение: одобрен, отклонён или на ручной проверке.");
+        }
+
+        var reason = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
+        if (reason is null && status != ComplianceStatus.Approved)
+        {
+            throw new DomainException("Укажите причину: без неё решение не сохраняется.");
+        }
+
+        Compliance = status;
+        return ComplianceDecision.Create(Id, status, reason, by, byName, at);
+    }
 
     private static Party Create(
         PartyKind kind, string? unp, PersonDetails? person, OrganizationDetails? organization, long ownerUnitId, LTree ownerUnitPath)

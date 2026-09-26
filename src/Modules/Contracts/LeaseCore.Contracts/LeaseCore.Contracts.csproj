@@ -3,7 +3,20 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="WolverineFx" />
+    <PackageReference Include="WolverineFx.EntityFrameworkCore" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\..\LeaseCore.Infrastructure\LeaseCore.Infrastructure.csproj" />
     <ProjectReference Include="..\LeaseCore.Contracts.Contracts\LeaseCore.Contracts.Contracts.csproj" />
+    <ProjectReference Include="..\..\Catalog\LeaseCore.Catalog.Contracts\LeaseCore.Catalog.Contracts.csproj" />
+    <ProjectReference Include="..\..\Origination\LeaseCore.Origination.Contracts\LeaseCore.Origination.Contracts.csproj" />
+    <ProjectReference Include="..\..\Parties\LeaseCore.Parties.Contracts\LeaseCore.Parties.Contracts.csproj" />
+    <ProjectReference Include="..\..\Products\LeaseCore.Products.Contracts\LeaseCore.Products.Contracts.csproj" />
+    <ProjectReference Include="..\..\Reference\LeaseCore.Reference.Contracts\LeaseCore.Reference.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LeaseCore.UnitTests" />
   </ItemGroup>
 </Project>

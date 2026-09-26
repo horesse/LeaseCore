@@ -127,6 +127,11 @@ public static class ProductCheck
             problems.Add("terms.vatPercent", "Ставка НДС: от 0 до 100%.");
         }
 
+        foreach (var error in ContractNumberMask.Validate(terms.ContractNumberMask))
+        {
+            problems.Add("terms.contractNumberMask", error);
+        }
+
         CheckRange("terms.termMonths", terms.TermMonths, 1, 600, problems);
         if (terms.TermMonths.Min != decimal.Truncate(terms.TermMonths.Min) || terms.TermMonths.Max != decimal.Truncate(terms.TermMonths.Max))
         {
