@@ -34,7 +34,13 @@ var rustfs = builder.AddContainer("rustfs", "rustfs/rustfs", "1.0.0")
 // the realm in deploy/keycloak is the source of truth (fixed user ids that seeded employees refer to)
 // and is imported fresh on every start. The login page is the Keycloakify theme from src/LeaseCore.KeycloakTheme
 // (built with the AppHost); the realm selects it with "loginTheme": "leasecore".
+// Plain HTTP on every machine: with a trusted ASP.NET Core dev certificate (the usual Windows setup) Aspire otherwise
+// moves port 8080 to HTTPS, and the SPA's authority http://localhost:8080 (public/config.json) stops answering, which
+// the browser reports as a CORS error.
+#pragma warning disable ASPIRECERTIFICATES001 // Experimental, but the only way to opt one container out of the dev certificate.
 var keycloak = builder.AddKeycloak("keycloak", 8080)
+    .WithoutHttpsCertificate()
+#pragma warning restore ASPIRECERTIFICATES001
     .WithRealmImport("../../deploy/keycloak")
     .WithBindMount(
         "../LeaseCore.KeycloakTheme/dist_keycloak/leasecore-keycloak-theme.jar",
