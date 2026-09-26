@@ -1,5 +1,6 @@
 using LeaseCore.Catalog.Contracts;
 using LeaseCore.Formulas;
+using LeaseCore.Products.Contracts;
 using LeaseCore.Products.Domain;
 
 namespace LeaseCore.Products.Formulas;
@@ -105,6 +106,25 @@ public static class ProductCheck
         if (terms.ScheduleTypes.Count == 0)
         {
             problems.Add("terms.scheduleTypes", "Выберите хотя бы один тип графика.");
+        }
+
+        if (terms.SeasonalCoefficients.Count != 12 || terms.SeasonalCoefficients.Any(c => c is < 0 or > 100))
+        {
+            problems.Add("terms.seasonalCoefficients", "Сезонные коэффициенты: 12 значений, по одному на месяц, от 0 до 100.");
+        }
+        else if (terms.ScheduleTypes.Contains(ScheduleType.Seasonal) && terms.SeasonalCoefficients.Sum() <= 0)
+        {
+            problems.Add("terms.seasonalCoefficients", "Хотя бы один сезонный коэффициент должен быть больше нуля.");
+        }
+
+        if (terms.BuyoutPercent < 0 || terms.BuyoutPercent + terms.AdvancePercent.Max > 100)
+        {
+            problems.Add("terms.buyoutPercent", "Выкупная стоимость: от 0%, вместе с наибольшим авансом не больше 100%.");
+        }
+
+        if (terms.VatPercent is < 0 or > 100)
+        {
+            problems.Add("terms.vatPercent", "Ставка НДС: от 0 до 100%.");
         }
 
         CheckRange("terms.termMonths", terms.TermMonths, 1, 600, problems);

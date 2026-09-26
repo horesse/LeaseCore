@@ -12,7 +12,7 @@ namespace LeaseCore.Api.IntegrationTests;
 
 /// <summary>
 /// E1 and E2 as they leave the catalog: «Трактор» with «Возраст» and «Цвет» (required, from a dictionary), a product
-/// «age &gt; 5 → advance ≥ 30%» published in 2020; a client, a supplier and a guarantor in Минск-1.
+/// «age &gt; 5 → advance ≥ 30%» with a seasonal schedule and a 1% buyout, published in 2020; a client, a supplier and a guarantor in Минск-1.
 /// </summary>
 internal sealed record ApplicationCatalog(
     long ProductId,
@@ -56,6 +56,8 @@ internal sealed record ApplicationCatalog(
             AssetTypeIds = [type.Id],
             Currencies = ["EUR"],
             ScheduleTypes = [ScheduleType.Seasonal],
+            SeasonalCoefficients = [0.5m, 0.5m, 1, 1, 1, 1, 1, 1, 2, 2, 2, 0.5m],
+            BuyoutPercent = 1,
             AdvancePercent = new NumberRange(10, 50),
             Rate = Pricing.Fixed(12),
         };

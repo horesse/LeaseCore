@@ -63,6 +63,15 @@ public sealed record ProductTerms
 
     public IReadOnlyList<ScheduleType> ScheduleTypes { get; init; } = [ScheduleType.Annuity];
 
+    /// <summary>SCH-1: weights of cost reimbursement by month, January to December, for the seasonal schedule.</summary>
+    public IReadOnlyList<decimal> SeasonalCoefficients { get; init; } = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+
+    /// <summary>SCH-2: buyout value, percent of the item cost, paid with the last lease payment.</summary>
+    public decimal BuyoutPercent { get; init; }
+
+    /// <summary>SCH-2: VAT on the schedule lines, percent (20 is the standard rate in Belarus).</summary>
+    public decimal VatPercent { get; init; } = 20;
+
     /// <summary>PAY-3: a payment in another currency is converted at the NBRB rate on the payment date ± this percent.</summary>
     public decimal ExchangeRateMarkupPercent { get; init; }
 

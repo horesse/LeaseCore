@@ -1,3 +1,4 @@
+using LeaseCore.Contracts.Contracts;
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.Origination.Checking;
 using LeaseCore.Origination.Domain;
@@ -79,3 +80,16 @@ public sealed record ApplicationCheckDto(IReadOnlyDictionary<string, string[]> E
 {
     public static ApplicationCheckDto From(ApplicationCheck check) => new(check.Errors, check.Terms);
 }
+
+/// <summary>APP-6: the preliminary schedule of an application. Nothing of it is stored.</summary>
+/// <param name="StartDate">The schedule starts today: the advance is due on it.</param>
+/// <param name="Rates">Annual rate of each item, as the product computed it (FRM-6).</param>
+/// <param name="SeasonalCoefficients">The product's coefficients, January to December, for a seasonal schedule.</param>
+/// <param name="Warnings">What would stop the application at submission (APP-4); the schedule is built anyway.</param>
+public sealed record SchedulePreviewDto(
+    DateOnly StartDate,
+    PaymentSchedule Schedule,
+    IReadOnlyList<decimal> Rates,
+    IReadOnlyList<decimal>? SeasonalCoefficients,
+    decimal VatPercent,
+    IReadOnlyList<string> Warnings);

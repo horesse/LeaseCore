@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, get, post, upload } from "@/api/client";
-import type { Application, ApplicationCheck, ApplicationDocument, ApplicationFile, ApplicationListItem, ApplicationStatus, FileKind, Paged, ParticipantRole } from "@/api/types";
+import type { Application, ApplicationCheck, ApplicationDocument, ApplicationFile, ApplicationListItem, ApplicationStatus, FileKind, Paged, ParticipantRole, SchedulePreview } from "@/api/types";
 import { PAGE_SIZE } from "@/components/common/pagination";
 
 export const statusLabels: Record<ApplicationStatus, string> = {
@@ -51,6 +51,13 @@ export function useApplicationCheck(id: number, version: number | undefined) {
         queryFn: () => post<ApplicationCheck>(`/api/applications/${id}/check`),
         enabled: version !== undefined,
         staleTime: Infinity,
+    });
+}
+
+/** APP-6: the schedule of the form as it is on the screen, saved or not. */
+export function useSchedulePreview(id: number) {
+    return useMutation({
+        mutationFn: (document: ApplicationDocument) => post<SchedulePreview>(`/api/applications/${id}/schedule`, { document }),
     });
 }
 

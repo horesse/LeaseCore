@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
+using LeaseCore.Contracts.Contracts;
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Origination.Checking;
@@ -129,6 +130,54 @@ internal static class ApplicationEndpoints
             {
                 var application = await db.Applications.AsNoTracking().SingleOrDefaultAsync(a => a.Id == id, ct);
                 return application is null ? TypedResults.NotFound() : TypedResults.Ok(ApplicationCheckDto.From(await review.CheckAsync(application, ct)));
+            })
+            .RequireAuthorization(Policies.Staff);
+
+        // APP-6: the schedule of the form as it is on the screen, saved or not; nothing is stored.
+        group.MapPost("/{id:long}/schedule", async Task<Results<Ok<SchedulePreviewDto>, NotFound>> (
+                long id, SaveApplicationRequest request, OriginationDbContext db, IMessageBus bus, UnitScope scope, TimeProvider clock,
+                CancellationToken ct) =>
+            {
+                var application = await db.Applications.AsNoTracking().SingleOrDefaultAsync(a => a.Id == id, ct);
+                if (application is null)
+                {
+                    return TypedResults.NotFound();
+                }
+
+                var document = request.Document ?? ApplicationDocument.Empty;
+                var errors = new FieldErrors();
+                SchedulePreview.CheckInputs(document, errors);
+                PartySummary? client = null;
+                if (document.Client?.PartyId is { } clientId)
+                {
+                    var (unitId, unitPath) = scope.RequireUnit();
+                    var parties = await bus.InvokeAsync<PartySummaries>(new GetPartySummaries([clientId], unitId, unitPath.ToString()), ct);
+                    client = parties.Parties.SingleOrDefault();
+                    if (client is null)
+                    {
+                        errors.Add("client.partyId", "Лицо не найдено или недоступно.");
+                    }
+                }
+
+                var terms = errors.Count == 0 ? ApplicationRules.ToProductTerms(document, application.Date, client) : null;
+                if (terms is null)
+                {
+                    throw new DomainValidationException("График не построить: заполните клиента, условия и стоимость предметов.", errors.ToDictionary());
+                }
+
+                var evaluation = await bus.InvokeAsync<ProductTermsEvaluation>(new EvaluateProductTerms(application.ProductVersionId, terms), ct);
+                var product = await bus.InvokeAsync<ProductVersionSummary>(new GetProductVersionSummary(application.ProductVersionId), ct);
+                var start = Today(clock);
+                var query = SchedulePreview.ToRequest(document, evaluation, product.Schedule, start, errors)
+                    ?? throw new DomainValidationException("График не построить: продукт не рассчитал ставку.", errors.ToDictionary());
+                var schedule = await bus.InvokeAsync<PaymentSchedule>(query, ct);
+                return TypedResults.Ok(new SchedulePreviewDto(
+                    start,
+                    schedule,
+                    query.Items.Select(i => i.AnnualRatePercent).ToList(),
+                    query.Type == ScheduleType.Seasonal ? product.Schedule.SeasonalCoefficients : null,
+                    product.Schedule.VatPercent,
+                    SchedulePreview.Warnings(evaluation)));
             })
             .RequireAuthorization(Policies.Staff);
 
