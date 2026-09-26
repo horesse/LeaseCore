@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Download, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, download } from "@/api/client";
-import type { Application, ApplicationDocument, ApplicationFile, FormSchema, FormSchemaSection, ParticipantRole, PartyKind } from "@/api/types";
+import type { Application, ApplicationDocument, ApplicationFile, FormSchema, FormSchemaSection, ParticipantRole, PartyKind, SchedulePreview } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -19,7 +19,8 @@ import { cn } from "@/lib/utils";
 import { Roles, useSession } from "@/lib/session";
 import { useFormSchema } from "@/features/products/api";
 import { StatusBadge } from "./applications-page";
-import { fileKindLabels, fileLimits, statusLabels, useApplication, useApplicationCheck, useApplicationMutations } from "./api";
+import { fileKindLabels, fileLimits, statusLabels, useApplication, useApplicationCheck, useApplicationMutations, useSchedulePreview } from "./api";
+import { SchedulePreviewSection } from "./schedule-preview";
 
 type Json = Record<string, unknown>;
 type Errors = Record<string, string[]>;
@@ -134,6 +135,23 @@ function ApplicationEditor({ application }: { application: Application }) {
             setActionError(e);
             setDialog(null);
         }
+    };
+
+    // APP-6: the schedule of the form as it is on the screen; «stale» once the form changes after the calculation.
+    const scheduleQuery = useSchedulePreview(application.id);
+    const [preview, setPreview] = React.useState<{ data: SchedulePreview; basis: string } | null>(null);
+    const [scheduleError, setScheduleError] = React.useState<unknown>(null);
+    const showSchedule = async () => {
+        setScheduleError(null);
+        const basis = JSON.stringify(value);
+        try {
+            const data = await scheduleQuery.mutateAsync(value as ApplicationDocument);
+            setPreview({ data, basis });
+        } catch (e) {
+            setPreview(null);
+            setScheduleError(e);
+        }
+        requestAnimationFrame(() => document.getElementById("schedule-preview")?.scrollIntoView({ block: "start", behavior: "smooth" }));
     };
 
     const reload = async () => {
@@ -255,13 +273,34 @@ function ApplicationEditor({ application }: { application: Application }) {
                     ) : (
                         <SchemaForm schema={schema.data} value={value} onChange={setValue} errors={errors ?? undefined} disabled={!editable} extensions={extensions} />
                     )}
+                    {scheduleError !== null && schema.data && (
+                        <ScheduleErrors id="schedule-preview" error={scheduleError} schema={schema.data} value={value} onClose={() => setScheduleError(null)} />
+                    )}
                 </div>
 
                 <aside className="flex w-[280px] shrink-0 flex-col gap-3 self-start">
-                    <Estimate value={value} terms={check.data?.terms ?? null} dirty={dirty} />
+                    <Estimate
+                        value={value}
+                        terms={check.data?.terms ?? null}
+                        dirty={dirty}
+                        calculating={scheduleQuery.isPending}
+                        onShowSchedule={() => void showSchedule()}
+                    />
                     <History application={application} />
                 </aside>
             </div>
+
+            {preview && (
+                <div className="px-8 pb-6">
+                    <SchedulePreviewSection
+                        preview={preview.data}
+                        stale={JSON.stringify(value) !== preview.basis}
+                        busy={scheduleQuery.isPending}
+                        onRefresh={() => void showSchedule()}
+                        onClose={() => setPreview(null)}
+                    />
+                </div>
+            )}
 
             <div className="sticky bottom-0 flex h-16 shrink-0 items-center gap-2 border-t bg-background px-8">
                 <span className="text-[13px] text-muted-foreground" data-testid="save-state">
@@ -363,7 +402,19 @@ function Stepper({ application }: { application: Application }) {
 }
 
 /** The summary beside the form: sums from the entered values, the rate from the product (FRM-6). Nothing is saved. */
-function Estimate({ value, terms, dirty }: { value: FormValue; terms: { rate: { value: number | null }; minAdvance: { value: number | null } }[] | null; dirty: boolean }) {
+function Estimate({
+    value,
+    terms,
+    dirty,
+    calculating,
+    onShowSchedule,
+}: {
+    value: FormValue;
+    terms: { rate: { value: number | null }; minAdvance: { value: number | null } }[] | null;
+    dirty: boolean;
+    calculating: boolean;
+    onShowSchedule: () => void;
+}) {
     const items = (value.items as Json[] | undefined) ?? [];
     const cost = items.reduce((sum, i) => sum + (typeof i.cost === "number" ? i.cost : 0), 0);
     const termsValue = (value.terms as Json | undefined) ?? {};
@@ -386,10 +437,54 @@ function Estimate({ value, terms, dirty }: { value: FormValue; terms: { rate: { 
             {row("Финансирование", advance === null || cost === 0 ? EMPTY : formatMoney(cost - advance))}
             {row("Ставка по продукту", rates.length === 0 ? EMPTY : rates.map((r) => `${formatNumber(r)} %`).join(", "))}
             {minAdvance > 0 && row("Минимальный аванс", `${formatNumber(minAdvance)} %`)}
+            <Button variant="outline" size="sm" className="mt-1" disabled={calculating} onClick={onShowSchedule}>
+                {calculating ? "Считаю…" : "Показать график"}
+            </Button>
             <span className="text-xs text-muted-foreground">
-                {dirty ? "Ставка пересчитается после сохранения." : "Расчёт не сохраняется. Ставка считается по версии продукта заявления."}
+                {dirty
+                    ? "Ставка в панели пересчитается после сохранения, график считается по форме как есть."
+                    : "Расчёт не сохраняется, график строится при заключении договора."}
             </span>
         </section>
+    );
+}
+
+/** APP-6: why the schedule could not be built, with links to the fields like the submission errors (APP-4). */
+function ScheduleErrors({ id, error, schema, value, onClose }: { id: string; error: unknown; schema: FormSchema; value: FormValue; onClose: () => void }) {
+    const fields = error instanceof ApiError && error.status === 422 ? error.problem.errors : undefined;
+    if (!fields) {
+        return (
+            <div id={id} className="scroll-mt-4">
+                <ErrorBanner error={error} />
+            </div>
+        );
+    }
+    return (
+        <div id={id} role="alert" className="flex scroll-mt-4 gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-800">
+            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <div className="flex grow flex-col gap-1.5 text-[13px]">
+                <span className="text-sm font-medium">{(error as ApiError).summary}</span>
+                {Object.entries(fields).flatMap(([path, messages]) => {
+                    const place = describePath(path, schema, value);
+                    return messages.map((message) => (
+                        <a
+                            key={`${path}-${message}`}
+                            href={`#${place.target}`}
+                            className="underline"
+                            onClick={(e) => {
+                                e.preventDefault();
+                                focusTarget(place.target);
+                            }}
+                        >
+                            {place.label}: {message}
+                        </a>
+                    ));
+                })}
+            </div>
+            <Button variant="ghost" size="icon" aria-label="Скрыть" onClick={onClose}>
+                <X />
+            </Button>
+        </div>
     );
 }
 

@@ -80,6 +80,7 @@ public enum ApplicationSection
 public sealed record GetProductVersionSummary(long ProductVersionId);
 
 /// <param name="Sections">Enabled sections only; <c>Required</c> on a list section means at least one entry.</param>
+/// <param name="Schedule">What the payment schedule takes from the product (SCH-1, SCH-2).</param>
 public sealed record ProductVersionSummary(
     long ProductId,
     string ProductCode,
@@ -90,7 +91,11 @@ public sealed record ProductVersionSummary(
     IReadOnlyList<ClientType> ClientTypes,
     IReadOnlyList<long> AssetTypeIds,
     IReadOnlyList<FormSectionRule> Sections,
-    IReadOnlyList<ExtraFieldRule> ExtraFields);
+    IReadOnlyList<ExtraFieldRule> ExtraFields,
+    ScheduleSettings Schedule);
+
+/// <param name="SeasonalCoefficients">Weights of cost reimbursement by month, January to December.</param>
+public sealed record ScheduleSettings(decimal VatPercent, decimal BuyoutPercent, IReadOnlyList<decimal> SeasonalCoefficients);
 
 public sealed record FormSectionRule(ApplicationSection Section, bool Required);
 

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 using LeaseCore.Catalog.Domain;
+using LeaseCore.Contracts.Contracts;
 using LeaseCore.Catalog.Endpoints;
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.Origination.Domain;
@@ -94,6 +95,52 @@ public sealed class ApplicationsTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.NotFound, (await gomel.GetAsync($"/api/applications/{created.Id}", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await gomel.GetAsync($"/api/applications/{created.Id}/files/{file.Id}", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Empty((await gomel.GetJson<LeaseCore.Origination.Endpoints.PagedResult<ApplicationListItem>>($"/api/applications?number={created.Number}")).Items);
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await gomel.PostJson($"/api/applications/{created.Id}/schedule", new SaveApplicationRequest(Document(setup, advance: 30, (1, "green"))))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Preliminary_schedule_is_built_from_the_unsaved_form_and_nothing_is_stored()
+    {
+        var setup = await ApplicationCatalog.ArrangeAsync(api);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(setup.ProductId, null)).Read<ApplicationDto>();
+
+        // APP-6: two tractors for 85 000 EUR, a 20% advance that the rule for old machinery does not allow.
+        var preview = await manager.PostJson(
+            $"/api/applications/{created.Id}/schedule", new SaveApplicationRequest(Document(setup, advance: 20, (1, "green"), (7, "green")))).Read<SchedulePreviewDto>();
+        var schedule = preview.Schedule;
+        var lease = schedule.Lines.Where(l => l.Kind == ScheduleLineKind.Lease).ToList();
+        var current = await manager.GetJson<ApplicationDto>($"/api/applications/{created.Id}");
+
+        Assert.Equal((170_000m, 34_000m, 136_000m, 1_700m), (schedule.Cost, schedule.Advance, schedule.Financed, schedule.Buyout));
+        Assert.Equal(schedule.Financed, schedule.Totals.Principal);
+        Assert.Equal(36, lease.Count);
+        Assert.All(lease, l => Assert.Equal(15, l.PlannedDate.Day));
+        Assert.All(schedule.Lines, l => Assert.True(l.Date.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday), $"{l.Date} is a weekend"));
+        Assert.Equal([12m, 12m], preview.Rates);
+        Assert.Equal(12, preview.SeasonalCoefficients!.Count);
+        Assert.Contains("Для техники старше 5 лет аванс не меньше 30%.", preview.Warnings);
+        Assert.Equal(created.Version, current.Version);
+        Assert.Empty(current.Document.ItemList);
+    }
+
+    [Fact]
+    public async Task Preliminary_schedule_names_the_fields_it_lacks()
+    {
+        var setup = await ApplicationCatalog.ArrangeAsync(api);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(setup.ProductId, null)).Read<ApplicationDto>();
+
+        var response = await manager.PostJson(
+            $"/api/applications/{created.Id}/schedule", new SaveApplicationRequest(Document(setup, advance: 30, (1, "green")) with { Terms = null }));
+        var problem = await response.Content.ReadFromJsonAsync<JsonObject>(TestJson.Options, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal(
+            ["terms.advancePercent", "terms.currency", "terms.scheduleType", "terms.termMonths"],
+            problem!["errors"]!.AsObject().Select(e => e.Key).Order());
     }
 
     [Fact]

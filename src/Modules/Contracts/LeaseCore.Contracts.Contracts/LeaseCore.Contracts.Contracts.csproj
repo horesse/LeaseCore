@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\..\..\LeaseCore.SharedKernel\LeaseCore.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\Products\LeaseCore.Products.Contracts\LeaseCore.Products.Contracts.csproj" />
   </ItemGroup>
 </Project>

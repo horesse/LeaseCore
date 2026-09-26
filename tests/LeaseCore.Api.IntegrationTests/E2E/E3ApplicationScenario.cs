@@ -7,8 +7,8 @@ namespace LeaseCore.Api.IntegrationTests.E2E;
 
 /// <summary>
 /// The application half of acceptance scenario E3 in the browser: the manager fills an application for two tractors
-/// with a partner supplier and a guarantor, attaches a file, meets the errors of the full check on submit, fixes them
-/// and the application is approved. Compliance, the contract and its docx come with their days.
+/// with a partner supplier and a guarantor, attaches a file, looks at the preliminary schedule (APP-6), meets the
+/// errors of the full check on submit, fixes them and the application is approved. Compliance, the contract and its docx come with their days.
 /// </summary>
 public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browser)
 {
@@ -50,6 +50,15 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
 
         // Черновик сохраняется неполным.
         await page.GetByRole(AriaRole.Button, new() { Name = "Сохранить", Exact = true }).ClickAsync();
+        await Expect(page.GetByTestId("save-state")).ToContainTextAsync("Сохранено");
+
+        // APP-6: предварительный график по форме, без сохранения. Возмещение равно финансированию 170 000 − 20%.
+        await page.GetByRole(AriaRole.Button, new() { Name = "Показать график" }).ClickAsync();
+        var schedule = page.GetByRole(AriaRole.Region, new() { Name = "Предварительный график" });
+        await Expect(schedule).ToContainTextAsync("Предварительный график, EUR");
+        await Expect(schedule.GetByTestId("schedule-total-principal")).ToHaveTextAsync("136 000,00");
+        await Expect(schedule).ToContainTextAsync("Для техники старше 5 лет аванс не меньше 30%.");
+        await Expect(schedule.GetByRole(AriaRole.Table, new() { Name = "Строки графика" }).GetByRole(AriaRole.Row)).ToHaveCountAsync(14);
         await Expect(page.GetByTestId("save-state")).ToContainTextAsync("Сохранено");
 
         // Полная проверка при передаче: ошибки по полям второго трактора и правилу продукта.

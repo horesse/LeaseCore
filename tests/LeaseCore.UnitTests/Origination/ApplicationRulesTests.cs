@@ -18,7 +18,8 @@ public sealed class ApplicationRulesTests
             new FormSectionRule(ApplicationSection.Participants, true),
             new FormSectionRule(ApplicationSection.Files, false),
         ],
-        [new ExtraFieldRule("purpose", true)]);
+        [new ExtraFieldRule("purpose", true)],
+        new ScheduleSettings(20, 0, [.. Enumerable.Repeat(1m, 12)]));
 
     private static readonly PartySummary Client = new(1, PartyType.Organization, "Альфа Агро", "191234567", true, false, false);
     private static readonly PartySummary Supplier = new(2, PartyType.Organization, "Сигма Техника", "191234568", false, true, false);

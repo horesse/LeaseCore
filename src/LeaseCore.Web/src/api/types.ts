@@ -165,6 +165,9 @@ export interface ProductTerms {
     advance: Pricing;
     commission: Pricing;
     scheduleTypes: ScheduleType[];
+    seasonalCoefficients: number[];
+    buyoutPercent: number;
+    vatPercent: number;
     exchangeRateMarkupPercent: number;
     allocationStrategy: AllocationStrategy;
     penaltyRatePerDay: number;
@@ -517,4 +520,41 @@ export interface ItemTerms {
 export interface ApplicationCheck {
     errors: Record<string, string[]>;
     terms: ItemTerms[] | null;
+}
+
+export type ScheduleLineKind = "Advance" | "Lease" | "Buyout";
+
+/** SCH-2: one line of a payment schedule. */
+export interface ScheduleLine {
+    number: number;
+    kind: ScheduleLineKind;
+    date: string;
+    plannedDate: string;
+    principal: number;
+    income: number;
+    vat: number;
+    total: number;
+    balance: number;
+}
+
+export interface PaymentSchedule {
+    currency: string;
+    type: ScheduleType;
+    cost: number;
+    advance: number;
+    financed: number;
+    buyout: number;
+    lines: ScheduleLine[];
+    totals: { principal: number; income: number; vat: number; total: number };
+    roundingAdjustment: number;
+}
+
+/** APP-6: the preliminary schedule of an application; nothing is stored. */
+export interface SchedulePreview {
+    startDate: string;
+    schedule: PaymentSchedule;
+    rates: number[];
+    seasonalCoefficients: number[] | null;
+    vatPercent: number;
+    warnings: string[];
 }

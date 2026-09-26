@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\Catalog\LeaseCore.Catalog.Contracts\LeaseCore.Catalog.Contracts.csproj" />
     <ProjectReference Include="..\..\Parties\LeaseCore.Parties.Contracts\LeaseCore.Parties.Contracts.csproj" />
     <ProjectReference Include="..\..\Products\LeaseCore.Products.Contracts\LeaseCore.Products.Contracts.csproj" />
+    <ProjectReference Include="..\..\Contracts\LeaseCore.Contracts.Contracts\LeaseCore.Contracts.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="LeaseCore.UnitTests" />

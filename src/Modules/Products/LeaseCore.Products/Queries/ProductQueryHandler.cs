@@ -44,7 +44,8 @@ public static class ProductQueryHandler
                 .ToList(),
             version.Form.Sections.Any(s => s.Section == FormSection.Extra && s.Enabled)
                 ? version.Form.ExtraFields.OrderBy(f => f.Order).Select(f => new ExtraFieldRule(f.Code, f.Required)).ToList()
-                : []);
+                : [],
+            new ScheduleSettings(version.Terms.VatPercent, version.Terms.BuyoutPercent, version.Terms.SeasonalCoefficients));
     }
 
     /// <summary>FRM-6: rate, minimum advance, commission and eligibility of application terms.</summary>

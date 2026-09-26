@@ -38,6 +38,8 @@ function Row({ label, children, error }: { label: string; children: React.ReactN
     );
 }
 
+const monthNames = ["Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"];
+
 function toggle<T>(list: T[], item: T, on: boolean): T[] {
     return on ? [...list.filter((x) => x !== item), item] : list.filter((x) => x !== item);
 }
@@ -191,6 +193,36 @@ export function ParamsTab({ value, onChange, readOnly, problems, previous }: Edi
                                 {scheduleTypeLabels[t]}
                             </label>
                         ))}
+                    </div>
+                </Row>
+                {terms.scheduleTypes.includes("Seasonal") && (
+                    <Row label="Сезонные коэффициенты" error={problems["terms.seasonalCoefficients"]}>
+                        <div className="grid grid-cols-12 gap-1.5">
+                            {monthNames.map((month, i) => (
+                                <label key={month} className="flex flex-col gap-1 text-center text-xs text-muted-foreground">
+                                    {month}
+                                    <NumberInput
+                                        aria-label={`Коэффициент, ${month}`}
+                                        className="px-1.5 text-center"
+                                        value={terms.seasonalCoefficients[i] ?? 1}
+                                        onValueChange={(v) => set({ seasonalCoefficients: terms.seasonalCoefficients.map((c, j) => (j === i ? (v ?? 0) : c)) })}
+                                    />
+                                </label>
+                            ))}
+                        </div>
+                        <p className="text-xs text-muted-foreground">Доля возмещения стоимости в месяце относительно других: 0 — без возмещения, 2 — вдвое больше.</p>
+                    </Row>
+                )}
+                <Row label="Выкупная стоимость" error={problems["terms.buyoutPercent"]}>
+                    <div className="flex items-center gap-2">
+                        <NumberInput aria-label="Выкупная стоимость, %" className="w-24" value={terms.buyoutPercent} onValueChange={(v) => set({ buyoutPercent: v ?? 0 })} />
+                        <span className="text-sm text-muted-foreground">% стоимости предмета, платится с последним платежом</span>
+                    </div>
+                </Row>
+                <Row label="НДС в графике" error={problems["terms.vatPercent"]}>
+                    <div className="flex items-center gap-2">
+                        <NumberInput aria-label="НДС, %" className="w-24" value={terms.vatPercent} onValueChange={(v) => set({ vatPercent: v ?? 0 })} />
+                        <span className="text-sm text-muted-foreground">% на возмещение и доход</span>
                     </div>
                 </Row>
                 <Row label="Курс для разнесения" error={problems["terms.exchangeRateMarkupPercent"]}>
