@@ -88,7 +88,7 @@ public static class RevisionSchedule
 
         // The buyout stays a share of the full cost; the calculator takes it as a share of what is left.
         var buyout = Math.Min(Round(total * terms.BuyoutPercent / 100m), remaining);
-        var first = FirstPayment(effectiveFrom, terms.PaymentDay);
+        var first = FirstPayment(effectiveFrom, terms.PaymentDay, calendar);
         var rest = ScheduleCalculator.Calculate(
             new CalculateSchedule(
                 previous.Currency,
@@ -113,17 +113,22 @@ public static class RevisionSchedule
         return previous.Lines.Where(l => l.Kind == ScheduleLineKind.Advance || l.Date < effectiveFrom).ToList();
     }
 
-    /// <summary>The first date with the payment day on or after <paramref name="from"/> (the month's last day in a short month).</summary>
-    public static DateOnly FirstPayment(DateOnly from, int paymentDay)
+    /// <summary>
+    /// The first planned date with the payment day (the month's last day in a short month) that falls due on or after
+    /// <paramref name="from"/>. A payment day on a day off just before <paramref name="from"/> is due after it, so it is
+    /// the new revision's: <see cref="Inherited"/> leaves it out, and skipping it would lose that month's payment.
+    /// </summary>
+    public static DateOnly FirstPayment(DateOnly from, int paymentDay, WorkingCalendar calendar)
     {
-        var candidate = OnDay(from.Year, from.Month, paymentDay);
-        if (candidate >= from)
+        ArgumentNullException.ThrowIfNull(calendar);
+        for (var month = from.AddMonths(-1); ; month = month.AddMonths(1))
         {
-            return candidate;
+            var candidate = OnDay(month.Year, month.Month, paymentDay);
+            if (calendar.NextWorkingDay(candidate) >= from)
+            {
+                return candidate;
+            }
         }
-
-        var next = from.AddMonths(1);
-        return OnDay(next.Year, next.Month, paymentDay);
     }
 
     private static DateOnly OnDay(int year, int month, int day) => new(year, month, Math.Min(day, DateTime.DaysInMonth(year, month)));
