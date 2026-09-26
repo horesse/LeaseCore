@@ -81,6 +81,9 @@ public sealed class E1NewAssetTypeScenario(ApiFixture api, Browser browser)
 
         await page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Создать", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0);
+
+        // The register is shared with the other tests (and the demo seed), so the new row may be past the first page.
+        await page.GetByRole(AriaRole.Searchbox, new() { Name = "Поиск" }).FillAsync(code);
         await Expect(page.GetByRole(AriaRole.Cell, new() { Name = code, Exact = true })).ToBeVisibleAsync();
     }
 }

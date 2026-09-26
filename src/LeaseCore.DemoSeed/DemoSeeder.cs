@@ -1,0 +1,263 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using LeaseCore.Billing.Payments;
+using LeaseCore.Catalog.Domain;
+using LeaseCore.Catalog.Endpoints;
+using LeaseCore.Contracts.Endpoints;
+using LeaseCore.Origination.Domain;
+using LeaseCore.Origination.Endpoints;
+using LeaseCore.Parties.Domain;
+using LeaseCore.Parties.Endpoints;
+using LeaseCore.Products.Contracts;
+using LeaseCore.Products.Domain;
+using LeaseCore.Products.Endpoints;
+using LeaseCore.Reference.Endpoints;
+
+namespace LeaseCore.DemoSeed;
+
+/// <summary>
+/// Fills an empty stand with the world of scenarios E1–E7, through the API and as the users of the scenarios: the
+/// reference data administrator builds «Спецтехника», the product owner the product «Спецтехника для агро» with its
+/// contract template, the managers of Минск-1 and Гомель-1 their clients, applications and contracts, the compliance
+/// officer checks the clients and the accountant enters payments. Nothing bypasses validation, visibility or the audit.
+/// Runs once: a stand that already has the product is left as it is.
+/// </summary>
+/// <param name="login">An API client signed in as the given user of the dev realm.</param>
+/// <param name="today">The stand's business date: contracts are signed and payments arrive on it.</param>
+public sealed class DemoSeeder(Func<string, Task<HttpClient>> login, DateOnly today, TextWriter log)
+{
+    public const string ProductCode = "agro";
+
+    /// <summary>The agent partner of the dev realm (seeded party 1001, user agent.partner).</summary>
+    public const long AgentPartnerId = 1001;
+
+    /// <summary>NBRB rate of the euro on the demo days.</summary>
+    public const decimal EurRate = 3.4512m;
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+
+    private static readonly DateOnly Opened = new(2025, 1, 1);
+
+    /// <returns><c>false</c> when the stand already had the demo data.</returns>
+    public async Task<bool> RunAsync(CancellationToken ct)
+    {
+        using var admin = await login("hq.admin");
+        var products = await GetAsync<List<ProductDto>>(admin, "/api/products", ct);
+        if (products.Any(p => p.Code == ProductCode))
+        {
+            log.WriteLine($"Продукт «{ProductCode}» уже есть: демо-данные на стенде, ничего не меняю.");
+            return false;
+        }
+
+        var (productId, catalog) = await SeedProductAsync(await SeedCatalogAsync(admin, ct), ct);
+        await SeedRatesAsync(admin, ct);
+
+        using var minsk = await login("minsk1.manager");
+        using var gomel = await login("gomel1.manager");
+        using var officer = await login("compliance");
+        using var accountant = await login("accountant");
+
+        log.WriteLine("Лица: клиенты, поставщик и поручитель в Минск-1, клиент в Гомель-1.");
+        var alfa = await PartyAsync(minsk, Organization("ООО «Альфа Агро»", "190000011", "Сидоров С. С.", PartyRoleKind.Client), ct);
+        var sigma = await PartyAsync(minsk, Organization("ООО «Сигма Техника»", "190000022", "Петров П. П.", PartyRoleKind.Partner, PartnerKind.Supplier), ct);
+        var omega = await PartyAsync(minsk, Organization("ООО «Омега Холдинг»", "190000033", "Козлов К. К.", PartyRoleKind.Client), ct);
+        var ivanov = await PartyAsync(minsk, Person("Иванов", "Иван", "Иванович", "MP1234512"), ct);
+        var gomelAgro = await PartyAsync(gomel, Organization("ОАО «Гомельагро»", "490000044", "Гомельский Г. Г.", PartyRoleKind.Client), ct);
+        foreach (var client in new[] { alfa, omega, gomelAgro })
+        {
+            await SendAsync(officer.PostAsJsonAsync($"/api/parties/{client.Id}/compliance", new DecideComplianceRequest(ComplianceStatus.Approved, "Проверка по спискам пройдена"), Json, ct), ct);
+        }
+
+        log.WriteLine("Заявления: черновик, на рассмотрении и два одобренных.");
+        var tractors = new[] { Tractor(catalog, 85_000, 1, "green", sigma.Id), Tractor(catalog, 85_000, 7, "red", sigma.Id) };
+        var alfaApplication = await ApproveAsync(minsk, productId, Document(alfa.Id, tractors, 30, [new(ParticipantRole.Guarantor, omega.Id), new(ParticipantRole.Agent, AgentPartnerId)]), ct);
+        var gomelApplication = await ApproveAsync(gomel, productId, Document(gomelAgro.Id, [Tractor(catalog, 120_000, 2, "yellow", null)], 20, []), ct);
+        await CreateAsync(minsk, productId, Document(ivanov.Id, [Tractor(catalog, 60_000, 3, "green", sigma.Id)], 20, []), submit: true, ct);
+        await CreateAsync(minsk, productId, new ApplicationDocument(new ClientRef(ivanov.Id), [], null, [], [], null), submit: false, ct);
+
+        log.WriteLine("Договоры: Минск-1 и Гомель-1.");
+        var alfaContract = await ReadAsync<ContractDto>(await minsk.PostAsJsonAsync("/api/contracts", new ConcludeContractRequest(alfaApplication.Id, today), Json, ct), ct);
+        var gomelContract = await ReadAsync<ContractDto>(await gomel.PostAsJsonAsync("/api/contracts", new ConcludeContractRequest(gomelApplication.Id, today), Json, ct), ct);
+        log.WriteLine($"  {alfaContract.Number} (ООО «Альфа Агро», Минск-1), {gomelContract.Number} (ОАО «Гомельагро», Гомель-1)");
+
+        log.WriteLine("Платежи: аванс по договору Альфа Агро в BYN частями и неопознанный платёж.");
+        await WaitForAccountAsync(accountant, alfaContract.Id, ct);
+        await SendAsync(accountant.PostAsJsonAsync("/api/payments", new ManualPayment(
+            alfaContract.Id, today, 100_000m, "BYN", "ООО «Альфа Агро»", "190000011", $"Аванс по договору {alfaContract.Number}", null), Json, ct), ct);
+        await SendAsync(accountant.PostAsJsonAsync("/api/payments", new ManualPayment(
+            null, today, 2_450.50m, "BYN", "ИП Неизвестный", null, "Оплата по счёту 17", null), Json, ct), ct);
+
+        log.WriteLine("Готово.");
+        return true;
+    }
+
+    private sealed record Catalog(long TypeId, long SchemaVersionId, string Age, string Color, string Owned);
+
+    private async Task<Catalog> SeedCatalogAsync(HttpClient admin, CancellationToken ct)
+    {
+        log.WriteLine("E1: справочник «Цвет», характеристики и вид «Спецтехника».");
+        if ((await admin.GetAsync("/api/dictionaries/color", ct)).StatusCode == HttpStatusCode.NotFound)
+        {
+            await SendAsync(admin.PostAsJsonAsync("/api/dictionaries", new CreateDictionaryRequest("color", "Цвет", false), Json, ct), ct);
+            var order = 1;
+            foreach (var (code, name) in new[] { ("green", "Зелёный"), ("red", "Красный"), ("yellow", "Жёлтый") })
+            {
+                await SendAsync(admin.PostAsJsonAsync("/api/dictionaries/color/entries", new CreateEntryRequest(code, name, order++, Opened, null, null), Json, ct), ct);
+            }
+        }
+
+        var age = await CharacteristicAsync(admin, new SaveCharacteristicRequest("age", "Возраст", CharacteristicType.Integer, null, "лет", null, false, new CharacteristicRules { Min = 0 }), ct);
+        var color = await CharacteristicAsync(admin, new SaveCharacteristicRequest("color", "Цвет", CharacteristicType.Dictionary, "color", null, null, false, null), ct);
+        var owned = await CharacteristicAsync(admin, new SaveCharacteristicRequest("owned", "В собственности", CharacteristicType.Boolean, null, null, null, false, null), ct);
+
+        var type = await ReadAsync<AssetTypeDto>(await admin.PostAsJsonAsync("/api/asset-types", new CreateAssetTypeRequest("special", "Спецтехника", null), Json, ct), ct);
+        await SendAsync(admin.PutAsJsonAsync($"/api/asset-types/{type.Id}/draft", new SaveDraftRequest(
+            [new DraftItemRequest(age.Id, true, null), new DraftItemRequest(color.Id, true, null), new DraftItemRequest(owned.Id, false, null)]), Json, ct), ct);
+        await SendAsync(admin.PostAsJsonAsync($"/api/asset-types/{type.Id}/draft/publish", new { }, Json, ct), ct);
+        return new Catalog(type.Id, 0, age.Code, color.Code, owned.Code);
+    }
+
+    private async Task<CharacteristicDto> CharacteristicAsync(HttpClient admin, SaveCharacteristicRequest request, CancellationToken ct)
+    {
+        var existing = (await GetAsync<List<CharacteristicDto>>(admin, "/api/characteristics", ct)).FirstOrDefault(c => c.Code == request.Code);
+        return existing ?? await ReadAsync<CharacteristicDto>(await admin.PostAsJsonAsync("/api/characteristics", request, Json, ct), ct);
+    }
+
+    private async Task<(long Id, Catalog Catalog)> SeedProductAsync(Catalog catalog, CancellationToken ct)
+    {
+        log.WriteLine("E2: продукт «Спецтехника для агро» с правилом «возраст > 5 → аванс ≥ 30%» и шаблон договора.");
+        using var owner = await login("product.owner");
+        var product = await ReadAsync<ProductDto>(await owner.PostAsJsonAsync("/api/products", new CreateProductRequest(ProductCode, "Спецтехника для агро"), Json, ct), ct);
+        var terms = new ProductTerms
+        {
+            AssetTypeIds = [catalog.TypeId],
+            Currencies = ["EUR"],
+            ScheduleTypes = [ScheduleType.Seasonal, ScheduleType.Annuity],
+            SeasonalCoefficients = [0.5m, 0.5m, 1, 1, 1, 1, 1, 1, 2, 2, 2, 0.5m],
+            BuyoutPercent = 1,
+            AdvancePercent = new NumberRange(10, 50),
+            Rate = Pricing.Fixed(12),
+            Advance = new Pricing(PricingKind.Formula, 10, Expression: $"if([item.chr.{catalog.Age}] > 5, 30, 10)"),
+        };
+        var rule = new EligibilityRule("old_advance", "Старая техника", $"[item.chr.{catalog.Age}] > 5", "[app.advance] >= 30", "Для техники старше 5 лет аванс не меньше 30%.");
+        await SendAsync(owner.PutAsJsonAsync($"/api/products/{product.Id}/draft", new SaveProductDraftRequest(terms, new ApplicationForm(), [rule]), Json, ct), ct);
+        var version = await ReadAsync<ProductVersionDto>(await owner.PostAsJsonAsync($"/api/products/{product.Id}/draft/publish", new PublishProductRequest(Opened, null), Json, ct), ct);
+
+        // The form fills the characteristics by the latest published schema and sends its version (CHR-3).
+        var form = await GetAsync<JsonObject>(owner, $"/api/product-versions/{version.Id}/form-schema", ct);
+        var schemaVersionId = (long)form["ui"]!["assetTypes"]![0]!["schemaVersionId"]!;
+
+        using var template = new MultipartFormDataContent();
+        var file = new ByteArrayContent(ContractTemplate.Create(catalog.Age, catalog.Color));
+        file.Headers.ContentType = new("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+        template.Add(file, "file", "Договор лизинга.docx");
+        await SendAsync(owner.PostAsync($"/api/document-templates?name={Uri.EscapeDataString("Договор лизинга")}&documentType=Contract&productId={product.Id}&validFrom={Opened:yyyy-MM-dd}", template, ct), ct);
+        return (product.Id, catalog with { SchemaVersionId = schemaVersionId });
+    }
+
+    private async Task SeedRatesAsync(HttpClient admin, CancellationToken ct)
+    {
+        // Working days only, and never over a rate already set (an import or a hand-entered one): on days off the
+        // last established rate applies (REF-3).
+        log.WriteLine("Курсы НБ РБ: евро на рабочие дни последних двух недель.");
+        var from = today.AddDays(-13);
+        var set = await admin.GetFromJsonAsync<List<ExchangeRateRow>>($"/api/exchange-rates?from={from:yyyy-MM-dd}&to={today:yyyy-MM-dd}", Json, ct) ?? [];
+        for (var day = from; day <= today; day = day.AddDays(1))
+        {
+            if (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || set.Exists(r => r.CurrencyCode == "EUR" && r.Date == day))
+            {
+                continue;
+            }
+
+            await SendAsync(admin.PutAsJsonAsync("/api/exchange-rates", new SetExchangeRateRequest("EUR", day, EurRate, 1), Json, ct), ct);
+        }
+    }
+
+    private static SavePartyRequest Organization(string name, string unp, string head, PartyRoleKind role, PartnerKind? partner = null) => new(
+        PartyKind.Organization,
+        null,
+        new OrganizationDto(name, "ooo", head),
+        unp,
+        [new PartyRole(role, partner)],
+        [new Contact(ContactKind.Phone, "+375 17 200-00-00")],
+        [new Address(AddressKind.Legal, "BY", "Минск", "ул. Демонстрационная, 1")],
+        [new BankAccount("BY13NBRB3600900000002Z00AB00", "BYN", "NBRBBY2X")]);
+
+    private static SavePartyRequest Person(string lastName, string firstName, string middleName, string document) => new(
+        PartyKind.Individual,
+        new PersonDto(lastName, firstName, middleName, new DateOnly(1980, 3, 15), "passport", document),
+        null,
+        null,
+        [new PartyRole(PartyRoleKind.Client)],
+        [new Contact(ContactKind.Phone, "+375 29 123-45-67")],
+        [new Address(AddressKind.Residence, "BY", "Минск", "пр. Независимости, 1")],
+        []);
+
+    private static async Task<PartyDto> PartyAsync(HttpClient manager, SavePartyRequest request, CancellationToken ct) =>
+        await ReadAsync<PartyDto>(await manager.PostAsJsonAsync("/api/parties", request, Json, ct), ct);
+
+    private static LeaseItem Tractor(Catalog catalog, decimal cost, int age, string color, long? supplierId) =>
+        new(catalog.TypeId, catalog.SchemaVersionId, cost, supplierId, new JsonObject { [catalog.Age] = age, [catalog.Color] = color, [catalog.Owned] = true });
+
+    private static ApplicationDocument Document(long clientId, IReadOnlyList<LeaseItem> items, decimal advance, IReadOnlyList<Participant> participants) => new(
+        new ClientRef(clientId), items, new LeaseTerms("EUR", 36, advance, ScheduleType.Seasonal, 15), participants, [], null);
+
+    private static async Task<ApplicationDto> CreateAsync(HttpClient manager, long productId, ApplicationDocument document, bool submit, CancellationToken ct)
+    {
+        var created = await ReadAsync<ApplicationDto>(await manager.PostAsJsonAsync("/api/applications", new CreateApplicationRequest(productId, document), Json, ct), ct);
+        return submit
+            ? await ReadAsync<ApplicationDto>(await manager.PostAsJsonAsync($"/api/applications/{created.Id}/submit", new StatusActionRequest(null), Json, ct), ct)
+            : created;
+    }
+
+    private static async Task<ApplicationDto> ApproveAsync(HttpClient manager, long productId, ApplicationDocument document, CancellationToken ct)
+    {
+        var submitted = await CreateAsync(manager, productId, document, submit: true, ct);
+        return await ReadAsync<ApplicationDto>(await manager.PostAsJsonAsync($"/api/applications/{submitted.Id}/approve", new StatusActionRequest("Одобрено для демо"), Json, ct), ct);
+    }
+
+    /// <summary>The account is opened through the outbox once the contract is signed.</summary>
+    private static async Task WaitForAccountAsync(HttpClient client, long contractId, CancellationToken ct)
+    {
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            if ((await client.GetAsync($"/api/billing/contracts/{contractId}", ct)).IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            await Task.Delay(200, ct);
+        }
+
+        throw new InvalidOperationException($"Лицевой счёт договора {contractId} не открылся.");
+    }
+
+    private static async Task<T> GetAsync<T>(HttpClient client, string url, CancellationToken ct) => await ReadAsync<T>(await client.GetAsync(url, ct), ct);
+
+    private static async Task SendAsync(Task<HttpResponseMessage> request, CancellationToken ct)
+    {
+        using var response = await request;
+        await EnsureAsync(response, ct);
+    }
+
+    private static async Task<T> ReadAsync<T>(HttpResponseMessage response, CancellationToken ct)
+    {
+        using (response)
+        {
+            await EnsureAsync(response, ct);
+            return (await response.Content.ReadFromJsonAsync<T>(Json, ct))!;
+        }
+    }
+
+    private static async Task EnsureAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(
+                $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri}: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync(ct)}");
+        }
+    }
+}

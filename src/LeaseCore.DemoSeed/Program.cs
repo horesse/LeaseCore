@@ -1,0 +1,44 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json.Serialization;
+
+namespace LeaseCore.DemoSeed;
+
+/// <summary>
+/// Demo data for the stand. Started from the Aspire dashboard (resource «demo-seed»), or by hand against a running stand:
+/// <c>dotnet run --project src/LeaseCore.DemoSeed -- http://localhost:5000 http://localhost:8080/realms/leasecore</c>.
+/// </summary>
+internal static class SeedProgram
+{
+    public static async Task<int> Main(string[] args)
+    {
+        var api = args.ElementAtOrDefault(0) ?? Environment.GetEnvironmentVariable("services__api__http__0") ?? "http://localhost:5000";
+        var authority = args.ElementAtOrDefault(1) ?? Environment.GetEnvironmentVariable("Auth__Authority") ?? "http://localhost:8080/realms/leasecore";
+        var password = Environment.GetEnvironmentVariable("DEMO_PASSWORD") ?? "dev";
+        using var keycloak = new HttpClient();
+
+        async Task<HttpClient> LoginAsync(string user)
+        {
+            using var response = await keycloak.PostAsync(
+                new Uri($"{authority.TrimEnd('/')}/protocol/openid-connect/token"),
+                new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["grant_type"] = "password",
+                    ["client_id"] = "leasecore-web",
+                    ["username"] = user,
+                    ["password"] = password,
+                }));
+            response.EnsureSuccessStatusCode();
+            var token = await response.Content.ReadFromJsonAsync<TokenResponse>();
+            var client = new HttpClient { BaseAddress = new Uri(api) };
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token!.AccessToken);
+            return client;
+        }
+
+        Console.WriteLine($"Демо-данные: API {api}, Keycloak {authority}");
+        await new DemoSeeder(LoginAsync, DateOnly.FromDateTime(DateTime.Today), Console.Out).RunAsync(CancellationToken.None);
+        return 0;
+    }
+
+    private sealed record TokenResponse([property: JsonPropertyName("access_token")] string AccessToken);
+}

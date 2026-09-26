@@ -3,6 +3,7 @@ using LeaseCore.Api;
 using LeaseCore.Billing;
 using LeaseCore.Catalog;
 using LeaseCore.Contracts;
+using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
@@ -22,6 +23,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.AddLeaseCoreAuthentication();
 builder.Services.AddLeaseCoreWeb();
+builder.AddAudit();
 builder.AddModules();
 
 builder.UseWolverine(opts =>
@@ -44,6 +46,7 @@ builder.UseWolverine(opts =>
 
 var app = builder.Build();
 
+app.UseCorrelationId();
 app.UseExceptionHandler();
 app.UseWebApp();
 app.UseAuthentication();
@@ -70,6 +73,7 @@ app.MapOriginationEndpoints();
 app.MapContractsEndpoints();
 app.MapBillingEndpoints();
 app.MapSearchEndpoints();
+app.MapAuditEndpoints();
 
 app.Run();
 

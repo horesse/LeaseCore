@@ -1,3 +1,5 @@
+using LeaseCore.Infrastructure.Auditing;
+
 namespace LeaseCore.Billing.Domain;
 
 /// <summary>PAY-6: what made the ledger re-allocate from a date.</summary>
@@ -22,6 +24,7 @@ public enum ReplayCause
 /// The ledger rows themselves stay the source of truth; this is what the «Платежи» tab shows as the history of
 /// re-allocations. Written only when something already stored was undone, or for every revision after the first.
 /// </summary>
+[NotAudited("A log of re-allocations itself (PAY-6).")]
 public sealed class LedgerReplay
 {
     private LedgerReplay()

@@ -1,4 +1,5 @@
 using Hindsight;
+using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Infrastructure.Scoping;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -16,7 +17,7 @@ public static class ModuleDbContextRegistration
     /// <summary>
     /// Registers a module DbContext against the shared database. Each module owns its schema,
     /// including its EF migrations history table; no FKs cross schemas. History of temporal
-    /// entities is written by Hindsight triggers (PER-4, NSI history).
+    /// entities is written by Hindsight triggers (PER-4, NSI history); every change goes to the audit journal (CMN-3).
     /// </summary>
     public static IHostApplicationBuilder AddModuleDbContext<TContext>(this IHostApplicationBuilder builder, string schema)
         where TContext : ModuleDbContext
@@ -24,6 +25,7 @@ public static class ModuleDbContextRegistration
         builder.Services.AddHttpContextAccessor();
         builder.Services.TryAddScoped<UnitScope>();
         builder.Services.TryAddSingleton<HttpChangeContextProvider>();
+        builder.Services.TryAddSingleton<AuditInterceptor>();
 
         builder.Services.AddDbContext<TContext>((sp, options) =>
         {
@@ -31,6 +33,9 @@ public static class ModuleDbContextRegistration
                 ?? throw new InvalidOperationException($"Connection string '{ConnectionName}' is not configured.");
 
             Configure(options, connectionString, schema);
+
+            // CMN-3: every module save is written to audit.entries in its own transaction.
+            options.AddInterceptors(sp.GetRequiredService<AuditInterceptor>());
         });
 
         // Wolverine's transactional middleware (AutoApplyTransactions) opens its own transaction around every

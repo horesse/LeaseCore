@@ -36,11 +36,13 @@ public sealed class PersonDetails
 
     public string? MiddleName { get; set; }
 
+    [Sensitive(MaskMode.Full)]
     public required DateOnly BirthDate { get; set; }
 
     /// <summary>Document type code from the reference data, e.g. <c>passport</c>.</summary>
     public required string DocumentType { get; set; }
 
+    [Sensitive]
     public required string DocumentNumber { get; set; }
 
     public string FullName => string.Join(' ', new[] { LastName, FirstName, MiddleName }.Where(p => !string.IsNullOrWhiteSpace(p)));

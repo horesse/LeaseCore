@@ -64,7 +64,7 @@ public sealed class RevisionSchedulePropertyTests
                 var inherited = RevisionSchedule.Inherited(c.Previous, c.EffectiveFrom);
 
                 Assert.Equal(inherited, schedule.Lines.Take(inherited.Count));
-                Assert.All(schedule.Lines.Skip(inherited.Count), l => Assert.True(l.PlannedDate >= c.EffectiveFrom, $"{l} before {c.EffectiveFrom}"));
+                Assert.All(schedule.Lines.Skip(inherited.Count), l => Assert.True(l.Date >= c.EffectiveFrom, $"{l} due before {c.EffectiveFrom}"));
             }
         });
     }
@@ -162,13 +162,32 @@ public sealed class RevisionSchedulePropertyTests
         Assert.Contains("terms.termMonths", error.Errors.Keys);
     }
 
+    [Fact]
+    public void Restructuring_skips_no_month_of_the_new_payment_day()
+    {
+        Case.Where(Open).Sample(c =>
+        {
+            var schedule = Rebuild(c, RevisionKind.Restructuring);
+            var inherited = RevisionSchedule.Inherited(c.Previous, c.EffectiveFrom).Count;
+            var first = schedule.Lines.Skip(inherited).First(l => l.Kind == ScheduleLineKind.Lease);
+            var month = first.PlannedDate.AddMonths(-1);
+            var before = new DateOnly(month.Year, month.Month, Math.Min(c.Terms.PaymentDay, DateTime.DaysInMonth(month.Year, month.Month)));
+
+            Assert.True(WorkingCalendar.Weekends.NextWorkingDay(before) < c.EffectiveFrom, $"{before} is due from {c.EffectiveFrom} but has no payment");
+        });
+    }
+
     [Theory]
     [InlineData("2026-09-01", 15, "2026-09-15")]
     [InlineData("2026-09-20", 15, "2026-10-15")]
     [InlineData("2026-02-10", 31, "2026-02-28")]
     [InlineData("2026-09-15", 15, "2026-09-15")]
-    public void First_payment_is_the_payment_day_on_or_after_the_effective_date(string from, int day, string expected)
+    [InlineData("2026-11-16", 15, "2026-11-15")] // Sunday the 15th is due on Monday the 16th, from the effective date.
+    [InlineData("2026-11-17", 15, "2026-12-15")]
+    [InlineData("2026-06-01", 31, "2026-05-31")] // From the previous month: Sunday the 31st is due on Monday the 1st.
+    public void First_payment_is_the_first_payment_day_due_on_or_after_the_effective_date(string from, int day, string expected)
     {
-        Assert.Equal(DateOnly.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), RevisionSchedule.FirstPayment(DateOnly.Parse(from, System.Globalization.CultureInfo.InvariantCulture), day));
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        Assert.Equal(DateOnly.Parse(expected, invariant), RevisionSchedule.FirstPayment(DateOnly.Parse(from, invariant), day, WorkingCalendar.Weekends));
     }
 }

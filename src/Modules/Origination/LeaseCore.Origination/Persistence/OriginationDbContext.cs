@@ -24,6 +24,20 @@ public sealed class OriginationDbContext(DbContextOptions<OriginationDbContext> 
         return $"З-{date.Year}-{next:D6}";
     }
 
+    /// <summary>
+    /// CMN-2: holds the application's row until the transaction ends, so concurrent uploads count its files one after
+    /// another and together never pass the per-application limits.
+    /// </summary>
+    public async Task LockApplicationAsync(long applicationId, CancellationToken ct)
+    {
+        if (Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("An application is locked only inside a transaction.");
+        }
+
+        await Database.ExecuteSqlAsync($"select 1 from origination.applications where id = {applicationId} for update", ct);
+    }
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         modelBuilder.HasPostgresExtension("ltree");

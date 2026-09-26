@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Demo data for the stand (day 13): fills an empty LeaseCore through its API, as the users of the scenarios would. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="DocumentFormat.OpenXml" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Request and response records only: the seed talks to the running API over HTTP. -->
+    <ProjectReference Include="..\Modules\Billing\LeaseCore.Billing\LeaseCore.Billing.csproj" />
+    <ProjectReference Include="..\Modules\Catalog\LeaseCore.Catalog\LeaseCore.Catalog.csproj" />
+    <ProjectReference Include="..\Modules\Contracts\LeaseCore.Contracts\LeaseCore.Contracts.csproj" />
+    <ProjectReference Include="..\Modules\Origination\LeaseCore.Origination\LeaseCore.Origination.csproj" />
+    <ProjectReference Include="..\Modules\Parties\LeaseCore.Parties\LeaseCore.Parties.csproj" />
+    <ProjectReference Include="..\Modules\Products\LeaseCore.Products\LeaseCore.Products.csproj" />
+    <ProjectReference Include="..\Modules\Reference\LeaseCore.Reference\LeaseCore.Reference.csproj" />
+  </ItemGroup>
+</Project>

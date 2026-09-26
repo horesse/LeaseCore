@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using LeaseCore.Contracts.Endpoints;
 using LeaseCore.Contracts.Printing;
 using LeaseCore.Documents;
@@ -115,6 +117,24 @@ public sealed class DocumentTemplatesTests(ApiFixture api)
         Assert.True(printed.Masked);
         Assert.False(staffCopy.Masked);
         Assert.Equal(HttpStatusCode.NotFound, staffFile.StatusCode);
+    }
+
+    [Fact]
+    public async Task Template_over_5_MB_is_rejected()
+    {
+        var setup = await ApplicationCatalog.ArrangeAsync(api);
+        using var owner = await api.CreateClientAsync("product.owner");
+        var valid = ValidTemplate(setup);
+        var big = new byte[(5 * 1024 * 1024) + 1];
+        valid.CopyTo(big, 0);
+
+        var response = await owner.PostAsync(
+            $"/api/document-templates?name=Big&documentType=Contract&productId={setup.ProductId}&validFrom=2020-01-01", TestDocx.Form(big),
+            TestContext.Current.CancellationToken);
+        var problem = await response.Content.ReadFromJsonAsync<JsonObject>(TestJson.Options, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Contains("5 МБ", (string?)problem!["detail"], StringComparison.Ordinal);
     }
 
     private static byte[] ValidTemplate(ApplicationCatalog setup) => TestDocx.Create(

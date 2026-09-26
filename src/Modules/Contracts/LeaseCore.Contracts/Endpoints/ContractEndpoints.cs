@@ -5,6 +5,7 @@ using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Persistence;
 using LeaseCore.Contracts.Revisions;
+using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Infrastructure.Security;
 using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Builder;
@@ -89,6 +90,19 @@ internal static class ContractEndpoints
                 return contract is null ? TypedResults.NotFound() : TypedResults.Ok(await ToDtoAsync(db, contract, response, ct));
             })
             .RequireAuthorization(Policies.Workspace);
+
+        // CMN-3: the «История» tab: every audited change of the contract, its revisions, drafts and printed documents.
+        group.MapGet("/{id:long}/audit", async Task<Results<Ok<IReadOnlyList<AuditEntryDto>>, NotFound>> (
+                long id, ContractsDbContext db, AuditLog audit, CancellationToken ct) =>
+            {
+                if (!await db.Contracts.AnyAsync(c => c.Id == id, ct))
+                {
+                    return TypedResults.NotFound();
+                }
+
+                return TypedResults.Ok(await audit.ForRootAsync(AuditRoot, id, ct));
+            })
+            .RequireAuthorization(Policies.Staff);
 
         // E4: what the parties, dictionaries and product say today about what the revision copied.
         group.MapGet("/{id:long}/changes", async Task<Results<Ok<IReadOnlyList<ContractChange>>, NotFound>> (
@@ -186,6 +200,9 @@ internal static class ContractEndpoints
 
     internal static Actor Author(ClaimsPrincipal user) =>
         new(user.FindFirst("sub")?.Value, user.FindFirst("name")?.Value ?? user.Identity?.Name);
+
+    /// <summary>How the audit journal names a contract (CMN-3).</summary>
+    internal const string AuditRoot = $"{ContractsModule.Schema}.{nameof(Contract)}";
 
     internal static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(clock.GetLocalNow().Date);
 }

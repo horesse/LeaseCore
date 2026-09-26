@@ -1,3 +1,5 @@
+using LeaseCore.Infrastructure.Auditing;
+
 namespace LeaseCore.Billing.Domain;
 
 /// <summary>
@@ -6,6 +8,7 @@ namespace LeaseCore.Billing.Domain;
 /// same business day, so a balance on any date sums both to zero. The rate and the amounts in both currencies are
 /// fixed in the row.
 /// </summary>
+[NotAudited("The append-only ledger is a journal itself (PAY-7).")]
 public sealed class Allocation
 {
     private Allocation()

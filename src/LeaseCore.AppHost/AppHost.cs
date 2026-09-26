@@ -61,6 +61,14 @@ var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WaitFor(keycloak)
     .WaitFor(rustfs);
 
+// Day 13 demo data: started by hand with the ▶ button in the dashboard, fills an empty stand through the API as the
+// scenario users would. A stand that already has the demo product is left as it is.
+builder.AddProject<Projects.LeaseCore_DemoSeed>("demo-seed")
+    .WithReference(api)
+    .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
+    .WaitFor(api)
+    .WithExplicitStart();
+
 // The back-office SPA (src/LeaseCore.Web) in Vite dev mode. Fixed, unproxied port: the realm allows redirects to
 // http://localhost:5173 only. Vite proxies /api to the API through the service reference.
 builder.AddViteApp("web", "../LeaseCore.Web")

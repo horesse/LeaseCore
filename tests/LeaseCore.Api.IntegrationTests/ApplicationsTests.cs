@@ -66,6 +66,27 @@ public sealed class ApplicationsTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Formula_that_fails_on_the_data_is_a_message_not_a_500()
+    {
+        // Section 5: a formula valid on save may still fail on the numbers of an application (1 year old → division by zero).
+        var setup = await ApplicationCatalog.ArrangeAsync(api, age => new Pricing(PricingKind.Formula, 10, Expression: $"100 / ([item.chr.{age}] - 1)"));
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(setup.ProductId, null)).Read<ApplicationDto>();
+        var saved = await Put(manager, created, Document(setup, 30, (1, "green"))).Read<ApplicationDto>();
+
+        var check = await manager.PostJson($"/api/applications/{created.Id}/check", new { });
+        var preview = await manager.PostJson($"/api/applications/{created.Id}/schedule", new SaveApplicationRequest(Document(setup, 30, (1, "green"))));
+        var submit = await Post(manager, $"/api/applications/{created.Id}/submit", saved.Version);
+
+        foreach (var response in new[] { check, preview, submit })
+        {
+            var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            Assert.True((int)response.StatusCode < 500, $"{response.RequestMessage!.RequestUri}: {(int)response.StatusCode} {body}");
+            Assert.True(body.Contains("деление на ноль", StringComparison.Ordinal), $"{response.RequestMessage!.RequestUri}: {body}");
+        }
+    }
+
+    [Fact]
     public async Task Stale_version_is_a_conflict_and_does_not_overwrite()
     {
         var setup = await ApplicationCatalog.ArrangeAsync(api);
@@ -191,6 +212,42 @@ public sealed class ApplicationsTests(ApiFixture api)
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         Assert.Empty(after.Files);
+    }
+
+    [Fact]
+    public async Task At_most_20_files_per_application_also_when_uploaded_at_once()
+    {
+        var setup = await ApplicationCatalog.ArrangeAsync(api);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(setup.ProductId, null)).Read<ApplicationDto>();
+
+        var responses = await Task.WhenAll(Enumerable.Range(1, 24).Select(i => Upload(manager, created.Id, $"scan-{i}.pdf", Pdf)));
+        var stored = (await manager.GetJson<ApplicationDto>($"/api/applications/{created.Id}")).Files;
+
+        Assert.Equal(20, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(4, responses.Count(r => r.StatusCode == HttpStatusCode.UnprocessableEntity));
+        Assert.Equal(20, stored.Count);
+    }
+
+    [Fact]
+    public async Task Files_of_one_application_stay_within_100_MB()
+    {
+        var setup = await ApplicationCatalog.ArrangeAsync(api);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(setup.ProductId, null)).Read<ApplicationDto>();
+        var twenty = new byte[20 * 1024 * 1024];
+        Pdf.CopyTo(twenty, 0);
+
+        for (var i = 0; i < 5; i++)
+        {
+            (await Upload(manager, created.Id, $"part-{i}.pdf", twenty)).EnsureSuccessStatusCode();
+        }
+
+        var over = await Upload(manager, created.Id, "one-more.pdf", Pdf);
+        var problem = await over.Content.ReadFromJsonAsync<JsonObject>(TestJson.Options, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, over.StatusCode);
+        Assert.Contains("100 МБ", (string?)problem!["detail"], StringComparison.Ordinal);
     }
 
     [Fact]
