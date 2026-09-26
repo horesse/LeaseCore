@@ -25,7 +25,8 @@ public sealed record LeaseTerms(string? Currency, int? TermMonths, decimal? Adva
 public sealed record Participant(ParticipantRole? Role, long? PartyId);
 
 /// <summary>A link to a file uploaded to the application separately (APP-3, CMN-2).</summary>
-public sealed record FileLink(long FileId, string? Name);
+/// <param name="Internal">ORG-10: a file for staff only; partners do not see it. Taken from the upload.</param>
+public sealed record FileLink(long FileId, string? Name, bool Internal = false);
 
 public sealed record ApplicationDocument(
     ClientRef? Client,

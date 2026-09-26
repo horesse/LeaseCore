@@ -50,7 +50,7 @@ internal static class PartyEndpoints
                     .ToList();
                 return new PagedResult<PartyListItem>(items, rows.Count, number, size);
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapGet("/{id:long}", async Task<Results<Ok<PartyDto>, NotFound>> (
                 long id, DateTimeOffset? asOf, PartiesDbContext db, CancellationToken ct) =>
@@ -66,7 +66,7 @@ internal static class PartyEndpoints
                 var party = await source.SingleOrDefaultAsync(p => p.Id == id, ct);
                 return party is null ? TypedResults.NotFound() : TypedResults.Ok(PartyDto.From(party));
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapGet("/{id:long}/history", async Task<Results<Ok<List<PartyVersionDto>>, NotFound>> (
                 long id, PartiesDbContext db, CancellationToken ct) =>
@@ -103,6 +103,13 @@ internal static class PartyEndpoints
         group.MapPost("/", async (
                 SavePartyRequest request, PartiesDbContext db, DuplicateCheck duplicates, UnitScope scope, CancellationToken ct) =>
             {
+                // ORG-8: an agent brings in clients only; the client goes to the agent's unit and the agent sees it.
+                scope.EnsureNotSupplierPartner();
+                if (scope.IsPartner && (request.Roles ?? []).Any(r => r.Kind != PartyRoleKind.Client))
+                {
+                    throw new ForbiddenException("Партнёр заводит только клиентов.");
+                }
+
                 var (unitId, unitPath) = scope.RequireUnit();
                 await EnsureNoDuplicateAsync(duplicates, request, exceptPartyId: null, ct);
 
@@ -113,14 +120,20 @@ internal static class PartyEndpoints
                     _ => Party.CreateOrganization(request.Organization!.ToDomain(), request.Unp!, unitId, unitPath),
                 };
                 Apply(party, request);
+                if (scope.PartnerId is { } partnerId)
+                {
+                    party.AssignRole(new PartyRole(PartyRoleKind.Client));
+                    party.IntroduceBy(partnerId);
+                }
 
                 db.Parties.Add(party);
                 await db.SaveChangesAsync(ct);
                 return TypedResults.Created($"/api/parties/{party.Id}", PartyDto.From(party));
             })
             .Validate<SavePartyRequest>()
-            .RequireAuthorization(Policies.DealManager);
+            .RequireAuthorization(Policies.Origination);
 
+        // ORG-9: a caller without pii.read sees the sensitive fields masked, so it could only send the masks back.
         group.MapPut("/{id:long}", async Task<Results<Ok<PartyDto>, NotFound>> (
                 long id, SavePartyRequest request, PartiesDbContext db, DuplicateCheck duplicates, CancellationToken ct) =>
             {
@@ -143,14 +156,14 @@ internal static class PartyEndpoints
                 return TypedResults.Ok(PartyDto.From(party));
             })
             .Validate<SavePartyRequest>()
-            .RequireAuthorization(Policies.DealManager);
+            .RequireAuthorization(Policies.DealManager, Policies.PiiRead);
 
         group.MapPost("/check-duplicate", async (CheckDuplicateRequest request, DuplicateCheck duplicates, CancellationToken ct) =>
             {
                 var unit = await duplicates.FindServingUnitAsync(request.Unp, request.DocumentType, request.DocumentNumber, null, ct);
                 return new DuplicateCheckResult(unit is not null, unit);
             })
-            .RequireAuthorization(Policies.DealManager);
+            .RequireAuthorization(Policies.Origination);
     }
 
     private static void Apply(Party party, SavePartyRequest request)

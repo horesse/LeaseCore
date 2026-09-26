@@ -8,8 +8,9 @@ namespace LeaseCore.Parties.Domain;
 /// A person, entrepreneur or legal entity (PER-1) with roles (PER-2), contacts, addresses and bank
 /// accounts (PER-3). Temporal: every change is kept by Hindsight, so the party can be read as of a
 /// moment (PER-4). One table for all subtypes, because Hindsight does not version inheritance hierarchies.
+/// A partner sees the clients it brought in (ORG-8).
 /// </summary>
-public sealed class Party : IUnitScoped
+public sealed class Party : IPartnerVisible
 {
     private Party()
     {
@@ -41,6 +42,9 @@ public sealed class Party : IUnitScoped
 
     /// <summary>PER-6: the latest compliance decision; its history is the list of <see cref="ComplianceDecision"/>.</summary>
     public ComplianceStatus Compliance { get; private set; } = ComplianceStatus.NotChecked;
+
+    /// <summary>ORG-8: the agents (partner parties) who brought the client in and therefore see it.</summary>
+    public long[] PartnerIds { get; private set; } = [];
 
     public long OwnerUnitId { get; private set; }
 
@@ -86,6 +90,15 @@ public sealed class Party : IUnitScoped
         if (!Roles.Contains(role))
         {
             Roles = [.. Roles, role];
+        }
+    }
+
+    /// <summary>ORG-8: a partner brought the client in; the partner sees it from now on.</summary>
+    public void IntroduceBy(long partnerId)
+    {
+        if (!PartnerIds.Contains(partnerId))
+        {
+            PartnerIds = [.. PartnerIds, partnerId];
         }
     }
 

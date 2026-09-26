@@ -5,7 +5,9 @@ import { AlertCircle, Download, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, download } from "@/api/client";
 import type { Application, ApplicationDocument, ApplicationFile, FormSchema, FormSchemaSection, ParticipantRole, PartyKind, SchedulePreview } from "@/api/types";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -62,7 +64,7 @@ function ApplicationEditor({ application }: { application: Application }) {
     const schema = useFormSchema(application.productVersionId);
     const mutations = useApplicationMutations(application.id);
     const queryClient = useQueryClient();
-    const { has } = useSession();
+    const { has, isPartner, me } = useSession();
     const isManager = has(Roles.DealManager);
     const isCompliance = has(Roles.Compliance);
     const clientId = application.document.client?.partyId ?? undefined;
@@ -70,7 +72,9 @@ function ApplicationEditor({ application }: { application: Application }) {
     const [complianceOpen, setComplianceOpen] = React.useState(false);
     const [concluding, setConcluding] = React.useState(false);
     const contract = useContracts({ application: application.id }, application.status === "Contracted");
-    const editable = application.status === "Draft" && isManager;
+    // ORG-10: a partner edits only the drafts it created itself.
+    const ownDraft = isPartner && application.createdByPartnerId !== null && String(application.createdByPartnerId) === me?.partyId;
+    const editable = application.status === "Draft" && (isManager || ownDraft);
 
     const [value, setValue] = React.useState<FormValue>(() => toForm(application.document));
     const [baseline, setBaseline] = React.useState(() => JSON.stringify(toForm(application.document)));
@@ -192,8 +196,9 @@ function ApplicationEditor({ application }: { application: Application }) {
                     files={files}
                     editable={editable}
                     uploading={mutations.upload.isPending}
-                    onUpload={async (file) => {
-                        const result = await mutations.upload.mutateAsync(file);
+                    canMarkInternal={!isPartner}
+                    onUpload={async (file, internal) => {
+                        const result = await mutations.upload.mutateAsync({ file, internal });
                         setUploaded((list) => [...list, result]);
                         setValue((v) => ({ ...v, files: [...((v.files as Json[]) ?? []), { fileId: result.id, name: result.name }] }));
                     }}
@@ -289,7 +294,7 @@ function ApplicationEditor({ application }: { application: Application }) {
                             </div>
                         </div>
                     )}
-                    {application.status === "Draft" && !isManager && (
+                    {application.status === "Draft" && !editable && (
                         <p className="text-[13px] text-muted-foreground">Черновик правит менеджер сделки. У вас доступ только на чтение.</p>
                     )}
                     {!schema.data ? (
@@ -552,6 +557,7 @@ function FilesSection({
     files,
     editable,
     uploading,
+    canMarkInternal,
     onUpload,
     onRemove,
     onDownload,
@@ -560,12 +566,14 @@ function FilesSection({
     files: ApplicationFile[];
     editable: boolean;
     uploading: boolean;
-    onUpload: (file: File) => Promise<void>;
+    canMarkInternal: boolean;
+    onUpload: (file: File, internal: boolean) => Promise<void>;
     onRemove: (fileId: number) => void;
     onDownload: (file: ApplicationFile) => void;
 }) {
     const input = React.useRef<HTMLInputElement>(null);
     const [error, setError] = React.useState<unknown>(null);
+    const [internal, setInternal] = React.useState(false);
     return (
         <div className="flex flex-col gap-3">
             {links.length === 0 && <p className="text-[13px] text-muted-foreground">Файлов нет</p>}
@@ -577,6 +585,11 @@ function FilesSection({
                             <li key={link.fileId} className="flex h-10 items-center gap-3 px-3 text-[13px]">
                                 <Paperclip className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                                 <span className="min-w-0 grow truncate">{file?.name ?? link.name}</span>
+                                {file?.internal && (
+                                    <Badge variant="outline" title="Партнёры не видят этот файл">
+                                        внутренний
+                                    </Badge>
+                                )}
                                 {file && (
                                     <span className="shrink-0 text-xs text-muted-foreground">
                                         {fileKindLabels[file.kind]} · {formatSize(file.size)}
@@ -610,12 +623,18 @@ function FilesSection({
                             e.target.value = "";
                             if (!file) return;
                             setError(null);
-                            onUpload(file).catch(setError);
+                            onUpload(file, canMarkInternal && internal).catch(setError);
                         }}
                     />
                     <Button variant="outline" size="sm" disabled={uploading} onClick={() => input.current?.click()}>
                         {uploading ? "Загружаю…" : "Загрузить файл"}
                     </Button>
+                    {canMarkInternal && (
+                        <label className="flex items-center gap-2 text-[13px]" title="Партнёры не видят внутренние файлы">
+                            <Checkbox checked={internal} onCheckedChange={(v) => setInternal(v === true)} />
+                            Внутренний
+                        </label>
+                    )}
                     <span className="text-xs text-muted-foreground">
                         pdf, jpg, png, docx, xlsx · до {fileLimits.maxFileMb} МБ, не больше {fileLimits.maxFiles} файлов и {fileLimits.maxTotalMb} МБ на заявление
                     </span>

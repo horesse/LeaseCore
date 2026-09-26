@@ -244,7 +244,7 @@ public static class SnapshotBuilder
                 .Select(c =>
                 {
                     var value = values[c.Code]?.DeepClone();
-                    return new CharacteristicValue(c.Code, c.Name, c.Type.ToString(), c.Unit, c.DictionaryCode, value, Display(c, value, Name));
+                    return new CharacteristicValue(c.Code, c.Name, c.Type.ToString(), c.Unit, c.DictionaryCode, value, Display(c, value, Name), c.IsSensitive);
                 })
                 .ToList();
 
@@ -278,7 +278,7 @@ public static class SnapshotBuilder
                 product.Contract.PenaltyRatePerDay),
             schedule.Financed,
             (application.Extra ?? []).Select(e => new ExtraValue(e.Key, e.Value?.DeepClone())).ToList(),
-            application.Files.Select(f => new FileRef(f.FileId, f.Name)).ToList(),
+            application.Files.Select(f => new FileRef(f.FileId, f.Name, f.Internal)).ToList(),
             used);
     }
 

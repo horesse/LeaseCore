@@ -39,7 +39,7 @@ internal static class ExchangeRateEndpoints
 
         group.MapGet("/effective", (string currency, DateOnly date, ExchangeRateService rates, CancellationToken ct) =>
                 rates.GetEffectiveAsync(currency, date, ct))
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapGet("/", async (string? currency, DateOnly? from, DateOnly? to, ReferenceDbContext db, CancellationToken ct) =>
             {

@@ -31,11 +31,11 @@ public sealed class ApplicationReview(IMessageBus bus, UnitScope scope)
         var product = await bus.InvokeAsync<ProductVersionSummary>(new GetProductVersionSummary(application.ProductVersionId), ct);
         ApplicationRules.CheckCompleteness(document, product, errors);
 
-        var (unitId, unitPath) = scope.RequireUnit();
+        var viewer = scope.RequireViewer();
         var ids = ApplicationRules.PartyIds(document);
         var parties = ids.Count == 0
             ? []
-            : (await bus.InvokeAsync<PartySummaries>(new GetPartySummaries(ids, unitId, unitPath.ToString()), ct)).Parties;
+            : (await bus.InvokeAsync<PartySummaries>(new GetPartySummaries(ids, viewer), ct)).Parties;
         ApplicationRules.CheckParties(document, product, parties, errors);
 
         for (var i = 0; i < document.ItemList.Count; i++)

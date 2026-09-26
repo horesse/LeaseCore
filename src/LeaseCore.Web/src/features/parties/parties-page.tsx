@@ -20,7 +20,7 @@ import { kindLabels, roleLabel, useParties, type PartiesFilter } from "./api";
 export function PartiesPage() {
     const search = useSearch({ from: "/parties" }) as PartiesFilter;
     const navigate = useNavigate();
-    const { has } = useSession();
+    const { has, isPartner } = useSession();
     const units = useOrgUnits();
     const setSearch = (patch: Partial<PartiesFilter>) =>
         void navigate({ to: ".", search: ((s: PartiesFilter) => ({ ...s, page: undefined, ...patch })) as never, replace: true });
@@ -41,7 +41,7 @@ export function PartiesPage() {
         <>
             <Breadcrumbs items={[{ label: "Данные" }, { label: "Лица" }]} />
             <PageTitle title="Лица">
-                {has(Roles.DealManager) && (
+                {(has(Roles.DealManager) || isPartner) && (
                     <Button asChild>
                         <Link to="/parties/new">Новое лицо</Link>
                     </Button>
@@ -134,7 +134,7 @@ export function PartiesPage() {
                                 Сбросить фильтры
                             </Button>
                         ) : (
-                            <span>Лица видны в пределах вашего подразделения и дочерних.</span>
+                            <span>{isPartner ? "Партнёр видит только лица, связанные с его заявлениями." : "Лица видны в пределах вашего подразделения и дочерних."}</span>
                         )}
                     </EmptyState>
                 )}

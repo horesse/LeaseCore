@@ -1,10 +1,18 @@
 using FluentValidation;
 using LeaseCore.Parties.Domain;
+using LeaseCore.SharedKernel.Masking;
 
 namespace LeaseCore.Parties.Endpoints;
 
+/// <param name="BirthDate">ORG-9: sensitive.</param>
+/// <param name="DocumentNumber">ORG-9: sensitive, «МР *****12» without <c>pii.read</c>.</param>
 public sealed record PersonDto(
-    string LastName, string FirstName, string? MiddleName, DateOnly BirthDate, string DocumentType, string DocumentNumber)
+    string LastName,
+    string FirstName,
+    string? MiddleName,
+    [property: Sensitive] DateOnly BirthDate,
+    string DocumentType,
+    [property: Sensitive] string DocumentNumber)
 {
     internal PersonDetails ToDomain() => new()
     {
@@ -38,7 +46,7 @@ public sealed record PartyDto(
     IReadOnlyList<Contact> Contacts,
     IReadOnlyList<Address> Addresses,
     IReadOnlyList<BankAccount> BankAccounts,
-    ComplianceStatus Compliance,
+    [property: Sensitive] ComplianceStatus Compliance,
     long OwnerUnitId)
 {
     internal static PartyDto From(Party p) => new(
@@ -47,7 +55,7 @@ public sealed record PartyDto(
 }
 
 public sealed record PartyListItem(
-    long Id, PartyKind Kind, string DisplayName, string? Unp, IReadOnlyList<PartyRole> Roles, ComplianceStatus Compliance, long OwnerUnitId);
+    long Id, PartyKind Kind, string DisplayName, string? Unp, IReadOnlyList<PartyRole> Roles, [property: Sensitive] ComplianceStatus Compliance, long OwnerUnitId);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 

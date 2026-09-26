@@ -51,6 +51,12 @@ public sealed record GetCharacteristics(IReadOnlyList<long> Ids);
 public sealed record CharacteristicsInfo(IReadOnlyList<CharacteristicInfo> Characteristics);
 
 /// <summary>
+/// Query (Wolverine mediator): every characteristic definition, archived ones included, ordered by code. The tag
+/// catalog of print templates (DOC-2) and the characteristic filters of the contract register (SRC-2) are built from it.
+/// </summary>
+public sealed record GetAllCharacteristics;
+
+/// <summary>
 /// CTR-1: query (Wolverine mediator) for the schema versions objects were filled in by (CHR-3), published or not,
 /// with the fields of each version. A contract snapshot takes the characteristic names from here. Unknown ids are
 /// left out of the answer.

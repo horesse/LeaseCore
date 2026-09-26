@@ -1,4 +1,5 @@
 using LeaseCore.Contracts.Domain;
+using LeaseCore.Contracts.Printing;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,9 @@ public sealed class ContractsDbContext(DbContextOptions<ContractsDbContext> opti
     public DbSet<Revision> Revisions => Set<Revision>();
 
     public DbSet<ContractNumberCounter> NumberCounters => Set<ContractNumberCounter>();
+
+    /// <summary>DOC-3: documents printed from contract revisions.</summary>
+    public DbSet<PrintedDocument> PrintedDocuments => Set<PrintedDocument>();
 
     /// <summary>
     /// CTR-2: the next value of the counter under <paramref name="key"/>. The upsert locks the counter's row until the
@@ -57,6 +61,7 @@ public sealed class ContractsDbContext(DbContextOptions<ContractsDbContext> opti
             b.Property(c => c.ConcludedBy).HasMaxLength(100);
             b.Property(c => c.ConcludedByName).HasMaxLength(200);
             b.HasIndex(c => c.OwnerUnitPath).HasMethod("gist");
+            b.HasIndex(c => c.PartnerIds).HasMethod("gin");
             b.HasIndex(c => c.ClientId);
             b.HasIndex(c => c.Status);
             b.Ignore(c => c.IsClosed);
@@ -73,6 +78,22 @@ public sealed class ContractsDbContext(DbContextOptions<ContractsDbContext> opti
             b.Property(r => r.SignedByName).HasMaxLength(200);
             b.HasIndex(r => new { r.ContractId, r.Number }).IsUnique();
             b.HasOne<Contract>().WithMany().HasForeignKey(r => r.ContractId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PrintedDocument>(b =>
+        {
+            b.ToTable("printed_documents");
+            b.Property(d => d.Id).UseIdentityByDefaultColumn();
+            b.Property(d => d.Type).HasConversion<string>().HasMaxLength(30);
+            b.Property(d => d.TemplateName).HasMaxLength(200);
+            b.Property(d => d.FileName).HasMaxLength(255);
+            b.Property(d => d.StorageKey).HasMaxLength(200);
+            b.Property(d => d.PrintedBy).HasMaxLength(100);
+            b.Property(d => d.PrintedByName).HasMaxLength(200);
+            b.HasIndex(d => d.ContractId);
+            b.HasOne<Contract>().WithMany().HasForeignKey(d => d.ContractId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Revision>().WithMany().HasForeignKey(d => d.RevisionId).OnDelete(DeleteBehavior.Restrict);
+            b.Ignore(d => d.VisibleToPartner);
         });
 
         modelBuilder.Entity<ContractNumberCounter>(b =>

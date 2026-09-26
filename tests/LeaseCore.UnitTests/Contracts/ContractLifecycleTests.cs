@@ -20,7 +20,7 @@ public sealed class ContractLifecycleTests
     {
         var inputs = Inputs();
         var snapshot = SnapshotBuilder.Build(inputs, Schedule(inputs), SignedOn);
-        return Contract.Conclude("AGRO-2026-000001", snapshot, SignedOn, 7, new LTree("hq.minsk.minsk1"), Manager, Now);
+        return Contract.Conclude("AGRO-2026-000001", snapshot, SignedOn, 7, new LTree("hq.minsk.minsk1"), [], Manager, Now);
     }
 
     [Fact]

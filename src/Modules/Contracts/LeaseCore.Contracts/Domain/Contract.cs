@@ -27,9 +27,9 @@ public sealed record Actor(string? Subject, string? Name);
 /// legal content lives in <see cref="Revision"/>s, the first of which is made at conclusion. The contract itself
 /// keeps only what lists and the lifecycle need (CTR-7), plus the client's compliance status as a field of its own:
 /// it follows the client's decisions (PER-6) and is not a step of the lifecycle. Owned by the unit of the
-/// application (ORG-3).
+/// application (ORG-3) and seen by the partners of the application (ORG-8).
 /// </summary>
-public sealed class Contract : IUnitScoped
+public sealed class Contract : IPartnerVisible
 {
     private Contract()
     {
@@ -94,6 +94,9 @@ public sealed class Contract : IUnitScoped
 
     public string? ConcludedByName { get; private set; }
 
+    /// <summary>ORG-8: the partners of the application (suppliers, agents), fixed at conclusion.</summary>
+    public long[] PartnerIds { get; private set; } = [];
+
     public long OwnerUnitId { get; private set; }
 
     public LTree OwnerUnitPath { get; private set; }
@@ -101,7 +104,8 @@ public sealed class Contract : IUnitScoped
     public bool IsClosed => Status is ContractStatus.Completed or ContractStatus.Terminated or ContractStatus.BoughtOut;
 
     /// <summary>CTR-1: a signed contract from an application; its first revision is added next to it.</summary>
-    public static Contract Conclude(string number, RevisionSnapshot snapshot, DateOnly signedOn, long ownerUnitId, LTree ownerUnitPath, Actor actor, DateTimeOffset now)
+    public static Contract Conclude(
+        string number, RevisionSnapshot snapshot, DateOnly signedOn, long ownerUnitId, LTree ownerUnitPath, IReadOnlyList<long> partnerIds, Actor actor, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         return new Contract
@@ -128,6 +132,7 @@ public sealed class Contract : IUnitScoped
             ConcludedAt = now,
             ConcludedBy = actor.Subject,
             ConcludedByName = actor.Name,
+            PartnerIds = partnerIds.Distinct().Order().ToArray(),
             OwnerUnitId = ownerUnitId,
             OwnerUnitPath = ownerUnitPath,
         };

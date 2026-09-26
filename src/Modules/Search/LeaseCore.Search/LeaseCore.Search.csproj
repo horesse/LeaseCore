@@ -3,7 +3,15 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="WolverineFx" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\..\LeaseCore.Infrastructure\LeaseCore.Infrastructure.csproj" />
     <ProjectReference Include="..\LeaseCore.Search.Contracts\LeaseCore.Search.Contracts.csproj" />
+    <ProjectReference Include="..\..\Contracts\LeaseCore.Contracts.Contracts\LeaseCore.Contracts.Contracts.csproj" />
+    <ProjectReference Include="..\..\Catalog\LeaseCore.Catalog.Contracts\LeaseCore.Catalog.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LeaseCore.UnitTests" />
   </ItemGroup>
 </Project>

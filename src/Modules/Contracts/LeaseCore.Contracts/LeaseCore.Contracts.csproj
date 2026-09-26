@@ -9,6 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\LeaseCore.Infrastructure\LeaseCore.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\LeaseCore.Documents\LeaseCore.Documents.csproj" />
     <ProjectReference Include="..\LeaseCore.Contracts.Contracts\LeaseCore.Contracts.Contracts.csproj" />
     <ProjectReference Include="..\..\Catalog\LeaseCore.Catalog.Contracts\LeaseCore.Catalog.Contracts.csproj" />
     <ProjectReference Include="..\..\Origination\LeaseCore.Origination.Contracts\LeaseCore.Origination.Contracts.csproj" />

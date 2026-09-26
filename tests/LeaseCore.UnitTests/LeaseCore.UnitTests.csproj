@@ -8,6 +8,7 @@
     <ProjectReference Include="..\..\src\Modules\Products\LeaseCore.Products\LeaseCore.Products.csproj" />
     <ProjectReference Include="..\..\src\Modules\Origination\LeaseCore.Origination\LeaseCore.Origination.csproj" />
     <ProjectReference Include="..\..\src\Modules\Contracts\LeaseCore.Contracts\LeaseCore.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Search\LeaseCore.Search\LeaseCore.Search.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CsCheck" />

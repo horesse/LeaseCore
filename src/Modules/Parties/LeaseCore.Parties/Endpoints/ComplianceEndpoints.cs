@@ -1,6 +1,7 @@
 using LeaseCore.Parties.Contracts;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
+using LeaseCore.SharedKernel.Masking;
 using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -11,11 +12,13 @@ using Wolverine.EntityFrameworkCore;
 
 namespace LeaseCore.Parties.Endpoints;
 
-/// <param name="Status">The current status: the latest decision, or «не проверен» without one.</param>
-/// <param name="Decisions">Every decision, newest first.</param>
-public sealed record ComplianceDto(ComplianceStatus Status, IReadOnlyList<ComplianceDecisionDto> Decisions);
+/// <param name="Status">The current status: the latest decision, or «не проверен» without one. ORG-9: sensitive.</param>
+/// <param name="Decisions">Every decision, newest first. ORG-10: staff only, never a partner.</param>
+public sealed record ComplianceDto([property: Sensitive] ComplianceStatus Status, IReadOnlyList<ComplianceDecisionDto> Decisions);
 
-public sealed record ComplianceDecisionDto(long Id, ComplianceStatus Status, string? Comment, DateTimeOffset DecidedAt, string? DecidedByName);
+/// <param name="Status">ORG-9: sensitive, as is the reason.</param>
+public sealed record ComplianceDecisionDto(
+    long Id, [property: Sensitive] ComplianceStatus Status, [property: Sensitive(MaskMode.Full)] string? Comment, DateTimeOffset DecidedAt, string? DecidedByName);
 
 /// <param name="Comment">Required unless the client is approved.</param>
 public sealed record DecideComplianceRequest(ComplianceStatus Status, string? Comment);

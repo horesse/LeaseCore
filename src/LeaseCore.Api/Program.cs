@@ -10,6 +10,7 @@ using LeaseCore.Origination;
 using LeaseCore.Parties;
 using LeaseCore.Products;
 using LeaseCore.Reference;
+using LeaseCore.Search;
 using LeaseCore.SharedKernel.Security;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
@@ -66,6 +67,7 @@ app.MapCatalogEndpoints();
 app.MapProductsEndpoints();
 app.MapOriginationEndpoints();
 app.MapContractsEndpoints();
+app.MapSearchEndpoints();
 
 app.Run();
 

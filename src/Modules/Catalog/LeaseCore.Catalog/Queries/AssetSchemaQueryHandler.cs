@@ -61,6 +61,12 @@ public static class AssetSchemaQueryHandler
         return new CharacteristicsInfo(definitions.Select(ToInfo).ToList());
     }
 
+    public static async Task<CharacteristicsInfo> Handle(GetAllCharacteristics query, CatalogDbContext db, CancellationToken ct)
+    {
+        var definitions = await db.Characteristics.AsNoTracking().OrderBy(c => c.Code).ToListAsync(ct);
+        return new CharacteristicsInfo(definitions.Select(ToInfo).ToList());
+    }
+
     internal static CharacteristicInfo ToInfo(CharacteristicDefinition d) => new(
         d.Id, d.Code, d.Name, (CharacteristicKind)(int)d.Type, d.DictionaryCode, d.Unit, d.Hint, d.IsSensitive, d.IsArchived,
         d.Rules.MinLength, d.Rules.MaxLength, d.Rules.Pattern, d.Rules.Min, d.Rules.Max, d.Rules.Scale);

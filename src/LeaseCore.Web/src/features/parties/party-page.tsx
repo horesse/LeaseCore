@@ -34,7 +34,8 @@ export function PartyPage({ partyId }: { partyId: number }) {
     const { has } = useSession();
     const party = useParty(partyId, search.asOf);
     const history = usePartyHistory(partyId);
-    const canEdit = has(Roles.DealManager) && !search.asOf;
+    // ORG-9: editing needs the real values, so it needs pii.read as well.
+    const canEdit = has(Roles.DealManager) && has(Roles.PiiRead) && !search.asOf;
     const [complianceOpen, setComplianceOpen] = React.useState(false);
     const isClient = party.data?.roles.some((r) => r.kind === "Client") ?? false;
     const setSearch = (patch: Partial<PartySearch>) => void navigate({ to: ".", search: ((s: PartySearch) => ({ ...s, ...patch })) as never, replace: true });

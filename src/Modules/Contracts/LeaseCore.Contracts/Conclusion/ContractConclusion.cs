@@ -18,7 +18,7 @@ namespace LeaseCore.Contracts.Conclusion;
 /// <summary>What the conclusion dialog shows before the contract exists.</summary>
 /// <param name="NumberPattern">CTR-2: the number with the counter hidden, e.g. <c>AGRO-2026-······</c>.</param>
 /// <param name="Problems">Why the contract cannot be concluded now; empty when it can.</param>
-public sealed record ConclusionPreview(string NumberPattern, string? ClientName, ClientComplianceStatus? ClientCompliance, IReadOnlyList<string> Problems);
+public sealed record ConclusionPreview(string NumberPattern, string? ClientName, [property: SharedKernel.Masking.Sensitive] ClientComplianceStatus? ClientCompliance, IReadOnlyList<string> Problems);
 
 /// <summary>
 /// CTR-1: concludes a contract from an approved application. First everything is read from the other modules with the
@@ -47,10 +47,10 @@ public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, IDbCont
                 : new DomainException(string.Join(" ", problems));
         }
 
-        var (unitId, unitPath) = scope.RequireUnit();
+        var viewer = scope.RequireViewer();
         var product = await bus.InvokeAsync<ProductVersionSummary>(new GetProductVersionSummary(application.ProductVersionId), ct);
         var parties = (await bus.InvokeAsync<PartySnapshots>(
-            new GetPartySnapshots(SnapshotBuilder.PartyIds(application), unitId, unitPath.ToString()), ct)).Parties;
+            new GetPartySnapshots(SnapshotBuilder.PartyIds(application), viewer), ct)).Parties;
         var schemas = (await bus.InvokeAsync<AssetSchemaVersions>(
             new GetAssetSchemaVersions(application.Items.Select(i => i.SchemaVersionId).ToList()), ct)).Schemas;
 
@@ -79,7 +79,7 @@ public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, IDbCont
         {
             var key = ContractNumberMask.CounterKey(product.Contract.NumberMask, product.ProductCode, signedOn);
             var number = ContractNumberMask.Render(product.Contract.NumberMask, product.ProductCode, signedOn, await db.NextNumberAsync(key, ct));
-            var contract = Contract.Conclude(number, snapshot, signedOn, application.OwnerUnitId, new LTree(application.OwnerUnitPath), actor, now);
+            var contract = Contract.Conclude(number, snapshot, signedOn, application.OwnerUnitId, new LTree(application.OwnerUnitPath), application.PartnerIds, actor, now);
             db.Contracts.Add(contract);
             await db.SaveChangesAsync(ct);
 
@@ -88,6 +88,7 @@ public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, IDbCont
             await db.SaveChangesAsync(ct);
 
             // Persisted in this transaction and sent after it commits.
+            await outbox.PublishAsync(new ContractChanged(contract.Id));
             await outbox.PublishAsync(new ContractConcluded(contract.Id, number, application.Id, revision.Id, signedOn, now, actor.Subject, actor.Name));
             await outbox.SaveChangesAndFlushMessagesAsync(ct);
             return contract;
@@ -100,13 +101,13 @@ public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, IDbCont
 
     private async Task<(ApplicationForContract Application, PartySnapshot? Client)> LoadApplicationAsync(long applicationId, CancellationToken ct)
     {
-        var (unitId, unitPath) = scope.RequireUnit();
-        var application = await bus.InvokeAsync<ApplicationForContract?>(new GetApplicationForContract(applicationId, unitId, unitPath.ToString()), ct)
+        var viewer = scope.RequireViewer();
+        var application = await bus.InvokeAsync<ApplicationForContract?>(new GetApplicationForContract(applicationId, viewer), ct)
             ?? throw new NotFoundException($"Заявление {applicationId} не найдено.");
         PartySnapshot? client = null;
         if (application.ClientId is { } clientId)
         {
-            client = (await bus.InvokeAsync<PartySnapshots>(new GetPartySnapshots([clientId], unitId, unitPath.ToString()), ct)).Parties.SingleOrDefault();
+            client = (await bus.InvokeAsync<PartySnapshots>(new GetPartySnapshots([clientId], viewer), ct)).Parties.SingleOrDefault();
         }
 
         return (application, client);

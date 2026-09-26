@@ -11,7 +11,7 @@ public static class ApplicationQueryHandler
     /// <summary>CTR-1: the application a contract is concluded from, with the caller's visibility (ORG-4).</summary>
     public static async Task<ApplicationForContract?> Handle(GetApplicationForContract query, OriginationDbContext db, CancellationToken ct)
     {
-        db.ViewAs(query.ViewerUnitId, new LTree(query.ViewerUnitPath));
+        db.ViewAs(query.Viewer);
         var application = await db.Applications.AsNoTracking().SingleOrDefaultAsync(a => a.Id == query.ApplicationId, ct);
         return application is null ? null : ToContractData(application);
     }
@@ -41,9 +41,10 @@ public static class ApplicationQueryHandler
                 .Where(p => p.Role is not null && p.PartyId is not null)
                 .Select(p => new ApplicationParticipantData(p.Role!.Value.ToString(), p.PartyId!.Value))
                 .ToList(),
-            document.FileList.Select(f => new ApplicationFileData(f.FileId, f.Name ?? string.Empty)).ToList(),
+            document.FileList.Select(f => new ApplicationFileData(f.FileId, f.Name ?? string.Empty, f.Internal)).ToList(),
             document.Extra,
             a.OwnerUnitId,
-            a.OwnerUnitPath.ToString());
+            a.OwnerUnitPath.ToString(),
+            a.PartnerIds);
     }
 }

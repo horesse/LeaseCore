@@ -1,6 +1,8 @@
+using System.Text.Json.Nodes;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Parties.Contracts;
+using LeaseCore.SharedKernel.Masking;
 
 namespace LeaseCore.Contracts.Endpoints;
 
@@ -11,7 +13,7 @@ public sealed record ContractListItem(
     string Number,
     DateOnly SignedOn,
     ContractStatus Status,
-    ClientComplianceStatus Compliance,
+    [property: Sensitive] ClientComplianceStatus Compliance,
     long ProductId,
     string ProductName,
     long ClientId,
@@ -34,7 +36,7 @@ public sealed record ContractDto(
     DateOnly SignedOn,
     ContractStatus Status,
     int Version,
-    ClientComplianceStatus Compliance,
+    [property: Sensitive] ClientComplianceStatus Compliance,
     long ApplicationId,
     string ApplicationNumber,
     long ProductId,
@@ -85,6 +87,50 @@ public sealed record ContractDto(
         c.ConcludedAt,
         c.ConcludedByName,
         c.OwnerUnitId);
+
+    /// <summary>
+    /// What the caller may see of the contract: ORG-9 masks the values of sensitive characteristics (by the flag the
+    /// revision copied at signing) without <c>pii.read</c>; ORG-10 leaves internal files out for a partner. Static
+    /// sensitive fields (documents, contacts…) are masked by the serializer.
+    /// </summary>
+    public ContractDto For(bool canReadSensitive, bool isPartner)
+    {
+        var snapshot = Snapshot;
+        if (!canReadSensitive)
+        {
+            snapshot = snapshot with { Items = snapshot.Items.Select(MaskItem).ToList() };
+        }
+
+        if (isPartner)
+        {
+            snapshot = snapshot with { Files = snapshot.Files.Where(f => !f.Internal).ToList() };
+        }
+
+        return this with { Snapshot = snapshot };
+    }
+
+    private static ItemSnapshot MaskItem(ItemSnapshot item)
+    {
+        var sensitive = item.Characteristics.Where(c => c.Sensitive).Select(c => c.Code).ToHashSet(StringComparer.Ordinal);
+        if (sensitive.Count == 0)
+        {
+            return item;
+        }
+
+        var values = (JsonObject)item.Values.DeepClone();
+        foreach (var code in sensitive.Where(values.ContainsKey))
+        {
+            values[code] = Mask.Hidden;
+        }
+
+        return item with
+        {
+            Characteristics = item.Characteristics
+                .Select(c => c.Sensitive ? c with { Value = c.Value is null ? null : JsonValue.Create(Mask.Hidden), Display = c.Display is null ? null : Mask.Hidden } : c)
+                .ToList(),
+            Values = values,
+        };
+    }
 
     private static RevisionSummaryDto Summary(Revision r) => new(r.Id, r.Number, r.Kind, r.SignedOn, r.SignedAt, r.EffectiveFrom, r.SignedByName);
 }

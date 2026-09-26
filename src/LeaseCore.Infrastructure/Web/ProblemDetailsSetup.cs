@@ -1,5 +1,7 @@
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using FluentValidation;
+using LeaseCore.Infrastructure.Security;
 using LeaseCore.SharedKernel.Errors;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics;
@@ -19,6 +21,7 @@ public sealed class DomainExceptionHandler(IProblemDetailsService problemDetails
         {
             NotFoundException => (StatusCodes.Status404NotFound, "Не найдено"),
             ConflictException => (StatusCodes.Status409Conflict, "Конфликт"),
+            ForbiddenException => (StatusCodes.Status403Forbidden, "Недостаточно прав"),
             DomainException => (StatusCodes.Status422UnprocessableEntity, "Нарушено бизнес-правило"),
             DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "Данные изменены другим пользователем"),
             DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } }
@@ -76,7 +79,16 @@ public static class WebSetup
     public static IServiceCollection AddLeaseCoreWeb(this IServiceCollection services)
     {
         services.AddProblemDetails();
-        services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+        services.AddHttpContextAccessor();
+        services.AddSingleton<SensitiveDataMasking>();
+        services.AddOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>().Configure<SensitiveDataMasking>((o, masking) =>
+        {
+            o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+
+            // ORG-9: sensitive fields leave the API masked for a caller without pii.read.
+            o.SerializerOptions.TypeInfoResolver = (o.SerializerOptions.TypeInfoResolver ?? new DefaultJsonTypeInfoResolver())
+                .WithAddedModifier(masking.Modify);
+        });
         services.AddExceptionHandler<DomainExceptionHandler>();
         return services;
     }

@@ -20,14 +20,14 @@ public sealed class ContractChanges(IMessageBus bus, UnitScope scope)
     public async Task<IReadOnlyList<ContractChange>> FindAsync(Contract contract, Revision revision, DateOnly today, CancellationToken ct)
     {
         var snapshot = revision.Snapshot;
-        var (unitId, unitPath) = scope.RequireUnit();
+        var viewer = scope.RequireViewer();
         var cards = new[] { snapshot.Client }
             .Concat(snapshot.Suppliers)
             .Concat(snapshot.Participants.Select(p => p.Card))
             .DistinctBy(c => c.Party.Id)
             .ToList();
         var current = (await bus.InvokeAsync<PartySummaries>(
-            new GetPartySummaries(cards.Select(c => c.Party.Id).ToList(), unitId, unitPath.ToString()), ct)).Parties.ToDictionary(p => p.Id);
+            new GetPartySummaries(cards.Select(c => c.Party.Id).ToList(), viewer), ct)).Parties.ToDictionary(p => p.Id);
 
         var namesToday = new Dictionary<string, IReadOnlyList<DictionaryEntryRef>>(StringComparer.Ordinal);
         foreach (var code in snapshot.Dictionaries.Select(d => d.DictionaryCode).Distinct(StringComparer.Ordinal))

@@ -12,6 +12,8 @@ public static class AuthorizationSetup
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
             .AddPolicy(Policies.Authenticated, p => p.RequireAuthenticatedUser())
             .AddPolicy(Policies.Staff, p => p.RequireRole(Roles.Staff))
+            .AddPolicy(Policies.Workspace, p => p.RequireRole([.. Roles.Staff, Roles.Partner]))
+            .AddPolicy(Policies.Origination, p => p.RequireRole(Roles.DealManager, Roles.Partner))
             .AddPolicy(Policies.ReferenceAdmin, p => p.RequireRole(Roles.ReferenceAdmin))
             .AddPolicy(Policies.ProductOwner, p => p.RequireRole(Roles.ProductOwner))
             .AddPolicy(Policies.DealManager, p => p.RequireRole(Roles.DealManager))

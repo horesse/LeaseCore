@@ -20,19 +20,21 @@ import { Roles, useSession } from "@/lib/session";
 import { ScheduleLines } from "@/features/applications/schedule-preview";
 import { allocationLabels, scheduleTypeLabels } from "@/features/products/api";
 import { ComplianceBadge } from "@/features/parties/compliance";
+import { ContractDocuments } from "@/features/documents/contract-documents";
 import { ContractStatusBadge } from "./contracts-page";
 import { contractStatusLabels, useContract, useContractAction, useContractChanges, type ContractAction } from "./api";
 
-export type ContractTab = "terms" | "schedule" | "revisions" | "history";
+export type ContractTab = "terms" | "schedule" | "revisions" | "documents" | "history";
 
 const tabs: { key: ContractTab; label: string }[] = [
     { key: "terms", label: "Условия" },
     { key: "schedule", label: "График" },
     { key: "revisions", label: "Редакции" },
+    { key: "documents", label: "Документы" },
     { key: "history", label: "История" },
 ];
 
-/** CTR-1, CTR-7: the contract card (design «Шапка договора»); payments and documents come with their days. */
+/** CTR-1, CTR-7: the contract card (design «Шапка договора»); payments come with their day. */
 export function ContractPage({ contractId }: { contractId: number }) {
     const contract = useContract(contractId);
     if (contract.error) {
@@ -111,6 +113,7 @@ function ContractView({ contract }: { contract: Contract }) {
                     </section>
                 )}
                 {tab === "revisions" && <RevisionsTab contract={contract} />}
+                {tab === "documents" && <ContractDocuments contractId={contract.id} />}
                 {tab === "history" && <HistoryTab contract={contract} />}
             </div>
         </div>

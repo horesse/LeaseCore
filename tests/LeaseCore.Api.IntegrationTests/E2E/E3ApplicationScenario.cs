@@ -9,7 +9,8 @@ namespace LeaseCore.Api.IntegrationTests.E2E;
 /// The application half of acceptance scenario E3 in the browser: the manager fills an application for two tractors
 /// with a partner supplier and a guarantor, attaches a file, looks at the preliminary schedule (APP-6), meets the
 /// errors of the full check on submit, fixes them and the application is approved; the compliance officer approves the
-/// client (PER-6) and the manager concludes the contract with its schedule (CTR-1). The contract's docx comes with day 9.
+/// client (PER-6) and the manager concludes the contract with its schedule (CTR-1). The product owner uploads the
+/// contract template with a tag check (DOC-1, DOC-3) and the manager prints the contract to docx.
 /// </summary>
 public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browser)
 {
@@ -129,7 +130,42 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         while (await page.GetByTestId("application-status").TextContentAsync() != "Договор заключён" && DateTime.UtcNow < deadline);
         await Expect(page.GetByTestId("application-status")).ToHaveTextAsync("Договор заключён");
         await Expect(page.GetByTestId("contract-link")).ToContainTextAsync(number!);
+
+        // Продуктолог загружает шаблон договора: проверка находит опечатку в теге и подсказывает правильный.
+        var owner = await browser.SignInAsync(api, "product.owner");
+        await owner.GotoAsync("/catalog/templates");
+        await owner.GetByRole(AriaRole.Button, new() { Name = "Загрузить шаблон" }).ClickAsync();
+        await owner.Locator("#template-product").SelectOptionAsync(new SelectOptionValue { Label = catalog.ProductName });
+        await owner.GetByTestId("template-file").SetInputFilesAsync(Docx("contract-typo.docx", "{{contract.numbr}}", catalog));
+        await Expect(owner.GetByTestId("template-check")).ToContainTextAsync("{{contract.number}}");
+        await Expect(owner.GetByRole(AriaRole.Button, new() { Name = "Сохранить" })).ToBeDisabledAsync();
+        await owner.GetByTestId("template-file").SetInputFilesAsync(Docx("contract.docx", "{{contract.number}}", catalog));
+        await Expect(owner.GetByTestId("template-check")).ToContainTextAsync("найдены");
+        await owner.Locator("#template-from").FillAsync("01.01.2020");
+        await owner.Locator("#template-name").FillAsync("Договор агро");
+        await owner.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
+        await Expect(owner.GetByRole(AriaRole.Row).Filter(new() { HasText = "Договор агро" })).ToContainTextAsync(catalog.ProductName);
+
+        // Менеджер печатает договор из вкладки «Документы» и скачивает docx.
+        await page.GetByTestId("contract-link").ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Документы" }).ClickAsync();
+        await Expect(page.GetByTestId("print-Contract")).ToContainTextAsync("Договор агро");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Сформировать: Договор лизинга" }).ClickAsync();
+        var printed = page.GetByRole(AriaRole.Table, new() { Name = "Сформированные документы" }).GetByRole(AriaRole.Row).Nth(1);
+        await Expect(printed).ToContainTextAsync("Договор лизинга");
+        var download = await page.RunAndWaitForDownloadAsync(() => printed.GetByRole(AriaRole.Button, new() { Name = "Скачать" }).ClickAsync());
+        var file = await File.ReadAllBytesAsync(await download.PathAsync(), TestContext.Current.CancellationToken);
+        Assert.Contains($"Договор {number}", TestDocx.Text(file), StringComparison.Ordinal);
     }
+
+    private static FilePayload Docx(string name, string numberTag, ApplicationCatalog catalog) => new()
+    {
+        Name = name,
+        MimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        Buffer = TestDocx.Create(
+            [$"Договор {numberTag} от {{{{contract.date}}}}", "Лизингополучатель: {{client.name}}"],
+            ["{{item.number}}", "{{item.assetType}}", $"{{{{item.chr.{catalog.Color}}}}}", "{{item.cost}}"]),
+    };
 
     private static async Task AddTractorAsync(IPage page, int index, ApplicationCatalog catalog, string age, string? color)
     {

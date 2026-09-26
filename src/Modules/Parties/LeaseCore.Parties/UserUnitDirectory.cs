@@ -1,4 +1,5 @@
 using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.SharedKernel.Scoping;
 using Microsoft.EntityFrameworkCore;
@@ -6,7 +7,7 @@ using Microsoft.Extensions.Caching.Hybrid;
 
 namespace LeaseCore.Parties;
 
-/// <summary>ORG-5: the caller's unit comes from the database by <c>sub</c> and is cached.</summary>
+/// <summary>ORG-5: the caller's unit comes from the database by <c>sub</c> and is cached; a partner's unit is its party's (ORG-8).</summary>
 [SystemHandler("Resolves the caller's unit, which is what the visibility filter needs in the first place.")]
 internal sealed class UserUnitDirectory(PartiesDbContext db, HybridCache cache) : IUserUnitDirectory
 {
@@ -23,6 +24,19 @@ internal sealed class UserUnitDirectory(PartiesDbContext db, HybridCache cache) 
                     .SingleOrDefaultAsync(ct);
 
                 return employee is null ? null : new UserUnit(employee.UnitId, employee.OwnerUnitPath.ToString());
+            },
+            CacheOptions,
+            cancellationToken: cancellationToken);
+
+    public async Task<UserUnit?> FindPartnerAsync(long partyId, CancellationToken cancellationToken) =>
+        await cache.GetOrCreateAsync(
+            $"parties:partner-unit:{partyId}",
+            async ct =>
+            {
+                var party = await db.Parties.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(p => p.Id == partyId, ct);
+                return party is not null && party.HasRole(PartyRoleKind.Partner)
+                    ? new UserUnit(party.OwnerUnitId, party.OwnerUnitPath.ToString(), party.Roles.Contains(new PartyRole(PartyRoleKind.Partner, PartnerKind.Agent)))
+                    : null;
             },
             CacheOptions,
             cancellationToken: cancellationToken);

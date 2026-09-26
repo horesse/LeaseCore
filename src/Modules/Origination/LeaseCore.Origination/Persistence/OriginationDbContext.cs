@@ -44,6 +44,7 @@ public sealed class OriginationDbContext(DbContextOptions<OriginationDbContext> 
             b.Property(a => a.CreatedBy).HasMaxLength(100);
             b.Property(a => a.CreatedByName).HasMaxLength(200);
             b.HasIndex(a => a.OwnerUnitPath).HasMethod("gist");
+            b.HasIndex(a => a.PartnerIds).HasMethod("gin");
             b.HasIndex(a => a.Status);
             b.HasIndex(a => a.ClientId);
         });
