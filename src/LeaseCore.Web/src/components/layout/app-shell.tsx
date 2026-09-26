@@ -1,0 +1,165 @@
+import { Link, Outlet } from "@tanstack/react-router";
+import { useAuth } from "react-oidc-context";
+import { ChevronsUpDown, LogOut } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorBanner } from "@/components/common/error-banner";
+import { useSession } from "@/lib/session";
+
+interface NavItem {
+    label: string;
+    to: string;
+}
+
+// Work sections (applications, contracts, payments) appear with their days; what a role cannot use is not shown.
+const navigation: { title: string; items: NavItem[] }[] = [
+    { title: "Данные", items: [{ label: "Лица", to: "/parties" }] },
+    {
+        title: "Каталог",
+        items: [
+            { label: "Виды имущества", to: "/catalog/asset-types" },
+            { label: "Характеристики", to: "/catalog/characteristics" },
+            { label: "Продукты", to: "/catalog/products" },
+        ],
+    },
+    {
+        title: "НСИ",
+        items: [
+            { label: "Справочники", to: "/reference/dictionaries" },
+            { label: "Курсы валют", to: "/reference/rates" },
+        ],
+    },
+    {
+        title: "Администрирование",
+        items: [
+            { label: "Оргструктура", to: "/admin/org-units" },
+            { label: "Сотрудники", to: "/admin/employees" },
+        ],
+    },
+];
+
+function Logo() {
+    return (
+        <div className="flex items-center gap-2.5 px-2 py-1">
+            <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden>
+                <rect x="0.5" y="0.5" width="31" height="31" rx="7.5" fill="#18181b" />
+                <path d="M10 9v14h12" stroke="#fafafa" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M15 18l3-3 2 2 3-4" stroke="#f97316" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span className="text-[15px] font-semibold">LeaseCore</span>
+        </div>
+    );
+}
+
+/** «00123 – Петрова И. А.»; the whole block opens the user menu, «Выйти» is its last, separated item. */
+function UserMenu() {
+    const auth = useAuth();
+    const { employee, me, isLoading } = useSession();
+    const profile = auth.user?.profile;
+    const fallbackName = [profile?.family_name, profile?.given_name].filter(Boolean).join(" ") || me?.userName || "";
+
+    if (isLoading) return <Skeleton className="h-11 w-full" />;
+
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger
+                data-testid="user-menu"
+                className="flex w-full items-center gap-2 rounded-md p-2 text-left outline-none hover:bg-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-zinc-100"
+            >
+                <span className="flex min-w-0 grow flex-col gap-0.5">
+                    <span className="truncate text-[13px] font-medium" title={employee?.fullName ?? fallbackName}>
+                        {employee ? (
+                            <>
+                                <span className="font-mono text-xs text-muted-foreground">{employee.personnelNumber}</span> – {employee.shortName}
+                            </>
+                        ) : (
+                            fallbackName
+                        )}
+                    </span>
+                    <span className="truncate text-xs text-muted-foreground">
+                        {employee ? `${employee.position} · ${employee.unitName}` : "Внешний пользователь"}
+                    </span>
+                </span>
+                <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="start" className="w-[216px]">
+                <DropdownMenuLabel className="flex flex-col gap-0.5">
+                    <span className="font-medium">{employee?.fullName ?? fallbackName}</span>
+                    <span className="text-xs font-normal text-muted-foreground">{profile?.email ?? me?.userName}</span>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => void auth.signoutRedirect()}>
+                    <LogOut aria-hidden />
+                    Выйти
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}
+
+export function AppShell() {
+    const { isStaff, isLoading, error } = useSession();
+
+    return (
+        <div className="flex h-full">
+            <nav aria-label="Разделы" className="flex w-60 shrink-0 flex-col gap-5 border-r bg-sidebar px-3 py-4">
+                <Logo />
+                {isStaff &&
+                    navigation.map((group) => (
+                        <div key={group.title} className="flex flex-col gap-0.5">
+                            <div className="px-2 pb-1.5 text-xs font-medium text-muted-foreground">{group.title}</div>
+                            {group.items.map((item) => (
+                                <Link
+                                    key={item.to}
+                                    to={item.to}
+                                    className="block rounded-md px-2 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 data-[status=active]:bg-zinc-200 data-[status=active]:font-medium data-[status=active]:text-foreground"
+                                >
+                                    {item.label}
+                                </Link>
+                            ))}
+                        </div>
+                    ))}
+                <div className="mt-auto border-t pt-2">
+                    <UserMenu />
+                </div>
+            </nav>
+            <main className="flex min-w-0 grow flex-col overflow-auto">
+                {error ? (
+                    <div className="p-6">
+                        <ErrorBanner error={error} />
+                    </div>
+                ) : isLoading ? null : isStaff ? (
+                    <Outlet />
+                ) : (
+                    <NoAccess />
+                )}
+            </main>
+        </div>
+    );
+}
+
+function NoAccess() {
+    return (
+        <div className="flex grow items-center justify-center p-6 text-center">
+            <div className="flex max-w-md flex-col gap-2">
+                <h1 className="text-lg font-semibold">Разделы для партнёров появятся позже</h1>
+                <p className="text-sm text-muted-foreground">Сейчас в LeaseCore работают сотрудники лизинговой компании. Если вам нужен доступ, обратитесь к администратору.</p>
+            </div>
+        </div>
+    );
+}
+
+export function NotFound() {
+    return (
+        <div className="flex grow items-center justify-center p-6 text-center">
+            <div className="flex flex-col gap-2">
+                <h1 className="text-lg font-semibold">Страница не найдена</h1>
+                <p className="text-sm text-muted-foreground">Её нет или она вам недоступна.</p>
+                <Link to="/" className="text-sm underline">
+                    На главную
+                </Link>
+            </div>
+        </div>
+    );
+}
+

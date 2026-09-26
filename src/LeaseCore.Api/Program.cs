@@ -41,6 +41,7 @@ builder.UseWolverine(opts =>
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseWebApp();
 app.UseAuthentication();
 app.UseUnitScope();
 app.UseAuthorization();

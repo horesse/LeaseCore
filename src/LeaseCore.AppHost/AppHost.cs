@@ -41,7 +41,7 @@ var keycloak = builder.AddKeycloak("keycloak", 8080)
         "/opt/keycloak/providers/leasecore-keycloak-theme.jar",
         isReadOnly: true);
 
-builder.AddProject<Projects.LeaseCore_Api>("api")
+var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WithReference(database)
     .WithReference(redis)
     .WithReference(elasticsearch)
@@ -54,5 +54,17 @@ builder.AddProject<Projects.LeaseCore_Api>("api")
     .WaitFor(elasticsearch)
     .WaitFor(keycloak)
     .WaitFor(rustfs);
+
+// The back-office SPA (src/LeaseCore.Web) in Vite dev mode. Fixed, unproxied port: the realm allows redirects to
+// http://localhost:5173 only. Vite proxies /api to the API through the service reference.
+builder.AddViteApp("web", "../LeaseCore.Web")
+    .WithEndpoint("http", endpoint =>
+    {
+        endpoint.Port = 5173;
+        endpoint.TargetPort = 5173;
+        endpoint.IsProxied = false;
+    })
+    .WithReference(api)
+    .WaitFor(api);
 
 builder.Build().Run();

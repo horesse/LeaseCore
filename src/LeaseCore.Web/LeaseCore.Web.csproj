@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.Build.NoTargets/3.7.134">
+  <!--
+    The back-office SPA (React + Vite). Building this project runs `npm run build` (needs Node 20+) and produces
+    dist/, which the API serves when Web:Root points at it (the e2e tests do). For development use `npm run dev`
+    or the AppHost. Rebuilds only when the sources change.
+  -->
+  <PropertyGroup>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <WebIndex>$(MSBuildThisFileDirectory)dist/index.html</WebIndex>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <WebSource Include="src/**/*;public/**/*;index.html;package.json;package-lock.json;vite.config.ts;tsconfig*.json" />
+  </ItemGroup>
+
+  <Target Name="BuildWeb" BeforeTargets="Build" Inputs="@(WebSource)" Outputs="$(WebIndex)">
+    <Exec Command="npm ci --no-audit --no-fund" WorkingDirectory="$(MSBuildThisFileDirectory)" Condition="!Exists('$(MSBuildThisFileDirectory)node_modules/.package-lock.json')" />
+    <Exec Command="npm run build" WorkingDirectory="$(MSBuildThisFileDirectory)" />
+    <Touch Files="$(WebIndex)" />
+  </Target>
+</Project>
