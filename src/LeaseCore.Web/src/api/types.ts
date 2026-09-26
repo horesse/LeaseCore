@@ -1,0 +1,417 @@
+// Shapes of the API answers (records in src/Modules/*/Endpoints). Enums come as strings, dates as yyyy-MM-dd.
+
+export interface Me {
+    subject: string | null;
+    userName: string | null;
+    partyId: string | null;
+    roles: string[];
+}
+
+export interface CurrentEmployee {
+    personnelNumber: string;
+    fullName: string;
+    shortName: string;
+    position: string;
+    unitName: string;
+}
+
+// Reference data (REF-1, REF-2, REF-3)
+
+export interface Dictionary {
+    id: number;
+    code: string;
+    name: string;
+    isSystem: boolean;
+    isHierarchical: boolean;
+}
+
+export interface DictionaryEntry {
+    id: number;
+    code: string;
+    name: string;
+    sortOrder: number;
+    parentId: number | null;
+    validFrom: string;
+    validTo: string | null;
+}
+
+export type RateSource = "Nbrb" | "Manual";
+
+export interface ExchangeRate {
+    currencyCode: string;
+    date: string;
+    rate: number;
+    scale: number;
+    source: RateSource;
+}
+
+// Catalog (CHR-1 … CHR-5)
+
+export const characteristicTypes = [
+    "String",
+    "Integer",
+    "Decimal",
+    "Boolean",
+    "Date",
+    "Dictionary",
+    "MultiDictionary",
+    "Money",
+] as const;
+
+export type CharacteristicType = (typeof characteristicTypes)[number];
+
+export interface CharacteristicRules {
+    minLength?: number | null;
+    maxLength?: number | null;
+    pattern?: string | null;
+    min?: number | null;
+    max?: number | null;
+    scale?: number | null;
+}
+
+export interface Characteristic {
+    id: number;
+    code: string;
+    name: string;
+    type: CharacteristicType;
+    dictionaryCode: string | null;
+    unit: string | null;
+    hint: string | null;
+    isSensitive: boolean;
+    rules: CharacteristicRules;
+    isInUse: boolean;
+    isArchived: boolean;
+}
+
+export interface SaveCharacteristic {
+    code: string;
+    name: string;
+    type: CharacteristicType;
+    dictionaryCode: string | null;
+    unit: string | null;
+    hint: string | null;
+    isSensitive: boolean;
+    rules: CharacteristicRules;
+}
+
+export interface AssetType {
+    id: number;
+    code: string;
+    name: string;
+    parentId: number | null;
+    publishedVersion: number | null;
+    publishedVersionId: number | null;
+    hasDraft: boolean;
+}
+
+export type SchemaStatus = "Draft" | "Published";
+
+export interface SchemaItem {
+    characteristicId: number;
+    code: string;
+    name: string;
+    type: CharacteristicType;
+    order: number;
+    required: boolean;
+    group: string | null;
+    inherited: boolean;
+}
+
+export interface SchemaVersion {
+    id: number;
+    assetTypeId: number;
+    number: number;
+    status: SchemaStatus;
+    publishedAt: string | null;
+    items: SchemaItem[];
+}
+
+// Products (PRD-1 … PRD-5, FRM-*)
+
+export type ClientType = "Individual" | "Entrepreneur" | "Organization";
+export type ScheduleType = "Annuity" | "Differentiated" | "Seasonal";
+export type PricingKind = "Fixed" | "IndexMargin" | "Formula";
+export type AllocationStrategy = "PenaltiesOverdueCurrent" | "ByPurpose";
+export type FormSection = "Client" | "Items" | "Terms" | "Participants" | "Files" | "Extra";
+export type ProductVersionStatus = "Draft" | "Published" | "Archived";
+export type FormulaType = "Decimal" | "Boolean" | "String" | "Date";
+
+export interface Pricing {
+    kind: PricingKind;
+    value: number;
+    indexCode?: string | null;
+    expression?: string | null;
+}
+
+export interface NumberRange {
+    min: number;
+    max: number;
+}
+
+export interface AmountLimit {
+    currency: string;
+    min: number;
+    max: number;
+}
+
+export interface ProductTerms {
+    assetTypeIds: number[];
+    clientTypes: ClientType[];
+    currencies: string[];
+    termMonths: NumberRange;
+    advancePercent: NumberRange;
+    amounts: AmountLimit[];
+    rate: Pricing;
+    advance: Pricing;
+    commission: Pricing;
+    scheduleTypes: ScheduleType[];
+    exchangeRateMarkupPercent: number;
+    allocationStrategy: AllocationStrategy;
+    penaltyRatePerDay: number;
+}
+
+export interface FormSectionSettings {
+    section: FormSection;
+    order: number;
+    enabled: boolean;
+    required: boolean;
+}
+
+export interface ExtraField {
+    characteristicId: number;
+    code: string;
+    order: number;
+    required: boolean;
+    group: string | null;
+}
+
+export interface ApplicationForm {
+    sections: FormSectionSettings[];
+    extraFields: ExtraField[];
+}
+
+export interface EligibilityRule {
+    code: string;
+    name: string;
+    condition: string | null;
+    constraint: string;
+    message: string;
+}
+
+export interface Formula {
+    path: string;
+    code: string;
+    name: string;
+    expression: string;
+    resultType: FormulaType;
+    scope: string;
+}
+
+export interface Product {
+    id: number;
+    code: string;
+    name: string;
+    activeVersion: number | null;
+    activeVersionId: number | null;
+    hasDraft: boolean;
+}
+
+export interface ProductVersion {
+    id: number;
+    productId: number;
+    number: number;
+    status: ProductVersionStatus;
+    validFrom: string | null;
+    validTo: string | null;
+    publishedAt: string | null;
+    terms: ProductTerms;
+    form: ApplicationForm;
+    rules: EligibilityRule[];
+    formulas: Formula[];
+    problems: Record<string, string[]>;
+}
+
+export interface Variable {
+    name: string;
+    type: FormulaType;
+    description: string;
+}
+
+export interface VariableCatalog {
+    variables: Variable[];
+    functions: string[];
+}
+
+export interface SandboxResult {
+    errors: string[];
+    value: unknown;
+    type: FormulaType | null;
+    error: string | null;
+}
+
+// PRD-5 form schema: JSON Schema of the application plus UI metadata.
+
+export interface FormField {
+    key: string;
+    title: string;
+    widget: string;
+    dictionaryCode?: string | null;
+    unit?: string | null;
+    hint?: string | null;
+    group?: string | null;
+    order?: number;
+    required?: boolean;
+    sensitive?: boolean;
+    inherited?: boolean;
+    clientTypes?: string[];
+    role?: string;
+}
+
+export interface FormSchemaSection {
+    key: string;
+    title: string;
+    order: number;
+    required: boolean;
+    fields: FormField[];
+}
+
+export interface FormSchemaAssetType {
+    id: number;
+    code: string;
+    name: string;
+    schemaVersionId: number;
+    definition: string;
+    fields: FormField[];
+}
+
+export interface JsonSchema {
+    type?: string;
+    title?: string;
+    description?: string;
+    properties?: Record<string, JsonSchema>;
+    required?: string[];
+    items?: JsonSchema;
+    enum?: unknown[];
+    minimum?: number;
+    maximum?: number;
+    minLength?: number;
+    maxLength?: number;
+    minItems?: number;
+    [key: string]: unknown;
+}
+
+export interface FormSchema {
+    productId: number;
+    productVersionId: number;
+    product: { code: string; name: string; version: number };
+    jsonSchema: JsonSchema;
+    ui: { sections: FormSchemaSection[]; assetTypes: FormSchemaAssetType[] };
+}
+
+// Parties and org structure (ORG-*, PER-*)
+
+export type PartyKind = "Individual" | "Entrepreneur" | "Organization";
+export type PartyRoleKind = "Client" | "Partner" | "Employee";
+
+export interface PartyRole {
+    kind: PartyRoleKind;
+    partnerKind: "Supplier" | "Agent" | null;
+}
+
+export interface PartyListItem {
+    id: number;
+    kind: PartyKind;
+    displayName: string;
+    unp: string | null;
+    roles: PartyRole[];
+    ownerUnitId: number;
+}
+
+export interface Paged<T> {
+    items: T[];
+    total: number;
+    page: number;
+    pageSize: number;
+}
+
+export interface Person {
+    lastName: string;
+    firstName: string;
+    middleName: string | null;
+    birthDate: string;
+    documentType: string;
+    documentNumber: string;
+}
+
+export interface Organization {
+    name: string;
+    legalForm: string;
+    headName: string | null;
+}
+
+export interface Contact {
+    kind: "Phone" | "Email";
+    value: string;
+    note: string | null;
+}
+
+export interface Address {
+    kind: "Legal" | "Actual" | "Residence";
+    countryCode: string;
+    city: string;
+    line: string;
+    postalCode: string | null;
+}
+
+export interface BankAccount {
+    iban: string;
+    currencyCode: string;
+    bankBic: string;
+}
+
+export interface Party {
+    id: number;
+    kind: PartyKind;
+    displayName: string;
+    unp: string | null;
+    person: Person | null;
+    organization: Organization | null;
+    roles: PartyRole[];
+    contacts: Contact[];
+    addresses: Address[];
+    bankAccounts: BankAccount[];
+    ownerUnitId: number;
+}
+
+export interface PartyVersion {
+    validFrom: string;
+    validTo: string;
+    operation: string;
+    changedBy: string | null;
+    changedByName: string | null;
+    displayName: string;
+    changes: { path: string; oldValue: unknown; newValue: unknown }[];
+}
+
+export interface OrgUnit {
+    id: number;
+    parentId: number | null;
+    code: string;
+    name: string;
+    path: string;
+    validFrom: string;
+    validTo: string | null;
+}
+
+export interface Employee {
+    id: number;
+    partyId: number;
+    fullName: string;
+    personnelNumber: string;
+    accountSubject: string;
+    position: string;
+    unitId: number;
+    unitPath: string;
+    hiredOn: string;
+    dismissedOn: string | null;
+}

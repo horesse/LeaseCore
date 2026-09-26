@@ -21,6 +21,9 @@ public sealed record EmployeeDto(
         e.Id, e.PartyId, fullName, e.PersonnelNumber, e.AccountSubject, e.Position, e.UnitId, e.OwnerUnitPath.ToString(), e.HiredOn, e.DismissedOn);
 }
 
+/// <summary>The signed-in employee as the app shows it: «табельный – Фамилия И. О.», position and unit.</summary>
+public sealed record CurrentEmployeeDto(string PersonnelNumber, string FullName, string ShortName, string Position, string UnitName);
+
 public sealed record AssignmentDto(long UnitId, string UnitPath, DateOnly From, DateOnly? To);
 
 /// <summary>Hire an existing person (<paramref name="PartyId"/>, e.g. a client) or register a new one (<paramref name="Person"/>).</summary>
@@ -59,6 +62,26 @@ internal static class EmployeeEndpoints
                            e.OwnerUnitPath.ToString(), e.HiredOn, e.DismissedOn))
                     .ToListAsync(ct))
             .RequireAuthorization(Policies.Staff);
+
+        // Any signed-in user reads their own card; accounts without an employee (the partner) get 404.
+        group.MapGet("/me", async Task<Results<Ok<CurrentEmployeeDto>, NotFound>> (HttpContext http, PartiesDbContext db, CancellationToken ct) =>
+            {
+                var subject = http.User.FindFirst("sub")?.Value;
+                var card = subject is null
+                    ? null
+                    : await (from e in db.Employees.AsNoTracking()
+                             join p in db.Parties.AsNoTracking() on e.PartyId equals p.Id
+                             join u in db.OrgUnits.AsNoTracking() on e.UnitId equals u.Id
+                             where e.AccountSubject == subject
+                             select new { e.PersonnelNumber, e.Position, Unit = u.Name, p.DisplayName, p.Person })
+                        .SingleOrDefaultAsync(ct);
+
+                return card is null
+                    ? TypedResults.NotFound()
+                    : TypedResults.Ok(new CurrentEmployeeDto(
+                        card.PersonnelNumber, card.DisplayName, ShortName(card.Person, card.DisplayName), card.Position, card.Unit));
+            })
+            .RequireAuthorization(Policies.Authenticated);
 
         group.MapGet("/{id:long}/assignments", async Task<Results<Ok<List<AssignmentDto>>, NotFound>> (
                 long id, PartiesDbContext db, CancellationToken ct) =>
@@ -168,4 +191,11 @@ internal static class EmployeeEndpoints
             })
             .RequireAuthorization(Policies.ReferenceAdmin);
     }
+
+    /// <summary>«Петрова И. А.»: last name and initials.</summary>
+    internal static string ShortName(PersonDetails? person, string fallback) => person is null
+        ? fallback
+        : string.Join(' ', new[] { person.LastName, Initial(person.FirstName), Initial(person.MiddleName) }.Where(x => x.Length > 0));
+
+    private static string Initial(string? name) => string.IsNullOrWhiteSpace(name) ? string.Empty : $"{name.Trim()[0]}.";
 }

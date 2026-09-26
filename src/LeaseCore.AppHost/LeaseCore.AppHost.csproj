@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.Elasticsearch" />
+    <PackageReference Include="Aspire.Hosting.JavaScript" />
     <PackageReference Include="Aspire.Hosting.Keycloak" />
     <PackageReference Include="Aspire.Hosting.PostgreSQL" />
     <PackageReference Include="Aspire.Hosting.Redis" />
@@ -15,5 +16,7 @@
     <ProjectReference Include="..\LeaseCore.Api\LeaseCore.Api.csproj" />
     <!-- Build-order only: produces the login theme jar mounted into Keycloak. -->
     <ProjectReference Include="..\LeaseCore.KeycloakTheme\LeaseCore.KeycloakTheme.csproj" ReferenceOutputAssembly="false" IsAspireProjectResource="false" />
+    <!-- Build-order only: installs the SPA's npm packages before Vite starts. -->
+    <ProjectReference Include="..\LeaseCore.Web\LeaseCore.Web.csproj" ReferenceOutputAssembly="false" IsAspireProjectResource="false" />
   </ItemGroup>
 </Project>

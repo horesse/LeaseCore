@@ -1,0 +1,190 @@
+import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
+import { AppShell, NotFound } from "@/components/layout/app-shell";
+import { DictionariesPage } from "@/features/reference/dictionaries-page";
+import { ExchangeRatesPage } from "@/features/reference/exchange-rates-page";
+import { CharacteristicsPage } from "@/features/catalog/characteristics-page";
+import { AssetTypesPage } from "@/features/catalog/asset-types-page";
+import { ProductsPage } from "@/features/products/products-page";
+import { ProductPage, type ProductTab } from "@/features/products/product-page";
+import { PartiesPage } from "@/features/parties/parties-page";
+import { NewPartyPage, PartyPage } from "@/features/parties/party-page";
+import { OrgUnitsPage } from "@/features/admin/org-units-page";
+import { EmployeesPage } from "@/features/admin/employees-page";
+
+const text = (value: unknown) => (typeof value === "string" && value.length > 0 ? value : undefined);
+const page = (value: unknown) => (Number(value) > 1 ? Math.floor(Number(value)) : undefined);
+const id = (value: unknown) => (Number(value) > 0 ? Number(value) : undefined);
+
+const rootRoute = createRootRoute({ component: AppShell, notFoundComponent: NotFound });
+
+const indexRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/",
+    beforeLoad: () => {
+        throw redirect({ to: "/catalog/asset-types" });
+    },
+});
+
+const dictionariesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/reference/dictionaries",
+    validateSearch: (s: Record<string, unknown>): { q?: string } => ({ q: text(s.q) }),
+    component: () => <DictionariesPage />,
+});
+
+const dictionaryRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/reference/dictionaries/$code",
+    validateSearch: (s: Record<string, unknown>): { q?: string; find?: string; on?: string; all?: boolean; page?: number } => ({
+        q: text(s.q),
+        find: text(s.find),
+        on: text(s.on),
+        all: s.all === true || s.all === "true" ? true : undefined,
+        page: page(s.page),
+    }),
+    component: function DictionaryRoute() {
+        const { code } = dictionaryRoute.useParams();
+        return <DictionariesPage code={code} />;
+    },
+});
+
+const ratesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/reference/rates",
+    validateSearch: (s: Record<string, unknown>): { currency?: string; from?: string; to?: string; page?: number } => ({
+        currency: text(s.currency),
+        from: text(s.from),
+        to: text(s.to),
+        page: page(s.page),
+    }),
+    component: ExchangeRatesPage,
+});
+
+const characteristicsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/catalog/characteristics",
+    validateSearch: (s: Record<string, unknown>): { q?: string; type?: string; archived?: boolean; page?: number } => ({
+        q: text(s.q),
+        type: text(s.type),
+        archived: s.archived === true || s.archived === "true" ? true : undefined,
+        page: page(s.page),
+    }),
+    component: CharacteristicsPage,
+});
+
+const assetTypesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/catalog/asset-types",
+    validateSearch: (s: Record<string, unknown>): { q?: string } => ({ q: text(s.q) }),
+    component: () => <AssetTypesPage />,
+});
+
+const assetTypeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/catalog/asset-types/$typeId",
+    validateSearch: (s: Record<string, unknown>): { q?: string; tab?: "schema" | "versions" } => ({
+        q: text(s.q),
+        tab: s.tab === "versions" ? "versions" : undefined,
+    }),
+    component: function AssetTypeRoute() {
+        const { typeId } = assetTypeRoute.useParams();
+        return <AssetTypesPage typeId={Number(typeId)} />;
+    },
+});
+
+const productsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/catalog/products",
+    validateSearch: (s: Record<string, unknown>): { q?: string; page?: number } => ({ q: text(s.q), page: page(s.page) }),
+    component: ProductsPage,
+});
+
+const productTabs: ProductTab[] = ["params", "form", "rules", "versions"];
+
+const productRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/catalog/products/$productId",
+    validateSearch: (s: Record<string, unknown>): { tab?: ProductTab; v?: number } => ({
+        tab: productTabs.includes(s.tab as ProductTab) && s.tab !== "params" ? (s.tab as ProductTab) : undefined,
+        v: id(s.v),
+    }),
+    component: function ProductRoute() {
+        const { productId } = productRoute.useParams();
+        return <ProductPage productId={Number(productId)} />;
+    },
+});
+
+const partiesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/parties",
+    validateSearch: (s: Record<string, unknown>): { q?: string; kind?: string; role?: string; page?: number } => ({
+        q: text(s.q),
+        kind: text(s.kind),
+        role: text(s.role),
+        page: page(s.page),
+    }),
+    component: PartiesPage,
+});
+
+const newPartyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/parties/new",
+    validateSearch: (s: Record<string, unknown>): { kind?: string } => ({ kind: text(s.kind) }),
+    component: NewPartyPage,
+});
+
+const partyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/parties/$partyId",
+    validateSearch: (s: Record<string, unknown>): { asOf?: string; edit?: boolean } => ({ asOf: text(s.asOf), edit: s.edit === true || s.edit === "true" ? true : undefined }),
+    component: function PartyRoute() {
+        const { partyId } = partyRoute.useParams();
+        return <PartyPage partyId={Number(partyId)} />;
+    },
+});
+
+const orgUnitsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin/org-units",
+    validateSearch: (s: Record<string, unknown>): { q?: string } => ({ q: text(s.q) }),
+    component: OrgUnitsPage,
+});
+
+const employeesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin/employees",
+    validateSearch: (s: Record<string, unknown>): { q?: string; unit?: string; dismissed?: boolean; page?: number } => ({
+        q: text(s.q),
+        unit: text(s.unit),
+        dismissed: s.dismissed === true || s.dismissed === "true" ? true : undefined,
+        page: page(s.page),
+    }),
+    component: EmployeesPage,
+});
+
+const routeTree = rootRoute.addChildren([
+    indexRoute,
+    dictionariesRoute,
+    dictionaryRoute,
+    ratesRoute,
+    characteristicsRoute,
+    assetTypesRoute,
+    assetTypeRoute,
+    productsRoute,
+    productRoute,
+    partiesRoute,
+    newPartyRoute,
+    partyRoute,
+    orgUnitsRoute,
+    employeesRoute,
+]);
+
+export function createAppRouter() {
+    return createRouter({ routeTree, defaultPreload: false, scrollRestoration: true });
+}
+
+declare module "@tanstack/react-router" {
+    interface Register {
+        router: ReturnType<typeof createAppRouter>;
+    }
+}

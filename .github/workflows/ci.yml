@@ -20,18 +20,25 @@ jobs:
         with:
           global-json-file: global.json
 
-      # The Keycloak login theme (src/LeaseCore.KeycloakTheme) is built by `dotnet build`; Maven and a JDK are preinstalled.
+      # The Keycloak login theme (src/LeaseCore.KeycloakTheme) and the SPA (src/LeaseCore.Web) are built by `dotnet build`;
+      # Maven and a JDK are preinstalled.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: src/LeaseCore.KeycloakTheme/package-lock.json
+          cache-dependency-path: |
+            src/LeaseCore.KeycloakTheme/package-lock.json
+            src/LeaseCore.Web/package-lock.json
 
       - name: Restore
         run: dotnet restore LeaseCore.slnx
 
       - name: Build
         run: dotnet build LeaseCore.slnx --no-restore --configuration Release
+
+      # Chromium for the Playwright acceptance scenarios (tests/LeaseCore.Api.IntegrationTests/E2E).
+      - name: Install Playwright Chromium
+        run: pwsh tests/LeaseCore.Api.IntegrationTests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
 
       - name: Test
         # Integration tests start PostgreSQL and Keycloak through Testcontainers (Docker is preinstalled on the runner).
