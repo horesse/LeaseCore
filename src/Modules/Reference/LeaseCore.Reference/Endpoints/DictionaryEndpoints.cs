@@ -59,7 +59,7 @@ internal static class DictionaryEndpoints
 
         group.MapGet("/", async (ReferenceDbContext db, CancellationToken ct) =>
                 (await db.Dictionaries.AsNoTracking().OrderBy(d => d.Name).ToListAsync(ct)).Select(DictionaryDto.From))
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapPost("/", async (CreateDictionaryRequest request, ReferenceDbContext db, CancellationToken ct) =>
             {
@@ -95,7 +95,7 @@ internal static class DictionaryEndpoints
                 var entries = await query.OrderBy(e => e.SortOrder).ThenBy(e => e.Name).ThenBy(e => e.ValidFrom).ToListAsync(ct);
                 return TypedResults.Ok(entries.Select(EntryDto.From).ToList());
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapPost("/{code}/entries", async Task<Results<Created<EntryDto>, NotFound>> (
                 string code, CreateEntryRequest request, ReferenceDbContext db, CancellationToken ct) =>

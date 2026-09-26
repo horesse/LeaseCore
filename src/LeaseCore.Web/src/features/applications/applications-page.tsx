@@ -31,7 +31,7 @@ export function StatusBadge({ status }: { status: ApplicationStatus }) {
 export function ApplicationsPage() {
     const search = useSearch({ from: "/applications" }) as ApplicationsFilter;
     const navigate = useNavigate();
-    const { has } = useSession();
+    const { has, isPartner } = useSession();
     const units = useOrgUnits();
     const products = useProducts();
     const setSearch = (patch: Partial<ApplicationsFilter>) =>
@@ -55,7 +55,7 @@ export function ApplicationsPage() {
         <>
             <Breadcrumbs items={[{ label: "Работа" }, { label: "Заявления" }]} />
             <PageTitle title="Заявления">
-                {has(Roles.DealManager) && (
+                {(has(Roles.DealManager) || isPartner) && (
                     <Button asChild>
                         <Link to="/applications/new">Новое заявление</Link>
                     </Button>
@@ -173,7 +173,7 @@ export function ApplicationsPage() {
                                 Сбросить фильтры
                             </Button>
                         ) : (
-                            <span>Заявления видны в пределах вашего подразделения и дочерних.</span>
+                            <span>{isPartner ? "Партнёр видит только заявления, в которых он участвует." : "Заявления видны в пределах вашего подразделения и дочерних."}</span>
                         )}
                     </EmptyState>
                 )}

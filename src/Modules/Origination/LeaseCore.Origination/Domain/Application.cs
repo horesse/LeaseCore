@@ -24,9 +24,10 @@ public sealed record Actor(string? Subject, string? Name);
 /// <summary>
 /// A leasing application (APP-*). Bound to the product version in force on the day it was created (APP-1); the
 /// version never changes by itself. The document is saved whole with an optimistic lock on <see cref="Version"/>
-/// (APP-3) and is editable only as a draft. Owned by the org unit of its author (ORG-3).
+/// (APP-3) and is editable only as a draft. Owned by the org unit of its author (ORG-3); the partners taking part in
+/// it see it too (ORG-8): the suppliers of its items, its agents and the agent who created it.
 /// </summary>
-public sealed class Application : IUnitScoped
+public sealed class Application : IPartnerVisible
 {
     private Application()
     {
@@ -74,14 +75,22 @@ public sealed class Application : IUnitScoped
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
+    /// <summary>ORG-8: the agent (partner party) who created the application; it goes to the agent's unit.</summary>
+    public long? CreatedByPartnerId { get; private set; }
+
+    /// <summary>ORG-8: suppliers, agents and <see cref="CreatedByPartnerId"/>, recomputed on every save.</summary>
+    public long[] PartnerIds { get; private set; } = [];
+
     public long OwnerUnitId { get; private set; }
 
     public LTree OwnerUnitPath { get; private set; }
 
     public static Application Create(
         string number, long productId, string productName, long productVersionId, int productVersionNumber,
-        DateOnly date, long ownerUnitId, LTree ownerUnitPath, Actor author, DateTimeOffset now) => new()
+        DateOnly date, long ownerUnitId, LTree ownerUnitPath, Actor author, DateTimeOffset now, long? partnerId = null) => new()
     {
+        CreatedByPartnerId = partnerId,
+        PartnerIds = partnerId is { } id ? [id] : [],
         Number = number,
         Date = date,
         Status = ApplicationStatus.Draft,
@@ -124,6 +133,13 @@ public sealed class Application : IUnitScoped
         ClientName = ClientId is null ? null : clientName;
         TotalCost = document.TotalCost;
         Currency = document.Terms?.Currency;
+        PartnerIds = document.ItemList.Select(i => i.SupplierId)
+            .Concat(document.ParticipantList.Where(p => p.Role == ParticipantRole.Agent).Select(p => p.PartyId))
+            .Append(CreatedByPartnerId)
+            .OfType<long>()
+            .Distinct()
+            .Order()
+            .ToArray();
         Touch(now);
     }
 

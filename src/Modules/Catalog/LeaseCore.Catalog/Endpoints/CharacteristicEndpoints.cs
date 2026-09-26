@@ -66,13 +66,13 @@ internal static class CharacteristicEndpoints
                     .OrderBy(c => c.Name)
                     .ToListAsync(ct))
                 .Select(CharacteristicDto.From))
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapGet("/{id:long}", async Task<Results<Ok<CharacteristicDto>, NotFound>> (long id, CatalogDbContext db, CancellationToken ct) =>
                 await db.Characteristics.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct) is { } c
                     ? TypedResults.Ok(CharacteristicDto.From(c))
                     : TypedResults.NotFound())
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapPost("/", async (SaveCharacteristicRequest request, CatalogDbContext db, IMessageBus bus, TimeProvider clock, CancellationToken ct) =>
             {

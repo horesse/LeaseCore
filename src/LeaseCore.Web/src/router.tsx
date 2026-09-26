@@ -1,5 +1,5 @@
-import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
-import { AppShell, NotFound } from "@/components/layout/app-shell";
+import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { AppShell, Home, NotFound } from "@/components/layout/app-shell";
 import { DictionariesPage } from "@/features/reference/dictionaries-page";
 import { ExchangeRatesPage } from "@/features/reference/exchange-rates-page";
 import { CharacteristicsPage } from "@/features/catalog/characteristics-page";
@@ -14,6 +14,9 @@ import { ApplicationsPage } from "@/features/applications/applications-page";
 import { NewApplicationPage } from "@/features/applications/new-application-page";
 import { ApplicationPage } from "@/features/applications/application-page";
 import { ContractsPage } from "@/features/contracts/contracts-page";
+import { TemplatesPage } from "@/features/documents/templates-page";
+import type { DocumentType } from "@/features/documents/api";
+import type { CharacteristicFilter, ContractSearch, ContractSort } from "@/features/search/api";
 import { ContractPage, type ContractTab } from "@/features/contracts/contract-page";
 import type { ApplicationStatus, ContractStatus } from "@/api/types";
 
@@ -26,9 +29,7 @@ const rootRoute = createRootRoute({ component: AppShell, notFoundComponent: NotF
 const indexRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/",
-    beforeLoad: () => {
-        throw redirect({ to: "/catalog/asset-types" });
-    },
+    component: Home,
 });
 
 const dictionariesRoute = createRoute({
@@ -120,6 +121,18 @@ const productRoute = createRoute({
     },
 });
 
+const documentTypes: DocumentType[] = ["Contract", "SupplementaryAgreement", "Schedule"];
+
+const templatesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/catalog/templates",
+    validateSearch: (s: Record<string, unknown>): { type?: DocumentType; product?: number } => ({
+        type: documentTypes.includes(s.type as DocumentType) ? (s.type as DocumentType) : undefined,
+        product: id(s.product),
+    }),
+    component: TemplatesPage,
+});
+
 const partiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/parties",
@@ -182,24 +195,42 @@ const applicationRoute = createRoute({
 const contractStatuses: ContractStatus[] = ["Signed", "Active", "Completed", "Terminated", "BoughtOut"];
 const isoDate = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined);
 
+const contractSorts: ContractSort[] = ["signedOn", "number", "client", "product", "status", "cost", "financed"];
+const operators = ["Equals", "Range", "In", "Contains"];
+const characteristicFilters = (value: unknown): CharacteristicFilter[] | undefined => {
+    let list = value;
+    if (typeof value === "string") {
+        try {
+            list = JSON.parse(value) as unknown;
+        } catch {
+            return undefined;
+        }
+    }
+    if (!Array.isArray(list)) return undefined;
+    const valid = list.filter(
+        (f): f is CharacteristicFilter => typeof f === "object" && f !== null && typeof (f as CharacteristicFilter).code === "string" && operators.includes((f as CharacteristicFilter).operator),
+    );
+    return valid.length ? valid : undefined;
+};
+
 const contractsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/contracts",
-    validateSearch: (
-        s: Record<string, unknown>,
-    ): { number?: string; client?: string; product?: number; status?: ContractStatus; from?: string; to?: string; page?: number } => ({
-        number: text(s.number),
-        client: text(s.client),
+    validateSearch: (s: Record<string, unknown>): ContractSearch => ({
+        q: text(s.q),
         product: id(s.product),
         status: contractStatuses.includes(s.status as ContractStatus) ? (s.status as ContractStatus) : undefined,
         from: isoDate(s.from),
         to: isoDate(s.to),
+        chr: characteristicFilters(s.chr),
+        sort: contractSorts.includes(s.sort as ContractSort) ? (s.sort as ContractSort) : undefined,
+        asc: s.asc === true || s.asc === "true" ? true : undefined,
         page: page(s.page),
     }),
     component: ContractsPage,
 });
 
-const contractTabs: ContractTab[] = ["schedule", "revisions", "history"];
+const contractTabs: ContractTab[] = ["schedule", "revisions", "documents", "history"];
 
 const contractRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -242,6 +273,7 @@ const routeTree = rootRoute.addChildren([
     assetTypeRoute,
     productsRoute,
     productRoute,
+    templatesRoute,
     partiesRoute,
     newPartyRoute,
     partyRoute,

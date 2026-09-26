@@ -9,3 +9,9 @@ public sealed record RevisionSigned(long ContractId, long RevisionId);
 /// </summary>
 public sealed record ContractConcluded(
     long ContractId, string Number, long ApplicationId, long RevisionId, DateOnly SignedOn, DateTimeOffset ConcludedAt, string? By, string? ByName);
+
+/// <summary>
+/// SRC-1, ORG-6: something the contract register shows has changed (status, compliance); saved with the change
+/// (outbox). Search re-reads the contract and updates its projection.
+/// </summary>
+public sealed record ContractChanged(long ContractId);

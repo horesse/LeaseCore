@@ -1,14 +1,19 @@
-import { Link, Outlet } from "@tanstack/react-router";
+import { Link, Navigate, Outlet } from "@tanstack/react-router";
 import { useAuth } from "react-oidc-context";
 import { ChevronsUpDown, LogOut } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBanner } from "@/components/common/error-banner";
-import { useSession } from "@/lib/session";
+import { Roles, useSession } from "@/lib/session";
+import { GlobalSearch } from "./global-search";
 
 interface NavItem {
     label: string;
     to: string;
+    /** Shown only to this role (the page needs it). */
+    role?: string;
+    /** ORG-8, ORG-10: the few sections a partner works in. */
+    partner?: boolean;
 }
 
 // Work sections (contracts, payments) appear with their days; what a role cannot use is not shown.
@@ -16,17 +21,18 @@ const navigation: { title: string; items: NavItem[] }[] = [
     {
         title: "Работа",
         items: [
-            { label: "Заявления", to: "/applications" },
-            { label: "Договоры", to: "/contracts" },
+            { label: "Заявления", to: "/applications", partner: true },
+            { label: "Договоры", to: "/contracts", partner: true },
         ],
     },
-    { title: "Данные", items: [{ label: "Лица", to: "/parties" }] },
+    { title: "Данные", items: [{ label: "Лица", to: "/parties", partner: true }] },
     {
         title: "Каталог",
         items: [
             { label: "Виды имущества", to: "/catalog/asset-types" },
             { label: "Характеристики", to: "/catalog/characteristics" },
             { label: "Продукты", to: "/catalog/products" },
+            { label: "Шаблоны документов", to: "/catalog/templates", role: Roles.ProductOwner },
         ],
     },
     {
@@ -105,14 +111,17 @@ function UserMenu() {
 }
 
 export function AppShell() {
-    const { isStaff, isLoading, error } = useSession();
+    const { isStaff, isPartner, has, isLoading, error } = useSession();
+    const sections = navigation
+        .map((group) => ({ ...group, items: group.items.filter((i) => (isStaff || (isPartner && i.partner)) && (!i.role || has(i.role))) }))
+        .filter((group) => group.items.length > 0);
 
     return (
         <div className="flex h-full">
             <nav aria-label="Разделы" className="flex w-60 shrink-0 flex-col gap-5 border-r bg-sidebar px-3 py-4">
                 <Logo />
-                {isStaff &&
-                    navigation.map((group) => (
+                {(isStaff || isPartner) && <GlobalSearch />}
+                {sections.map((group) => (
                         <div key={group.title} className="flex flex-col gap-0.5">
                             <div className="px-2 pb-1.5 text-xs font-medium text-muted-foreground">{group.title}</div>
                             {group.items.map((item) => (
@@ -135,7 +144,7 @@ export function AppShell() {
                     <div className="p-6">
                         <ErrorBanner error={error} />
                     </div>
-                ) : isLoading ? null : isStaff ? (
+                ) : isLoading ? null : isStaff || isPartner ? (
                     <Outlet />
                 ) : (
                     <NoAccess />
@@ -149,8 +158,8 @@ function NoAccess() {
     return (
         <div className="flex grow items-center justify-center p-6 text-center">
             <div className="flex max-w-md flex-col gap-2">
-                <h1 className="text-lg font-semibold">Разделы для партнёров появятся позже</h1>
-                <p className="text-sm text-muted-foreground">Сейчас в LeaseCore работают сотрудники лизинговой компании. Если вам нужен доступ, обратитесь к администратору.</p>
+                <h1 className="text-lg font-semibold">Нет доступа к разделам LeaseCore</h1>
+                <p className="text-sm text-muted-foreground">У вашей учётной записи нет роли сотрудника или партнёра. Если вам нужен доступ, обратитесь к администратору.</p>
             </div>
         </div>
     );
@@ -170,3 +179,10 @@ export function NotFound() {
     );
 }
 
+
+/** The start page: partners work with applications, staff start from the catalog. */
+export function Home() {
+    const { isPartner, isLoading } = useSession();
+    if (isLoading) return null;
+    return <Navigate to={isPartner ? "/applications" : "/catalog/asset-types"} replace />;
+}

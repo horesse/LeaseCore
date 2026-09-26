@@ -39,7 +39,7 @@ internal static class ProductVersionEndpoints
 
         group.MapGet("/{versionId:long}", async (long versionId, ProductsDbContext db, CancellationToken ct) =>
                 ProductEndpoints.ToDto(await FindAsync(db, versionId, ct), new Dictionary<string, string[]>()))
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapGet("/{versionId:long}/variables", async (
                 long versionId, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct) =>
@@ -49,7 +49,7 @@ internal static class ProductVersionEndpoints
                     catalog.Variables.OrderBy(v => v.Name, StringComparer.Ordinal).Select(v => new VariableDto(v.Name, v.Type, v.Description)).ToList(),
                     FormulaEngine.Functions);
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapPost("/{versionId:long}/sandbox", async (
                 long versionId, SandboxRequest request, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct) =>
@@ -67,12 +67,12 @@ internal static class ProductVersionEndpoints
                 var references = await loader.LoadAsync(version, ProductEndpoints.Today(clock), ct);
                 return TypedResults.Json(FormSchemaBuilder.Build(product, version, references.Schemas, references.ExtraFields));
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapPost("/{versionId:long}/evaluate", (
                 long versionId, ApplicationTerms terms, ProductsDbContext db, ProductReferencesLoader loader, CancellationToken ct) =>
                 ProductQueryHandler.Handle(new EvaluateProductTerms(versionId, terms), db, loader, ct))
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
     }
 
     /// <summary>FRM-5: checks the formula against the catalog, then runs it on the given values.</summary>

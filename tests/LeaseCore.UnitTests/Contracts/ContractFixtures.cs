@@ -27,10 +27,11 @@ internal static class ContractFixtures
         [Tractor(1, "green"), Tractor(7, "red")],
         new ApplicationTermsData("EUR", 36, 30, ScheduleType.Annuity, 15),
         [new ApplicationParticipantData("Guarantor", 3)],
-        [new ApplicationFileData(5, "Анкета.pdf")],
+        [new ApplicationFileData(5, "Анкета.pdf", false)],
         null,
         7,
-        "hq.minsk.minsk1");
+        "hq.minsk.minsk1",
+        [2]);
 
     public static PartySnapshot Company(long id, string name, ClientComplianceStatus compliance = ClientComplianceStatus.Approved) => new(
         id, PartyType.Organization, name, $"19123456{id}", null, new OrganizationSnapshot(name, "ooo", null), [], [], [], compliance);

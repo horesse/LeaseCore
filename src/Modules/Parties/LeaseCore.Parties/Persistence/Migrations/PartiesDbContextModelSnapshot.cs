@@ -254,6 +254,11 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasColumnType("ltree")
                         .HasColumnName("owner_unit_path");
 
+                    b.PrimitiveCollection<long[]>("PartnerIds")
+                        .IsRequired()
+                        .HasColumnType("bigint[]")
+                        .HasColumnName("partner_ids");
+
                     b.Property<string>("Roles")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -330,6 +335,11 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasDatabaseName("ix_parties_owner_unit_path");
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("OwnerUnitPath"), "gist");
+
+                    b.HasIndex("PartnerIds")
+                        .HasDatabaseName("ix_parties_partner_ids");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("PartnerIds"), "gin");
 
                     b.HasIndex("Unp")
                         .IsUnique()
@@ -427,6 +437,10 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     b.Property<string>("owner_unit_path")
                         .HasColumnType("ltree")
                         .HasColumnName("owner_unit_path");
+
+                    b.Property<long[]>("partner_ids")
+                        .HasColumnType("bigint[]")
+                        .HasColumnName("partner_ids");
 
                     b.Property<DateOnly?>("person_birth_date")
                         .HasColumnType("date")

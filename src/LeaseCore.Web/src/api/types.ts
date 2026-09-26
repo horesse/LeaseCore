@@ -475,6 +475,8 @@ export interface ApplicationFile {
     name: string;
     kind: FileKind;
     size: number;
+    /** ORG-10: for staff only; partners never see it. */
+    internal: boolean;
     uploadedAt: string;
     uploadedByName: string | null;
 }
@@ -505,6 +507,8 @@ export interface Application {
     createdAt: string;
     updatedAt: string;
     ownerUnitId: number;
+    /** ORG-10: the partner that created it, the only partner that may edit it. */
+    createdByPartnerId: number | null;
 }
 
 export interface ApplicationListItem {

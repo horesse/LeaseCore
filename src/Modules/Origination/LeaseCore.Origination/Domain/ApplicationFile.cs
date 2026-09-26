@@ -23,6 +23,9 @@ public sealed class ApplicationFile
 
     public long Size { get; private set; }
 
+    /// <summary>ORG-10: for staff only; partners neither list nor download it.</summary>
+    public bool Internal { get; private set; }
+
     /// <summary>Object key in the file storage.</summary>
     public string StorageKey { get; private set; } = null!;
 
@@ -32,8 +35,9 @@ public sealed class ApplicationFile
 
     public string? UploadedByName { get; private set; }
 
-    public static ApplicationFile Create(long applicationId, string name, FileKind kind, long size, Actor author, DateTimeOffset now) => new()
+    public static ApplicationFile Create(long applicationId, string name, FileKind kind, long size, bool isInternal, Actor author, DateTimeOffset now) => new()
     {
+        Internal = isInternal,
         ApplicationId = applicationId,
         Name = name.Length > 255 ? name[..255] : name,
         Kind = kind,

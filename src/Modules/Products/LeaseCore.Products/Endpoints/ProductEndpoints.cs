@@ -88,7 +88,7 @@ internal static class ProductEndpoints
                     return new ProductDto(p.Id, p.Code, p.Name, active?.Number, active?.Id, hasDraft);
                 });
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapPost("/", async (CreateProductRequest request, ProductsDbContext db, CancellationToken ct) =>
             {
@@ -129,7 +129,7 @@ internal static class ProductEndpoints
                 var versions = await db.Versions.AsNoTracking().Where(v => v.ProductId == id).OrderBy(v => v.Number).ToListAsync(ct);
                 return versions.Select(v => ToDto(v, new Dictionary<string, string[]>()));
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapGet("/{id:long}/versions/{number:int}", async Task<Results<Ok<ProductVersionDto>, NotFound>> (
                 long id, int number, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct) =>
@@ -137,7 +137,7 @@ internal static class ProductEndpoints
                 var version = await db.Versions.AsNoTracking().SingleOrDefaultAsync(v => v.ProductId == id && v.Number == number, ct);
                 return version is null ? TypedResults.NotFound() : TypedResults.Ok(await WithProblemsAsync(version, loader, clock, ct));
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         // APP-1: the version an application created on the date is bound to.
         group.MapGet("/{id:long}/versions/active", async Task<Results<Ok<ProductVersionDto>, NotFound>> (
@@ -148,7 +148,7 @@ internal static class ProductEndpoints
                 var active = versions.SingleOrDefault(v => v.IsActiveOn(day));
                 return active is null ? TypedResults.NotFound() : TypedResults.Ok(ToDto(active, new Dictionary<string, string[]>()));
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         // PRD-4: a new draft starts from the latest version.
         group.MapPost("/{id:long}/draft", async (long id, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct) =>

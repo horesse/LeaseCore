@@ -51,7 +51,9 @@ Realm импортируется из [`deploy/keycloak/leasecore-realm.json`](d
 
 Дерево подразделений, работники и партнёр 1001 создаются сидом при старте API. Пользователь видит данные своего подразделения и всех нижестоящих: клиента филиала «Минск-1» видят `minsk1.manager`, `minsk.region.head` и `hq.admin`, но не `gomel1.manager`.
 
-Роли `deal-manager`, `compliance-officer` и `accountant` включают право `pii.read`. Подразделение пользователя хранится в БД (ORG-2), а не в токене.
+Роли `deal-manager`, `compliance-officer` и `accountant` включают право `pii.read`. Без него (`product.owner`, партнёр) сервер отдаёт чувствительные поля маской: `MP *****67` или `***` (ORG-9). Подразделение пользователя хранится в БД (ORG-2), а не в токене.
+
+Партнёр `agent.partner` видит только заявления и договоры, где он поставщик или агент, и клиентов, которых привёл сам; его заявления и клиенты попадают в подразделение, которое обслуживает партнёра. Внутренние файлы заявления и шаблоны, не утверждённые для партнёров, ему недоступны (ORG-8, ORG-10).
 
 Как получить токен и вызвать API:
 
@@ -72,8 +74,11 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:5080/api/me
 | Каталог (CHR-1–5) | `GET/POST /api/characteristics`, `PUT/DELETE /api/characteristics/{id}`, `POST …/{id}/archive`, `POST …/{id}/restore`, `GET/POST /api/asset-types`, `POST/PUT /api/asset-types/{id}/draft`, `POST …/draft/publish`, `GET …/versions/{n}`, `GET /api/asset-schemas/{versionId}`, `POST /api/asset-schemas/{versionId}/validate` |
 | Продукты (PRD-1–5) | `GET/POST /api/products`, `PUT /api/products/{id}`, `POST/PUT /api/products/{id}/draft`, `POST …/draft/publish`, `GET …/versions/{n}`, `GET …/versions/active?date=`, `POST …/versions/{n}/archive`, `GET /api/product-versions/{id}/form-schema` |
 | Формулы (FRM-1–8) | `GET /api/product-versions/{id}/variables`, `POST /api/product-versions/{id}/sandbox`, `POST /api/product-versions/{id}/evaluate` |
+| Шаблоны документов (DOC-1–3) | `GET/POST /api/document-templates`, `POST /api/document-templates/check`, `PUT /api/document-templates/{id}`, `GET …/{id}/file`, `GET /api/document-tags?documentType=` |
+| Печать договора (DOC-2, DOC-3) | `GET/POST /api/contracts/{id}/documents`, `GET /api/contracts/{id}/documents/{documentId}/file` |
+| Реестр и поиск (SRC-1–3, ORG-6) | `POST /api/search/contracts`, `GET /api/search?q=`, `GET /api/search/characteristics` |
 
-Курсы НБ РБ подгружаются фоном (`Reference:Nbrb`, по умолчанию EUR, USD, RUB за последние 30 дней). История лиц и справочников хранится через [Hindsight](https://github.com/horesse/hindsight-efcore).
+Реестр договоров строится по индексу Elasticsearch `contracts-v1`: договоры попадают в него через outbox при каждом изменении, а при старте API индекс пересобирается из PostgreSQL. Курсы НБ РБ подгружаются фоном (`Reference:Nbrb`, по умолчанию EUR, USD, RUB за последние 30 дней). История лиц и справочников хранится через [Hindsight](https://github.com/horesse/hindsight-efcore).
 
 ## Тесты
 
@@ -83,7 +88,7 @@ dotnet test LeaseCore.slnx
 
 - `tests/LeaseCore.UnitTests`: доменные правила и расчёты.
 - `tests/LeaseCore.ArchitectureTests`: границы модулей, схемы БД, `IgnoreQueryFilters` только в `[SystemHandler]`.
-- `tests/LeaseCore.Api.IntegrationTests`: API на настоящих PostgreSQL и Keycloak (Testcontainers). Здесь же проверки, что каждый эндпоинт требует политику и что токен из Keycloak принимается.
+- `tests/LeaseCore.Api.IntegrationTests`: API на настоящих PostgreSQL, Keycloak, RustFS и Elasticsearch (Testcontainers). Здесь же проверки, что каждый эндпоинт требует политику и что токен из Keycloak принимается.
 - `tests/LeaseCore.Api.IntegrationTests/E2E`: приёмочные сценарии на Playwright. API слушает настоящий порт и отдаёт собранное приложение, браузер входит через форму Keycloak. Chromium ставится один раз: `pwsh tests/LeaseCore.Api.IntegrationTests/bin/Debug/net10.0/playwright.ps1 install chromium`, или укажите готовый в `LEASECORE_E2E_CHROMIUM`.
 
 ## Структура
@@ -98,6 +103,7 @@ src/
   LeaseCore.Web/            веб-приложение (React, Vite)
   LeaseCore.SharedKernel/   Money, IUnitScoped, роли
   LeaseCore.Formulas/       движок формул на NCalc: закрытый список функций, decimal, проверка формул
+  LeaseCore.Documents/      шаблоны docx: поиск и проверка тегов, заполнение, таблицы и QR
   Modules/<Module>/         Parties, Reference, Catalog, Products, Origination, Contracts, Billing, Search
 deploy/keycloak/            realm для разработки и тестов
 docs/                       ТЗ, чеклист требований, лог метрик

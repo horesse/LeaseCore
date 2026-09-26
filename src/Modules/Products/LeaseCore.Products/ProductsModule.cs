@@ -26,6 +26,7 @@ public static class ProductsModule
     {
         ProductEndpoints.Map(app);
         ProductVersionEndpoints.Map(app);
+        DocumentTemplateEndpoints.Map(app);
         return app;
     }
 }

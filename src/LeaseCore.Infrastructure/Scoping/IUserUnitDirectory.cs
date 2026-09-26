@@ -5,8 +5,12 @@ public interface IUserUnitDirectory
 {
     Task<UserUnit?> FindAsync(string subject, CancellationToken cancellationToken);
 
+    /// <summary>ORG-8: a partner is attached to the unit that owns its party; <c>null</c> unless the party is a partner.</summary>
+    Task<UserUnit?> FindPartnerAsync(long partyId, CancellationToken cancellationToken);
+
     /// <summary>Drops the cached unit after a transfer (ORG-2).</summary>
     Task InvalidateAsync(string subject, CancellationToken cancellationToken);
 }
 
-public sealed record UserUnit(long UnitId, string Path);
+/// <param name="IsAgent">ORG-8: a partner of subtype agent, who may create applications.</param>
+public sealed record UserUnit(long UnitId, string Path, bool IsAgent = false);

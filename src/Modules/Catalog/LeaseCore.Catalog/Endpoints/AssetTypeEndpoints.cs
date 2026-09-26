@@ -69,7 +69,7 @@ internal static class AssetTypeEndpoints
                     return new AssetTypeDto(t.Id, t.Code, t.Name, t.ParentId, published?.Number, published?.Id, hasDraft);
                 });
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapPost("/", async (CreateAssetTypeRequest request, CatalogDbContext db, CancellationToken ct) =>
             {
@@ -108,7 +108,7 @@ internal static class AssetTypeEndpoints
                 var versions = await db.SchemaVersions.AsNoTracking().Where(v => v.AssetTypeId == id).OrderBy(v => v.Number).ToListAsync(ct);
                 return await ToDtosAsync(versions, db, ct);
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapGet("/{id:long}/versions/{number:int}", async Task<Results<Ok<SchemaVersionDto>, NotFound>> (
                 long id, int number, CatalogDbContext db, CancellationToken ct) =>
@@ -116,7 +116,7 @@ internal static class AssetTypeEndpoints
                 var version = await db.SchemaVersions.AsNoTracking().SingleOrDefaultAsync(v => v.AssetTypeId == id && v.Number == number, ct);
                 return version is null ? TypedResults.NotFound() : TypedResults.Ok((await ToDtosAsync([version], db, ct))[0]);
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         // CHR-3: a new draft starts from the latest published version.
         group.MapPost("/{id:long}/draft", async (long id, CatalogDbContext db, CancellationToken ct) =>
@@ -180,12 +180,12 @@ internal static class AssetTypeEndpoints
                 var version = await db.SchemaVersions.AsNoTracking().SingleOrDefaultAsync(v => v.Id == versionId, ct);
                 return version is null ? TypedResults.NotFound() : TypedResults.Ok((await ToDtosAsync([version], db, ct))[0]);
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         schemas.MapPost("/{versionId:long}/validate", (
                 long versionId, ValidateValuesRequest request, AssetValuesValidationService validation, CancellationToken ct) =>
                 validation.ValidateAsync(versionId, request.Date, request.Values ?? [], ct))
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
     }
 
     private static async Task<AssetSchemaVersion> FindDraftAsync(CatalogDbContext db, long typeId, CancellationToken ct) =>

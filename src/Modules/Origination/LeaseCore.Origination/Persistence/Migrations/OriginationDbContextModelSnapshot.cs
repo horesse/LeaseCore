@@ -58,6 +58,10 @@ namespace LeaseCore.Origination.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("created_by_name");
 
+                    b.Property<long?>("CreatedByPartnerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by_partner_id");
+
                     b.Property<string>("Currency")
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)")
@@ -91,6 +95,11 @@ namespace LeaseCore.Origination.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("ltree")
                         .HasColumnName("owner_unit_path");
+
+                    b.PrimitiveCollection<long[]>("PartnerIds")
+                        .IsRequired()
+                        .HasColumnType("bigint[]")
+                        .HasColumnName("partner_ids");
 
                     b.Property<long>("ProductId")
                         .HasColumnType("bigint")
@@ -144,6 +153,11 @@ namespace LeaseCore.Origination.Persistence.Migrations
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("OwnerUnitPath"), "gist");
 
+                    b.HasIndex("PartnerIds")
+                        .HasDatabaseName("ix_applications_partner_ids");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("PartnerIds"), "gin");
+
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_applications_status");
 
@@ -162,6 +176,10 @@ namespace LeaseCore.Origination.Persistence.Migrations
                     b.Property<long>("ApplicationId")
                         .HasColumnType("bigint")
                         .HasColumnName("application_id");
+
+                    b.Property<bool>("Internal")
+                        .HasColumnType("boolean")
+                        .HasColumnName("internal");
 
                     b.Property<string>("Kind")
                         .IsRequired()

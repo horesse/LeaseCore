@@ -91,6 +91,9 @@ export function useApplicationMutations(id?: number) {
         approve: action("approve"),
         reject: action("reject"),
         withdraw: action("withdraw"),
-        upload: useMutation({ mutationFn: (file: File) => upload<ApplicationFile>(`/api/applications/${id}/files`, file) }),
+        upload: useMutation({
+            mutationFn: ({ file, internal }: { file: File; internal: boolean }) =>
+                upload<ApplicationFile>(`/api/applications/${id}/files${internal ? "?internal=true" : ""}`, file),
+        }),
     };
 }

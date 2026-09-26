@@ -45,6 +45,7 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
             b.HasIndex(p => p.Unp).IsUnique().HasFilter("unp IS NOT NULL");
             b.Property(p => p.OwnerUnitPath);
             b.HasIndex(p => p.OwnerUnitPath).HasMethod("gist");
+            b.HasIndex(p => p.PartnerIds).HasMethod("gin");
             b.HasIndex(p => p.DisplayName);
             b.Property(p => p.Compliance).HasConversion<string>().HasMaxLength(20);
 

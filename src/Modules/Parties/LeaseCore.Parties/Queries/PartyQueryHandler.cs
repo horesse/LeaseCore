@@ -1,6 +1,7 @@
 using LeaseCore.Parties.Contracts;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
+using LeaseCore.SharedKernel.Scoping;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeaseCore.Parties.Queries;
@@ -11,7 +12,7 @@ public static class PartyQueryHandler
     /// <summary>ORG-4: the visibility filter applies with the caller's unit, passed in the query.</summary>
     public static async Task<PartySummaries> Handle(GetPartySummaries query, PartiesDbContext db, CancellationToken ct)
     {
-        var parties = await LoadAsync(db, query.Ids, query.ViewerUnitId, query.ViewerUnitPath, ct);
+        var parties = await LoadAsync(db, query.Ids, query.Viewer, ct);
         return new PartySummaries(parties
             .Select(p => new PartySummary(
                 p.Id,
@@ -28,7 +29,7 @@ public static class PartyQueryHandler
     /// <summary>CTR-1: the full cards for a contract snapshot, with the caller's visibility (ORG-4).</summary>
     public static async Task<PartySnapshots> Handle(GetPartySnapshots query, PartiesDbContext db, CancellationToken ct)
     {
-        var parties = await LoadAsync(db, query.Ids, query.ViewerUnitId, query.ViewerUnitPath, ct);
+        var parties = await LoadAsync(db, query.Ids, query.Viewer, ct);
         return new PartySnapshots(parties.Select(ToSnapshot).ToList());
     }
 
@@ -46,9 +47,9 @@ public static class PartyQueryHandler
         p.Contacts.Select(c => new ContactSnapshot(c.Kind.ToString(), c.Value)).ToList(),
         (ClientComplianceStatus)p.Compliance);
 
-    private static async Task<List<Party>> LoadAsync(PartiesDbContext db, IReadOnlyList<long> ids, long unitId, string unitPath, CancellationToken ct)
+    private static async Task<List<Party>> LoadAsync(PartiesDbContext db, IReadOnlyList<long> ids, Viewer viewer, CancellationToken ct)
     {
-        db.ViewAs(unitId, new LTree(unitPath));
+        db.ViewAs(viewer);
         var distinct = ids.Distinct().ToList();
         return await db.Parties.AsNoTracking().Where(p => distinct.Contains(p.Id)).ToListAsync(ct);
     }

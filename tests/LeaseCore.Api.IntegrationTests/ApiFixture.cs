@@ -40,6 +40,16 @@ public sealed class ApiFixture : IAsyncLifetime
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(9000).ForPath("/health")))
         .Build();
 
+    // SRC-1: the contract register. Security off: a single-node test cluster on a random port.
+    private readonly IContainer _elasticsearch = new ContainerBuilder("elasticsearch:8.19.22")
+        .WithPortBinding(9200, true)
+        .WithEnvironment("discovery.type", "single-node")
+        .WithEnvironment("xpack.security.enabled", "false")
+        .WithEnvironment("ES_JAVA_OPTS", "-Xms512m -Xmx512m")
+        .WithEnvironment("cluster.routing.allocation.disk.threshold_enabled", "false")
+        .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(9200).ForPath("/_cluster/health")))
+        .Build();
+
     // Picked before Keycloak starts: the realm must list the SPA's redirect URI on this port.
     private readonly int _webPort = FreePort();
 
@@ -60,7 +70,7 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync());
+        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync());
 
         // Program reads configuration while building, so pass it through the environment.
         Environment.SetEnvironmentVariable("ConnectionStrings__leasecore", _postgres.GetConnectionString());
@@ -71,6 +81,7 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Storage__ServiceUrl", $"http://{_rustfs.Hostname}:{_rustfs.GetMappedPublicPort(9000)}");
         Environment.SetEnvironmentVariable("Storage__AccessKey", StorageAccessKey);
         Environment.SetEnvironmentVariable("Storage__SecretKey", StorageSecretKey);
+        Environment.SetEnvironmentVariable("ConnectionStrings__elasticsearch", $"http://{_elasticsearch.Hostname}:{_elasticsearch.GetMappedPublicPort(9200)}");
 
         _factory = new WebApplicationFactory<Program>();
         _factory.UseKestrel(_webPort);
@@ -120,6 +131,7 @@ public sealed class ApiFixture : IAsyncLifetime
 
         await _keycloak.DisposeAsync();
         await _rustfs.DisposeAsync();
+        await _elasticsearch.DisposeAsync();
         await _postgres.DisposeAsync();
     }
 

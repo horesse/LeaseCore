@@ -23,10 +23,12 @@ public sealed record ApplicationListItem(
     long OwnerUnitId,
     DateTimeOffset UpdatedAt);
 
-public sealed record ApplicationFileDto(long Id, string Name, FileKind Kind, long Size, DateTimeOffset UploadedAt, string? UploadedByName);
+/// <param name="Internal">ORG-10: for staff only; partners do not see the file.</param>
+public sealed record ApplicationFileDto(long Id, string Name, FileKind Kind, long Size, bool Internal, DateTimeOffset UploadedAt, string? UploadedByName);
 
 /// <param name="Version">APP-3: the optimistic lock, also sent as the <c>ETag</c> header; send it back as <c>If-Match</c>.</param>
 /// <param name="Files">Files uploaded to the application; the document links the ones that are part of it.</param>
+/// <param name="CreatedByPartnerId">ORG-10: the partner that created the application, the only partner that may edit it.</param>
 public sealed record ApplicationDto(
     long Id,
     string Number,
@@ -44,7 +46,8 @@ public sealed record ApplicationDto(
     string? CreatedByName,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    long OwnerUnitId)
+    long OwnerUnitId,
+    long? CreatedByPartnerId)
 {
     public static ApplicationDto From(Application a, IEnumerable<ApplicationFile> files) => new(
         a.Id,
@@ -58,12 +61,20 @@ public sealed record ApplicationDto(
         a.ProductVersionNumber,
         a.Document,
         a.ClientName,
-        files.OrderBy(f => f.Id).Select(f => new ApplicationFileDto(f.Id, f.Name, f.Kind, f.Size, f.UploadedAt, f.UploadedByName)).ToList(),
+        files.OrderBy(f => f.Id).Select(f => new ApplicationFileDto(f.Id, f.Name, f.Kind, f.Size, f.Internal, f.UploadedAt, f.UploadedByName)).ToList(),
         a.History,
         a.CreatedByName,
         a.CreatedAt,
         a.UpdatedAt,
-        a.OwnerUnitId);
+        a.OwnerUnitId,
+        a.CreatedByPartnerId);
+
+    /// <summary>ORG-10: what a partner sees: no internal files and no links to them.</summary>
+    public static ApplicationDto ForPartner(Application a, IEnumerable<ApplicationFile> files)
+    {
+        var dto = From(a, files.Where(f => !f.Internal));
+        return dto with { Document = dto.Document with { Files = dto.Document.FileList.Where(f => !f.Internal).ToList() } };
+    }
 }
 
 /// <param name="Document">Optional: the whole document right away, e.g. with the client picked on creation.</param>

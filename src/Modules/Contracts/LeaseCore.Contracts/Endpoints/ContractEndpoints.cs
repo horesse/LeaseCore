@@ -1,14 +1,17 @@
 using System.Globalization;
 using System.Security.Claims;
 using LeaseCore.Contracts.Conclusion;
+using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Persistence;
+using LeaseCore.Infrastructure.Security;
 using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Wolverine.EntityFrameworkCore;
 
 namespace LeaseCore.Contracts.Endpoints;
 
@@ -75,14 +78,14 @@ internal static class ContractEndpoints
                     .ToListAsync(ct);
                 return new PagedResult<ContractListItem>(items, total, current, size);
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapGet("/{id:long}", async Task<Results<Ok<ContractDto>, NotFound>> (long id, ContractsDbContext db, HttpResponse response, CancellationToken ct) =>
             {
                 var contract = await db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
                 return contract is null ? TypedResults.NotFound() : TypedResults.Ok(await ToDtoAsync(db, contract, response, ct));
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         // E4: what the parties, dictionaries and product say today about what the revision copied.
         group.MapGet("/{id:long}/changes", async Task<Results<Ok<IReadOnlyList<ContractChange>>, NotFound>> (
@@ -131,8 +134,10 @@ internal static class ContractEndpoints
     private static void MapAction(
         RouteGroupBuilder group, string action, Action<Contract, ContractActionRequest, Actor, DateTimeOffset, DateOnly> change) =>
         group.MapPost($"/{{id:long}}/{action}", async Task<Results<Ok<ContractDto>, NotFound>> (
-                long id, ContractActionRequest? request, HttpRequest http, ContractsDbContext db, TimeProvider clock, CancellationToken ct) =>
+                long id, ContractActionRequest? request, HttpRequest http, IDbContextOutbox<ContractsDbContext> outbox, TimeProvider clock,
+                CancellationToken ct) =>
             {
+                var db = outbox.DbContext;
                 var contract = await db.Contracts.SingleOrDefaultAsync(c => c.Id == id, ct);
                 if (contract is null)
                 {
@@ -145,7 +150,10 @@ internal static class ContractEndpoints
                 }
 
                 change(contract, request ?? new ContractActionRequest(null, null), Author(http.HttpContext.User), clock.GetUtcNow(), Today(clock));
-                await db.SaveChangesAsync(ct);
+
+                // SRC-1: the register follows the status through the outbox.
+                await outbox.PublishAsync(new ContractChanged(contract.Id));
+                await outbox.SaveChangesAndFlushMessagesAsync(ct);
                 return TypedResults.Ok(await ToDtoAsync(db, contract, http.HttpContext.Response, ct));
             })
             .RequireAuthorization(Policies.DealManager);
@@ -154,7 +162,9 @@ internal static class ContractEndpoints
     {
         response.Headers.ETag = $"\"{contract.Version.ToString(CultureInfo.InvariantCulture)}\"";
         var revisions = await db.Revisions.AsNoTracking().Where(r => r.ContractId == contract.Id).ToListAsync(ct);
-        return ContractDto.From(contract, Current(revisions), revisions);
+        var http = response.HttpContext;
+        return ContractDto.From(contract, Current(revisions), revisions)
+            .For(SensitiveDataMasking.CanReadSensitive(http), http.User.IsInRole(Roles.Partner));
     }
 
     private static async Task<Revision> CurrentRevisionAsync(ContractsDbContext db, long contractId, CancellationToken ct) =>

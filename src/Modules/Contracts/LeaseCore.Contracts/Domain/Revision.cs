@@ -113,12 +113,15 @@ public sealed record ItemSnapshot(
 /// <param name="Type">CHR-1 type, e.g. <c>Dictionary</c>.</param>
 /// <param name="Value">The raw value; <c>null</c> when empty.</param>
 /// <param name="Display">A dictionary value's name (or names, comma-separated) on the date; <c>null</c> for other types.</param>
-public sealed record CharacteristicValue(string Code, string Name, string Type, string? Unit, string? DictionaryCode, JsonNode? Value, string? Display);
+/// <param name="Sensitive">ORG-9: the definition's flag at signing; the contract card masks the value without <c>pii.read</c>.</param>
+public sealed record CharacteristicValue(
+    string Code, string Name, string Type, string? Unit, string? DictionaryCode, JsonNode? Value, string? Display, bool Sensitive = false);
 
 /// <summary>An additional field of the application (PRD-2), as the application stored it.</summary>
 public sealed record ExtraValue(string Code, JsonNode? Value);
 
-public sealed record FileRef(long FileId, string Name);
+/// <param name="Internal">ORG-10: for staff only; a partner's contract card leaves it out.</param>
+public sealed record FileRef(long FileId, string Name, bool Internal = false);
 
 /// <summary>CTR-1: a dictionary value used by the contract, with its name on <paramref name="OnDate"/>.</summary>
 public sealed record DictionaryValue(string DictionaryCode, string Code, string? Name, DateOnly OnDate);

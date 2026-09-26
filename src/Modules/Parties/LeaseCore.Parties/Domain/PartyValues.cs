@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using LeaseCore.SharedKernel.Masking;
+
 namespace LeaseCore.Parties.Domain;
 
 /// <summary>Subtype of a party (PER-1). Fixed at creation.</summary>
@@ -60,7 +63,8 @@ public enum ContactKind
     Email = 2,
 }
 
-public sealed record Contact(ContactKind Kind, string Value, string? Note = null);
+/// <param name="Value">ORG-9: a phone or an e-mail is sensitive.</param>
+public sealed record Contact(ContactKind Kind, [property: Sensitive] string Value, string? Note = null);
 
 public enum AddressKind
 {
@@ -69,6 +73,17 @@ public enum AddressKind
     Residence = 3,
 }
 
-public sealed record Address(AddressKind Kind, string CountryCode, string City, string Line, string? PostalCode = null);
+/// <summary>An address; ORG-9: the residence address is sensitive, the legal and actual ones are not.</summary>
+public sealed record Address(
+    AddressKind Kind,
+    string CountryCode,
+    [property: Sensitive(MaskMode.Full, When = nameof(Address.IsResidence))] string City,
+    [property: Sensitive(MaskMode.Full, When = nameof(Address.IsResidence))] string Line,
+    [property: Sensitive(MaskMode.Full, When = nameof(Address.IsResidence))] string? PostalCode = null)
+{
+    [JsonIgnore]
+    public bool IsResidence => Kind == AddressKind.Residence;
+}
 
-public sealed record BankAccount(string Iban, string CurrencyCode, string BankBic);
+/// <param name="Iban">ORG-9: sensitive.</param>
+public sealed record BankAccount([property: Sensitive] string Iban, string CurrencyCode, string BankBic);

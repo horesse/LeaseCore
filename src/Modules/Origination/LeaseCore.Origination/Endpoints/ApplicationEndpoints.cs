@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Infrastructure.Files;
+using LeaseCore.Infrastructure.Security;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Origination.Checking;
 using LeaseCore.Origination.Contracts;
@@ -16,6 +17,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
@@ -70,7 +72,7 @@ internal static class ApplicationEndpoints
                     .ToListAsync(ct);
                 return new PagedResult<ApplicationListItem>(items, total, current, size);
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         group.MapGet("/{id:long}", async Task<Results<Ok<ApplicationDto>, NotFound>> (
                 long id, OriginationDbContext db, HttpResponse response, CancellationToken ct) =>
@@ -78,13 +80,14 @@ internal static class ApplicationEndpoints
                 var application = await db.Applications.AsNoTracking().SingleOrDefaultAsync(a => a.Id == id, ct);
                 return application is null ? TypedResults.NotFound() : TypedResults.Ok(await ToDtoAsync(db, application, response, ct));
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         // APP-1: the application takes the product version in force today and keeps it.
         group.MapPost("/", async (
                 CreateApplicationRequest request, OriginationDbContext db, IMessageBus bus, UnitScope scope, IFileStorage storage,
                 ILogger<Application> logger, TimeProvider clock, ClaimsPrincipal user, HttpResponse response, CancellationToken ct) =>
             {
+                scope.EnsureNotSupplierPartner();
                 var (unitId, unitPath) = scope.RequireUnit();
                 var today = Today(clock);
                 var active = await bus.InvokeAsync<ActiveProductVersion>(new GetActiveProductVersion(request.ProductId, today), ct);
@@ -96,7 +99,7 @@ internal static class ApplicationEndpoints
                 var product = await bus.InvokeAsync<ProductVersionSummary>(new GetProductVersionSummary(versionId), ct);
                 var application = Application.Create(
                     await db.NextNumberAsync(today, ct), product.ProductId, product.ProductName, versionId, product.Number, today, unitId, unitPath,
-                    Author(user), clock.GetUtcNow());
+                    Author(user), clock.GetUtcNow(), scope.PartnerId);
                 db.Applications.Add(application);
                 await db.SaveChangesAsync(ct);
 
@@ -107,7 +110,7 @@ internal static class ApplicationEndpoints
 
                 return TypedResults.Created($"/api/applications/{application.Id}", await ToDtoAsync(db, application, response, ct));
             })
-            .RequireAuthorization(Policies.DealManager);
+            .RequireAuthorization(Policies.Origination);
 
         // APP-3: the whole document in one request; APP-4: a draft is saved incomplete.
         group.MapPut("/{id:long}", async Task<Results<Ok<ApplicationDto>, NotFound>> (
@@ -120,11 +123,18 @@ internal static class ApplicationEndpoints
                     return TypedResults.NotFound();
                 }
 
+                EnsureEditableBy(scope, application);
                 application.EnsureVersion(ExpectedVersion(http, required: true)!.Value);
-                await SaveDocumentAsync(db, bus, scope, storage, logger, application, request.Document ?? ApplicationDocument.Empty, clock, ct);
+                var document = request.Document ?? ApplicationDocument.Empty;
+                if (!SensitiveDataMasking.CanReadSensitive(http.HttpContext))
+                {
+                    document = await SensitiveCharacteristics.KeepStoredAsync(bus, application.Document, document, ct);
+                }
+
+                await SaveDocumentAsync(db, bus, scope, storage, logger, application, document, clock, ct);
                 return TypedResults.Ok(await ToDtoAsync(db, application, http.HttpContext.Response, ct));
             })
-            .RequireAuthorization(Policies.DealManager);
+            .RequireAuthorization(Policies.Origination);
 
         // APP-4: what would stop the application from going to review, and the product's terms for it.
         group.MapPost("/{id:long}/check", async Task<Results<Ok<ApplicationCheckDto>, NotFound>> (
@@ -133,7 +143,7 @@ internal static class ApplicationEndpoints
                 var application = await db.Applications.AsNoTracking().SingleOrDefaultAsync(a => a.Id == id, ct);
                 return application is null ? TypedResults.NotFound() : TypedResults.Ok(ApplicationCheckDto.From(await review.CheckAsync(application, ct)));
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
         // APP-6: the schedule of the form as it is on the screen, saved or not; nothing is stored.
         group.MapPost("/{id:long}/schedule", async Task<Results<Ok<SchedulePreviewDto>, NotFound>> (
@@ -152,8 +162,7 @@ internal static class ApplicationEndpoints
                 PartySummary? client = null;
                 if (document.Client?.PartyId is { } clientId)
                 {
-                    var (unitId, unitPath) = scope.RequireUnit();
-                    var parties = await bus.InvokeAsync<PartySummaries>(new GetPartySummaries([clientId], unitId, unitPath.ToString()), ct);
+                    var parties = await bus.InvokeAsync<PartySummaries>(new GetPartySummaries([clientId], scope.RequireViewer()), ct);
                     client = parties.Parties.SingleOrDefault();
                     if (client is null)
                     {
@@ -181,11 +190,13 @@ internal static class ApplicationEndpoints
                     product.Schedule.VatPercent,
                     SchedulePreview.Warnings(evaluation)));
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
 
-        group.MapPost("/{id:long}/submit", (long id, HttpRequest http, OriginationDbContext db, ApplicationReview review, TimeProvider clock, CancellationToken ct) =>
+        group.MapPost("/{id:long}/submit", (
+                long id, HttpRequest http, OriginationDbContext db, ApplicationReview review, UnitScope scope, TimeProvider clock, CancellationToken ct) =>
                 ChangeStatusAsync(id, http, db, clock, ct, async (application, actor, now) =>
                 {
+                    EnsureEditableBy(scope, application);
                     if (!application.IsEditable)
                     {
                         throw new ConflictException($"Заявление уже в статусе «{Application.Describe(application.Status)}».");
@@ -200,7 +211,7 @@ internal static class ApplicationEndpoints
 
                     application.Submit(actor, now);
                 }))
-            .RequireAuthorization(Policies.DealManager);
+            .RequireAuthorization(Policies.Origination);
 
         // The status and ApplicationApproved are one transaction: the event leaves the outbox only if the approval is saved.
         group.MapPost("/{id:long}/approve", (
@@ -231,13 +242,15 @@ internal static class ApplicationEndpoints
 
         // CMN-2: an upload is a request of its own; the application links the file on the next save (APP-3).
         group.MapPost("/{id:long}/files", async Task<Results<Created<ApplicationFileDto>, NotFound>> (
-                long id, HttpRequest http, OriginationDbContext db, IFileStorage storage, TimeProvider clock, CancellationToken ct) =>
+                long id, HttpRequest http, OriginationDbContext db, IFileStorage storage, UnitScope scope, TimeProvider clock, CancellationToken ct) =>
             {
                 var application = await db.Applications.AsNoTracking().SingleOrDefaultAsync(a => a.Id == id, ct);
                 if (application is null)
                 {
                     return TypedResults.NotFound();
                 }
+
+                EnsureEditableBy(scope, application);
 
                 if (!application.IsEditable)
                 {
@@ -248,7 +261,9 @@ internal static class ApplicationEndpoints
                 var existing = await db.Files.Where(f => f.ApplicationId == id).ToListAsync(ct);
                 ApplicationFile.EnsureWithinLimits(existing, upload.Size);
 
-                var file = ApplicationFile.Create(id, upload.Name, upload.Kind, upload.Size, Author(http.HttpContext.User), clock.GetUtcNow());
+                // ORG-10: staff may mark a file internal; a partner never sees such files, so its own uploads are not.
+                var isInternal = !scope.IsPartner && bool.TryParse(http.Query["internal"], out var flag) && flag;
+                var file = ApplicationFile.Create(id, upload.Name, upload.Kind, upload.Size, isInternal, Author(http.HttpContext.User), clock.GetUtcNow());
                 await using (var content = upload.OpenRead())
                 {
                     await storage.PutAsync(file.StorageKey, content, FileKinds.ContentType(file.Kind), ct);
@@ -258,13 +273,13 @@ internal static class ApplicationEndpoints
                 await db.SaveChangesAsync(ct);
                 return TypedResults.Created(
                     $"/api/applications/{id}/files/{file.Id}",
-                    new ApplicationFileDto(file.Id, file.Name, file.Kind, file.Size, file.UploadedAt, file.UploadedByName));
+                    new ApplicationFileDto(file.Id, file.Name, file.Kind, file.Size, file.Internal, file.UploadedAt, file.UploadedByName));
             })
-            .RequireAuthorization(Policies.DealManager)
+            .RequireAuthorization(Policies.Origination)
             .DisableAntiforgery();
 
         group.MapGet("/{id:long}/files/{fileId:long}", async Task<Results<FileStreamHttpResult, NotFound>> (
-                long id, long fileId, OriginationDbContext db, IFileStorage storage, CancellationToken ct) =>
+                long id, long fileId, OriginationDbContext db, IFileStorage storage, UnitScope scope, CancellationToken ct) =>
             {
                 // ORG-4: the file is as visible as its application.
                 if (!await db.Applications.AnyAsync(a => a.Id == id, ct))
@@ -273,7 +288,7 @@ internal static class ApplicationEndpoints
                 }
 
                 var file = await db.Files.AsNoTracking().SingleOrDefaultAsync(f => f.Id == fileId && f.ApplicationId == id, ct);
-                if (file is null)
+                if (file is null || (file.Internal && scope.IsPartner))
                 {
                     return TypedResults.NotFound();
                 }
@@ -281,7 +296,7 @@ internal static class ApplicationEndpoints
                 var content = await storage.OpenAsync(file.StorageKey, ct);
                 return TypedResults.Stream(content, FileKinds.ContentType(file.Kind), file.Name);
             })
-            .RequireAuthorization(Policies.Staff);
+            .RequireAuthorization(Policies.Workspace);
     }
 
     /// <summary>
@@ -302,14 +317,13 @@ internal static class ApplicationEndpoints
                 throw new DomainException($"Файл {link.FileId} не загружен в это заявление.");
             }
 
-            links.Add(new FileLink(upload.Id, upload.Name));
+            links.Add(new FileLink(upload.Id, upload.Name, upload.Internal));
         }
 
         string? clientName = null;
         if (document.Client?.PartyId is { } clientId)
         {
-            var (unitId, unitPath) = scope.RequireUnit();
-            var parties = await bus.InvokeAsync<PartySummaries>(new GetPartySummaries([clientId], unitId, unitPath.ToString()), ct);
+            var parties = await bus.InvokeAsync<PartySummaries>(new GetPartySummaries([clientId], scope.RequireViewer()), ct);
             clientName = parties.Parties.SingleOrDefault()?.DisplayName;
         }
 
@@ -329,6 +343,15 @@ internal static class ApplicationEndpoints
                 // The row is gone, so nothing refers to the object any more; an orphan in the bucket is harmless.
                 logger.LogWarning(e, "Could not delete file {Key} from storage", file.StorageKey);
             }
+        }
+    }
+
+    /// <summary>ORG-8: a partner sees the applications it takes part in, but edits only those it created as an agent.</summary>
+    private static void EnsureEditableBy(UnitScope scope, Application application)
+    {
+        if (scope.IsPartner && application.CreatedByPartnerId != scope.PartnerId)
+        {
+            throw new ForbiddenException("Партнёр меняет только заявления, которые создал сам.");
         }
     }
 
@@ -356,7 +379,16 @@ internal static class ApplicationEndpoints
     {
         response.Headers.ETag = $"\"{application.Version.ToString(CultureInfo.InvariantCulture)}\"";
         var files = await db.Files.AsNoTracking().Where(f => f.ApplicationId == application.Id).ToListAsync(ct);
-        return ApplicationDto.From(application, files);
+
+        // ORG-10: a partner sees neither internal files nor links to them.
+        var http = response.HttpContext;
+        var scope = http.RequestServices.GetRequiredService<UnitScope>();
+        var dto = scope.IsPartner ? ApplicationDto.ForPartner(application, files) : ApplicationDto.From(application, files);
+
+        // ORG-9: values of sensitive characteristics are masked without pii.read.
+        return SensitiveDataMasking.CanReadSensitive(http)
+            ? dto
+            : dto with { Document = await SensitiveCharacteristics.MaskAsync(http.RequestServices.GetRequiredService<IMessageBus>(), dto.Document, ct) };
     }
 
     /// <summary>APP-3: the version from <c>If-Match: "7"</c>.</summary>

@@ -9,6 +9,8 @@ export const Roles = {
     Compliance: "compliance-officer",
     Accountant: "accountant",
     Partner: "partner",
+    /** ORG-9: sees sensitive data unmasked. */
+    PiiRead: "pii.read",
 } as const;
 
 const staff: string[] = [Roles.ReferenceAdmin, Roles.ProductOwner, Roles.DealManager, Roles.Compliance, Roles.Accountant];
@@ -37,5 +39,7 @@ export function useSession() {
         error: me.error,
         has: (role: string) => roles.includes(role),
         isStaff: roles.some((r) => staff.includes(r)),
+        /** ORG-8: an external partner (agent or supplier) with its own narrow set of sections. */
+        isPartner: roles.includes(Roles.Partner) && !roles.some((r) => staff.includes(r)),
     };
 }

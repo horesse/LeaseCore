@@ -119,6 +119,11 @@ namespace LeaseCore.Contracts.Persistence.Migrations
                         .HasColumnType("ltree")
                         .HasColumnName("owner_unit_path");
 
+                    b.PrimitiveCollection<long[]>("PartnerIds")
+                        .IsRequired()
+                        .HasColumnType("bigint[]")
+                        .HasColumnName("partner_ids");
+
                     b.Property<long>("ProductId")
                         .HasColumnType("bigint")
                         .HasColumnName("product_id");
@@ -174,6 +179,11 @@ namespace LeaseCore.Contracts.Persistence.Migrations
                         .HasDatabaseName("ix_contracts_owner_unit_path");
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("OwnerUnitPath"), "gist");
+
+                    b.HasIndex("PartnerIds")
+                        .HasDatabaseName("ix_contracts_partner_ids");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("PartnerIds"), "gin");
 
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_contracts_status");
@@ -263,6 +273,93 @@ namespace LeaseCore.Contracts.Persistence.Migrations
                     b.ToTable("contract_number_counters", "contracts");
                 });
 
+            modelBuilder.Entity("LeaseCore.Contracts.Printing.PrintedDocument", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ContractId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("contract_id");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("file_name");
+
+                    b.Property<bool>("ForPartner")
+                        .HasColumnType("boolean")
+                        .HasColumnName("for_partner");
+
+                    b.Property<bool>("Masked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("masked");
+
+                    b.Property<DateTimeOffset>("PrintedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("printed_at");
+
+                    b.Property<string>("PrintedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("printed_by");
+
+                    b.Property<string>("PrintedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("printed_by_name");
+
+                    b.Property<long>("RevisionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision_id");
+
+                    b.Property<int>("RevisionNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision_number");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("storage_key");
+
+                    b.Property<long>("TemplateId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("template_id");
+
+                    b.Property<string>("TemplateName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("template_name");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_printed_documents");
+
+                    b.HasIndex("ContractId")
+                        .HasDatabaseName("ix_printed_documents_contract_id");
+
+                    b.HasIndex("RevisionId")
+                        .HasDatabaseName("ix_printed_documents_revision_id");
+
+                    b.ToTable("printed_documents", "contracts");
+                });
+
             modelBuilder.Entity("LeaseCore.Contracts.Domain.Revision", b =>
                 {
                     b.HasOne("LeaseCore.Contracts.Domain.Contract", null)
@@ -271,6 +368,23 @@ namespace LeaseCore.Contracts.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_revisions_contracts_contract_id");
+                });
+
+            modelBuilder.Entity("LeaseCore.Contracts.Printing.PrintedDocument", b =>
+                {
+                    b.HasOne("LeaseCore.Contracts.Domain.Contract", null)
+                        .WithMany()
+                        .HasForeignKey("ContractId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_printed_documents_contracts_contract_id");
+
+                    b.HasOne("LeaseCore.Contracts.Domain.Revision", null)
+                        .WithMany()
+                        .HasForeignKey("RevisionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_printed_documents_revisions_revision_id");
                 });
 #pragma warning restore 612, 618
         }
