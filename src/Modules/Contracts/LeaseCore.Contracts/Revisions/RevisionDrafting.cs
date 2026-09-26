@@ -37,8 +37,15 @@ public sealed record DraftInput(
     bool RefreshClient = false);
 
 /// <param name="Rates">Annual rate per item, percent, in the order of the items.</param>
+/// <param name="ManualPrincipal">SCH-7: an individual schedule, the reimbursement of each payment from the effective date; <c>null</c> calculates it.</param>
 public sealed record DraftTermsInput(
-    int TermMonths, ScheduleType ScheduleType, int PaymentDay, decimal BuyoutPercent, IReadOnlyList<decimal>? SeasonalCoefficients, IReadOnlyList<decimal> Rates);
+    int TermMonths,
+    ScheduleType ScheduleType,
+    int PaymentDay,
+    decimal BuyoutPercent,
+    IReadOnlyList<decimal>? SeasonalCoefficients,
+    IReadOnlyList<decimal> Rates,
+    IReadOnlyList<ManualPrincipal>? ManualPrincipal = null);
 
 /// <param name="Values">Characteristic values by code; a sensitive value sent back masked keeps the stored one.</param>
 public sealed record DraftItemInput(int Index, JsonObject Values);
@@ -117,7 +124,14 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
         var @base = RevisionTimeline.Latest(revisions);
         var draft = RevisionDraft.Open(contract, @base, kind, revisions.Max(r => r.Number) + 1, actor, now);
         var effectiveFrom = today < @base.EffectiveFrom ? @base.EffectiveFrom : today;
-        var payload = await RebuildAsync(draft, @base, PayloadOf(@base) with { SignedOn = today, EffectiveFrom = effectiveFrom, Basis = null }, ct);
+        // SCH-7: a new restructuring starts from the calculated schedule, a manual one of the base does not fit its dates.
+        var start = PayloadOf(@base) with { SignedOn = today, EffectiveFrom = effectiveFrom, Basis = null };
+        if (kind == RevisionKind.Restructuring)
+        {
+            start = start with { Snapshot = start.Snapshot with { Terms = start.Snapshot.Terms with { ManualPrincipal = null } } };
+        }
+
+        var payload = await RebuildAsync(draft, @base, start, ct);
 
         await using var transaction = await Db.Database.BeginTransactionAsync(ct);
         try
@@ -348,6 +362,11 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
             new RestructuringTerms(terms.ScheduleType, terms.TermMonths, terms.PaymentDay, terms.BuyoutPercent, terms.SeasonalCoefficients, snapshot.Items.Select(i => i.Rate.Value ?? 0m).ToList()),
             terms.VatPercent,
             calendar);
+        if (draft.Kind == RevisionKind.Restructuring && terms.ManualPrincipal is { } manual)
+        {
+            schedule = IndividualSchedule.Apply(schedule, payload.EffectiveFrom, manual, terms.VatPercent);
+        }
+
         return payload with { Schedule = schedule };
     }
 
@@ -402,6 +421,7 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
                 PaymentDay = input.PaymentDay,
                 BuyoutPercent = input.BuyoutPercent,
                 SeasonalCoefficients = seasonal,
+                ManualPrincipal = input.ManualPrincipal is { Count: > 0 } manual ? manual.OrderBy(m => m.Number).ToList() : null,
             },
 
             // FRM-8: a rate the agreement sets has no product formula behind it.

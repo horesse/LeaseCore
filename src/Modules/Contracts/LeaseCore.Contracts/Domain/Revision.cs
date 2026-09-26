@@ -217,4 +217,8 @@ public sealed record TermsSnapshot(
     string AllocationStrategy,
     decimal PenaltyRatePerDay,
     decimal AgentFeePercent = 0,
-    decimal? AgentFee = null);
+    decimal? AgentFee = null,
+    IReadOnlyList<ManualPrincipal>? ManualPrincipal = null);
+
+/// <summary>SCH-7: the cost reimbursement of lease payment <paramref name="Number"/> set by hand in an individual schedule.</summary>
+public sealed record ManualPrincipal(int Number, decimal Principal);

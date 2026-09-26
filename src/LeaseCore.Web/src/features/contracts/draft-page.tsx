@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { DateInput } from "@/components/common/date-input";
 import { EditLockBanner, useEditLock } from "@/components/common/edit-lock";
@@ -41,6 +42,8 @@ interface Form {
     buyoutPercent: number | null;
     seasonal: (number | null)[];
     rates: (number | null)[];
+    /** SCH-7: the reimbursement by payment number, or null for the calculated schedule. */
+    manual: Record<number, number | null> | null;
     items: { index: number; values: Record<string, unknown> }[];
     participants: { role: ParticipantRole; partyId: number | null }[];
 }
@@ -57,6 +60,7 @@ function formOf(draft: Draft): Form {
         buyoutPercent: terms.buyoutPercent,
         seasonal: terms.seasonalCoefficients ?? Array<number>(12).fill(1),
         rates: items.map((i) => i.rate.value),
+        manual: terms.manualPrincipal ? Object.fromEntries(terms.manualPrincipal.map((m) => [m.number, m.principal])) : null,
         items: items.map((i) => ({ index: i.index, values: { ...i.values } })),
         participants: participants.map((p) => ({ role: p.role, partyId: p.card.party.id })),
     };
@@ -161,6 +165,7 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                 buyoutPercent: form.buyoutPercent ?? 0,
                 seasonalCoefficients: form.scheduleType === "Seasonal" ? form.seasonal.map((c) => c ?? 0) : null,
                 rates: form.rates.map((r) => r ?? 0),
+                manualPrincipal: form.manual ? Object.entries(form.manual).map(([n, p]) => ({ number: Number(n), principal: p ?? 0 })) : null,
             },
         }),
         ...(editable.has("Items") && { items: form.items }),
@@ -365,6 +370,9 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                                     ))}
                                 </div>
                             </Field>
+                        )}
+                        {draft.kind === "Restructuring" && (
+                            <ManualSchedule draft={draft} value={form.manual} onChange={(m) => set("manual", m)} error={errors["terms.manualPrincipal"]} disabled={!canEdit} />
                         )}
                     </Section>
 
@@ -734,6 +742,91 @@ function Versions({ draft, contractId, canEdit, onRollback }: { draft: Draft; co
                         <ChangesCard title={`${options.find((o) => o.value === from)?.label} → ${options.find((o) => o.value === to)?.label}`} changes={diff.data} testId="versions-diff" empty="Версии совпадают." />
                     )}
                 </div>
+            )}
+        </div>
+    );
+}
+
+/**
+ * SCH-7: an individual schedule. The reimbursement of each payment from the effective date is typed by hand; the
+ * total must match what is left to reimburse, to the cent. Income, VAT and balances are recalculated on save.
+ */
+function ManualSchedule({
+    draft,
+    value,
+    onChange,
+    error,
+    disabled,
+}: {
+    draft: Draft;
+    value: Record<number, number | null> | null;
+    onChange: (value: Record<number, number | null> | null) => void;
+    error?: string[];
+    disabled: boolean;
+}) {
+    const lines = draft.schedule.lines.filter((l) => l.kind === "Lease" && l.date >= draft.effectiveFrom);
+    const target = Math.round(lines.reduce((s, l) => s + l.principal, 0) * 100);
+    const typed = value ? Math.round(lines.reduce((s, l) => s + (value[l.number] ?? 0), 0) * 100) : target;
+    const gap = (target - typed) / 100;
+    const currency = draft.snapshot.terms.currency;
+
+    return (
+        <div className="flex flex-col gap-3 rounded-lg border p-4" data-testid="manual-schedule">
+            <label className="flex items-center gap-2 text-sm font-medium">
+                <Checkbox
+                    checked={value !== null}
+                    disabled={disabled || lines.length === 0}
+                    onCheckedChange={(on) => onChange(on ? Object.fromEntries(lines.map((l) => [l.number, l.principal])) : null)}
+                    aria-label="Индивидуальный график"
+                />
+                Индивидуальный график
+            </label>
+            <p className="text-[13px] text-muted-foreground">
+                Возмещение каждого платежа с {formatDate(draft.effectiveFrom)} задаётся вручную. Сумма должна совпасть с остатком к возмещению до копейки, доход и НДС пересчитаются при сохранении. Строки
+                по сохранённой версии: после смены срока или даты сначала сохраните черновик.
+            </p>
+            {value !== null && (
+                <>
+                    <Table aria-label="Возмещение по платежам">
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead className="w-16">№</TableHead>
+                                <TableHead className="w-32">Дата</TableHead>
+                                <TableHead className="w-44 text-right">Расчётное</TableHead>
+                                <TableHead className="w-48">Возмещение, {currency}</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {lines.map((l) => (
+                                <TableRow key={l.number}>
+                                    <TableCell className="tabular">{l.number}</TableCell>
+                                    <TableCell className="tabular">{formatDate(l.date)}</TableCell>
+                                    <TableCell className="tabular text-right text-muted-foreground">{formatMoney(l.principal)}</TableCell>
+                                    <TableCell className="py-1">
+                                        <NumberInput
+                                            aria-label={`Возмещение, платёж ${l.number}`}
+                                            value={value[l.number] ?? null}
+                                            onValueChange={(v) => onChange({ ...value, [l.number]: v })}
+                                            disabled={disabled}
+                                        />
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                    <div
+                        data-testid="manual-total"
+                        className={cn("rounded-md px-3 py-2 text-[13px] tabular", gap === 0 ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-800")}
+                    >
+                        Итого {formatMoney(typed / 100)} из {formatMoney(target / 100)} {currency}
+                        {gap === 0 ? " · сходится" : gap > 0 ? ` · осталось распределить ${formatMoney(gap)}` : ` · лишние ${formatMoney(-gap)}`}
+                    </div>
+                </>
+            )}
+            {error && (
+                <p role="alert" className="text-[13px] text-red-700">
+                    {error.join(" ")}
+                </p>
             )}
         </div>
     );

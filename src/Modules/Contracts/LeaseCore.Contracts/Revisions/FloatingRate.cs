@@ -79,7 +79,8 @@ public static partial class FloatingRate
         var before = string.Join(", ", snapshot.Items.Where(i => Margin(i.Rate, indexCode) is not null).Select(i => Percent(i.Rate.Value)).Distinct());
         var after = string.Join(", ", items.Where(i => Margin(i.Rate, indexCode) is not null).Select(i => Percent(i.Rate.Value)).Distinct());
         var basis = $"Индекс «{indexCode}» с {effectiveFrom:dd.MM.yyyy}: {Percent(indexValue)}. Ставка {before} → {after}.";
-        return new RateChangeResult(snapshot with { Items = items }, schedule, basis);
+        // SCH-7: a rate change rebuilds the rest by the calculator, so a manual schedule of the base does not carry over.
+        return new RateChangeResult(snapshot with { Items = items, Terms = terms with { ManualPrincipal = null } }, schedule, basis);
     }
 
     private static string Percent(decimal? value) => value is null ? "—" : $"{value.Value.ToString("0.####", Russian)}%";

@@ -726,7 +726,15 @@ export interface DraftInput {
     signedOn: string;
     effectiveFrom: string;
     basis: string | null;
-    terms?: { termMonths: number; scheduleType: ScheduleType; paymentDay: number; buyoutPercent: number; seasonalCoefficients: number[] | null; rates: number[] };
+    terms?: {
+        termMonths: number;
+        scheduleType: ScheduleType;
+        paymentDay: number;
+        buyoutPercent: number;
+        seasonalCoefficients: number[] | null;
+        rates: number[];
+        manualPrincipal?: { number: number; principal: number }[] | null;
+    };
     items?: { index: number; values: Record<string, unknown> }[];
     participants?: { role: ParticipantRole; partyId: number }[];
     refreshClient?: boolean;
@@ -809,6 +817,8 @@ export interface RevisionSnapshot {
         penaltyRatePerDay: number;
         agentFeePercent?: number;
         agentFee?: number | null;
+        /** SCH-7: an individual schedule, the reimbursement of each payment set by hand. */
+        manualPrincipal?: { number: number; principal: number }[] | null;
     };
     financed: number;
     extra: { code: string; value: unknown }[];
