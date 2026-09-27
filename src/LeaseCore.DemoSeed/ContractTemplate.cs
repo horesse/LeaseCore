@@ -4,10 +4,13 @@ using DocumentFormat.OpenXml.Wordprocessing;
 
 namespace LeaseCore.DemoSeed;
 
-/// <summary>A short contract template with the tags of the catalog (DOC-2): the parties, the items as a table, a QR code.</summary>
+/// <summary>
+/// A short contract template with the tags of the catalog (DOC-2): the parties, the items as a table with the given
+/// characteristics as columns, a QR code.
+/// </summary>
 internal static class ContractTemplate
 {
-    public static byte[] Create(string ageCode, string colorCode)
+    public static byte[] Create(IReadOnlyList<(string Header, string Code)> characteristics)
     {
         using var stream = new MemoryStream();
         using (var document = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
@@ -26,8 +29,8 @@ internal static class ContractTemplate
             }
 
             body.Append(new Table(
-                new TableRow(Cell("№"), Cell("Вид"), Cell("Возраст, лет"), Cell("Цвет"), Cell("Стоимость")),
-                new TableRow(Cell("{{item.number}}"), Cell("{{item.assetType}}"), Cell($"{{{{item.chr.{ageCode}}}}}"), Cell($"{{{{item.chr.{colorCode}}}}}"), Cell("{{item.cost}}"))));
+                new TableRow([Cell("№"), Cell("Вид"), .. characteristics.Select(c => Cell(c.Header)), Cell("Стоимость")]),
+                new TableRow([Cell("{{item.number}}"), Cell("{{item.assetType}}"), .. characteristics.Select(c => Cell($"{{{{item.chr.{c.Code}}}}}")), Cell("{{item.cost}}")])));
             body.Append(Paragraph("{{qr.contract}}"));
             main.Document = new Document(body);
         }
