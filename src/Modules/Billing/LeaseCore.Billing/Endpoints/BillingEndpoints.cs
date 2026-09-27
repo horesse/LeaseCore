@@ -285,6 +285,27 @@ internal static class AccountViews
         var reversed = allocations.Where(a => a.Reverses is not null).Select(a => a.Reverses!.Value).ToHashSet();
         var standing = allocations.Where(a => a.Reverses is null && !reversed.Contains(a.Id)).ToLookup(a => a.PaymentId);
         var reversals = allocations.Where(a => a.Reverses is not null).ToLookup(a => a.PaymentId);
+        // PAY-9: the rate of the charge date against the payment date, for what was paid after it fell due.
+        var fxAllocations = payments.Where(x => !x.Reversed)
+            .SelectMany(x => standing[x.Payment.Id].Where(a => chargeById.ContainsKey(a.ChargeId)).Select(a =>
+                new FxAllocation(a.Id, a.PaymentId, a.ChargeId, chargeById[a.ChargeId].Kind, chargeById[a.ChargeId].Number, chargeById[a.ChargeId].DueDate, x.Payment.ValueDate, a.Amount)))
+            .ToList();
+        var fxRates = new Dictionary<DateOnly, decimal?>();
+        if (!string.Equals(account.Currency, "BYN", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var day in FxDifferences.Dates(fxAllocations))
+            {
+                try
+                {
+                    fxRates[day] = (await bus.InvokeAsync<ExchangeRateDto>(new GetExchangeRate(account.Currency, day), ct)).PerUnit;
+                }
+                catch (NotFoundException)
+                {
+                    fxRates[day] = null;
+                }
+            }
+        }
+
         var revisionAt = replays.Where(r => r.Cause == ReplayCause.Revision).GroupBy(r => r.CreatedAt).ToDictionary(g => g.Key, g => g.First().RevisionNumber);
 
         return new AccountView(
@@ -328,7 +349,8 @@ internal static class AccountViews
                 .Select(c => new AnnulledChargeView(
                     c.Id, c.Kind, c.Number, c.DueDate, c.Amount, c.CancelledAt!.Value, revisionAt.GetValueOrDefault(c.CancelledAt!.Value)))
                 .ToList(),
-            replays.Select(ReplayView.Of).ToList());
+            replays.Select(ReplayView.Of).ToList(),
+            FxDifferences.Compute(account.Currency, fxAllocations, d => fxRates.GetValueOrDefault(d)));
     }
 
     /// <summary>What the register said of a payment before <c>knownBefore</c>: from the allocations recorded by then.</summary>

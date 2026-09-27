@@ -120,6 +120,11 @@ public sealed class E5PaymentsScenario(ApiFixture api, Browser browser)
         await Expect(overpayment.GetByTestId("allocation-line").Last).ToContainTextAsync("Аванс на лицевой счёт");
         await Expect(overpayment.GetByTestId("allocation-line").Last).ToContainTextAsync("500,00");
 
+        // PAY-9: the overdue rest of payment 1 was recognised at 3,45 and paid at 3,46: a positive FX difference on its own line.
+        var fx = page.GetByRole(AriaRole.Region, new() { Name = "Курсовые разницы" }).GetByTestId("fx-line").Filter(new() { HasText = $"Платёж № {first.Number}" });
+        await Expect(fx).ToHaveCountAsync(1);
+        await Expect(fx).ToContainTextAsync($"{Money(overdue)}3,45003,4600+{Money(Byn(overdue, 3.46m) - Byn(overdue, 3.45m))}");
+
         // A balance on a past date: after the partial payment the rest of payment 1 is overdue since its due date.
         await page.GetByLabel("Сальдо на дату").FillAsync(first.DueDate.AddDays(10).ToString("dd.MM.yyyy", Invariant));
         await Expect(page.GetByTestId("balance-overdue").GetByTestId("amount")).ToHaveTextAsync(Money(overdue));

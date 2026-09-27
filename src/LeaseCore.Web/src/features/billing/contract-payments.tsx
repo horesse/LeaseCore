@@ -27,6 +27,7 @@ import {
     type AnnulledChargeView,
     type ChargeState,
     type ChargeView,
+    type FxDifference,
     type PaymentView,
     type ReplayView,
 } from "./api";
@@ -441,6 +442,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                     {account.annulled.length > 0 && <AnnulledCharges charges={account.annulled} />}
                 </section>
             </div>
+            {account.fxDifferences.length > 0 && <FxDifferences lines={account.fxDifferences} currency={account.currency} />}
             <ReverseDialog payment={reversing} onClose={() => setReversing(null)} />
         </div>
     );
@@ -592,5 +594,53 @@ function ReverseDialog({ payment, onClose }: { payment: PaymentView | null; onCl
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/**
+ * PAY-9: FX differences, each on its own line. A charge was recognised in BYN at the NBRB rate of its due date; the
+ * payment that settled it late came at the rate of its own date. A payment before the due date is an advance and makes none.
+ */
+function FxDifferences({ lines, currency }: { lines: FxDifference[]; currency: string }) {
+    const [page, setPage] = React.useState(1);
+    const total = lines.reduce((s, l) => s + l.difference, 0);
+    const signed = (v: number) => (v > 0 ? `+${formatMoney(v)}` : formatMoney(v));
+    return (
+        <section aria-label="Курсовые разницы" className="flex flex-col gap-3">
+            <div className="flex items-baseline gap-3">
+                <h2 className="text-[15px] font-semibold">Курсовые разницы</h2>
+                <span className={cn("tabular text-[13px]", total >= 0 ? "text-emerald-700" : "text-red-700")} data-testid="fx-total">
+                    итого {signed(total)} BYN
+                </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+                Курс НБ РБ на дату начисления против курса на дату оплаты, без надбавки договора. Положительная разница — доход, отрицательная — расход.
+            </p>
+            <Table aria-label="Курсовые разницы">
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>Начисление</TableHead>
+                        <TableHead>Оплачено</TableHead>
+                        <TableHead className="text-right">Сумма, {currency}</TableHead>
+                        <TableHead className="text-right">Курс начисления</TableHead>
+                        <TableHead className="text-right">Курс оплаты</TableHead>
+                        <TableHead className="text-right">Разница, BYN</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {paginate(lines, page).map((l) => (
+                        <TableRow key={l.allocationId} data-testid="fx-line">
+                            <TableCell>{describeCharge(l.kind, l.number, l.dueDate, formatDate)}</TableCell>
+                            <TableCell className="tabular">{formatDate(l.paidOn)}</TableCell>
+                            <TableCell className="tabular text-right">{formatMoney(l.amount)}</TableCell>
+                            <TableCell className="tabular text-right">{l.dueRate.toFixed(4).replace(".", ",")}</TableCell>
+                            <TableCell className="tabular text-right">{l.paidRate.toFixed(4).replace(".", ",")}</TableCell>
+                            <TableCell className={cn("tabular text-right", l.difference >= 0 ? "text-emerald-700" : "text-red-700")}>{signed(l.difference)}</TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+            <Pagination total={lines.length} page={page} onPage={setPage} />
+        </section>
     );
 }

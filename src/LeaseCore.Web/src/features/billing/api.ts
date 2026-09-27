@@ -159,6 +159,24 @@ export interface AccountView {
     payments: PaymentView[];
     annulled: AnnulledChargeView[];
     replays: ReplayView[];
+    /** PAY-9: FX differences in BYN, one line per allocation paid after its charge fell due. */
+    fxDifferences: FxDifference[];
+}
+
+export interface FxDifference {
+    allocationId: number;
+    paymentId: number;
+    chargeId: number;
+    kind: ChargeKind;
+    number: number;
+    dueDate: string;
+    paidOn: string;
+    amount: number;
+    dueRate: number;
+    paidRate: number;
+    dueByn: number;
+    paidByn: number;
+    difference: number;
 }
 
 /** PAY-6: a scheduled charge a later revision replaced. */

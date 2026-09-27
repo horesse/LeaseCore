@@ -31,7 +31,7 @@ public sealed record PaymentRow(
 
 /// <summary>
 /// PAY-8: the contract's «Платежи» tab: the account, its balance on the date, charges and payments. PAY-6: the scheduled
-/// charges annulled by later revisions and the history of re-allocations; with <see cref="KnownOn"/>, all of it as the
+/// charges annulled by later revisions and the history of re-allocations; PAY-9: the FX differences in BYN; with <see cref="KnownOn"/>, all of it as the
 /// ledger stood at the end of that day.
 /// </summary>
 public sealed record AccountView(
@@ -48,7 +48,8 @@ public sealed record AccountView(
     IReadOnlyList<ChargeView> Charges,
     IReadOnlyList<PaymentView> Payments,
     IReadOnlyList<AnnulledChargeView> Annulled,
-    IReadOnlyList<ReplayView> Replays);
+    IReadOnlyList<ReplayView> Replays,
+    IReadOnlyList<FxDifference> FxDifferences);
 
 /// <summary>PAY-6: a scheduled charge a later revision replaced; <see cref="RevisionNumber"/> is that revision.</summary>
 public sealed record AnnulledChargeView(long Id, ChargeKind Kind, int Number, DateOnly DueDate, decimal Amount, DateTimeOffset AnnulledAt, int? RevisionNumber);
