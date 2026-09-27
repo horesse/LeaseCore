@@ -8,6 +8,7 @@ using LeaseCore.Formulas;
 using LeaseCore.Products.Contracts;
 using LeaseCore.Products.Domain;
 using LeaseCore.Products.Endpoints;
+using LeaseCore.Products.Formulas;
 
 namespace LeaseCore.Api.IntegrationTests;
 
@@ -116,10 +117,41 @@ public sealed class ProductsTests(ApiFixture api)
         Assert.Equal("integer", (string)characteristics[machinery.Age]!["type"]!);
         Assert.Equal(["EUR"], schema["jsonSchema"]!["properties"]!["terms"]!["properties"]!["currency"]!["enum"]!.AsArray().Select(c => (string)c!));
         Assert.Contains(variables.Variables, v => v.Name == $"item.chr.{machinery.Used}" && v.Type == FormulaType.Boolean);
+        var age = Assert.Single(variables.Variables, v => v.Name == $"item.chr.{machinery.Age}");
+        Assert.Equal(("Возраст, лет", VariableGroup.Item), (age.Label, age.Group));
+        Assert.Contains("«Спецтехника»", age.Source, StringComparison.Ordinal);
+        Assert.Equal(VariableGroup.Product, Assert.Single(variables.Variables, v => v.Name == "product.baseRate").Group);
         Assert.Contains("monthsBetween", variables.Functions);
         Assert.Empty(sandbox.Errors);
         Assert.Equal(30m, ((JsonElement)sandbox.Value!).GetDecimal());
         Assert.Equal(HttpStatusCode.Forbidden, managerSandbox.StatusCode);
+    }
+
+    [Fact]
+    public async Task Draft_is_deleted_and_the_published_version_stays()
+    {
+        var machinery = await CreateMachineryAsync();
+        using var owner = await api.CreateClientAsync("product.owner");
+        var product = await owner.PostJson("/api/products", new CreateProductRequest($"del_{TestJson.Unique(6)}", "Удаление черновика")).Read<ProductDto>();
+        (await owner.PutJson($"/api/products/{product.Id}/draft", Draft(machinery, 10))).EnsureSuccessStatusCode();
+        (await owner.PostJson($"/api/products/{product.Id}/draft/publish", new PublishProductRequest(new DateOnly(2026, 1, 1), null))).EnsureSuccessStatusCode();
+        await owner.PostJson($"/api/products/{product.Id}/draft", new { }).Read<ProductVersionDto>();
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+
+        var byManager = await manager.DeleteAsync($"/api/products/{product.Id}/draft", TestContext.Current.CancellationToken);
+        var deleted = await owner.DeleteAsync($"/api/products/{product.Id}/draft", TestContext.Current.CancellationToken);
+        var again = await owner.DeleteAsync($"/api/products/{product.Id}/draft", TestContext.Current.CancellationToken);
+        var versions = await owner.GetJson<ProductVersionDto[]>($"/api/products/{product.Id}/versions");
+        var listed = Assert.Single(await owner.GetJson<ProductDto[]>("/api/products"), p => p.Id == product.Id);
+        var next = await owner.PostJson($"/api/products/{product.Id}/draft", new { }).Read<ProductVersionDto>();
+
+        Assert.Equal(HttpStatusCode.Forbidden, byManager.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+        Assert.Equal((1, ProductVersionStatus.Published), (Assert.Single(versions).Number, versions[0].Status));
+        Assert.Equal((false, (int?)null, (int?)1), (listed.HasDraft, listed.DraftVersion, listed.ActiveVersion));
+        Assert.Equal([machinery.TypeId], listed.Terms!.AssetTypeIds);
+        Assert.Equal(2, next.Number);
     }
 
     [Fact]

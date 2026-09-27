@@ -8,6 +8,29 @@ using LeaseCore.Products.Domain;
 
 namespace LeaseCore.Products.Formulas;
 
+/// <summary>Where a formula variable comes from (вне ТЗ): the groups of the variable panel.</summary>
+public enum VariableGroup
+{
+    /// <summary>The application's terms and additional fields: <c>app.*</c>.</summary>
+    Application = 1,
+
+    /// <summary>One item of the application: <c>item.*</c>, including its characteristics.</summary>
+    Item,
+
+    /// <summary>The client: <c>client.*</c>.</summary>
+    Client,
+
+    /// <summary>Values of the product version itself: <c>product.*</c>.</summary>
+    Product,
+}
+
+/// <param name="Description">What the formula check reports, as in <see cref="FormulaVariable"/>.</param>
+/// <param name="Label">Short name shown in place of the code.</param>
+/// <param name="Source">Where the value comes from, in the words of the screens.</param>
+/// <param name="DictionaryCode">For a dictionary characteristic, the dictionary its codes come from.</param>
+public sealed record VariableInfo(
+    string Name, FormulaType Type, string Description, string Label, VariableGroup Group, string Source, string? DictionaryCode);
+
 /// <summary>
 /// FRM-2: the variable catalog of a product version, built from the application form and the characteristics:
 /// <c>[app.*]</c> (terms and additional fields <c>[app.chr.&lt;code&gt;]</c>), <c>[item.*]</c> with
@@ -16,45 +39,87 @@ namespace LeaseCore.Products.Formulas;
 /// </summary>
 public static class ProductVariables
 {
-    public static VariableCatalog Build(
-        IReadOnlyList<AssetSchemaInfo> schemas, IReadOnlyList<CharacteristicInfo> extraFields, IReadOnlyList<LookupTable>? tables = null)
+    /// <summary>FRM-2 descriptions that differ from the label: the formula check quotes them.</summary>
+    private static readonly Dictionary<string, string> Descriptions = new(StringComparer.Ordinal)
     {
-        List<FormulaVariable> variables =
+        ["app.scheduleType"] = "Тип графика: Annuity, Differentiated, Seasonal",
+        ["client.type"] = "Тип клиента: Individual, Entrepreneur, Organization",
+        ["item.assetType"] = "Код вида имущества",
+        ["product.baseRate"] = "Ставка продукта, % годовых",
+        ["product.baseAdvance"] = "Аванс продукта, %",
+        ["product.baseCommission"] = "Комиссия продукта, %",
+    };
+
+    public static VariableCatalog Build(
+        IReadOnlyList<AssetSchemaInfo> schemas, IReadOnlyList<CharacteristicInfo> extraFields, IReadOnlyList<LookupTable>? tables = null) =>
+        new(Describe(schemas, extraFields).Select(v => new FormulaVariable(v.Name, v.Type, v.Description)), tables);
+
+    /// <summary>
+    /// The variables of <see cref="Build"/> with what a product owner needs to read a formula (вне ТЗ): a short
+    /// label, the group and where the value comes from. A characteristic shared by several asset types is listed once
+    /// and names all of them.
+    /// </summary>
+    public static IReadOnlyList<VariableInfo> Describe(IReadOnlyList<AssetSchemaInfo> schemas, IReadOnlyList<CharacteristicInfo> extraFields)
+    {
+        List<VariableInfo> variables =
         [
-            new("app.date", FormulaType.Date, "Дата заявления"),
-            new("app.term", FormulaType.Decimal, "Срок, мес."),
-            new("app.advance", FormulaType.Decimal, "Аванс, %"),
-            new("app.cost", FormulaType.Decimal, "Стоимость предметов лизинга"),
-            new("app.amount", FormulaType.Decimal, "Сумма финансирования"),
-            new("app.currency", FormulaType.String, "Валюта"),
-            new("app.scheduleType", FormulaType.String, "Тип графика: Annuity, Differentiated, Seasonal"),
-            new("item.assetType", FormulaType.String, "Код вида имущества"),
-            new("item.cost", FormulaType.Decimal, "Стоимость предмета"),
-            new("client.type", FormulaType.String, "Тип клиента: Individual, Entrepreneur, Organization"),
-            new("product.code", FormulaType.String, "Код продукта"),
-            new("product.baseRate", FormulaType.Decimal, "Ставка продукта, % годовых"),
-            new("product.baseAdvance", FormulaType.Decimal, "Аванс продукта, %"),
-            new("product.baseCommission", FormulaType.Decimal, "Комиссия продукта, %"),
-            new("product.penaltyRate", FormulaType.Decimal, "Пеня, % в день"),
+            Fixed("app.date", FormulaType.Date, "Дата заявления", VariableGroup.Application, "Заявление: дата создания"),
+            Fixed("app.term", FormulaType.Decimal, "Срок, мес.", VariableGroup.Application, "Заявление › Условия › «Срок»"),
+            Fixed("app.advance", FormulaType.Decimal, "Аванс, %", VariableGroup.Application, "Заявление › Условия › «Аванс»"),
+            Fixed("app.cost", FormulaType.Decimal, "Стоимость предметов лизинга", VariableGroup.Application,
+                "Заявление: сумма стоимостей всех предметов"),
+            Fixed("app.amount", FormulaType.Decimal, "Сумма финансирования", VariableGroup.Application,
+                "Заявление: стоимость предметов за вычетом аванса"),
+            Fixed("app.currency", FormulaType.String, "Валюта", VariableGroup.Application, "Заявление › Условия › «Валюта», код: BYN, EUR, USD"),
+            Fixed("app.scheduleType", FormulaType.String, "Тип графика", VariableGroup.Application,
+                "Заявление › Условия › «Тип графика», код: Annuity, Differentiated, Seasonal"),
+            Fixed("item.assetType", FormulaType.String, "Вид имущества", VariableGroup.Item, "Заявление › Предметы › «Вид», код вида"),
+            Fixed("item.cost", FormulaType.Decimal, "Стоимость предмета", VariableGroup.Item, "Заявление › Предметы › «Стоимость»"),
+            Fixed("client.type", FormulaType.String, "Тип клиента", VariableGroup.Client,
+                "Карточка клиента, код: Individual, Entrepreneur, Organization"),
+            Fixed("product.code", FormulaType.String, "Код продукта", VariableGroup.Product, "Этот продукт: код"),
+            Fixed("product.baseRate", FormulaType.Decimal, "База ставки", VariableGroup.Product, "Этот продукт › Цена › Ставка: значение над формулой"),
+            Fixed("product.baseAdvance", FormulaType.Decimal, "База аванса", VariableGroup.Product,
+                "Этот продукт › Цена › Минимальный аванс: значение над формулой"),
+            Fixed("product.baseCommission", FormulaType.Decimal, "База комиссии", VariableGroup.Product,
+                "Этот продукт › Цена › Комиссия: значение над формулой"),
+            Fixed("product.penaltyRate", FormulaType.Decimal, "Пеня, % в день", VariableGroup.Product, "Этот продукт › Договор и платежи › «Пеня»"),
         ];
 
-        foreach (var field in schemas.SelectMany(s => s.Fields))
+        var fields = schemas
+            .SelectMany(s => s.Fields.Select(f => (Schema: s, Field: f)))
+            .Where(x => TypeOf(x.Field.Characteristic.Type) is not null)
+            .GroupBy(x => x.Field.Characteristic.Code, StringComparer.Ordinal);
+        foreach (var group in fields)
         {
-            if (TypeOf(field.Characteristic.Type) is { } type)
-            {
-                variables.Add(new FormulaVariable($"item.chr.{field.Characteristic.Code}", type, Describe(field.Characteristic)));
-            }
+            var characteristic = group.First().Field.Characteristic;
+            var types = string.Join(", ", group.Select(x => $"«{x.Schema.Name}»" + (x.Field.Inherited ? " (от родительского вида)" : string.Empty)));
+            variables.Add(new VariableInfo(
+                $"item.chr.{characteristic.Code}",
+                TypeOf(characteristic.Type)!.Value,
+                Label(characteristic),
+                Label(characteristic),
+                VariableGroup.Item,
+                $"Заявление › Предметы › «{characteristic.Name}». Характеристика вида {types}" + Dictionary(characteristic),
+                characteristic.DictionaryCode));
         }
 
         foreach (var characteristic in extraFields)
         {
             if (TypeOf(characteristic.Type) is { } type)
             {
-                variables.Add(new FormulaVariable($"app.chr.{characteristic.Code}", type, Describe(characteristic)));
+                variables.Add(new VariableInfo(
+                    $"app.chr.{characteristic.Code}",
+                    type,
+                    Label(characteristic),
+                    Label(characteristic),
+                    VariableGroup.Application,
+                    $"Заявление › Дополнительные поля › «{characteristic.Name}»" + Dictionary(characteristic),
+                    characteristic.DictionaryCode));
             }
         }
 
-        return new VariableCatalog(variables, tables);
+        return variables;
     }
 
     /// <summary>Values of the <c>app.*</c>, <c>client.*</c> and <c>product.*</c> variables.</summary>
@@ -166,6 +231,13 @@ public static class ProductVariables
             var other => System.Convert.ToString(other, CultureInfo.InvariantCulture),
         })).ToList();
 
-    private static string Describe(CharacteristicInfo characteristic) =>
+    private static VariableInfo Fixed(string name, FormulaType type, string label, VariableGroup group, string source) =>
+        new(name, type, Descriptions.GetValueOrDefault(name, label), label, group, source, null);
+
+
+    private static string Dictionary(CharacteristicInfo characteristic) =>
+        characteristic.DictionaryCode is { } code ? $", справочник «{code}»" : string.Empty;
+
+    private static string Label(CharacteristicInfo characteristic) =>
         characteristic.Unit is { } unit ? $"{characteristic.Name}, {unit}" : characteristic.Name;
 }

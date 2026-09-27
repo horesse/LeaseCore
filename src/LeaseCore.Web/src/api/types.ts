@@ -239,6 +239,11 @@ export interface Product {
     activeVersion: number | null;
     activeVersionId: number | null;
     hasDraft: boolean;
+    /** Start of the active version's period. */
+    activeFrom?: string | null;
+    draftVersion?: number | null;
+    /** Terms of the active version, else of the latest one (register summary). */
+    terms?: ProductTerms | null;
 }
 
 export interface ProductVersion {
@@ -256,10 +261,19 @@ export interface ProductVersion {
     problems: Record<string, string[]>;
 }
 
+export type VariableGroup = "Application" | "Item" | "Client" | "Product";
+
 export interface Variable {
     name: string;
     type: FormulaType;
     description: string;
+    /** Short name shown in place of the code. */
+    label: string;
+    group: VariableGroup;
+    /** The screen and field the value comes from. */
+    source: string;
+    /** For a dictionary characteristic: the dictionary whose entry codes the formula compares. */
+    dictionaryCode: string | null;
 }
 
 /** FRM-10: a reference table for lookup('code', key). */
@@ -267,6 +281,8 @@ export interface LookupTable {
     code: string;
     name: string;
     keys: string[];
+    /** Coefficient by row key, valid today. */
+    rows: Record<string, number>;
 }
 
 export interface VariableCatalog {
@@ -602,6 +618,26 @@ export interface ApplicationCheck {
     terms: ItemTerms[] | null;
     /** PRD-7 */
     agentFeePercent?: number;
+}
+
+/** FRM-6: the product's terms for an application: per item values and what breaks the product's conditions. */
+export interface ProductTermsEvaluation {
+    items: ItemTerms[];
+    violations: { path: string; message: string; rule: string | null }[];
+    agentFeePercent: number;
+    isEligible: boolean;
+}
+
+/** FRM-6 input: the application terms a product is evaluated on. */
+export interface ApplicationTermsInput {
+    date: string;
+    clientType: ClientType;
+    currency: string;
+    termMonths: number;
+    advancePercent: number;
+    scheduleType: ScheduleType;
+    items: { assetTypeId: number; cost: number; characteristics: Record<string, unknown> | null }[];
+    extra?: Record<string, unknown> | null;
 }
 
 /** PRD-6: one changed field between two product versions; values are JSON text. */

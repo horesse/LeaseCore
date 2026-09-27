@@ -39,6 +39,18 @@ public sealed class ProductVersionTests
         Assert.Throws<ConflictException>(() => v1.Publish(new DateOnly(2026, 2, 1), null, [], Now));
     }
 
+    [Fact]
+    public void Only_a_draft_can_be_deleted()
+    {
+        var v1 = Draft(Product());
+        v1.EnsureDeletable();
+        v1.Publish(new DateOnly(2026, 1, 1), null, [], Now);
+
+        var error = Assert.Throws<ConflictException>(v1.EnsureDeletable);
+
+        Assert.Contains("нельзя удалить", error.Message);
+    }
+
     [Theory]
     [InlineData(2026, 1, 1)]
     [InlineData(2025, 12, 31)]

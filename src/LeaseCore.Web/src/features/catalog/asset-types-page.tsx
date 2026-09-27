@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
 import { Breadcrumbs } from "@/components/common/page";
+import { PropertyTabs } from "./property-tabs";
 import { SearchInput } from "@/components/common/search-input";
 import { formatMoment } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
@@ -36,7 +37,8 @@ export function AssetTypesPage({ typeId }: { typeId?: number }) {
 
     return (
         <>
-            <Breadcrumbs items={[{ label: "Каталог" }, { label: "Виды имущества", to: "/catalog/asset-types" }, ...(selected ? [{ label: selected.name }] : [])]} />
+            <Breadcrumbs items={[{ label: "Каталог" }, { label: "Имущество", to: "/catalog/asset-types" }, ...(selected ? [{ label: selected.name }] : [])]} />
+            <PropertyTabs />
             <div className="flex min-h-0 grow">
                 <TypeTree types={types.data} loading={types.isLoading} selected={typeId} q={search.q} />
                 <div className="flex min-w-0 grow flex-col gap-4 px-6 py-5">

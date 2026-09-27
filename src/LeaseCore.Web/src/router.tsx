@@ -129,13 +129,13 @@ const productsRoute = createRoute({
     component: ProductsPage,
 });
 
-const productTabs: ProductTab[] = ["params", "form", "rules", "versions"];
+const productTabs: ProductTab[] = ["passport", "assets", "pricing", "rules", "form", "versions"];
 
 const productRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/catalog/products/$productId",
     validateSearch: (s: Record<string, unknown>): { tab?: ProductTab; v?: number } => ({
-        tab: productTabs.includes(s.tab as ProductTab) && s.tab !== "params" ? (s.tab as ProductTab) : undefined,
+        tab: productTabs.includes(s.tab as ProductTab) && s.tab !== "passport" ? (s.tab as ProductTab) : undefined,
         v: id(s.v),
     }),
     component: function ProductRoute() {

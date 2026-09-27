@@ -95,6 +95,18 @@ public sealed class ProductVersion
         PublishedAt = now;
     }
 
+    /// <summary>
+    /// Only a draft can be deleted (вне ТЗ): no application refers to it. A published version stays for the applications
+    /// made on it; it is closed by the next version or archived.
+    /// </summary>
+    public void EnsureDeletable()
+    {
+        if (Status != ProductVersionStatus.Draft)
+        {
+            throw new ConflictException($"Версия {Number} опубликована, её нельзя удалить: по ней могут быть заявления. Переведите её в архив.");
+        }
+    }
+
     /// <summary>An archived version is no longer offered for new applications; existing ones keep it.</summary>
     public void Archive()
     {

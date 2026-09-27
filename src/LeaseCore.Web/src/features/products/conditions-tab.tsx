@@ -1,16 +1,12 @@
 import * as React from "react";
-import { X } from "lucide-react";
-import type { AllocationStrategy, ClientType, NumberRange, Pricing, PricingKind, ProductTerms, ScheduleType } from "@/api/types";
+import type { AllocationStrategy, ClientType, NumberRange, ProductTerms, ScheduleType } from "@/api/types";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Textarea } from "@/components/ui/textarea";
 import { NumberInput } from "@/components/common/number-input";
 import { formatNumber } from "@/lib/format";
-import { cn } from "@/lib/utils";
-import { flattenTree, useAssetTypes } from "@/features/catalog/api";
 import { useEntries, useRateIndexes } from "@/features/reference/api";
-import { allocationLabels, clientTypeLabels, pricingKindLabels, scheduleTypeLabels } from "./api";
+import { allocationLabels, clientTypeLabels, scheduleTypeLabels } from "./api";
 import type { EditorProps } from "./product-page";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -57,57 +53,25 @@ function toggle<T>(list: T[], item: T, on: boolean): T[] {
 }
 
 /** PRD-1 parameters of the version (mockup «E2: параметры версии продукта»). */
-export function ParamsTab({ value, onChange, readOnly, problems, previous }: EditorProps) {
+export type ConditionsSection = "clients" | "ranges" | "payments" | "contract";
+
+export const conditionsLabels: Record<ConditionsSection, string> = {
+    clients: "Кому и в какой валюте",
+    ranges: "Срок, аванс и суммы",
+    payments: "График и платежи",
+    contract: "Договор",
+};
+
+/** PRD-1 terms of the version other than the price, one section at a time («Цена и условия»). */
+export function ConditionsTab({ section, value, onChange, readOnly, problems }: EditorProps & { section: ConditionsSection }) {
     const terms = value.terms;
     const set = (patch: Partial<ProductTerms>) => onChange({ ...value, terms: { ...terms, ...patch } });
-    const types = useAssetTypes();
     const currencies = useEntries("currencies");
-    const published = flattenTree(types.data ?? []).filter(({ type }) => type.publishedVersion !== null);
-    const nameOf = (id: number) => types.data?.find((t) => t.id === id)?.name ?? `Вид ${id}`;
-    const hasChildren = (id: number) => types.data?.some((t) => t.parentId === id) ?? false;
 
     return (
         <fieldset disabled={readOnly} className="flex max-w-[1000px] flex-col gap-4">
-            <Section title="Кому и что">
-                <Row label="Виды имущества" error={problems["terms.assetTypeIds"]}>
-                    <div className="flex flex-wrap items-center gap-2">
-                        {terms.assetTypeIds.map((id) => (
-                            <span key={id} className="flex h-8 items-center gap-1.5 rounded-md border bg-zinc-50 pr-1 pl-2.5 text-[13px]">
-                                {nameOf(id)}
-                                {hasChildren(id) && <span className="text-xs text-muted-foreground">(дочерние отдельно)</span>}
-                                {!readOnly && (
-                                    <button
-                                        type="button"
-                                        aria-label={`Убрать ${nameOf(id)}`}
-                                        className="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-zinc-200"
-                                        onClick={() => set({ assetTypeIds: terms.assetTypeIds.filter((x) => x !== id) })}
-                                    >
-                                        <X className="size-3.5" />
-                                    </button>
-                                )}
-                            </span>
-                        ))}
-                        {!readOnly && (
-                            <NativeSelect
-                                aria-label="Добавить вид имущества"
-                                className="w-[240px]"
-                                value=""
-                                onChange={(e) => e.target.value && set({ assetTypeIds: [...terms.assetTypeIds, Number(e.target.value)] })}
-                            >
-                                <option value="">Добавить вид…</option>
-                                {published
-                                    .filter(({ type }) => !terms.assetTypeIds.includes(type.id))
-                                    .map(({ type, depth }) => (
-                                        <option key={type.id} value={type.id}>
-                                            {"  ".repeat(depth)}
-                                            {type.name}
-                                        </option>
-                                    ))}
-                            </NativeSelect>
-                        )}
-                    </div>
-                    <p className="text-xs text-muted-foreground">В списке только виды с опубликованной схемой характеристик.</p>
-                </Row>
+            {section === "clients" && (
+                <Section title={conditionsLabels.clients}>
                 <Row label="Типы клиентов" error={problems["terms.clientTypes"]}>
                     <div className="flex gap-5 pt-2">
                         {(Object.keys(clientTypeLabels) as ClientType[]).map((t) => (
@@ -136,9 +100,10 @@ export function ParamsTab({ value, onChange, readOnly, problems, previous }: Edi
                         ))}
                     </div>
                 </Row>
-            </Section>
-
-            <Section title="Диапазоны">
+                </Section>
+            )}
+            {section === "ranges" && (
+                <Section title={conditionsLabels.ranges}>
                 <RangeRow label="Срок, мес." range={terms.termMonths} onChange={(termMonths) => termMonths && set({ termMonths })} error={problems["terms.termMonths"]} />
                 <RangeRow label="Аванс, %" range={terms.advancePercent} onChange={(advancePercent) => advancePercent && set({ advancePercent })} error={problems["terms.advancePercent"]} />
                 {terms.currencies.map((currency) => {
@@ -161,42 +126,10 @@ export function ParamsTab({ value, onChange, readOnly, problems, previous }: Edi
                         />
                     );
                 })}
-            </Section>
-
-            <Section title="Ставка, аванс, комиссия">
-                <PricingRow
-                    label="Ставка, % годовых"
-                    unit="% годовых"
-                    path="terms.rate"
-                    pricing={terms.rate}
-                    before={previous?.terms.rate}
-                    previousNumber={previous?.number}
-                    problems={problems}
-                    onChange={(rate) => set({ rate })}
-                />
-                <PricingRow
-                    label="Минимальный аванс, %"
-                    unit="% от стоимости"
-                    path="terms.advance"
-                    pricing={terms.advance}
-                    before={previous?.terms.advance}
-                    previousNumber={previous?.number}
-                    problems={problems}
-                    onChange={(advance) => set({ advance })}
-                />
-                <PricingRow
-                    label="Комиссия"
-                    unit="% от финансирования"
-                    path="terms.commission"
-                    pricing={terms.commission}
-                    before={previous?.terms.commission}
-                    previousNumber={previous?.number}
-                    problems={problems}
-                    onChange={(commission) => set({ commission })}
-                />
-            </Section>
-
-            <Section title="График и платежи">
+                </Section>
+            )}
+            {section === "payments" && (
+                <Section title={conditionsLabels.payments}>
                 <Row label="Типы графика" error={problems["terms.scheduleTypes"]}>
                     <div className="flex gap-5 pt-2">
                         {(Object.keys(scheduleTypeLabels) as ScheduleType[]).map((t) => (
@@ -274,9 +207,10 @@ export function ParamsTab({ value, onChange, readOnly, problems, previous }: Edi
                         onValueChange={(v) => set({ agentFeePercent: v ?? 0 })}
                     />
                 </Row>
-            </Section>
-
-            <Section title="Договор">
+                </Section>
+            )}
+            {section === "contract" && (
+                <Section title={conditionsLabels.contract}>
                 <Row label="Маска номера" error={problems["terms.contractNumberMask"]}>
                     <Input
                         aria-label="Маска номера договора"
@@ -289,7 +223,8 @@ export function ParamsTab({ value, onChange, readOnly, problems, previous }: Edi
                         сочетания остальных частей. Сейчас: {preview(terms.contractNumberMask)}
                     </p>
                 </Row>
-            </Section>
+                </Section>
+            )}
         </fieldset>
     );
 }
@@ -323,90 +258,8 @@ function RangeRow({
     );
 }
 
-function PricingRow({
-    label,
-    unit,
-    path,
-    pricing,
-    before,
-    previousNumber,
-    problems,
-    onChange,
-}: {
-    label: string;
-    unit: string;
-    path: string;
-    pricing: Pricing;
-    before?: Pricing;
-    previousNumber?: number;
-    problems: Record<string, string[]>;
-    onChange: (pricing: Pricing) => void;
-}) {
-    const changed = before && (before.kind !== pricing.kind || before.value !== pricing.value || (before.expression ?? "") !== (pricing.expression ?? ""));
-    const errors = [...(problems[path] ?? []), ...(problems[`${path}.value`] ?? []), ...(problems[`${path}.indexCode`] ?? []), ...(problems[`${path}.expression`] ?? [])];
-
-    return (
-        <Row label={label} error={errors.length > 0 ? errors : undefined}>
-            <div className="flex flex-col gap-2">
-                <div role="radiogroup" aria-label={`${label}: способ задания`} className="flex w-[360px] gap-1 rounded-lg bg-zinc-100 p-1">
-                    {(Object.keys(pricingKindLabels) as PricingKind[]).map((kind) => (
-                        <button
-                            key={kind}
-                            type="button"
-                            role="radio"
-                            aria-checked={pricing.kind === kind}
-                            onClick={() => onChange({ ...pricing, kind, expression: kind === "Formula" ? (pricing.expression ?? "") : null, indexCode: kind === "IndexMargin" ? (pricing.indexCode ?? "") : null })}
-                            className={cn(
-                                "h-7 flex-1 rounded-md text-[13px]",
-                                pricing.kind === kind ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground",
-                            )}
-                        >
-                            {pricingKindLabels[kind]}
-                        </button>
-                    ))}
-                </div>
-                {pricing.kind === "Formula" && (
-                    <>
-                        <Textarea
-                            aria-label={`${label}: формула`}
-                            className="font-mono text-[13px]"
-                            rows={2}
-                            placeholder="if([item.chr.age] > 5, 30, 10)"
-                            value={pricing.expression ?? ""}
-                            onChange={(e) => onChange({ ...pricing, expression: e.target.value })}
-                        />
-                        {!problems[`${path}.expression`] && pricing.expression && (
-                            <span className="text-xs text-green-700">✓ Формула проверена при сохранении · результат Decimal</span>
-                        )}
-                    </>
-                )}
-                {pricing.kind === "IndexMargin" && (
-                    <div className="flex items-center gap-2">
-                        <IndexSelect label={label} value={pricing.indexCode ?? ""} onChange={(indexCode) => onChange({ ...pricing, indexCode })} />
-                        <span className="text-sm text-muted-foreground">+ маржа</span>
-                    </div>
-                )}
-                <div className="flex items-center gap-2">
-                    <NumberInput
-                        aria-label={pricing.kind === "Formula" ? `${label}: базовое значение` : label}
-                        className={cn("w-[120px]", changed && "border-amber-500 bg-amber-50")}
-                        value={pricing.value}
-                        onValueChange={(v) => onChange({ ...pricing, value: v ?? 0 })}
-                    />
-                    <span className="text-sm text-muted-foreground">{pricing.kind === "Formula" ? "база для [product.base…]" : unit}</span>
-                    {changed && before && (
-                        <span className="text-xs text-amber-800">
-                            в версии {previousNumber}: {before.kind === pricing.kind ? formatNumber(before.value) : pricingKindLabels[before.kind].toLowerCase()}
-                        </span>
-                    )}
-                </div>
-            </div>
-        </Row>
-    );
-}
-
 /** REF-4: the index a floating rate follows, from the reference data. */
-function IndexSelect({ label, value, onChange }: { label: string; value: string; onChange: (code: string) => void }) {
+export function IndexSelect({ label, value, onChange }: { label: string; value: string; onChange: (code: string) => void }) {
     const indexes = useRateIndexes();
     return (
         <NativeSelect aria-label={`${label}: индекс`} className="w-64" value={value} onChange={(e) => onChange(e.target.value)}>

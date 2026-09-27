@@ -17,12 +17,18 @@ using Wolverine;
 
 namespace LeaseCore.Products.Endpoints;
 
-public sealed record VariableDto(string Name, FormulaType Type, string Description);
+/// <param name="Label">Short name the formula editor shows in place of the code (вне ТЗ).</param>
+/// <param name="Group">Where the value comes from: the application, its item, the client or the product itself.</param>
+/// <param name="Source">The screen and field the value is taken from.</param>
+/// <param name="DictionaryCode">For a dictionary characteristic, the dictionary whose entry codes the formula compares.</param>
+public sealed record VariableDto(
+    string Name, FormulaType Type, string Description, string Label, VariableGroup Group, string Source, string? DictionaryCode);
 
 /// <param name="Tables">FRM-10: reference tables for <c>lookup('code', key)</c> with their row keys.</param>
 public sealed record VariableCatalogDto(IReadOnlyList<VariableDto> Variables, IReadOnlyList<string> Functions, IReadOnlyList<LookupTableDto> Tables);
 
-public sealed record LookupTableDto(string Code, string Name, IReadOnlyList<string> Keys);
+/// <param name="Rows">Coefficient by row key, valid today (вне ТЗ): the editor shows what the table returns.</param>
+public sealed record LookupTableDto(string Code, string Name, IReadOnlyList<string> Keys, IReadOnlyDictionary<string, decimal> Rows);
 
 /// <param name="ResultType">Checked when given, e.g. Boolean for a rule condition.</param>
 /// <param name="Values">Variable values by name without brackets: numbers, true/false, strings, dates as <c>yyyy-MM-dd</c>.</param>
@@ -49,12 +55,14 @@ internal static class ProductVersionEndpoints
         group.MapGet("/{versionId:long}/variables", async (
                 long versionId, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct) =>
             {
-                var catalog = await CatalogAsync(await FindAsync(db, versionId, ct), loader, clock, ct);
+                var references = await loader.LoadAsync(await FindAsync(db, versionId, ct), ProductEndpoints.Today(clock), ct, allTables: true);
+                var variables = ProductVariables.Describe(references.Schemas, references.ExtraFields);
                 return new VariableCatalogDto(
-                    catalog.Variables.OrderBy(v => v.Name, StringComparer.Ordinal).Select(v => new VariableDto(v.Name, v.Type, v.Description)).ToList(),
+                    variables.OrderBy(v => v.Name, StringComparer.Ordinal)
+                        .Select(v => new VariableDto(v.Name, v.Type, v.Description, v.Label, v.Group, v.Source, v.DictionaryCode)).ToList(),
                     FormulaEngine.Functions,
-                    catalog.Tables.Values.OrderBy(t => t.Code, StringComparer.Ordinal)
-                        .Select(t => new LookupTableDto(t.Code, t.Name, t.Rows.Keys.Order(StringComparer.Ordinal).ToList())).ToList());
+                    (references.Tables ?? []).OrderBy(t => t.Code, StringComparer.Ordinal)
+                        .Select(t => new LookupTableDto(t.Code, t.Name, t.Rows.Keys.Order(StringComparer.Ordinal).ToList(), t.Rows)).ToList());
             })
             .RequireAuthorization(Policies.Workspace);
 

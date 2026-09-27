@@ -14,21 +14,28 @@ import { Field } from "@/components/common/field";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { Pagination, paginate } from "@/components/common/pagination";
 import { SearchInput } from "@/components/common/search-input";
-import { EMPTY } from "@/lib/format";
+import type { Pricing, ProductTerms } from "@/api/types";
+import { EMPTY, formatDate, formatNumber } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
-import { useProductMutations, useProducts } from "./api";
+import { useAssetTypes } from "@/features/catalog/api";
+import { clientTypeLabels, useProductMutations, useProducts } from "./api";
 
 interface ProductsSearch {
     q?: string;
     page?: number;
 }
 
-/** PRD-1: leasing products. A product is a document with a lifecycle, so it opens on its own page. */
+/**
+ * PRD-1: leasing products. A product is a document with a lifecycle, so it opens on its own page; the register shows
+ * what each one finances, for whom and on what terms (вне ТЗ: redesign).
+ */
 export function ProductsPage() {
     const search = useSearch({ from: "/catalog/products" }) as ProductsSearch;
     const navigate = useNavigate();
     const { has } = useSession();
     const products = useProducts();
+    const types = useAssetTypes();
+    const typeNames = new Map((types.data ?? []).map((t) => [t.id, t.name]));
     const [creating, setCreating] = React.useState(false);
     const term = (search.q ?? "").trim().toLowerCase();
     const rows = (products.data ?? []).filter((p) => !term || p.name.toLowerCase().includes(term) || p.code.toLowerCase().includes(term));
@@ -51,20 +58,22 @@ export function ProductsPage() {
                 {products.error ? (
                     <ErrorBanner error={products.error} />
                 ) : (
-                    <Table>
+                    <Table data-testid="products-table">
                         <TableHeader>
                             <TableRow>
-                                <TableHead className="w-48">Код</TableHead>
-                                <TableHead>Наименование</TableHead>
-                                <TableHead className="w-48">Действует сегодня</TableHead>
-                                <TableHead className="w-40">Черновик</TableHead>
+                                <TableHead>Продукт</TableHead>
+                                <TableHead className="w-56">Что финансируем</TableHead>
+                                <TableHead className="w-40">Кому</TableHead>
+                                <TableHead className="w-56">Условия</TableHead>
+                                <TableHead className="w-44">Действует</TableHead>
+                                <TableHead className="w-32">Черновик</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {products.isLoading
                                 ? [0, 1, 2].map((i) => (
                                       <TableRow key={i}>
-                                          <TableCell colSpan={4}>
+                                          <TableCell colSpan={6}>
                                               <Skeleton className="h-5" />
                                           </TableCell>
                                       </TableRow>
@@ -75,14 +84,41 @@ export function ProductsPage() {
                                           className="cursor-pointer hover:bg-zinc-50"
                                           onClick={() => void navigate({ to: "/catalog/products/$productId", params: { productId: String(p.id) } })}
                                       >
-                                          <TableCell className="font-mono text-xs">
-                                              <Link to="/catalog/products/$productId" params={{ productId: String(p.id) }} className="hover:underline">
-                                                  {p.code}
-                                              </Link>
+                                          <TableCell>
+                                              <div className="flex flex-col">
+                                                  <Link to="/catalog/products/$productId" params={{ productId: String(p.id) }} className="font-medium hover:underline">
+                                                      {p.name}
+                                                  </Link>
+                                                  <span className="font-mono text-xs text-muted-foreground">{p.code}</span>
+                                              </div>
                                           </TableCell>
-                                          <TableCell>{p.name}</TableCell>
-                                          <TableCell>{p.activeVersion ? `Версия ${p.activeVersion}` : <span className="text-zinc-400">{EMPTY}</span>}</TableCell>
-                                          <TableCell>{p.hasDraft ? <Badge variant="draft">Есть черновик</Badge> : <span className="text-zinc-400">{EMPTY}</span>}</TableCell>
+                                          <TableCell className="text-[13px] text-zinc-700">
+                                              {p.terms?.assetTypeIds.length ? p.terms.assetTypeIds.map((id) => typeNames.get(id) ?? `вид ${id}`).join(", ") : <Muted />}
+                                          </TableCell>
+                                          <TableCell className="text-[13px] text-zinc-700">
+                                              {p.terms?.clientTypes.length ? (
+                                                  <div className="flex flex-col">
+                                                      <span>{p.terms.clientTypes.map((c) => clientTypeLabels[c]).join(", ")}</span>
+                                                      <span className="text-xs text-muted-foreground">{p.terms.currencies.join(", ")}</span>
+                                                  </div>
+                                              ) : (
+                                                  <Muted />
+                                              )}
+                                          </TableCell>
+                                          <TableCell className="text-[13px] text-zinc-700">{p.terms ? <Terms terms={p.terms} /> : <Muted />}</TableCell>
+                                          <TableCell className="text-[13px]">
+                                              {p.activeVersion ? (
+                                                  <div className="flex flex-col">
+                                                      <span>Версия {p.activeVersion}</span>
+                                                      {p.activeFrom && <span className="tabular text-xs text-muted-foreground">с {formatDate(p.activeFrom)}</span>}
+                                                  </div>
+                                              ) : (
+                                                  <span className="text-muted-foreground">не опубликован</span>
+                                              )}
+                                          </TableCell>
+                                          <TableCell>
+                                              {p.hasDraft ? <Badge variant="draft">{p.draftVersion ? `Версия ${p.draftVersion}` : "Есть черновик"}</Badge> : <Muted />}
+                                          </TableCell>
                                       </TableRow>
                                   ))}
                         </TableBody>
@@ -97,6 +133,28 @@ export function ProductsPage() {
             </div>
             <CreateProductSheet open={creating} onOpenChange={setCreating} />
         </>
+    );
+}
+
+function Muted() {
+    return <span className="text-zinc-400">{EMPTY}</span>;
+}
+
+/** A price in a few words: «14 %», «REFI + 3 %», «по формуле». */
+function price(p: Pricing): string {
+    if (p.kind === "Formula") return "по формуле";
+    if (p.kind === "IndexMargin") return `${p.indexCode ?? "индекс"} + ${formatNumber(p.value)} %`;
+    return `${formatNumber(p.value)} %`;
+}
+
+function Terms({ terms }: { terms: ProductTerms }) {
+    return (
+        <div className="flex flex-col">
+            <span>Ставка {price(terms.rate)}</span>
+            <span className="text-xs text-muted-foreground">
+                {terms.termMonths.min}–{terms.termMonths.max} мес. · аванс от {formatNumber(terms.advancePercent.min)} %
+            </span>
+        </div>
     );
 }
 
@@ -130,7 +188,7 @@ function CreateProductSheet({ open, onOpenChange }: { open: boolean; onOpenChang
                 <form onSubmit={submit} className="flex h-full flex-col">
                     <SheetHeader>
                         <SheetTitle>Новый продукт</SheetTitle>
-                        <SheetDescription>Параметры, форму заявления и правила вы зададите в версии 1 на странице продукта.</SheetDescription>
+                        <SheetDescription>Что финансируем, цену, правила и форму заявления вы зададите в версии 1 на странице продукта.</SheetDescription>
                     </SheetHeader>
                     <SheetBody>
                         <ErrorBanner error={create.error instanceof ApiError && create.error.status === 400 ? null : create.error} />
