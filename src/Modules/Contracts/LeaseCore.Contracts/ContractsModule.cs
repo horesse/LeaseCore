@@ -3,6 +3,7 @@ using LeaseCore.Contracts.Endpoints;
 using LeaseCore.Contracts.Persistence;
 using LeaseCore.Contracts.Printing;
 using LeaseCore.Contracts.Revisions;
+using LeaseCore.Infrastructure.Pdf;
 using LeaseCore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +23,7 @@ public static class ContractsModule
         builder.Services.AddScoped<ContractConclusion>();
         builder.Services.AddScoped<ContractChanges>();
         builder.Services.AddScoped<ContractPrinting>();
+        builder.AddPdfConverter();
         builder.Services.AddScoped<RevisionDrafting>();
         return builder;
     }

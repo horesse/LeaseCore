@@ -11,7 +11,12 @@ namespace LeaseCore.Parties;
 [SystemHandler("Resolves the caller's unit, which is what the visibility filter needs in the first place.")]
 internal sealed class UserUnitDirectory(PartiesDbContext db, HybridCache cache) : IUserUnitDirectory
 {
+    /// <summary>ORG-11: every cached unit carries it, so a move in the tree drops them all.</summary>
+    internal const string Tag = "parties:units";
+
     private static readonly HybridCacheEntryOptions CacheOptions = new() { Expiration = TimeSpan.FromMinutes(5) };
+
+    private static readonly string[] Tags = [Tag];
 
     public async Task<UserUnit?> FindAsync(string subject, CancellationToken cancellationToken) =>
         await cache.GetOrCreateAsync(
@@ -26,7 +31,8 @@ internal sealed class UserUnitDirectory(PartiesDbContext db, HybridCache cache) 
                 return employee is null ? null : new UserUnit(employee.UnitId, employee.OwnerUnitPath.ToString());
             },
             CacheOptions,
-            cancellationToken: cancellationToken);
+            Tags,
+            cancellationToken);
 
     public async Task<UserUnit?> FindPartnerAsync(long partyId, CancellationToken cancellationToken) =>
         await cache.GetOrCreateAsync(
@@ -39,7 +45,8 @@ internal sealed class UserUnitDirectory(PartiesDbContext db, HybridCache cache) 
                     : null;
             },
             CacheOptions,
-            cancellationToken: cancellationToken);
+            Tags,
+            cancellationToken);
 
     public Task InvalidateAsync(string subject, CancellationToken cancellationToken) =>
         cache.RemoveAsync(Key(subject), cancellationToken).AsTask();

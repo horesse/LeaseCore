@@ -196,7 +196,87 @@ function toRows(items: SchemaItem[]): Row[] {
     return items
         .filter((i) => !i.inherited)
         .sort((a, b) => a.order - b.order)
-        .map((i) => ({ characteristicId: i.characteristicId, required: i.required, group: i.group, name: i.name, code: i.code, type: i.type }));
+        .map((i) => ({
+            characteristicId: i.characteristicId,
+            required: i.required,
+            group: i.group,
+            visibleWhen: i.visibleWhen ?? null,
+            requiredWhen: i.requiredWhen ?? null,
+            formula: i.formula ?? null,
+            dependsOn: i.dependsOn ?? null,
+            name: i.name,
+            code: i.code,
+            type: i.type,
+        }));
+}
+
+/** CHR-6, CHR-8: a short summary of a field's conditions for the table. */
+function describeConditions(i: { visibleWhen?: string | null; requiredWhen?: string | null; formula?: string | null; dependsOn?: string | null }): string {
+    return [i.formula && "вычисляется", i.visibleWhen && "видимость", i.requiredWhen && "обязательность", i.dependsOn && `от ${i.dependsOn}`].filter(Boolean).join(", ");
+}
+
+/** CHR-6, CHR-8: conditions and formula of one characteristic of the schema. Formulas are checked when the schema is published. */
+function ConditionsSheet({
+    row,
+    rows,
+    editable,
+    onClose,
+    onSave,
+}: {
+    row: Row | null;
+    rows: { code: string; name: string; type: CharacteristicType }[];
+    editable: boolean;
+    onClose: () => void;
+    onSave: (row: Row) => void;
+}) {
+    const [form, setForm] = React.useState<Row | null>(row);
+    React.useEffect(() => setForm(row), [row]);
+    const set = (patch: Partial<Row>) => form && setForm({ ...form, ...patch });
+    const masters = rows.filter((r) => r.type === "Dictionary" && r.code !== row?.code);
+    return (
+        <Sheet open={!!row} onOpenChange={(open) => !open && onClose()}>
+            <SheetContent>
+                <SheetHeader>
+                    <SheetTitle>Условия: {row?.name}</SheetTitle>
+                </SheetHeader>
+                <SheetBody>
+                    <p className="text-[13px] text-muted-foreground">
+                        Формулы как в продукте: переменные <span className="font-mono">[item.chr.код]</span> и <span className="font-mono">[app.date]</span>. Проверяются при
+                        публикации схемы.
+                    </p>
+                    <fieldset disabled={!editable} className="flex flex-col gap-4">
+                        <Field label="Показывать, если" htmlFor="cond-visible" hint="Пусто: всегда. Скрытое значение не сохраняется.">
+                            <Input id="cond-visible" className="font-mono text-[13px]" value={form?.visibleWhen ?? ""} onChange={(e) => set({ visibleWhen: e.target.value })} />
+                        </Field>
+                        <Field label="Обязательна, если" htmlFor="cond-required" hint="Например [item.chr.used] = true">
+                            <Input id="cond-required" className="font-mono text-[13px]" value={form?.requiredWhen ?? ""} onChange={(e) => set({ requiredWhen: e.target.value })} />
+                        </Field>
+                        <Field label="Вычисляется по формуле" htmlFor="cond-formula" hint="Например year([app.date]) - [item.chr.year]. Значение не вводится.">
+                            <Input id="cond-formula" className="font-mono text-[13px]" value={form?.formula ?? ""} onChange={(e) => set({ formula: e.target.value })} />
+                        </Field>
+                        {row?.type === "Dictionary" && (
+                            <Field label="Зависит от" htmlFor="cond-depends" hint="Значения — дочерние записи выбранного там значения (марка → модель)">
+                                <NativeSelect id="cond-depends" value={form?.dependsOn ?? ""} onChange={(e) => set({ dependsOn: e.target.value || null })}>
+                                    <option value="">Ни от чего</option>
+                                    {masters.map((m) => (
+                                        <option key={m.code} value={m.code}>
+                                            {m.name} ({m.code})
+                                        </option>
+                                    ))}
+                                </NativeSelect>
+                            </Field>
+                        )}
+                    </fieldset>
+                </SheetBody>
+                <SheetFooter>
+                    <Button variant="outline" onClick={onClose}>
+                        {editable ? "Отмена" : "Закрыть"}
+                    </Button>
+                    {editable && form && <Button onClick={() => onSave(form)}>Применить</Button>}
+                </SheetFooter>
+            </SheetContent>
+        </Sheet>
+    );
 }
 
 function describeType(c: Characteristic | undefined): string | undefined {
@@ -230,11 +310,22 @@ function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]
     // Local edits start from the stored version and survive refetches of anything else.
     const original = React.useMemo(() => (current ? toRows(current.items) : []), [current]);
     React.useEffect(() => setRows(original), [original]);
-    const dirty = JSON.stringify(rows.map(({ characteristicId, required, group }) => ({ characteristicId, required, group }))) !==
-        JSON.stringify(original.map(({ characteristicId, required, group }) => ({ characteristicId, required, group })));
+    const shape = (list: Row[]) =>
+        JSON.stringify(list.map(({ characteristicId, required, group, visibleWhen, requiredWhen, formula, dependsOn }) => ({ characteristicId, required, group, visibleWhen, requiredWhen, formula, dependsOn })));
+    const dirty = shape(rows) !== shape(original);
     const editable = canEdit && !!draft;
+    const [conditions, setConditions] = React.useState<Row | null>(null);
 
-    const items = (): DraftItem[] => rows.map((r) => ({ characteristicId: r.characteristicId, required: r.required, group: r.group?.trim() || null }));
+    const items = (): DraftItem[] =>
+        rows.map((r) => ({
+            characteristicId: r.characteristicId,
+            required: r.required,
+            group: r.group?.trim() || null,
+            visibleWhen: r.visibleWhen?.trim() || null,
+            requiredWhen: r.requiredWhen?.trim() || null,
+            formula: r.formula?.trim() || null,
+            dependsOn: r.dependsOn || null,
+        }));
     const save = () => saveDraft.mutateAsync({ id: type.id, items: items() });
     const doPublish = async () => {
         try {
@@ -331,6 +422,7 @@ function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]
                                 <TableHead>Тип</TableHead>
                                 <TableHead className="w-56">Группа</TableHead>
                                 <TableHead className="w-28">Обязательна</TableHead>
+                                <TableHead className="w-40">Условия</TableHead>
                                 <TableHead className="w-12">
                                     <span className="sr-only">Убрать</span>
                                 </TableHead>
@@ -349,6 +441,7 @@ function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]
                                     <TableCell>{typeLabels[i.type]}</TableCell>
                                     <TableCell>{i.group ?? "—"}</TableCell>
                                     <TableCell>{i.required ? "Да" : "Нет"}</TableCell>
+                                    <TableCell className="text-xs">{describeConditions(i)}</TableCell>
                                     <TableCell />
                                 </TableRow>
                             ))}
@@ -401,6 +494,18 @@ function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]
                                         />
                                     </TableCell>
                                     <TableCell>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="h-7 px-2 text-xs"
+                                            aria-label={`Условия: ${row.name}`}
+                                            onClick={() => setConditions(row)}
+                                            disabled={!editable && !describeConditions(row)}
+                                        >
+                                            {describeConditions(row) || (editable ? "Задать" : "—")}
+                                        </Button>
+                                    </TableCell>
+                                    <TableCell>
                                         {editable && (
                                             <Button variant="ghost" size="icon" aria-label={`Убрать из схемы: ${row.name}`} onClick={() => setRows(rows.filter((r) => r !== row))}>
                                                 <X />
@@ -411,7 +516,7 @@ function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]
                             ))}
                             {rows.length === 0 && inherited.length === 0 && (
                                 <TableRow>
-                                    <TableCell colSpan={6} className="h-16 text-center text-muted-foreground">
+                                    <TableCell colSpan={7} className="h-16 text-center text-muted-foreground">
                                         В схеме пока нет характеристик
                                     </TableCell>
                                 </TableRow>
@@ -456,6 +561,17 @@ function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]
                     )}
                 </>
             )}
+
+            <ConditionsSheet
+                row={conditions}
+                rows={[...inherited.map((i) => ({ code: i.code, name: i.name, type: i.type })), ...rows]}
+                editable={editable}
+                onClose={() => setConditions(null)}
+                onSave={(next) => {
+                    setRows(rows.map((r) => (r.characteristicId === next.characteristicId ? next : r)));
+                    setConditions(null);
+                }}
+            />
 
             <CharacteristicSheet
                 characteristic={creatingCharacteristic ? "new" : null}

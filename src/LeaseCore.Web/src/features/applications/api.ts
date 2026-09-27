@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, get, post, upload } from "@/api/client";
+import { api, download, get, post, upload } from "@/api/client";
 import type { Application, ApplicationCheck, ApplicationDocument, ApplicationFile, ApplicationListItem, ApplicationStatus, FileKind, Paged, ParticipantRole, SchedulePreview } from "@/api/types";
 import { PAGE_SIZE } from "@/components/common/pagination";
 
@@ -32,7 +32,7 @@ export interface ApplicationsFilter {
     page?: number;
 }
 
-export function useApplications(filter: ApplicationsFilter) {
+function applicationParams(filter: ApplicationsFilter) {
     const params = new URLSearchParams({ page: String(filter.page ?? 1), pageSize: String(PAGE_SIZE) });
     if (filter.number) params.set("number", filter.number);
     if (filter.client) params.set("client", filter.client);
@@ -40,6 +40,14 @@ export function useApplications(filter: ApplicationsFilter) {
     if (filter.status) params.set("status", filter.status);
     if (filter.sort) params.set("sort", filter.sort);
     if (filter.asc) params.set("desc", "false");
+    return params;
+}
+
+/** SRC-4: the register with the current filters and order, as xlsx. */
+export const exportApplications = (filter: ApplicationsFilter) => download(`/api/applications/export?${applicationParams(filter)}`);
+
+export function useApplications(filter: ApplicationsFilter) {
+    const params = applicationParams(filter);
     return useQuery({
         queryKey: ["applications", "list", params.toString()],
         queryFn: () => get<Paged<ApplicationListItem>>(`/api/applications?${params}`),

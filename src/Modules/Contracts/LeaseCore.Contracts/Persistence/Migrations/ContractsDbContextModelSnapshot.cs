@@ -493,6 +493,39 @@ namespace LeaseCore.Contracts.Persistence.Migrations
                     b.ToTable("printed_documents", "contracts");
                 });
 
+            modelBuilder.Entity("LeaseCore.Infrastructure.Persistence.EditLock", b =>
+                {
+                    b.Property<string>("Resource")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("resource");
+
+                    b.Property<DateTimeOffset>("AcquiredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("acquired_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("HolderId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("holder_id");
+
+                    b.Property<string>("HolderName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("holder_name");
+
+                    b.HasKey("Resource")
+                        .HasName("pk_edit_locks");
+
+                    b.ToTable("edit_locks", "contracts");
+                });
+
             modelBuilder.Entity("LeaseCore.Contracts.Domain.Revision", b =>
                 {
                     b.HasOne("LeaseCore.Contracts.Domain.Contract", null)

@@ -54,6 +54,13 @@ export interface DraftItem {
     characteristicId: number;
     required: boolean;
     group: string | null;
+    /** CHR-6: Boolean formula over [item.chr.*] and [app.date]. */
+    visibleWhen?: string | null;
+    requiredWhen?: string | null;
+    /** CHR-8: computed value. */
+    formula?: string | null;
+    /** CHR-6: code of the parent dictionary characteristic. */
+    dependsOn?: string | null;
 }
 
 export function useAssetTypeMutations() {

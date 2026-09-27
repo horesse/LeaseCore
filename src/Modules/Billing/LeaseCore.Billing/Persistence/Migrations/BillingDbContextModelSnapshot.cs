@@ -491,6 +491,10 @@ namespace LeaseCore.Billing.Persistence.Migrations
                         .HasColumnType("ltree")
                         .HasColumnName("owner_unit_path");
 
+                    b.Property<long?>("ParentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("parent_id");
+
                     b.Property<string>("PayerName")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -516,6 +520,11 @@ namespace LeaseCore.Billing.Persistence.Migrations
                     b.Property<DateOnly?>("RateDate")
                         .HasColumnType("date")
                         .HasColumnName("rate_date");
+
+                    b.Property<decimal>("Refunded")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("refunded");
 
                     b.Property<string>("ReversalReason")
                         .HasMaxLength(500)
@@ -571,6 +580,9 @@ namespace LeaseCore.Billing.Persistence.Migrations
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("OwnerUnitPath"), "gist");
 
+                    b.HasIndex("ParentId")
+                        .HasDatabaseName("ix_payments_parent_id");
+
                     b.HasIndex("State")
                         .HasDatabaseName("ix_payments_state");
 
@@ -578,6 +590,62 @@ namespace LeaseCore.Billing.Persistence.Migrations
                         .HasDatabaseName("ix_payments_value_date");
 
                     b.ToTable("payments", "billing");
+                });
+
+            modelBuilder.Entity("LeaseCore.Billing.Domain.Refund", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AccountId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("account_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<decimal>("BynAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("byn_amount");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("CreatedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by_name");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_refunds");
+
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_refunds_account_id");
+
+                    b.ToTable("refunds", "billing");
                 });
 
             modelBuilder.Entity("LeaseCore.Billing.Domain.Allocation", b =>
@@ -637,6 +705,22 @@ namespace LeaseCore.Billing.Persistence.Migrations
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_payments_accounts_account_id");
+
+                    b.HasOne("LeaseCore.Billing.Domain.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_payments_payments_parent_id");
+                });
+
+            modelBuilder.Entity("LeaseCore.Billing.Domain.Refund", b =>
+                {
+                    b.HasOne("LeaseCore.Billing.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_refunds_accounts_account_id");
                 });
 #pragma warning restore 612, 618
         }

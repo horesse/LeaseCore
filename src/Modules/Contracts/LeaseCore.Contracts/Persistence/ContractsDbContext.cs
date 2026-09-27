@@ -46,6 +46,7 @@ public sealed class ContractsDbContext(DbContextOptions<ContractsDbContext> opti
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
+        modelBuilder.MapEditLocks();
         modelBuilder.HasPostgresExtension("ltree");
 
         modelBuilder.Entity<Contract>(b =>

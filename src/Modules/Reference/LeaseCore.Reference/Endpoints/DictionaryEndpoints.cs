@@ -17,16 +17,17 @@ public sealed record DictionaryDto(long Id, string Code, string Name, bool IsSys
     internal static DictionaryDto From(ReferenceDictionary d) => new(d.Id, d.Code, d.Name, d.IsSystem, d.IsHierarchical);
 }
 
-public sealed record EntryDto(long Id, string Code, string Name, int SortOrder, long? ParentId, DateOnly ValidFrom, DateOnly? ValidTo)
+/// <param name="Value">FRM-10: the row's coefficient for <c>lookup()</c>, if any.</param>
+public sealed record EntryDto(long Id, string Code, string Name, int SortOrder, long? ParentId, DateOnly ValidFrom, DateOnly? ValidTo, decimal? Value)
 {
-    internal static EntryDto From(DictionaryEntry e) => new(e.Id, e.Code, e.Name, e.SortOrder, e.ParentId, e.ValidFrom, e.ValidTo);
+    internal static EntryDto From(DictionaryEntry e) => new(e.Id, e.Code, e.Name, e.SortOrder, e.ParentId, e.ValidFrom, e.ValidTo, e.Value);
 }
 
 public sealed record CreateDictionaryRequest(string Code, string Name, bool IsHierarchical);
 
-public sealed record CreateEntryRequest(string Code, string Name, int SortOrder, DateOnly ValidFrom, DateOnly? ValidTo, long? ParentId);
+public sealed record CreateEntryRequest(string Code, string Name, int SortOrder, DateOnly ValidFrom, DateOnly? ValidTo, long? ParentId, decimal? Value = null);
 
-public sealed record UpdateEntryRequest(string Name, int SortOrder);
+public sealed record UpdateEntryRequest(string Name, int SortOrder, decimal? Value = null);
 
 public sealed record CloseEntryRequest(DateOnly ValidTo);
 
@@ -113,7 +114,7 @@ internal static class DictionaryEndpoints
                 var sameCode = await db.Entries.Where(e => e.DictionaryId == dictionary.Id && e.Code == request.Code.Trim()).ToListAsync(ct);
 
                 var entry = DictionaryEntry.Create(
-                    dictionary, request.Code, request.Name, request.SortOrder, request.ValidFrom, request.ValidTo, parent, sameCode);
+                    dictionary, request.Code, request.Name, request.SortOrder, request.ValidFrom, request.ValidTo, parent, sameCode, request.Value);
                 db.Entries.Add(entry);
                 await db.SaveChangesAsync(ct);
                 return TypedResults.Created($"/api/dictionaries/{code}/entries/{entry.Id}", EntryDto.From(entry));
@@ -130,7 +131,7 @@ internal static class DictionaryEndpoints
                     return TypedResults.NotFound();
                 }
 
-                entry.Rename(request.Name, request.SortOrder);
+                entry.Rename(request.Name, request.SortOrder, request.Value);
                 await db.SaveChangesAsync(ct);
                 return TypedResults.Ok(EntryDto.From(entry));
             })

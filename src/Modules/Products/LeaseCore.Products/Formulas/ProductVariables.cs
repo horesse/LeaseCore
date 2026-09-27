@@ -16,7 +16,8 @@ namespace LeaseCore.Products.Formulas;
 /// </summary>
 public static class ProductVariables
 {
-    public static VariableCatalog Build(IReadOnlyList<AssetSchemaInfo> schemas, IReadOnlyList<CharacteristicInfo> extraFields)
+    public static VariableCatalog Build(
+        IReadOnlyList<AssetSchemaInfo> schemas, IReadOnlyList<CharacteristicInfo> extraFields, IReadOnlyList<LookupTable>? tables = null)
     {
         List<FormulaVariable> variables =
         [
@@ -53,7 +54,7 @@ public static class ProductVariables
             }
         }
 
-        return new VariableCatalog(variables);
+        return new VariableCatalog(variables, tables);
     }
 
     /// <summary>Values of the <c>app.*</c>, <c>client.*</c> and <c>product.*</c> variables.</summary>
@@ -153,6 +154,17 @@ public static class ProductVariables
             _ => null,
         };
     }
+
+    /// <summary>FRM-9: the inputs of an evaluation as invariant text.</summary>
+    public static IReadOnlyList<FormulaTrace> Trace(IReadOnlyList<FormulaInput> inputs) =>
+        inputs.Select(i => new FormulaTrace(i.Name, i.Value switch
+        {
+            null => null,
+            decimal number => number.ToString("0.############################", CultureInfo.InvariantCulture),
+            bool flag => flag ? "true" : "false",
+            DateOnly date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            var other => System.Convert.ToString(other, CultureInfo.InvariantCulture),
+        })).ToList();
 
     private static string Describe(CharacteristicInfo characteristic) =>
         characteristic.Unit is { } unit ? $"{characteristic.Name}, {unit}" : characteristic.Name;

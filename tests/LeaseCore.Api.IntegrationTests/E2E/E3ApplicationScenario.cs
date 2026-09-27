@@ -146,16 +146,20 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         await owner.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
         await Expect(owner.GetByRole(AriaRole.Row).Filter(new() { HasText = "Договор агро" })).ToContainTextAsync(catalog.ProductName);
 
-        // Менеджер печатает договор из вкладки «Документы» и скачивает docx.
+        // Менеджер печатает договор из вкладки «Документы» и скачивает docx и PDF.
         await page.GetByTestId("contract-link").ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Документы" }).ClickAsync();
         await Expect(page.GetByTestId("print-Contract")).ToContainTextAsync("Договор агро");
         await page.GetByRole(AriaRole.Button, new() { Name = "Сформировать: Договор лизинга" }).ClickAsync();
         var printed = page.GetByRole(AriaRole.Table, new() { Name = "Сформированные документы" }).GetByRole(AriaRole.Row).Nth(1);
         await Expect(printed).ToContainTextAsync("Договор лизинга");
-        var download = await page.RunAndWaitForDownloadAsync(() => printed.GetByRole(AriaRole.Button, new() { Name = "Скачать" }).ClickAsync());
+        var download = await page.RunAndWaitForDownloadAsync(() => printed.GetByRole(AriaRole.Button, new() { Name = "DOCX" }).ClickAsync());
         var file = await File.ReadAllBytesAsync(await download.PathAsync(), TestContext.Current.CancellationToken);
         Assert.Contains($"Договор {number}", TestDocx.Text(file), StringComparison.Ordinal);
+
+        // DOC-4: the same document as PDF.
+        var pdf = await page.RunAndWaitForDownloadAsync(() => printed.GetByRole(AriaRole.Button, new() { Name = "PDF" }).ClickAsync());
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString((await File.ReadAllBytesAsync(await pdf.PathAsync(), TestContext.Current.CancellationToken))[..4]));
     }
 
     private static FilePayload Docx(string name, string numberTag, ApplicationCatalog catalog) => new()
@@ -189,7 +193,8 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
     private static async Task PickPartyAsync(IPage page, string id, string search, string name)
     {
         await page.Locator($"[id=\"{id}\"]").FillAsync(search);
-        await page.GetByRole(AriaRole.Option).Filter(new() { HasText = name }).ClickAsync();
+        // Names repeat across tests (a short random suffix), the UNP searched for does not.
+        await page.GetByRole(AriaRole.Option).Filter(new() { HasText = name }).Filter(new() { HasText = search }).ClickAsync();
         await Expect(page.GetByTestId($"{id}-selected")).ToContainTextAsync(name);
     }
 

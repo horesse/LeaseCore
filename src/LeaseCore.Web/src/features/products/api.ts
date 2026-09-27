@@ -10,6 +10,7 @@ import type {
     ProductVersion,
     SandboxResult,
     VariableCatalog,
+    VersionChange,
 } from "@/api/types";
 
 export function useProducts() {
@@ -59,6 +60,10 @@ export function useProductMutations(productId?: number) {
     };
     return {
         create: useMutation({ mutationFn: (body: { code: string; name: string }) => post<Product>("/api/products", body), onSuccess: invalidate }),
+        copy: useMutation({
+            mutationFn: (body: { code: string; name: string; fromVersion: number | null }) => post<Product>(`/api/products/${productId}/copy`, body),
+            onSuccess: invalidate,
+        }),
         rename: useMutation({ mutationFn: (name: string) => put<void>(`/api/products/${productId}`, { name }), onSuccess: invalidate }),
         newDraft: useMutation({ mutationFn: () => post<ProductVersion>(`/api/products/${productId}/draft`), onSuccess: invalidate }),
         save: useMutation({ mutationFn: (body: SaveDraft) => put<ProductVersion>(`/api/products/${productId}/draft`, body), onSuccess: invalidate }),
@@ -68,6 +73,15 @@ export function useProductMutations(productId?: number) {
         }),
         archive: useMutation({ mutationFn: (number: number) => post<ProductVersion>(`/api/products/${productId}/versions/${number}/archive`), onSuccess: invalidate }),
     };
+}
+
+/** PRD-6: what changed between two versions. */
+export function useVersionDiff(productId: number, from: number | undefined, to: number | undefined) {
+    return useQuery({
+        queryKey: ["product-versions", productId, "diff", from, to],
+        queryFn: () => get<VersionChange[]>(`/api/products/${productId}/diff?from=${from}&to=${to}`),
+        enabled: from !== undefined && to !== undefined && from !== to,
+    });
 }
 
 export function useSandbox(versionId: number | undefined) {

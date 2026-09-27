@@ -11,11 +11,12 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { Pagination } from "@/components/common/pagination";
 import { SortHead } from "@/components/common/sort-head";
+import { ExportButton } from "@/components/common/export-button";
 import { EMPTY } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 import { useOrgUnits } from "@/features/admin/api";
-import { kindLabels, roleLabel, useParties, type PartiesFilter, type PartySort } from "./api";
+import { exportParties, kindLabels, roleLabel, useParties, type PartiesFilter, type PartySort } from "./api";
 
 /** PER-1, PER-2: the party register. A wide register, so filters sit in the column headers. */
 export function PartiesPage() {
@@ -43,6 +44,7 @@ export function PartiesPage() {
         <>
             <Breadcrumbs items={[{ label: "Данные" }, { label: "Лица" }]} />
             <PageTitle title="Лица">
+                <ExportButton onExport={() => exportParties(search)} />
                 {(has(Roles.DealManager) || isPartner) && (
                     <Button asChild>
                         <Link to="/parties/new">Новое лицо</Link>

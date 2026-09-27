@@ -5,6 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Roles, useSession } from "@/lib/session";
+import { NotificationBell } from "@/features/notifications/notification-bell";
 import { GlobalSearch } from "./global-search";
 
 interface NavItem {
@@ -41,6 +42,8 @@ const navigation: { title: string; items: NavItem[] }[] = [
         items: [
             { label: "Справочники", to: "/reference/dictionaries" },
             { label: "Курсы валют", to: "/reference/rates" },
+            { label: "Индексы ставок", to: "/reference/indexes" },
+            { label: "Производственный календарь", to: "/reference/calendar" },
         ],
     },
     {
@@ -121,7 +124,10 @@ export function AppShell() {
     return (
         <div className="flex h-full">
             <nav aria-label="Разделы" className="flex w-60 shrink-0 flex-col gap-5 border-r bg-sidebar px-3 py-4">
-                <Logo />
+                <div className="flex items-center justify-between">
+                    <Logo />
+                    {isStaff && <NotificationBell />}
+                </div>
                 {(isStaff || isPartner) && <GlobalSearch />}
                 {sections.map((group) => (
                         <div key={group.title} className="flex flex-col gap-0.5">

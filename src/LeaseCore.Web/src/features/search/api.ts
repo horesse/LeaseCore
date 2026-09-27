@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { get, post } from "@/api/client";
+import { download, get, post } from "@/api/client";
 import type { ContractStatus, Paged } from "@/api/types";
 import { PAGE_SIZE } from "@/components/common/pagination";
 
@@ -69,8 +69,8 @@ export interface ContractSearch {
 }
 
 /** SRC-1, SRC-2, SRC-3: the contract register from Elasticsearch; the server adds the unit filter (ORG-6). */
-export function useContractSearch(search: ContractSearch) {
-    const body = {
+function contractSearchBody(search: ContractSearch) {
+    return {
         q: search.q ?? null,
         statuses: search.status ? [search.status] : null,
         productIds: search.product ? [search.product] : null,
@@ -83,6 +83,13 @@ export function useContractSearch(search: ContractSearch) {
         page: search.page ?? 1,
         pageSize: PAGE_SIZE,
     };
+}
+
+/** SRC-4: the register with the current filters and order, as xlsx. */
+export const exportContracts = (search: ContractSearch) => download("/api/search/contracts/export", undefined, contractSearchBody(search));
+
+export function useContractSearch(search: ContractSearch) {
+    const body = contractSearchBody(search);
     return useQuery({
         queryKey: ["contracts", "search", body],
         queryFn: () => post<Paged<ContractHit>>("/api/search/contracts", body),

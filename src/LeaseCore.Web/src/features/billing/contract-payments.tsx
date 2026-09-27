@@ -1,7 +1,7 @@
 import * as React from "react";
 import { MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
-import { ApiError } from "@/api/client";
+import { ApiError, download } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,19 +14,22 @@ import { DateInput } from "@/components/common/date-input";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
+import { NumberInput } from "@/components/common/number-input";
 import { Pagination, paginate } from "@/components/common/pagination";
-import { formatDate, formatMoment, formatMoney, formatNumber } from "@/lib/format";
+import { formatDate, formatMoment, formatMoney, formatNumber, today } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Roles, useSession } from "@/lib/session";
 import {
     describeCharge,
     useAccount,
     usePaymentMutations,
+    useReconciliation,
     type AccountView,
     type AllocationView,
     type AnnulledChargeView,
     type ChargeState,
     type ChargeView,
+    type FxDifference,
     type PaymentView,
     type ReplayView,
 } from "./api";
@@ -239,6 +242,8 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
     const { has } = useSession();
     const history = account.knownOn !== null;
     const [reversing, setReversing] = React.useState<PaymentView | null>(null);
+    const [refunding, setRefunding] = React.useState(false);
+    const [reconciling, setReconciling] = React.useState(false);
     const [page, setPage] = React.useState(1);
     const date = balance.date;
     const payments = account.payments.filter((p) => p.valueDate <= date);
@@ -296,6 +301,9 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                     {known !== null && (
                         <DateInput id="balance-known" aria-label="Знали на дату" className="h-8 w-[120px] px-2.5 text-[13px]" value={known} onValueChange={(v) => v && onKnown(v)} />
                     )}
+                    <Button variant="outline" size="sm" className="order-last ml-auto" onClick={() => setReconciling(true)}>
+                        Акт сверки
+                    </Button>
                     <span className="text-muted-foreground">
                         суммы в {account.currency}
                         {account.currency !== "BYN" && (balance.rate !== null ? `, в скобках BYN по курсу ${formatRate(balance.rate)} на ${formatDate(balance.rateDate)}` : ", курса на эту дату нет")}
@@ -323,6 +331,22 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                         </div>
                     ))}
                 </div>
+                {has(Roles.Accountant) && !history && on === null && balance.advance > 0 && (
+                    <Button variant="outline" size="sm" className="self-start" onClick={() => setRefunding(true)}>
+                        Вернуть переплату
+                    </Button>
+                )}
+                {account.refunds.length > 0 && (
+                    <div className="flex flex-col gap-1 text-[13px]" data-testid="refunds">
+                        {account.refunds.map((r) => (
+                            <span key={r.id} className="text-muted-foreground">
+                                Возврат переплаты {formatDate(r.date)}: <span className="tabular text-foreground">{formatMoney(r.amount)} {account.currency}</span>
+                                {account.currency !== "BYN" && ` (${formatMoney(r.bynAmount)} BYN)`} · {r.reason}
+                                {r.createdByName ? ` · ${r.createdByName}` : ""}
+                            </span>
+                        ))}
+                    </div>
+                )}
                 {balance.debt > balance.overdue && balance.debt > 0 && (
                     <p className="text-[13px] text-muted-foreground" data-testid="balance-debt">
                         Всего к оплате на эту дату, с пенями: {formatMoney(balance.debt)} {account.currency}
@@ -339,7 +363,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                     {payments.map((p) => {
                         const allocations = p.allocations.filter((a) => a.date <= date);
                         const lines = allocationLines(allocations, charges, paidAfter, account.penaltyRatePerDay);
-                        const advance = p.reversedAt || p.contractAmount === null ? 0 : cents(p.contractAmount - allocations.reduce((s, a) => s + a.amount, 0));
+                        const advance = p.reversedAt || p.contractAmount === null ? 0 : cents(p.contractAmount - p.refunded - allocations.reduce((s, a) => s + a.amount, 0));
                         const kind = paymentKind(p, allocations);
                         return (
                             <div key={p.id} className="overflow-hidden rounded-lg border" data-testid="account-payment">
@@ -356,6 +380,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                                     <Badge className={kind.tone} data-testid="payment-kind">
                                         {kind.label}
                                     </Badge>
+                                    {p.source === "Split" && <span className="text-xs text-muted-foreground">часть платежа, разделённого по договорам</span>}
                                     <span className="ml-auto" />
                                     {has(Roles.Accountant) && !p.reversedAt && !history && (
                                         <DropdownMenu>
@@ -388,6 +413,14 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                                                     <td className="tabular pr-4 pl-2 text-right font-medium">{formatMoney(l.amount)}</td>
                                                 </tr>
                                             ))}
+                                            {p.refunded > 0 && (
+                                                <tr className="h-9 border-b border-zinc-100" data-testid="allocation-line">
+                                                    <td className="w-5 pl-4 text-zinc-400">↳</td>
+                                                    <td className="px-2">Возвращено клиенту</td>
+                                                    <td className="px-2 text-xs text-muted-foreground">переплата</td>
+                                                    <td className="tabular pr-4 pl-2 text-right font-medium">{formatMoney(p.refunded)}</td>
+                                                </tr>
+                                            )}
                                             {advance > 0 && (
                                                 <tr className="h-9 border-b border-zinc-100" data-testid="allocation-line">
                                                     <td className="w-5 pl-4 text-zinc-400">↳</td>
@@ -441,7 +474,10 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                     {account.annulled.length > 0 && <AnnulledCharges charges={account.annulled} />}
                 </section>
             </div>
+            {account.fxDifferences.length > 0 && <FxDifferences lines={account.fxDifferences} currency={account.currency} />}
             <ReverseDialog payment={reversing} onClose={() => setReversing(null)} />
+            <RefundDialog open={refunding} account={account} onClose={() => setRefunding(false)} />
+            <ReconciliationDialog open={reconciling} account={account} onClose={() => setReconciling(false)} />
         </div>
     );
 }
@@ -588,6 +624,206 @@ function ReverseDialog({ payment, onClose }: { payment: PaymentView | null; onCl
                         onClick={() => payment && reverse.mutate({ id: payment.id, reason: reason.trim() }, { onSuccess: () => (toast.success("Платёж сторнирован"), onClose()) })}
                     >
                         Сторнировать
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/**
+ * PAY-9: FX differences, each on its own line. A charge was recognised in BYN at the NBRB rate of its due date; the
+ * payment that settled it late came at the rate of its own date. A payment before the due date is an advance and makes none.
+ */
+function FxDifferences({ lines, currency }: { lines: FxDifference[]; currency: string }) {
+    const [page, setPage] = React.useState(1);
+    const total = lines.reduce((s, l) => s + l.difference, 0);
+    const signed = (v: number) => (v > 0 ? `+${formatMoney(v)}` : formatMoney(v));
+    return (
+        <section aria-label="Курсовые разницы" className="flex flex-col gap-3">
+            <div className="flex items-baseline gap-3">
+                <h2 className="text-[15px] font-semibold">Курсовые разницы</h2>
+                <span className={cn("tabular text-[13px]", total >= 0 ? "text-emerald-700" : "text-red-700")} data-testid="fx-total">
+                    итого {signed(total)} BYN
+                </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+                Курс НБ РБ на дату начисления против курса на дату оплаты, без надбавки договора. Положительная разница — доход, отрицательная — расход.
+            </p>
+            <Table aria-label="Курсовые разницы">
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>Начисление</TableHead>
+                        <TableHead>Оплачено</TableHead>
+                        <TableHead className="text-right">Сумма, {currency}</TableHead>
+                        <TableHead className="text-right">Курс начисления</TableHead>
+                        <TableHead className="text-right">Курс оплаты</TableHead>
+                        <TableHead className="text-right">Разница, BYN</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {paginate(lines, page).map((l) => (
+                        <TableRow key={l.allocationId} data-testid="fx-line">
+                            <TableCell>{describeCharge(l.kind, l.number, l.dueDate, formatDate)}</TableCell>
+                            <TableCell className="tabular">{formatDate(l.paidOn)}</TableCell>
+                            <TableCell className="tabular text-right">{formatMoney(l.amount)}</TableCell>
+                            <TableCell className="tabular text-right">{l.dueRate.toFixed(4).replace(".", ",")}</TableCell>
+                            <TableCell className="tabular text-right">{l.paidRate.toFixed(4).replace(".", ",")}</TableCell>
+                            <TableCell className={cn("tabular text-right", l.difference >= 0 ? "text-emerald-700" : "text-red-700")}>{signed(l.difference)}</TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+            <Pagination total={lines.length} page={page} onPage={setPage} />
+        </section>
+    );
+}
+
+/** PAY-10: the overpayment on the account returned to the client today; no more than lies on the account. */
+function RefundDialog({ open, account, onClose }: { open: boolean; account: AccountView; onClose: () => void }) {
+    const { refund } = usePaymentMutations();
+    const [amount, setAmount] = React.useState<number | null>(account.balance.advance);
+    const [reason, setReason] = React.useState("");
+    const errors = refund.error instanceof ApiError ? refund.error.fieldErrors : {};
+
+    React.useEffect(() => {
+        if (open) {
+            setAmount(account.balance.advance);
+            setReason("");
+            refund.reset();
+        }
+    }, [open]);
+
+    return (
+        <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Вернуть переплату</DialogTitle>
+                    <DialogDescription>
+                        На лицевом счёте {formatMoney(account.balance.advance)} {account.currency}. Возврат оформляется сегодняшней датой и берётся из последних платежей.
+                    </DialogDescription>
+                </DialogHeader>
+                <ErrorBanner error={refund.error instanceof ApiError && [400, 422].includes(refund.error.status) ? null : refund.error} />
+                <Field label={`Сумма, ${account.currency}`} htmlFor="refund-amount" error={errors.amount}>
+                    <NumberInput id="refund-amount" value={amount} onValueChange={setAmount} />
+                </Field>
+                <Field label="Основание" htmlFor="refund-reason" error={errors.reason}>
+                    <Textarea id="refund-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Заявление клиента о возврате" />
+                </Field>
+                <DialogFooter>
+                    <Button variant="outline" onClick={onClose}>
+                        Отмена
+                    </Button>
+                    <Button
+                        disabled={amount === null || amount <= 0}
+                        pending={refund.isPending}
+                        onClick={() =>
+                            amount !== null &&
+                            refund.mutate(
+                                { contractId: account.contractId, amount, reason },
+                                { onSuccess: () => (toast.success(`Возврат ${formatMoney(amount)} ${account.currency} оформлен`), onClose()) },
+                            )
+                        }
+                    >
+                        Вернуть
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** PAY-11: the reconciliation act for a period, previewed and downloaded as the printed form. */
+function ReconciliationDialog({ open, account, onClose }: { open: boolean; account: AccountView; onClose: () => void }) {
+    const [from, setFrom] = React.useState<string | null>(account.openedOn);
+    const [to, setTo] = React.useState<string | null>(today());
+    const act = useReconciliation(account.contractId, open ? from : null, to);
+    const [busy, setBusy] = React.useState(false);
+    const balance = (v: number) => (v > 0 ? `долг клиента ${formatMoney(v)}` : v < 0 ? `переплата ${formatMoney(-v)}` : "0,00");
+    const save = async (format: "docx" | "pdf") => {
+        if (!from || !to || !act.data) return;
+        setBusy(true);
+        try {
+            await download(
+                `/api/billing/contracts/${account.contractId}/reconciliation.${format}?from=${from}&to=${to}`,
+                `Акт сверки ${account.contractNumber} ${formatDate(from)}–${formatDate(to)}.${format}`,
+            );
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : "Не удалось скачать акт");
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+            <DialogContent className="max-w-3xl">
+                <DialogHeader>
+                    <DialogTitle>Акт сверки по договору {account.contractNumber}</DialogTitle>
+                    <DialogDescription>Начисления — дебет, оплаты — кредит, суммы в {account.currency}. Сальдо на начало включает всё до периода.</DialogDescription>
+                </DialogHeader>
+                <div className="flex items-end gap-3">
+                    <Field label="С" htmlFor="act-from">
+                        <DateInput id="act-from" value={from} onValueChange={setFrom} />
+                    </Field>
+                    <Field label="По" htmlFor="act-to">
+                        <DateInput id="act-to" value={to} onValueChange={setTo} />
+                    </Field>
+                </div>
+                <ErrorBanner error={act.error} />
+                {act.data && (
+                    <div className="max-h-[50vh] overflow-auto" data-testid="reconciliation">
+                        <Table aria-label="Акт сверки">
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead className="w-28">Дата</TableHead>
+                                    <TableHead>Документ</TableHead>
+                                    <TableHead className="w-32 text-right">Дебет</TableHead>
+                                    <TableHead className="w-32 text-right">Кредит</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                <TableRow className="font-medium">
+                                    <TableCell />
+                                    <TableCell>Сальдо на {formatDate(act.data.act.from)}</TableCell>
+                                    <TableCell colSpan={2} className="tabular text-right" data-testid="act-opening">
+                                        {balance(act.data.act.opening)}
+                                    </TableCell>
+                                </TableRow>
+                                {act.data.act.lines.map((l, i) => (
+                                    <TableRow key={i} data-testid="act-line">
+                                        <TableCell className="tabular">{formatDate(l.date)}</TableCell>
+                                        <TableCell>{l.document}</TableCell>
+                                        <TableCell className="tabular text-right">{l.debit ? formatMoney(l.debit) : ""}</TableCell>
+                                        <TableCell className="tabular text-right">{l.credit ? formatMoney(l.credit) : ""}</TableCell>
+                                    </TableRow>
+                                ))}
+                                <TableRow className="font-medium">
+                                    <TableCell />
+                                    <TableCell>Обороты</TableCell>
+                                    <TableCell className="tabular text-right">{formatMoney(act.data.act.debit)}</TableCell>
+                                    <TableCell className="tabular text-right">{formatMoney(act.data.act.credit)}</TableCell>
+                                </TableRow>
+                                <TableRow className="font-medium">
+                                    <TableCell />
+                                    <TableCell>Сальдо на {formatDate(act.data.act.to)}</TableCell>
+                                    <TableCell colSpan={2} className="tabular text-right" data-testid="act-closing">
+                                        {balance(act.data.act.closing)}
+                                    </TableCell>
+                                </TableRow>
+                            </TableBody>
+                        </Table>
+                    </div>
+                )}
+                <DialogFooter>
+                    <Button variant="outline" onClick={onClose}>
+                        Закрыть
+                    </Button>
+                    <Button variant="outline" disabled={!act.data || busy} onClick={() => void save("docx")}>
+                        Скачать DOCX
+                    </Button>
+                    <Button pending={busy} disabled={!act.data} onClick={() => void save("pdf")}>
+                        Скачать PDF
                     </Button>
                 </DialogFooter>
             </DialogContent>

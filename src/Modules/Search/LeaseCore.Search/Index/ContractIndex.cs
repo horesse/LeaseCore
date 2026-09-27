@@ -62,6 +62,50 @@ public sealed class ContractIndex(ElasticsearchClient elastic, IMessageBus bus)
         return count;
     }
 
+    /// <summary>
+    /// ORG-11: re-reads every contract indexed under <paramref name="path"/> (the unit and below), page by page. Run once
+    /// the database has the new paths, so the documents come back with them.
+    /// </summary>
+    public async Task<int> ReindexUnitAsync(string path, CancellationToken ct)
+    {
+        var count = 0;
+        JsonArray? after = null;
+        while (true)
+        {
+            var query = new JsonObject
+            {
+                ["size"] = RebuildPage,
+                ["_source"] = false,
+                ["sort"] = new JsonArray(new JsonObject { ["id"] = "asc" }),
+                ["query"] = new JsonObject
+                {
+                    ["bool"] = new JsonObject
+                    {
+                        ["should"] = new JsonArray(
+                            new JsonObject { ["term"] = new JsonObject { ["ownerUnitPath"] = path } },
+                            new JsonObject { ["prefix"] = new JsonObject { ["ownerUnitPath"] = path + "." } }),
+                        ["minimum_should_match"] = 1,
+                    },
+                },
+            };
+            if (after is not null)
+            {
+                query["search_after"] = after;
+            }
+
+            var hits = (await elastic.SendAsync(HttpMethod.Post, $"{ContractIndexMapping.Name}/_search", query, ct))?["hits"]?["hits"]?.AsArray() ?? [];
+            if (hits.Count == 0)
+            {
+                return count;
+            }
+
+            var ids = hits.Select(h => long.Parse(h!["_id"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture)).ToList();
+            await ReindexAsync(ids, ct);
+            count += ids.Count;
+            after = hits[^1]!["sort"]!.DeepClone().AsArray();
+        }
+    }
+
     public async Task<(IReadOnlyList<IndexedContract> Items, int Total)> SearchAsync(JsonObject query, CancellationToken ct)
     {
         var result = await elastic.SendAsync(HttpMethod.Post, $"{ContractIndexMapping.Name}/_search", query, ct);

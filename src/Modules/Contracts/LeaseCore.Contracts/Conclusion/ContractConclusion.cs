@@ -1,4 +1,7 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using LeaseCore.Catalog.Contracts;
+using LeaseCore.Contracts.Characteristics;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Persistence;
@@ -73,6 +76,19 @@ public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, IDbCont
         var schedule = await bus.InvokeAsync<PaymentSchedule>(SnapshotBuilder.ToScheduleQuery(application, product, evaluation, signedOn), ct);
         var snapshot = SnapshotBuilder.Build(new ConclusionInputs(application, product, parties, schemas, evaluation, names), schedule, signedOn);
 
+        // CHR-7: a unique value (a VIN) may have gone into another contract since the application was approved.
+        foreach (var item in snapshot.Items)
+        {
+            foreach (var field in schemas.First(s => s.SchemaVersionId == item.SchemaVersionId).Fields.Where(f => f.Characteristic.IsUnique))
+            {
+                if (item.Values[field.Characteristic.Code] is JsonValue value
+                    && (await UniqueCharacteristicsHandler.FindAsync(outbox.DbContext, field.Characteristic.Code, Text(value), null, ct)).Count > 0)
+                {
+                    throw new ConflictException($"«{field.Characteristic.Name}» {Text(value)} уже есть в действующем договоре: договор по заявлению {application.Number} не заключить.");
+                }
+            }
+        }
+
         // ORG-3: the contract belongs to the unit of the application, not of whoever concludes it.
         var db = outbox.DbContext;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -114,4 +130,6 @@ public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, IDbCont
 
         return (application, client);
     }
+
+    private static string Text(JsonValue value) => value.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : value.ToJsonString();
 }

@@ -54,6 +54,7 @@ public sealed class DemoSeeder(Func<string, Task<HttpClient>> login, DateOnly to
 
         var (productId, catalog) = await SeedProductAsync(await SeedCatalogAsync(admin, ct), ct);
         await SeedRatesAsync(admin, ct);
+        await SeedIndexesAsync(admin, ct);
 
         using var minsk = await login("minsk1.manager");
         using var gomel = await login("gomel1.manager");
@@ -156,6 +157,21 @@ public sealed class DemoSeeder(Func<string, Task<HttpClient>> login, DateOnly to
         template.Add(file, "file", "Договор лизинга.docx");
         await SendAsync(owner.PostAsync($"/api/document-templates?name={Uri.EscapeDataString("Договор лизинга")}&documentType=Contract&productId={product.Id}&validFrom={Opened:yyyy-MM-dd}", template, ct), ct);
         return (product.Id, catalog with { SchemaVersionId = schemaVersionId });
+    }
+
+    /// <summary>REF-4: demo values of the seeded indexes, so a product rate «index + margin» has something to follow.</summary>
+    private async Task SeedIndexesAsync(HttpClient admin, CancellationToken ct)
+    {
+        log.WriteLine("Индексы ставок: демо-значения ставки рефинансирования и EURIBOR с начала года.");
+        var from = new DateOnly(today.Year, 1, 1);
+        foreach (var (code, value) in new[] { ("refinancing", 9.5m), ("euribor-3m", 2.1m), ("euribor-6m", 2.2m) })
+        {
+            var values = await admin.GetFromJsonAsync<List<RateIndexValueDto>>($"/api/rate-indexes/{code}/values", Json, ct) ?? [];
+            if (values.Count == 0)
+            {
+                await SendAsync(admin.PutAsJsonAsync($"/api/rate-indexes/{code}/values", new SetRateIndexValueRequest(from, value), Json, ct), ct);
+            }
+        }
     }
 
     private async Task SeedRatesAsync(HttpClient admin, CancellationToken ct)

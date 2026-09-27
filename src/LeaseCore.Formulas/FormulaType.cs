@@ -17,8 +17,10 @@ public sealed class VariableCatalog
 {
     private readonly Dictionary<string, FormulaVariable> _variables;
 
-    public VariableCatalog(IEnumerable<FormulaVariable> variables)
+    /// <param name="tables">FRM-10: reference tables the formulas may read with <c>lookup()</c>.</param>
+    public VariableCatalog(IEnumerable<FormulaVariable> variables, IEnumerable<LookupTable>? tables = null)
     {
+        Tables = (tables ?? []).ToDictionary(t => t.Code, StringComparer.Ordinal);
         _variables = new Dictionary<string, FormulaVariable>(StringComparer.Ordinal);
         foreach (var variable in variables)
         {
@@ -28,6 +30,8 @@ public sealed class VariableCatalog
     }
 
     public IReadOnlyCollection<FormulaVariable> Variables => _variables.Values;
+
+    public IReadOnlyDictionary<string, LookupTable> Tables { get; }
 
     public bool TryGet(string name, out FormulaVariable variable) => _variables.TryGetValue(name, out variable!);
 }

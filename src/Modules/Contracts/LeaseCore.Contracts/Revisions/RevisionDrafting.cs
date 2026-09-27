@@ -37,8 +37,15 @@ public sealed record DraftInput(
     bool RefreshClient = false);
 
 /// <param name="Rates">Annual rate per item, percent, in the order of the items.</param>
+/// <param name="ManualPrincipal">SCH-7: an individual schedule, the reimbursement of each payment from the effective date; <c>null</c> calculates it.</param>
 public sealed record DraftTermsInput(
-    int TermMonths, ScheduleType ScheduleType, int PaymentDay, decimal BuyoutPercent, IReadOnlyList<decimal>? SeasonalCoefficients, IReadOnlyList<decimal> Rates);
+    int TermMonths,
+    ScheduleType ScheduleType,
+    int PaymentDay,
+    decimal BuyoutPercent,
+    IReadOnlyList<decimal>? SeasonalCoefficients,
+    IReadOnlyList<decimal> Rates,
+    IReadOnlyList<ManualPrincipal>? ManualPrincipal = null);
 
 /// <param name="Values">Characteristic values by code; a sensitive value sent back masked keeps the stored one.</param>
 public sealed record DraftItemInput(int Index, JsonObject Values);
@@ -117,7 +124,14 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
         var @base = RevisionTimeline.Latest(revisions);
         var draft = RevisionDraft.Open(contract, @base, kind, revisions.Max(r => r.Number) + 1, actor, now);
         var effectiveFrom = today < @base.EffectiveFrom ? @base.EffectiveFrom : today;
-        var payload = Rebuild(draft, @base, PayloadOf(@base) with { SignedOn = today, EffectiveFrom = effectiveFrom, Basis = null });
+        // SCH-7: a new restructuring starts from the calculated schedule, a manual one of the base does not fit its dates.
+        var start = PayloadOf(@base) with { SignedOn = today, EffectiveFrom = effectiveFrom, Basis = null };
+        if (kind == RevisionKind.Restructuring)
+        {
+            start = start with { Snapshot = start.Snapshot with { Terms = start.Snapshot.Terms with { ManualPrincipal = null } } };
+        }
+
+        var payload = await RebuildAsync(draft, @base, start, ct);
 
         await using var transaction = await Db.Database.BeginTransactionAsync(ct);
         try
@@ -186,6 +200,14 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
         if (Problems(state, today) is { Count: > 0 } problems)
         {
             throw new DomainException($"Допсоглашение не подписать. {string.Join(" ", problems)}");
+        }
+
+        // SCH-6: a revision the system signed after the draft was opened would be lost by signing the draft over it.
+        var latest = RevisionTimeline.Latest(await Db.Revisions.AsNoTracking().Where(r => r.ContractId == contractId).ToListAsync(ct));
+        if (latest.Id != state.Base.Id)
+        {
+            throw new ConflictException(
+                $"После открытия черновика подписана редакция {latest.Number} ({RevisionKinds.Name(latest.Kind)}). Удалите черновик и откройте новый: он возьмёт её условия.");
         }
 
         var payload = state.Latest.Payload;
@@ -288,7 +310,7 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
 
         if (input.Items is { Count: > 0 } items)
         {
-            snapshot = await ApplyItemsAsync(snapshot, items, input.SignedOn, dictionaries, errors, ct);
+            snapshot = await ApplyItemsAsync(snapshot, items, input.SignedOn, state.Contract.Id, dictionaries, errors, ct);
         }
 
         if (input.Participants is { } participants)
@@ -321,14 +343,17 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
             throw new DomainValidationException("Черновик не сохранён: проверьте поля.", errors);
         }
 
-        return Rebuild(state.Draft, state.Base, payload);
+        return await RebuildAsync(state.Draft, state.Base, payload, ct);
     }
 
     /// <summary>SCH-4: the schedule of the payload from the base revision's schedule, the kind and the effective date.</summary>
-    private static DraftPayload Rebuild(RevisionDraft draft, Revision @base, DraftPayload payload)
+    private async Task<DraftPayload> RebuildAsync(RevisionDraft draft, Revision @base, DraftPayload payload, CancellationToken ct)
     {
         var snapshot = payload.Snapshot;
         var terms = snapshot.Terms;
+        var start = @base.Schedule.Lines.Min(l => l.PlannedDate);
+        var months = ((payload.EffectiveFrom.Year - start.Year) * 12) + payload.EffectiveFrom.Month - start.Month + terms.TermMonths + 1;
+        var calendar = await WorkingCalendar.LoadAsync(bus, start, months, ct);
         var schedule = RevisionSchedule.Rebuild(
             @base.Schedule,
             draft.Kind,
@@ -336,7 +361,12 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
             snapshot.Items.Select(i => i.Cost).ToList(),
             new RestructuringTerms(terms.ScheduleType, terms.TermMonths, terms.PaymentDay, terms.BuyoutPercent, terms.SeasonalCoefficients, snapshot.Items.Select(i => i.Rate.Value ?? 0m).ToList()),
             terms.VatPercent,
-            WorkingCalendar.Weekends);
+            calendar);
+        if (draft.Kind == RevisionKind.Restructuring && terms.ManualPrincipal is { } manual)
+        {
+            schedule = IndividualSchedule.Apply(schedule, payload.EffectiveFrom, manual, terms.VatPercent);
+        }
+
         return payload with { Schedule = schedule };
     }
 
@@ -391,6 +421,7 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
                 PaymentDay = input.PaymentDay,
                 BuyoutPercent = input.BuyoutPercent,
                 SeasonalCoefficients = seasonal,
+                ManualPrincipal = input.ManualPrincipal is { Count: > 0 } manual ? manual.OrderBy(m => m.Number).ToList() : null,
             },
 
             // FRM-8: a rate the agreement sets has no product formula behind it.
@@ -402,7 +433,8 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
 
     /// <summary>CHR-4: new values are checked against the item's schema on the signing date; names of dictionary values are taken on it.</summary>
     private async Task<RevisionSnapshot> ApplyItemsAsync(
-        RevisionSnapshot snapshot, IReadOnlyList<DraftItemInput> inputs, DateOnly on, List<DictionaryValue> dictionaries, Dictionary<string, string[]> errors, CancellationToken ct)
+        RevisionSnapshot snapshot, IReadOnlyList<DraftItemInput> inputs, DateOnly on, long contractId, List<DictionaryValue> dictionaries,
+        Dictionary<string, string[]> errors, CancellationToken ct)
     {
         var schemas = (await bus.InvokeAsync<AssetSchemaVersions>(new GetAssetSchemaVersions(snapshot.Items.Select(i => i.SchemaVersionId).Distinct().ToList()), ct))
             .Schemas.Where(s => s.SchemaVersionId is not null).ToDictionary(s => s.SchemaVersionId!.Value);
@@ -424,11 +456,14 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
                 values[sensitive.Code] = item.Values[sensitive.Code]?.DeepClone();
             }
 
-            var validation = await bus.InvokeAsync<AssetValuesValidation>(new ValidateAssetValues(item.SchemaVersionId, on, values), ct);
+            var validation = await bus.InvokeAsync<AssetValuesValidation>(new ValidateAssetValues(item.SchemaVersionId, on, values, contractId), ct);
             foreach (var error in validation.Errors)
             {
                 errors[$"items[{item.Index}].{error.Code}"] = [error.Message];
             }
+
+            // CHR-6, CHR-8: computed values are recomputed, hidden ones dropped.
+            values = validation.Values ?? values;
 
             var characteristics = schema.Fields
                 .OrderBy(f => f.Order)

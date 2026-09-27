@@ -1,5 +1,6 @@
 using LeaseCore.Billing.Domain;
 using LeaseCore.Billing.Ledger;
+using LeaseCore.Billing.Payments;
 
 namespace LeaseCore.Billing.Endpoints;
 
@@ -31,7 +32,7 @@ public sealed record PaymentRow(
 
 /// <summary>
 /// PAY-8: the contract's «Платежи» tab: the account, its balance on the date, charges and payments. PAY-6: the scheduled
-/// charges annulled by later revisions and the history of re-allocations; with <see cref="KnownOn"/>, all of it as the
+/// charges annulled by later revisions and the history of re-allocations; PAY-9: the FX differences in BYN; with <see cref="KnownOn"/>, all of it as the
 /// ledger stood at the end of that day.
 /// </summary>
 public sealed record AccountView(
@@ -48,7 +49,18 @@ public sealed record AccountView(
     IReadOnlyList<ChargeView> Charges,
     IReadOnlyList<PaymentView> Payments,
     IReadOnlyList<AnnulledChargeView> Annulled,
-    IReadOnlyList<ReplayView> Replays);
+    IReadOnlyList<ReplayView> Replays,
+    IReadOnlyList<FxDifference> FxDifferences,
+    IReadOnlyList<RefundView> Refunds);
+
+/// <summary>PAY-10: an overpayment returned to the client.</summary>
+public sealed record RefundView(long Id, DateOnly Date, decimal Amount, decimal BynAmount, string Reason, DateTimeOffset CreatedAt, string? CreatedByName);
+
+/// <summary>PAY-10: the parts of a payment, one per contract of the same client, in the payment currency; they add up to the payment.</summary>
+public sealed record SplitPaymentRequest(IReadOnlyList<SplitPart> Parts);
+
+/// <summary>PAY-10: return <paramref name="Amount"/> of the overpayment, in the contract currency, today.</summary>
+public sealed record RefundRequest(decimal Amount, string Reason);
 
 /// <summary>PAY-6: a scheduled charge a later revision replaced; <see cref="RevisionNumber"/> is that revision.</summary>
 public sealed record AnnulledChargeView(long Id, ChargeKind Kind, int Number, DateOnly DueDate, decimal Amount, DateTimeOffset AnnulledAt, int? RevisionNumber);
@@ -140,7 +152,9 @@ public sealed record PaymentView(
     string? ReversedByName,
     string? ReversalReason,
     IReadOnlyList<AllocationView> Allocations,
-    int Reversals);
+    int Reversals,
+    decimal Refunded = 0,
+    PaymentSource Source = PaymentSource.Manual);
 
 /// <summary>An allocation that stands (not reversed); reversals are counted in <see cref="PaymentView.Reversals"/>.</summary>
 public sealed record AllocationView(

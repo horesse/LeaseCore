@@ -27,7 +27,7 @@ public static class AssetSchemaQueryHandler
             .Select(t => latest.TryGetValue(t.Id, out var version)
                 ? new AssetSchemaInfo(t.Id, t.Code, t.Name, version.Id, version.Number, version.Items
                     .OrderBy(i => i.Order)
-                    .Select(i => new SchemaFieldInfo(ToInfo(definitions[i.CharacteristicId]), i.Order, i.Required, i.Group, i.Inherited))
+                    .Select(i => Field(i, definitions))
                     .ToList())
                 : new AssetSchemaInfo(t.Id, t.Code, t.Name, null, null, []))
             .ToList();
@@ -49,7 +49,7 @@ public static class AssetSchemaQueryHandler
             .OrderBy(v => ids.IndexOf(v.Id))
             .Select(v => new AssetSchemaInfo(v.AssetTypeId, types[v.AssetTypeId].Code, types[v.AssetTypeId].Name, v.Id, v.Number, v.Items
                 .OrderBy(i => i.Order)
-                .Select(i => new SchemaFieldInfo(ToInfo(definitions[i.CharacteristicId]), i.Order, i.Required, i.Group, i.Inherited))
+                .Select(i => Field(i, definitions))
                 .ToList()))
             .ToList());
     }
@@ -69,5 +69,8 @@ public static class AssetSchemaQueryHandler
 
     internal static CharacteristicInfo ToInfo(CharacteristicDefinition d) => new(
         d.Id, d.Code, d.Name, (CharacteristicKind)(int)d.Type, d.DictionaryCode, d.Unit, d.Hint, d.IsSensitive, d.IsArchived,
-        d.Rules.MinLength, d.Rules.MaxLength, d.Rules.Pattern, d.Rules.Min, d.Rules.Max, d.Rules.Scale);
+        d.Rules.MinLength, d.Rules.MaxLength, d.Rules.Pattern, d.Rules.Min, d.Rules.Max, d.Rules.Scale, d.Rules.Unique);
+
+    private static SchemaFieldInfo Field(SchemaItem i, IReadOnlyDictionary<long, CharacteristicDefinition> definitions) => new(
+        ToInfo(definitions[i.CharacteristicId]), i.Order, i.Required, i.Group, i.Inherited, i.VisibleWhen, i.RequiredWhen, i.Formula, i.DependsOn);
 }

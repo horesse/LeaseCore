@@ -2,7 +2,7 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { post } from "@/api/client";
-import type { EligibilityRule, SandboxResult, Variable } from "@/api/types";
+import type { EligibilityRule, LookupTable, SandboxResult, Variable } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { DateInput } from "@/components/common/date-input";
 import { EmptyState } from "@/components/common/empty-state";
+import { FormulaInputs } from "@/components/common/formula-trace";
 import { NumberInput } from "@/components/common/number-input";
 import { cn } from "@/lib/utils";
 import { useDebounced } from "@/lib/use-debounced";
@@ -76,6 +77,7 @@ export function RulesTab({ version, value, onChange, readOnly, problems }: Edito
                     problems={problems}
                     variables={variables.data?.variables ?? []}
                     functions={variables.data?.functions ?? []}
+                    tables={variables.data?.tables ?? []}
                     onChange={(r) => setRules(rules.map((x, i) => (i === selected ? r : x)))}
                     onRemove={() => {
                         setRules(rules.filter((_, i) => i !== selected));
@@ -98,6 +100,7 @@ function RuleEditor({
     problems,
     variables,
     functions,
+    tables,
     onChange,
     onRemove,
 }: {
@@ -107,6 +110,7 @@ function RuleEditor({
     problems: Record<string, string[]>;
     variables: Variable[];
     functions: string[];
+    tables: LookupTable[];
     onChange: (rule: EligibilityRule) => void;
     onRemove: () => void;
 }) {
@@ -156,6 +160,16 @@ function RuleEditor({
                     </span>
                 ))}
             </div>
+            {tables.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" aria-label="Таблицы НСИ">
+                    Таблицы НСИ:
+                    {tables.map((t) => (
+                        <span key={t.code} title={`${t.name}. Ключи: ${t.keys.join(", ") || "нет"}`} className="rounded border px-1.5 py-0.5 font-mono text-zinc-700">
+                            lookup('{t.code}', …)
+                        </span>
+                    ))}
+                </div>
+            )}
             {!readOnly && (
                 <div>
                     <Button variant="ghost" size="sm" className="text-destructive" onClick={onRemove}>
@@ -374,6 +388,12 @@ function Sandbox({ versionId, rule, variables }: { versionId: number; rule?: Eli
                         условие = {String(hasCondition ? (conditionValue ?? "—") : "нет")} · ограничение = {String(constraintValue ?? "—")}
                     </span>
                 )}
+                <FormulaInputs
+                    label="Коэффициенты из НСИ"
+                    inputs={[...(condition.data?.inputs ?? []), ...(constraint.data?.inputs ?? [])].filter(
+                        (i, n, all) => i.name.startsWith("lookup(") && all.findIndex((x) => x.name === i.name) === n,
+                    )}
+                />
             </div>
             <p className="text-xs text-muted-foreground">
                 Переменные характеристик берутся из сохранённой версии: после добавления вида имущества сохраните черновик. Версию нельзя опубликовать, пока хоть одна формула не проходит проверку.

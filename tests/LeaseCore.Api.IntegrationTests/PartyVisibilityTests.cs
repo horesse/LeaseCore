@@ -140,7 +140,7 @@ public sealed class PartyVisibilityTests(ApiFixture api)
             []);
     }
 
-    private static SavePartyRequest NewCompany(string unp) => new(
+    internal static SavePartyRequest NewCompany(string unp) => new(
         PartyKind.Organization,
         null,
         new OrganizationDto("Ромашка " + unp, "ООО", "Сидоров С. С."),

@@ -193,6 +193,10 @@ namespace LeaseCore.Catalog.Persistence.Migrations
                             b1.Property<int?>("Scale")
                                 .HasColumnType("integer")
                                 .HasColumnName("rules_scale");
+
+                            b1.Property<bool>("Unique")
+                                .HasColumnType("boolean")
+                                .HasColumnName("rules_unique");
                         });
 
                     b.HasKey("Id")

@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using FluentValidation;
+using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
@@ -6,8 +8,10 @@ using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Wolverine.EntityFrameworkCore;
 
 namespace LeaseCore.Parties.Endpoints;
 
@@ -17,6 +21,17 @@ public sealed record OrgUnitDto(long Id, long? ParentId, string Code, string Nam
 }
 
 public sealed record CreateOrgUnitRequest(long? ParentId, string Code, string Name, DateOnly ValidFrom);
+
+/// <summary>ORG-11: the new parent of the unit.</summary>
+public sealed record MoveOrgUnitRequest(long ParentId);
+
+/// <summary>ORG-11: a move and its background job; <see cref="CompletedAt"/> is null while the records are moving.</summary>
+public sealed record UnitMoveDto(
+    long Id, long UnitId, string UnitName, string FromPath, string ToPath, string? RequestedByName, DateTimeOffset RequestedAt, DateTimeOffset? CompletedAt,
+    int? Records)
+{
+    internal static UnitMoveDto From(UnitMove m) => new(m.Id, m.UnitId, m.UnitName, m.FromPath, m.ToPath, m.RequestedByName, m.RequestedAt, m.CompletedAt, m.Records);
+}
 
 public sealed class CreateOrgUnitRequestValidator : AbstractValidator<CreateOrgUnitRequest>
 {
@@ -67,5 +82,44 @@ internal static class OrgUnitEndpoints
             })
             .Validate<CreateOrgUnitRequest>()
             .RequireAuthorization(Policies.ReferenceAdmin);
+
+        // ORG-11: the tree moves in this request; the records of every module follow in a background job (UnitMoved).
+        group.MapPost("/{id:long}/move", async Task<Results<Accepted<UnitMoveDto>, NotFound>> (
+                long id, MoveOrgUnitRequest request, IDbContextOutbox<PartiesDbContext> outbox, ClaimsPrincipal user, TimeProvider clock, CancellationToken ct) =>
+            {
+                var db = outbox.DbContext;
+                var unit = await db.OrgUnits.FindAsync([id], ct);
+                if (unit is null)
+                {
+                    return TypedResults.NotFound();
+                }
+
+                var parent = await db.OrgUnits.FindAsync([request.ParentId], ct) ?? throw new NotFoundException($"Подразделение {request.ParentId} не найдено.");
+                if (await db.UnitMoves.AnyAsync(m => m.CompletedAt == null, ct))
+                {
+                    throw new ConflictException("Идёт пересчёт путей после предыдущего переноса: дождитесь его окончания.");
+                }
+
+                var from = unit.Path.ToString();
+                var now = clock.GetUtcNow();
+                unit.MoveUnder(parent, DateOnly.FromDateTime(clock.GetLocalNow().Date));
+                var to = unit.Path.ToString();
+                var below = await db.OrgUnits.Where(u => u.Id != unit.Id && u.Path.IsDescendantOf(new LTree(from))).ToListAsync(ct);
+                foreach (var child in below)
+                {
+                    child.Rebase(from, to);
+                }
+
+                var move = UnitMove.Start(unit, from, user.FindFirst("sub")?.Value, user.FindFirst("name")?.Value ?? user.Identity?.Name, now);
+                db.UnitMoves.Add(move);
+                await outbox.PublishAsync(new UnitMoved(from, to));
+                await outbox.SaveChangesAndFlushMessagesAsync(ct);
+                return TypedResults.Accepted($"/api/org-units/moves/{move.Id}", UnitMoveDto.From(move));
+            })
+            .RequireAuthorization(Policies.ReferenceAdmin);
+
+        group.MapGet("/moves", async (PartiesDbContext db, CancellationToken ct) =>
+                (await db.UnitMoves.AsNoTracking().OrderByDescending(m => m.Id).Take(10).ToListAsync(ct)).Select(UnitMoveDto.From))
+            .RequireAuthorization(Policies.Staff);
     }
 }

@@ -9,4 +9,17 @@ public sealed record GetActiveDictionaryEntries(string DictionaryCode, DateOnly 
 /// <param name="DictionaryExists">False when no dictionary has <see cref="GetActiveDictionaryEntries.DictionaryCode"/>.</param>
 public sealed record ActiveDictionaryEntries(bool DictionaryExists, IReadOnlyList<DictionaryEntryRef> Entries);
 
-public sealed record DictionaryEntryRef(string Code, string Name);
+/// <param name="ParentCode">The parent entry's code in a hierarchical dictionary (CHR-6 марка → модель).</param>
+public sealed record DictionaryEntryRef(string Code, string Name, string? ParentCode = null);
+
+/// <summary>
+/// Query (Wolverine mediator), FRM-10: dictionaries as tables of coefficients for <c>lookup('code', key)</c>. Each
+/// table holds the entries valid on <paramref name="Date"/> that have a coefficient, by entry code. With
+/// <paramref name="Codes"/> the named dictionaries are returned (a missing one is left out); without it, every
+/// dictionary that has a coefficient on some entry.
+/// </summary>
+public sealed record GetLookupTables(IReadOnlyList<string>? Codes, DateOnly Date);
+
+public sealed record LookupTables(IReadOnlyList<LookupTableRef> Tables);
+
+public sealed record LookupTableRef(string Code, string Name, IReadOnlyDictionary<string, decimal> Rows);

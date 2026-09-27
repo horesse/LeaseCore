@@ -1,10 +1,12 @@
 using LeaseCore.Contracts.Contracts;
+using LeaseCore.Reference.Contracts;
+using Wolverine;
 
 namespace LeaseCore.Contracts.Schedules;
 
-/// <summary>Wolverine handler of the schedule query: no I/O, the calculation is <see cref="ScheduleCalculator"/>.</summary>
+/// <summary>Wolverine handler of the schedule query: the calendar comes from Reference, the calculation is <see cref="ScheduleCalculator"/>.</summary>
 public static class ScheduleHandler
 {
-    /// <summary>SCH-5: until the production calendar (REF-5) exists, only weekends are days off.</summary>
-    public static PaymentSchedule Handle(CalculateSchedule query) => ScheduleCalculator.Calculate(query, WorkingCalendar.Weekends);
+    public static async Task<PaymentSchedule> Handle(CalculateSchedule query, IMessageBus bus, CancellationToken ct) =>
+        ScheduleCalculator.Calculate(query, await WorkingCalendar.LoadAsync(bus, query.StartDate, query.TermMonths, ct));
 }

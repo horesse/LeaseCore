@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.SharedKernel.Errors;
 using Microsoft.EntityFrameworkCore;
 
@@ -53,6 +54,40 @@ public sealed partial class OrgUnit
     public bool IsActiveOn(DateOnly date) => ValidFrom <= date && (ValidTo is null || date < ValidTo);
 
     public void Rename(string name) => Name = ValidateName(name);
+
+    /// <summary>
+    /// ORG-11: moves the unit under <paramref name="parent"/>; its path changes, and the caller moves the paths of
+    /// the units below it with <see cref="Rebase"/>. A unit cannot go under itself or its own subtree.
+    /// </summary>
+    public void MoveUnder(OrgUnit parent, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(parent);
+        if (ParentId is null)
+        {
+            throw new DomainException("Головную организацию перенести нельзя.");
+        }
+
+        if (parent.Id == Id || parent.Path.ToString().StartsWith($"{Path}.", StringComparison.Ordinal))
+        {
+            throw new DomainException($"Подразделение «{Name}» нельзя перенести в само себя или в дочернее.");
+        }
+
+        if (parent.Id == ParentId)
+        {
+            throw new DomainException($"Подразделение «{Name}» уже входит в «{parent.Name}».");
+        }
+
+        if (!parent.IsActiveOn(today))
+        {
+            throw new DomainException($"Подразделение «{parent.Name}» не действует на {today:dd.MM.yyyy}.");
+        }
+
+        ParentId = parent.Id;
+        Path = new LTree($"{parent.Path}.{Code}");
+    }
+
+    /// <summary>ORG-11: a unit below a moved one follows it.</summary>
+    internal void Rebase(string from, string to) => Path = new LTree(UnitPaths.Rebase(Path.ToString(), from, to));
 
     public void Close(DateOnly validTo)
     {

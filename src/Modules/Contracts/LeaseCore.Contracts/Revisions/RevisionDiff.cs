@@ -58,6 +58,11 @@ public static class RevisionDiff
             FieldGroup.Terms,
             "Сезонные коэффициенты",
             terms.ScheduleType == ScheduleType.Seasonal && terms.SeasonalCoefficients is { } coefficients ? string.Join("; ", coefficients.Select(Number)) : null));
+        fields.Add(new(
+            "terms.manualPrincipal",
+            FieldGroup.Terms,
+            "Индивидуальный график, возмещение",
+            terms.ManualPrincipal is { Count: > 0 } manual ? string.Join("; ", manual.Select(m => $"№ {m.Number}: {Number(m.Principal)}")) : null));
 
         foreach (var item in snapshot.Items)
         {

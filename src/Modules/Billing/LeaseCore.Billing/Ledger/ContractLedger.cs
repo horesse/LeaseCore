@@ -42,14 +42,15 @@ public sealed class ContractLedger(IMessageBus bus, ILogger<ContractLedger> logg
 
         var charges = await db.Charges.Where(c => c.AccountId == account.Id).ToListAsync(ct);
         var allocations = await db.Allocations.Where(a => a.AccountId == account.Id).OrderBy(a => a.Id).ToListAsync(ct);
-        var live = payments.Where(p => !p.IsReversed && p.ContractAmount is not null).ToList();
+        // PAY-10: a refund takes its part of the payment out of the ledger.
+        var live = payments.Where(p => !p.IsReversed && p.NetContractAmount > 0).ToList();
 
         var result = AllocationEngine.Run(
             new LedgerTerms(account.PenaltyRatePerDay, account.Strategy),
             charges.Where(c => c.Kind != ChargeKind.Penalty && c.CancelledAt is null)
                 .Select(c => new LedgerCharge(c.Id, c.Kind, c.Number, c.DueDate, c.Amount))
                 .ToList(),
-            live.Select(p => new LedgerPayment(p.Id, p.ValueDate, p.ContractAmount!.Value, p.Amount, p.TargetChargeId)).ToList(),
+            live.Select(p => new LedgerPayment(p.Id, p.ValueDate, p.NetContractAmount!.Value, NetAmount(p), p.TargetChargeId)).ToList(),
             through);
 
         var chargeById = charges.ToDictionary(c => c.Id);
@@ -109,7 +110,7 @@ public sealed class ContractLedger(IMessageBus bus, ILogger<ContractLedger> logg
             .Select(c => (Key: ChargeKey.Stored(c.Id), c.DueDate, c.Amount))
             .ToList();
         var overdue = liveCharges.Where(c => c.DueDate < through && outstanding.GetValueOrDefault(c.Key, c.Amount) > 0).ToList();
-        var advance = live.Where(p => p.ValueDate <= through).Sum(p => p.ContractAmount!.Value) - result.Allocations.Sum(a => a.Amount);
+        var advance = live.Where(p => p.ValueDate <= through).Sum(p => p.NetContractAmount!.Value) - result.Allocations.Sum(a => a.Amount);
         var summaryChanged = account.Summarize(
             through,
             overdue.Sum(c => outstanding.GetValueOrDefault(c.Key, c.Amount)),
@@ -251,6 +252,10 @@ public sealed class ContractLedger(IMessageBus bus, ILogger<ContractLedger> logg
 
         return (outstanding, left.Where(l => l.Value > 0).Select(l => l.Key.Payment).ToHashSet());
     }
+
+    /// <summary>The payment in its own currency less the refunded share.</summary>
+    private static decimal NetAmount(Payment p) =>
+        p.Refunded == 0 ? p.Amount : p.Amount - Math.Round(p.Amount * p.Refunded / p.ContractAmount!.Value, 2, MidpointRounding.AwayFromZero);
 
     private static DateOnly? Min(DateOnly? a, DateOnly? b) => a is null ? b : b is null ? a : a < b ? a : b;
 }

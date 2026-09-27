@@ -5,6 +5,7 @@ using LeaseCore.Billing.Domain;
 using LeaseCore.Billing.Ledger;
 using LeaseCore.Billing.Payments;
 using LeaseCore.Billing.Persistence;
+using LeaseCore.Documents;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Reference.Contracts;
 using LeaseCore.SharedKernel.Errors;
@@ -48,6 +49,107 @@ internal static class BillingEndpoints
         ["contract"] = "contract",
     };
 
+    private static readonly Dictionary<PaymentState, string> StateLabels = new()
+    {
+        [PaymentState.Unmatched] = "Ожидает",
+        [PaymentState.AwaitingRate] = "Нет курса",
+        [PaymentState.Allocated] = "Разнесён",
+        [PaymentState.Partial] = "Частично",
+        [PaymentState.Advance] = "С авансом",
+        [PaymentState.Reversed] = "Сторнирован",
+        [PaymentState.Split] = "Разделён",
+    };
+
+    private static readonly Dictionary<PaymentMatch, string> MatchLabels = new()
+    {
+        [PaymentMatch.ContractNumber] = "по номеру в назначении",
+        [PaymentMatch.PayerUnp] = "по УНП плательщика",
+        [PaymentMatch.Manual] = "вручную",
+    };
+
+    private static readonly XlsxExport<PaymentRow> PaymentExport = new XlsxExport<PaymentRow>()
+        .Column("Дата", p => p.ValueDate, XlsxFormat.Date, 12)
+        .Column("Плательщик", p => p.PayerName, width: 36)
+        .Column("УНП", p => p.PayerUnp, width: 12)
+        .Column("Назначение", p => p.Purpose, width: 48)
+        .Column("Сумма", p => p.Amount, XlsxFormat.Money, 14)
+        .Column("Валюта", p => p.Currency, width: 8)
+        .Column("Договор", p => p.ContractNumber, width: 20)
+        .Column("Сумма по договору", p => p.ContractAmount, XlsxFormat.Money, 16)
+        .Column("Валюта договора", p => p.ContractCurrency, width: 10)
+        .Column("Разнесено", p => p.Allocated, XlsxFormat.Money, 14)
+        .Column("Состояние", p => p.State, s => StateLabels[s], width: 14)
+        .Column("Привязан", p => p.MatchedBy, m => m is { } match ? MatchLabels[match] : null, width: 22)
+        .Column("Внесён", p => p.CreatedAt, XlsxFormat.DateTime, 17)
+        .Column("Кем", p => p.CreatedByName, width: 24);
+
+    /// <summary>SRC-1: the register's filters, shared by the page and the export.</summary>
+    private static IQueryable<Payment> Filter(
+        IQueryable<Payment> query, PaymentState? state, bool? unmatched, DateOnly? from, DateOnly? to, string? currency, string? q, long? contractId)
+    {
+        if (unmatched == true)
+        {
+            query = query.Where(p => p.State == PaymentState.Unmatched);
+        }
+
+        if (state is not null)
+        {
+            query = query.Where(p => p.State == state);
+        }
+
+        if (from is not null)
+        {
+            query = query.Where(p => p.ValueDate >= from);
+        }
+
+        if (to is not null)
+        {
+            query = query.Where(p => p.ValueDate <= to);
+        }
+
+        if (!string.IsNullOrWhiteSpace(currency))
+        {
+            var code = currency.Trim().ToUpperInvariant();
+            query = query.Where(p => p.Currency == code);
+        }
+
+        if (contractId is not null)
+        {
+            query = query.Where(p => p.ContractId == contractId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var pattern = $"%{q.Trim()}%";
+            query = query.Where(p => EF.Functions.ILike(p.PayerName, pattern) || EF.Functions.ILike(p.Purpose, pattern)
+                || (p.PayerUnp != null && EF.Functions.ILike(p.PayerUnp, pattern)) || (p.ContractNumber != null && EF.Functions.ILike(p.ContractNumber, pattern)));
+        }
+
+        return query;
+    }
+
+    private static IOrderedQueryable<Payment> Order(IQueryable<Payment> query, string? sort, bool? desc)
+    {
+        var descending = desc ?? true;
+        var key = string.IsNullOrWhiteSpace(sort) ? "date" : Sorts.GetValueOrDefault(sort) ?? throw new DomainException($"По полю «{sort}» реестр не сортируется.");
+        var ordered = (key, descending) switch
+        {
+            ("amount", true) => query.OrderByDescending(p => p.Amount),
+            ("amount", false) => query.OrderBy(p => p.Amount),
+            ("payer", true) => query.OrderByDescending(p => p.PayerName),
+            ("payer", false) => query.OrderBy(p => p.PayerName),
+            ("contract", true) => query.OrderByDescending(p => p.ContractNumber),
+            ("contract", false) => query.OrderBy(p => p.ContractNumber),
+            (_, true) => query.OrderByDescending(p => p.ValueDate),
+            _ => query.OrderBy(p => p.ValueDate),
+        };
+        return ordered.ThenByDescending(p => p.Id);
+    }
+
+    private static IQueryable<PaymentRow> ToRows(IQueryable<Payment> query) => query.Select(p => new PaymentRow(
+        p.Id, p.ValueDate, p.PayerName, p.PayerUnp, p.Purpose, p.Amount, p.Currency, p.ContractId, p.ContractNumber, p.MatchedBy, p.State,
+        p.ContractAmount, p.ContractCurrency, p.Allocated, p.Source, p.StatementFile, p.CreatedAt, p.CreatedByName));
+
     public static void Map(IEndpointRouteBuilder app)
     {
         var payments = app.MapGroup("/api/payments").WithTags("Payments");
@@ -58,69 +160,23 @@ internal static class BillingEndpoints
             {
                 var size = Math.Clamp(pageSize ?? 50, 1, 200);
                 var current = Math.Max(page ?? 1, 1);
-                var query = db.Payments.AsNoTracking();
-                if (unmatched == true)
-                {
-                    query = query.Where(p => p.State == PaymentState.Unmatched);
-                }
-
-                if (state is not null)
-                {
-                    query = query.Where(p => p.State == state);
-                }
-
-                if (from is not null)
-                {
-                    query = query.Where(p => p.ValueDate >= from);
-                }
-
-                if (to is not null)
-                {
-                    query = query.Where(p => p.ValueDate <= to);
-                }
-
-                if (!string.IsNullOrWhiteSpace(currency))
-                {
-                    var code = currency.Trim().ToUpperInvariant();
-                    query = query.Where(p => p.Currency == code);
-                }
-
-                if (contractId is not null)
-                {
-                    query = query.Where(p => p.ContractId == contractId);
-                }
-
-                if (!string.IsNullOrWhiteSpace(q))
-                {
-                    var pattern = $"%{q.Trim()}%";
-                    query = query.Where(p => EF.Functions.ILike(p.PayerName, pattern) || EF.Functions.ILike(p.Purpose, pattern)
-                        || (p.PayerUnp != null && EF.Functions.ILike(p.PayerUnp, pattern)) || (p.ContractNumber != null && EF.Functions.ILike(p.ContractNumber, pattern)));
-                }
-
-                var descending = desc ?? true;
-                var key = string.IsNullOrWhiteSpace(sort) ? "date" : Sorts.GetValueOrDefault(sort) ?? throw new DomainException($"По полю «{sort}» реестр не сортируется.");
-                var ordered = (key, descending) switch
-                {
-                    ("amount", true) => query.OrderByDescending(p => p.Amount),
-                    ("amount", false) => query.OrderBy(p => p.Amount),
-                    ("payer", true) => query.OrderByDescending(p => p.PayerName),
-                    ("payer", false) => query.OrderBy(p => p.PayerName),
-                    ("contract", true) => query.OrderByDescending(p => p.ContractNumber),
-                    ("contract", false) => query.OrderBy(p => p.ContractNumber),
-                    (_, true) => query.OrderByDescending(p => p.ValueDate),
-                    _ => query.OrderBy(p => p.ValueDate),
-                };
-
+                var query = Filter(db.Payments.AsNoTracking(), state, unmatched, from, to, currency, q, contractId);
+                var ordered = Order(query, sort, desc);
                 var total = await query.CountAsync(ct);
                 var queue = await db.Payments.CountAsync(p => p.State == PaymentState.Unmatched, ct);
-                var items = await ordered.ThenByDescending(p => p.Id)
-                    .Skip((current - 1) * size)
-                    .Take(size)
-                    .Select(p => new PaymentRow(
-                        p.Id, p.ValueDate, p.PayerName, p.PayerUnp, p.Purpose, p.Amount, p.Currency, p.ContractId, p.ContractNumber, p.MatchedBy, p.State,
-                        p.ContractAmount, p.ContractCurrency, p.Allocated, p.Source, p.StatementFile, p.CreatedAt, p.CreatedByName))
-                    .ToListAsync(ct);
+                var items = await ToRows(ordered.Skip((current - 1) * size).Take(size)).ToListAsync(ct);
                 return new PaymentPage(items, total, current, size, queue);
+            })
+            .RequireAuthorization(Policies.Staff);
+
+        // SRC-4: the register with the same filters and order, as xlsx.
+        payments.MapGet("/export", async (
+                BillingDbContext db, PaymentState? state, bool? unmatched, DateOnly? from, DateOnly? to, string? currency, string? q, long? contractId, string? sort,
+                bool? desc, HttpContext http, TimeProvider clock, CancellationToken ct) =>
+            {
+                var query = Order(Filter(db.Payments.AsNoTracking(), state, unmatched, from, to, currency, q, contractId), sort, desc);
+                var rows = await ToRows(query.Take(XlsxExport<PaymentRow>.MaxRows)).ToListAsync(ct);
+                return PaymentExport.File(http, "Платежи", rows, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
             })
             .RequireAuthorization(Policies.Staff);
 
@@ -175,6 +231,11 @@ internal static class BillingEndpoints
                 Row(await intake.AssignAsync(id, request.ContractId, request.TargetChargeId, ct)))
             .RequireAuthorization(Policies.Accountant);
 
+        // PAY-10: one payment between several contracts of one client.
+        payments.MapPost("/{id:long}/split", async (long id, SplitPaymentRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct) =>
+                (await intake.SplitAsync(id, request.Parts ?? [], Author(user), ct)).Select(Row).ToList())
+            .RequireAuthorization(Policies.Accountant);
+
         payments.MapPost("/{id:long}/reverse", async (long id, ReversePaymentRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct) =>
                 Row(await intake.ReverseAsync(id, request.Reason, Author(user), ct)))
             .RequireAuthorization(Policies.Accountant);
@@ -197,6 +258,14 @@ internal static class BillingEndpoints
                     .ToListAsync(ct);
             })
             .RequireAuthorization(Policies.Staff);
+
+        // PAY-10: an overpayment returned to the client from the account's advance.
+        billing.MapPost("/contracts/{contractId:long}/refunds", async (long contractId, RefundRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var refund = await intake.RefundAsync(contractId, request.Amount, request.Reason ?? "", Author(user), ct);
+                return TypedResults.Ok(ToView(refund));
+            })
+            .RequireAuthorization(Policies.Accountant);
 
         // PAY-8: the account of a contract on a date; 404 when the contract is not visible or has no account yet.
         // PAY-6, E6: with «known», the account on the date as the ledger stood at the end of that day: the rows recorded
@@ -221,6 +290,8 @@ internal static class BillingEndpoints
             })
             .RequireAuthorization(Policies.Staff);
     }
+
+    internal static RefundView ToView(Refund r) => new(r.Id, r.Date, r.Amount, r.BynAmount, r.Reason, r.CreatedAt, r.CreatedByName);
 
     private static PaymentRow Row(Payment p) => new(
         p.Id, p.ValueDate, p.PayerName, p.PayerUnp, p.Purpose, p.Amount, p.Currency, p.ContractId, p.ContractNumber, p.MatchedBy, p.State, p.ContractAmount,
@@ -261,12 +332,16 @@ internal static class AccountViews
             .Where(r => r.CreatedAt < cutoff)
             .ToList();
         var live = payments.Where(p => !p.Reversed && p.Payment.ContractAmount is not null).Select(p => p.Payment).ToList();
+        var refunds = (await db.Refunds.AsNoTracking().Where(r => r.AccountId == account.Id).OrderBy(r => r.Id).ToListAsync(ct)).Where(r => r.CreatedAt < cutoff).ToList();
 
+        // PAY-10: a refund is money going back: it counts against what was paid from its date.
         var balance = BalanceCalculator.On(
             date,
             charges.Select(c => new BalanceCharge(c.Id, c.Kind, c.DueDate, c.Amount)).ToList(),
             allocations.Select(a => new BalanceAllocation(a.Date, a.ChargeId, a.Amount)).ToList(),
-            live.Select(p => new BalancePayment(p.ValueDate, p.ContractAmount!.Value, p.BynAmount ?? 0)).ToList());
+            live.Select(p => new BalancePayment(p.ValueDate, p.ContractAmount!.Value, p.BynAmount ?? 0))
+                .Concat(refunds.Select(r => new BalancePayment(r.Date, -r.Amount, -r.BynAmount)))
+                .ToList());
 
         ExchangeRateDto? rate = null;
         try
@@ -285,6 +360,27 @@ internal static class AccountViews
         var reversed = allocations.Where(a => a.Reverses is not null).Select(a => a.Reverses!.Value).ToHashSet();
         var standing = allocations.Where(a => a.Reverses is null && !reversed.Contains(a.Id)).ToLookup(a => a.PaymentId);
         var reversals = allocations.Where(a => a.Reverses is not null).ToLookup(a => a.PaymentId);
+        // PAY-9: the rate of the charge date against the payment date, for what was paid after it fell due.
+        var fxAllocations = payments.Where(x => !x.Reversed)
+            .SelectMany(x => standing[x.Payment.Id].Where(a => chargeById.ContainsKey(a.ChargeId)).Select(a =>
+                new FxAllocation(a.Id, a.PaymentId, a.ChargeId, chargeById[a.ChargeId].Kind, chargeById[a.ChargeId].Number, chargeById[a.ChargeId].DueDate, x.Payment.ValueDate, a.Amount)))
+            .ToList();
+        var fxRates = new Dictionary<DateOnly, decimal?>();
+        if (!string.Equals(account.Currency, "BYN", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var day in FxDifferences.Dates(fxAllocations))
+            {
+                try
+                {
+                    fxRates[day] = (await bus.InvokeAsync<ExchangeRateDto>(new GetExchangeRate(account.Currency, day), ct)).PerUnit;
+                }
+                catch (NotFoundException)
+                {
+                    fxRates[day] = null;
+                }
+            }
+        }
+
         var revisionAt = replays.Where(r => r.Cause == ReplayCause.Revision).GroupBy(r => r.CreatedAt).ToDictionary(g => g.Key, g => g.First().RevisionNumber);
 
         return new AccountView(
@@ -313,13 +409,15 @@ internal static class AccountViews
                     var (state, allocated) = knownBefore is null ? (p.State, p.Allocated) : StateThen(p, x.Reversed, lines, onDate);
                     return new PaymentView(
                         p.Id, p.ValueDate, p.Amount, p.Currency, p.PayerName, p.Purpose, p.MatchedBy, state, p.ContractAmount, p.PaymentRate, p.ContractRate, p.Rate,
-                        p.RateDate, p.BynAmount, allocated, x.Reversed || p.ContractAmount is null ? 0 : p.ContractAmount.Value - allocated,
+                        p.RateDate, p.BynAmount, allocated, x.Reversed || p.NetContractAmount is null ? 0 : p.NetContractAmount.Value - allocated,
                         x.Reversed ? p.ReversedAt : null, x.Reversed ? p.ReversedByName : null, x.Reversed ? p.ReversalReason : null,
                         lines.Select(a => new AllocationView(
                                 a.Id, a.Date, a.ChargeId, chargeById[a.ChargeId].Kind, chargeById[a.ChargeId].Number, chargeById[a.ChargeId].DueDate, a.Amount,
                                 a.PaymentAmount, a.FromAdvance))
                             .ToList(),
-                        reversals[p.Id].Count());
+                        reversals[p.Id].Count(),
+                        p.Refunded,
+                        p.Source);
                 })
                 .ToList(),
             stored
@@ -328,7 +426,9 @@ internal static class AccountViews
                 .Select(c => new AnnulledChargeView(
                     c.Id, c.Kind, c.Number, c.DueDate, c.Amount, c.CancelledAt!.Value, revisionAt.GetValueOrDefault(c.CancelledAt!.Value)))
                 .ToList(),
-            replays.Select(ReplayView.Of).ToList());
+            replays.Select(ReplayView.Of).ToList(),
+            FxDifferences.Compute(account.Currency, fxAllocations, d => fxRates.GetValueOrDefault(d)),
+            refunds.Select(BillingEndpoints.ToView).ToList());
     }
 
     /// <summary>What the register said of a payment before <c>knownBefore</c>: from the allocations recorded by then.</summary>
@@ -339,7 +439,7 @@ internal static class AccountViews
             return (PaymentState.Reversed, payment.Allocated);
         }
 
-        if (payment.ContractAmount is not { } total)
+        if (payment.NetContractAmount is not { } total)
         {
             return (payment.State, 0);
         }

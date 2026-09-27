@@ -20,6 +20,9 @@ public sealed record StatementImport(string FileName, int Imported, int Duplicat
 
 /// <summary>PAY-2: a payment entered by hand, for a contract or to be matched like a statement line.</summary>
 /// <param name="TargetChargeId">PAY-4 «по назначению»: the charge the payer named.</param>
+/// <summary>PAY-10: a part of a split payment, in the payment currency.</summary>
+public sealed record SplitPart(long ContractId, decimal Amount);
+
 public sealed record ManualPayment(
     long? ContractId, DateOnly ValueDate, decimal Amount, string Currency, string PayerName, string? PayerUnp, string? Purpose, long? TargetChargeId);
 
@@ -132,6 +135,88 @@ public sealed partial class PaymentIntake(IDbContextOutbox<BillingDbContext> out
     }
 
     /// <summary>PAY-2: by a contract number in the purpose, else by the payer's UNP; <c>null</c> when none or several fit.</summary>
+    /// <summary>PAY-10: one payment of a client between several of its contracts; each part is allocated on its own account.</summary>
+    public async Task<IReadOnlyList<Payment>> SplitAsync(long paymentId, IReadOnlyList<SplitPart> parts, Actor actor, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(parts);
+        var db = outbox.DbContext;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var payment = await db.Payments.SingleOrDefaultAsync(p => p.Id == paymentId, ct) ?? throw new NotFoundException($"Платёж {paymentId} не найден.");
+        var accounts = new List<(Account Account, decimal Amount)>();
+        foreach (var part in parts)
+        {
+            accounts.Add((await VisibleAccountAsync(db, part.ContractId, ct), part.Amount));
+        }
+
+        if (accounts.FirstOrDefault(a => payment.ValueDate < a.Account.OpenedOn) is { Account: { } early })
+        {
+            throw new DomainException($"Платёж от {payment.ValueDate:dd.MM.yyyy} раньше договора {early.ContractNumber} от {early.OpenedOn:dd.MM.yyyy}.");
+        }
+
+        var split = payment.Split(accounts, actor.Subject, actor.Name, clock.GetUtcNow());
+        db.Payments.AddRange(split);
+        await SaveAsync(accounts.Select(a => a.Account), Today(), clock.GetUtcNow(), new ReplayReason(ReplayCause.Payment, PaymentId: payment.Id), ct);
+        return split;
+    }
+
+    /// <summary>
+    /// PAY-10: returns an overpayment to the client today. It is taken from the advance on the account, from the latest
+    /// payments first, so the money that came earlier keeps paying the charges.
+    /// </summary>
+    public async Task<Refund> RefundAsync(long contractId, decimal amount, string reason, Actor actor, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new DomainValidationException("Возврат не оформлен.", new Dictionary<string, string[]> { ["reason"] = ["Укажите основание возврата."] });
+        }
+
+        if (amount <= 0 || amount != decimal.Round(amount, 2))
+        {
+            throw new DomainValidationException("Возврат не оформлен.", new Dictionary<string, string[]> { ["amount"] = ["Сумма больше нуля, с точностью до копейки."] });
+        }
+
+        var db = outbox.DbContext;
+        var today = Today();
+        var now = clock.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var account = await VisibleAccountAsync(db, contractId, ct);
+        await ledger.ReconcileAsync(db, account, today, now, new ReplayReason(ReplayCause.Payment), ct);
+        if (amount > account.Advance)
+        {
+            throw new DomainValidationException(
+                "Возврат не оформлен.",
+                new Dictionary<string, string[]> { ["amount"] = [$"На счёте переплата {account.Advance:#,0.00} {account.Currency}: вернуть можно не больше."] });
+        }
+
+        var payments = await db.Payments.IgnoreQueryFilters()
+            .Where(p => p.AccountId == account.Id && p.ReversedAt == null && p.ContractAmount != null && p.ValueDate <= today)
+            .OrderByDescending(p => p.ValueDate).ThenByDescending(p => p.Id)
+            .ToListAsync(ct);
+        var left = amount;
+        var byn = 0m;
+        foreach (var payment in payments.Where(p => p.Unallocated > 0))
+        {
+            var part = Math.Min(left, payment.Unallocated);
+            payment.Refund(part);
+            byn += Math.Round(payment.BynAmount!.Value * part / payment.ContractAmount!.Value, 2, MidpointRounding.AwayFromZero);
+            left -= part;
+            if (left == 0)
+            {
+                break;
+            }
+        }
+
+        if (left > 0)
+        {
+            throw new ConflictException("Переплата изменилась, пока оформлялся возврат. Обновите страницу.");
+        }
+
+        var refund = Refund.Create(account.Id, today, amount, byn, reason, actor.Subject, actor.Name, now);
+        db.Refunds.Add(refund);
+        await SaveAsync([account], today, now, new ReplayReason(ReplayCause.Payment), ct);
+        return refund;
+    }
+
     private static async Task<(Account Account, PaymentMatch How)?> MatchAsync(BillingDbContext db, Payment payment, CancellationToken ct)
     {
         var tokens = ContractNumberLike().Matches(payment.Purpose).Select(m => m.Value.ToUpperInvariant()).Distinct().ToList();
@@ -197,8 +282,13 @@ public sealed partial class PaymentIntake(IDbContextOutbox<BillingDbContext> out
         await db.SaveChangesAsync(ct);
         foreach (var account in accounts)
         {
+            var overdueSince = account.OverdueSince;
             await ledger.ReconcileAsync(db, account, today, now, reason, ct);
             await outbox.PublishAsync(new AccountChanged(account.ContractId));
+            if (OverdueNotice.For(account, overdueSince, now) is { } notice)
+            {
+                await outbox.PublishAsync(notice);
+            }
         }
 
         await outbox.SaveChangesAndFlushMessagesAsync(ct);

@@ -21,12 +21,14 @@ import { NumberInput } from "@/components/common/number-input";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { Pagination } from "@/components/common/pagination";
 import { SortHead } from "@/components/common/sort-head";
+import { ExportButton } from "@/components/common/export-button";
 import { EMPTY, formatDate, formatMoney, today } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Roles, useSession } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 import { useEntries } from "@/features/reference/api";
 import {
+    exportPayments,
     matchLabels,
     paymentStateLabels,
     useAccountLookup,
@@ -47,6 +49,7 @@ const stateTones: Record<PaymentState, string> = {
     Partial: "bg-orange-100 text-orange-800",
     Advance: "bg-indigo-100 text-indigo-800",
     Reversed: "border text-muted-foreground line-through",
+    Split: "border text-zinc-600",
 };
 
 export function PaymentStateBadge({ state }: { state: PaymentState }) {
@@ -104,6 +107,7 @@ export function PaymentsPage() {
     const { importStatement } = usePaymentMutations();
     const [entering, setEntering] = React.useState(false);
     const [binding, setBinding] = React.useState<PaymentRow | null>(null);
+    const [splitting, setSplitting] = React.useState<PaymentRow | null>(null);
     const [imported, setImported] = React.useState<StatementImport | null>(null);
     const file = React.useRef<HTMLInputElement>(null);
     const setSearch = (patch: Partial<PaymentsSearch>) =>
@@ -125,6 +129,7 @@ export function PaymentsPage() {
         <>
             <Breadcrumbs items={[{ label: "Работа" }, { label: "Платежи" }]} />
             <PageTitle title="Платежи">
+                <ExportButton onExport={() => exportPayments(search)} />
                 {accountant && (
                     <>
                         <Button variant="outline" onClick={() => setEntering(true)}>
@@ -249,10 +254,15 @@ export function PaymentsPage() {
                                                   </Link>
                                                   {p.matchedBy && <div className="text-[11px] text-muted-foreground">{matchLabels[p.matchedBy]}</div>}
                                               </>
-                                          ) : accountant ? (
-                                              <Button variant="outline" size="sm" className="h-7 border-orange-300 bg-orange-50 px-2.5 text-xs text-orange-800 hover:bg-orange-100" onClick={() => setBinding(p)}>
-                                                  Привязать к договору
-                                              </Button>
+                                          ) : accountant && p.state === "Unmatched" ? (
+                                              <div className="flex items-center gap-1.5">
+                                                  <Button variant="outline" size="sm" className="h-7 border-orange-300 bg-orange-50 px-2.5 text-xs text-orange-800 hover:bg-orange-100" onClick={() => setBinding(p)}>
+                                                      Привязать к договору
+                                                  </Button>
+                                                  <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setSplitting(p)}>
+                                                      Разделить
+                                                  </Button>
+                                              </div>
                                           ) : (
                                               EMPTY
                                           )}
@@ -278,6 +288,7 @@ export function PaymentsPage() {
             </div>
             <ManualPaymentSheet open={entering} onOpenChange={setEntering} currencies={(currencies.data ?? []).map((c) => c.code)} />
             <BindDialog payment={binding} onClose={() => setBinding(null)} />
+            <SplitDialog payment={splitting} onClose={() => setSplitting(null)} />
         </>
     );
 }
@@ -470,5 +481,96 @@ function ManualPaymentSheet({ open, onOpenChange, currencies }: { open: boolean;
                 </form>
             </SheetContent>
         </Sheet>
+    );
+}
+
+/**
+ * PAY-10: one payment of a client between several of its contracts. The contracts of the payer's UNP are offered; the
+ * parts must add up to the payment, and each part is allocated on its own contract at once.
+ */
+function SplitDialog({ payment, onClose }: { payment: PaymentRow | null; onClose: () => void }) {
+    const { split } = usePaymentMutations();
+    const byUnp = useAccountLookup(payment?.payerUnp ?? "", !!payment?.payerUnp);
+    const [rows, setRows] = React.useState<{ account: AccountRef; amount: number | null }[]>([]);
+    const [adding, setAdding] = React.useState<AccountRef | null>(null);
+
+    React.useEffect(() => {
+        setRows([]);
+        split.reset();
+    }, [payment?.id]);
+    React.useEffect(() => {
+        if (payment && rows.length === 0 && byUnp.data) setRows(byUnp.data.map((account) => ({ account, amount: null })));
+    }, [byUnp.data, payment?.id]);
+    React.useEffect(() => {
+        if (adding && !rows.some((r) => r.account.contractId === adding.contractId)) setRows([...rows, { account: adding, amount: null }]);
+        setAdding(null);
+    }, [adding]);
+
+    const total = Math.round(rows.reduce((s, r) => s + (r.amount ?? 0), 0) * 100);
+    const gap = payment ? (Math.round(payment.amount * 100) - total) / 100 : 0;
+    const parts = rows.filter((r) => (r.amount ?? 0) > 0);
+
+    return (
+        <Dialog open={payment !== null} onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="max-w-xl">
+                <DialogHeader>
+                    <DialogTitle>Разделить платёж между договорами</DialogTitle>
+                    <DialogDescription>
+                        {payment && (
+                            <>
+                                {formatDate(payment.valueDate)} · {payment.payerName} · {formatMoney(payment.amount)} {payment.currency}
+                                <br />
+                                Части делятся только между договорами одного клиента и в сумме равны платежу.
+                            </>
+                        )}
+                    </DialogDescription>
+                </DialogHeader>
+                <ErrorBanner error={split.error} />
+                <div className="flex flex-col gap-2" data-testid="split-rows">
+                    {rows.map((r, i) => (
+                        <div key={r.account.contractId} className="flex items-center gap-3">
+                            <div className="grow text-sm">
+                                <span className="font-mono font-medium">{r.account.contractNumber}</span>
+                                <div className="text-xs text-muted-foreground">
+                                    {r.account.clientName} · {r.account.currency}
+                                </div>
+                            </div>
+                            <NumberInput
+                                aria-label={`Часть на ${r.account.contractNumber}`}
+                                className="w-40"
+                                value={r.amount}
+                                onValueChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: v } : x)))}
+                            />
+                        </div>
+                    ))}
+                    {rows.length === 0 && !byUnp.isLoading && <p className="text-[13px] text-muted-foreground">Договоров по УНП плательщика нет: добавьте договор поиском.</p>}
+                </div>
+                <Field label="Добавить договор" htmlFor="split-account">
+                    <AccountPicker id="split-account" value={null} onChange={setAdding} />
+                </Field>
+                <div data-testid="split-total" className={cn("rounded-md px-3 py-2 text-[13px] tabular", gap === 0 ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-800")}>
+                    Распределено {formatMoney(total / 100)} из {formatMoney(payment?.amount ?? 0)} {payment?.currency}
+                    {gap === 0 ? " · сходится" : gap > 0 ? ` · осталось ${formatMoney(gap)}` : ` · лишние ${formatMoney(-gap)}`}
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={onClose}>
+                        Отмена
+                    </Button>
+                    <Button
+                        disabled={!payment || gap !== 0 || parts.length < 2}
+                        pending={split.isPending}
+                        onClick={() =>
+                            payment &&
+                            split.mutate(
+                                { id: payment.id, parts: parts.map((r) => ({ contractId: r.account.contractId, amount: r.amount! })) },
+                                { onSuccess: (r) => (toast.success(`Платёж разделён на ${r.length} договора и разнесён`), onClose()) },
+                            )
+                        }
+                    >
+                        Разделить
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     );
 }

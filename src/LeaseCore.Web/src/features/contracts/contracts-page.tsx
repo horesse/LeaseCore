@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { Pagination } from "@/components/common/pagination";
+import { ExportButton } from "@/components/common/export-button";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/session";
 import { EMPTY, formatDate, formatMoney, today } from "@/lib/format";
@@ -20,7 +21,7 @@ import { useDebounced } from "@/lib/use-debounced";
 import { useOrgUnits } from "@/features/admin/api";
 import { useProducts } from "@/features/products/api";
 import { complianceLabels } from "@/features/parties/compliance";
-import { useContractSearch, useSearchableCharacteristics, type ContractSearch, type ContractSort } from "@/features/search/api";
+import { exportContracts, useContractSearch, useSearchableCharacteristics, type ContractSearch, type ContractSort } from "@/features/search/api";
 import { CharacteristicFilterDialog, describeFilter } from "@/features/search/characteristic-filter";
 import { contractStatusLabels } from "./api";
 
@@ -77,7 +78,9 @@ export function ContractsPage() {
     return (
         <>
             <Breadcrumbs items={[{ label: "Работа" }, { label: "Договоры" }]} />
-            <PageTitle title="Договоры" />
+            <PageTitle title="Договоры">
+                <ExportButton onExport={() => exportContracts(search)} />
+            </PageTitle>
             {showOverdue && (
                 <nav className="flex gap-1 border-b px-6" aria-label="Виды">
                     {[

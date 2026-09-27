@@ -12,6 +12,7 @@ import { DateInput } from "@/components/common/date-input";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
+import { Input } from "@/components/ui/input";
 import { Breadcrumbs } from "@/components/common/page";
 import { formatDate, today } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
@@ -62,6 +63,7 @@ export function ProductPage({ productId }: { productId: number }) {
     const { newDraft, save, publish } = useProductMutations(productId);
     const [value, setValue] = React.useState<SaveDraft | null>(null);
     const [publishing, setPublishing] = React.useState(false);
+    const [copying, setCopying] = React.useState(false);
 
     React.useEffect(() => {
         if (version.data) setValue({ terms: version.data.terms, form: version.data.form, rules: version.data.rules });
@@ -137,6 +139,9 @@ export function ProductPage({ productId }: { productId: number }) {
                 </div>
                 {canEdit && (
                     <div className="flex gap-2">
+                        <Button variant="outline" onClick={() => setCopying(true)}>
+                            Копировать
+                        </Button>
                         {isDraft ? (
                             <Button onClick={() => setPublishing(true)}>Опубликовать версию {number}</Button>
                         ) : (
@@ -192,7 +197,7 @@ export function ProductPage({ productId }: { productId: number }) {
                 {version.isLoading || !value || !version.data ? (
                     <Skeleton className="h-60" />
                 ) : tab === "versions" ? (
-                    <VersionsTab versions={list} onOpen={(n) => setSearch({ v: n, tab: undefined })} />
+                    <VersionsTab productId={productId} versions={list} onOpen={(n) => setSearch({ v: n, tab: undefined })} />
                 ) : (
                     (() => {
                         const props: EditorProps = { version: version.data, previous, value, onChange: setValue, readOnly, problems };
@@ -219,6 +224,8 @@ export function ProductPage({ productId }: { productId: number }) {
                     </Button>
                 </div>
             )}
+
+            <CopyDialog productId={productId} productName={product.name} number={number} open={copying} onOpenChange={setCopying} />
 
             {isDraft && version.data && value && (
                 <PublishDialog
@@ -273,6 +280,74 @@ function ProblemsBanner({ problems }: { problems: Record<string, string[]> }) {
                 ))}
             </ul>
         </div>
+    );
+}
+
+/** PRD-6: a new product as a draft copy of the version on screen. */
+function CopyDialog({
+    productId,
+    productName,
+    number,
+    open,
+    onOpenChange,
+}: {
+    productId: number;
+    productName: string;
+    number: number | undefined;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+}) {
+    const navigate = useNavigate();
+    const { copy } = useProductMutations(productId);
+    const [form, setForm] = React.useState({ code: "", name: "" });
+    const errors = copy.error instanceof ApiError ? copy.error.fieldErrors : {};
+    React.useEffect(() => {
+        if (open) {
+            setForm({ code: "", name: `${productName} (копия)` });
+            copy.reset();
+        }
+    }, [open]);
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent>
+                <form
+                    className="flex flex-col gap-4"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        copy.mutate(
+                            { ...form, fromVersion: number ?? null },
+                            {
+                                onSuccess: (p) => {
+                                    toast.success(`Продукт «${p.name}» создан из версии ${number}: версия 1 в черновике`);
+                                    onOpenChange(false);
+                                    void navigate({ to: "/catalog/products/$productId", params: { productId: String(p.id) } });
+                                },
+                            },
+                        );
+                    }}
+                >
+                    <DialogHeader>
+                        <DialogTitle>Копировать продукт</DialogTitle>
+                        <DialogDescription>Новый продукт получит параметры, форму и правила версии {number} как черновик версии 1.</DialogDescription>
+                    </DialogHeader>
+                    <ErrorBanner error={copy.error instanceof ApiError && [400, 422].includes(copy.error.status) ? null : copy.error} />
+                    <Field label="Наименование" htmlFor="copy-name" error={errors.name}>
+                        <Input id="copy-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                    </Field>
+                    <Field label="Код" htmlFor="copy-code" error={errors.code}>
+                        <Input id="copy-code" className="font-mono" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} autoFocus />
+                    </Field>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => onOpenChange(false)}>
+                            Отмена
+                        </Button>
+                        <Button type="submit" pending={copy.isPending}>
+                            Копировать
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }
 

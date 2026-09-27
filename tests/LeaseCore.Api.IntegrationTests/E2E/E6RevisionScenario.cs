@@ -101,6 +101,17 @@ public sealed class E6RevisionScenario(ApiFixture api, Browser browser)
         await Expect(page.GetByTestId("as-of-result")).ToContainTextAsync("36 мес.");
         await ScreenshotAsync(page, "revisions.png");
 
+        // CTR-9: on the timeline revision 2 reaches back over the dates it rewrote; below it, what we knew before.
+        var timeline = page.GetByTestId("revision-timeline");
+        await Expect(timeline.Locator("tbody tr")).ToHaveCountAsync(2);
+        await Expect(timeline.Locator("tbody tr").First.Locator("button").Last).ToHaveTextAsync("Редакция 2");
+        await Expect(timeline.Locator("tbody tr").Last.Locator("button").Last).ToHaveTextAsync("Редакция 1");
+        await timeline.Locator("tbody tr").Last.Locator("button").Last.ClickAsync();
+        await Expect(page.GetByTestId("as-of-revision")).ToHaveTextAsync("редакция 1");
+        await Expect(page.GetByLabel("На дату", new() { Exact = true })).ToHaveValueAsync(effectiveFrom.ToString("dd.MM.yyyy", Invariant));
+        await timeline.ScrollIntoViewIfNeededAsync();
+        await ScreenshotAsync(page, "timeline.png");
+
         // PAY-6: Billing replaces the charges from the effective date and re-allocates through the outbox.
         var account = await Eventually.Async(() => accountant.GetJson<AccountView>($"/api/billing/contracts/{contract.Id}"), a => a.Replays.Count > 0);
         var newFirst = account.Charges.Single(c => c.Kind == ChargeKind.Lease && c.Number == first.Number);

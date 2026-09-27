@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { get, post, put } from "@/api/client";
+import { del, get, post, put } from "@/api/client";
 import type { Dictionary, DictionaryEntry, ExchangeRate } from "@/api/types";
 
 export const dictionariesQuery = { queryKey: ["dictionaries"], queryFn: () => get<Dictionary[]>("/api/dictionaries") };
@@ -31,6 +31,7 @@ export interface CreateEntry {
     validFrom: string;
     validTo: string | null;
     parentId: number | null;
+    value: number | null;
 }
 
 export function useEntryMutations(code: string) {
@@ -40,7 +41,7 @@ export function useEntryMutations(code: string) {
     return {
         create: useMutation({ mutationFn: (body: CreateEntry) => post<DictionaryEntry>(base, body), onSuccess: invalidate }),
         update: useMutation({
-            mutationFn: ({ id, ...body }: { id: number; name: string; sortOrder: number }) => put<DictionaryEntry>(`${base}/${id}`, body),
+            mutationFn: ({ id, ...body }: { id: number; name: string; sortOrder: number; value: number | null }) => put<DictionaryEntry>(`${base}/${id}`, body),
             onSuccess: invalidate,
         }),
         close: useMutation({
@@ -79,4 +80,67 @@ export function useRateMutations() {
 /** Is the entry in force on the date: half-open period [validFrom, validTo). */
 export function isActiveOn(entry: DictionaryEntry, date: string): boolean {
     return entry.validFrom <= date && (entry.validTo === null || date < entry.validTo);
+}
+
+export type CalendarDayKind = "Holiday" | "WorkingDay";
+
+export interface CalendarDay {
+    date: string;
+    kind: CalendarDayKind;
+    name: string;
+}
+
+/** REF-5: the days of a year that differ from the plain week. */
+export function useCalendar(year: number) {
+    return useQuery({ queryKey: ["calendar", year], queryFn: () => get<CalendarDay[]>(`/api/calendar?year=${year}`) });
+}
+
+export function useCalendarMutations() {
+    const client = useQueryClient();
+    const invalidate = () => client.invalidateQueries({ queryKey: ["calendar"] });
+    return {
+        set: useMutation({
+            mutationFn: ({ date, ...body }: CalendarDay) => put<CalendarDay>(`/api/calendar/${date}`, body),
+            onSuccess: invalidate,
+        }),
+        remove: useMutation({ mutationFn: (date: string) => del<void>(`/api/calendar/${date}`), onSuccess: invalidate }),
+    };
+}
+
+export interface RateIndex {
+    id: number;
+    code: string;
+    name: string;
+    current: number | null;
+    currentFrom: string | null;
+}
+
+export interface RateIndexValue {
+    date: string;
+    value: number;
+}
+
+/** REF-4: indexes for floating rates with the value in force today. */
+export function useRateIndexes() {
+    return useQuery({ queryKey: ["rate-indexes"], queryFn: () => get<RateIndex[]>("/api/rate-indexes") });
+}
+
+export function useRateIndexValues(code: string | undefined) {
+    return useQuery({
+        queryKey: ["rate-indexes", code, "values"],
+        queryFn: () => get<RateIndexValue[]>(`/api/rate-indexes/${encodeURIComponent(code!)}/values`),
+        enabled: !!code,
+    });
+}
+
+export function useRateIndexMutations() {
+    const client = useQueryClient();
+    const invalidate = () => client.invalidateQueries({ queryKey: ["rate-indexes"] });
+    return {
+        create: useMutation({ mutationFn: (body: { code: string; name: string }) => post<RateIndex>("/api/rate-indexes", body), onSuccess: invalidate }),
+        setValue: useMutation({
+            mutationFn: ({ code, ...body }: { code: string; date: string; value: number }) => put<RateIndexValue>(`/api/rate-indexes/${encodeURIComponent(code)}/values`, body),
+            onSuccess: invalidate,
+        }),
+    };
 }

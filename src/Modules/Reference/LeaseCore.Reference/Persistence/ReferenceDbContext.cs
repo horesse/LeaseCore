@@ -16,6 +16,12 @@ public sealed class ReferenceDbContext(DbContextOptions<ReferenceDbContext> opti
 
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
 
+    public DbSet<CalendarDay> CalendarDays => Set<CalendarDay>();
+
+    public DbSet<RateIndex> RateIndexes => Set<RateIndex>();
+
+    public DbSet<RateIndexValue> RateIndexValues => Set<RateIndexValue>();
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ReferenceDictionary>(b =>
@@ -33,6 +39,7 @@ public sealed class ReferenceDbContext(DbContextOptions<ReferenceDbContext> opti
             b.Property(e => e.Id).UseIdentityByDefaultColumn();
             b.Property(e => e.Code).HasMaxLength(64);
             b.Property(e => e.Name).HasMaxLength(400);
+            b.Property(e => e.Value).HasPrecision(18, 6);
             b.HasIndex(e => new { e.DictionaryId, e.Code, e.ValidFrom }).IsUnique();
             b.HasOne<ReferenceDictionary>().WithMany().HasForeignKey(e => e.DictionaryId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<DictionaryEntry>().WithMany().HasForeignKey(e => e.ParentId).OnDelete(DeleteBehavior.Restrict);
@@ -47,6 +54,34 @@ public sealed class ReferenceDbContext(DbContextOptions<ReferenceDbContext> opti
             b.Property(r => r.Source).HasConversion<string>().HasMaxLength(10);
             b.HasIndex(r => new { r.CurrencyCode, r.Date }).IsUnique();
             b.Ignore(r => r.PerUnit);
+            b.IsTemporal(t => t.HasPeriodStart(TemporalColumns.From).HasPeriodEnd(TemporalColumns.To));
+        });
+
+        modelBuilder.Entity<CalendarDay>(b =>
+        {
+            b.ToTable("calendar_days");
+            b.Property(d => d.Id).UseIdentityByDefaultColumn();
+            b.Property(d => d.Kind).HasConversion<string>().HasMaxLength(12);
+            b.Property(d => d.Name).HasMaxLength(200);
+            b.HasIndex(d => d.Date).IsUnique();
+        });
+
+        modelBuilder.Entity<RateIndex>(b =>
+        {
+            b.ToTable("rate_indexes");
+            b.Property(i => i.Id).UseIdentityByDefaultColumn();
+            b.Property(i => i.Code).HasMaxLength(32);
+            b.Property(i => i.Name).HasMaxLength(200);
+            b.HasIndex(i => i.Code).IsUnique();
+        });
+
+        modelBuilder.Entity<RateIndexValue>(b =>
+        {
+            b.ToTable("rate_index_values");
+            b.Property(v => v.Id).UseIdentityByDefaultColumn();
+            b.Property(v => v.Value).HasPrecision(9, 4);
+            b.HasIndex(v => new { v.IndexId, v.Date }).IsUnique();
+            b.HasOne<RateIndex>().WithMany().HasForeignKey(v => v.IndexId).OnDelete(DeleteBehavior.Restrict);
             b.IsTemporal(t => t.HasPeriodStart(TemporalColumns.From).HasPeriodEnd(TemporalColumns.To));
         });
     }

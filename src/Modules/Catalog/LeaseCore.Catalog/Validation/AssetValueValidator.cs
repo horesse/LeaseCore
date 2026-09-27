@@ -21,9 +21,14 @@ public static class AssetValueValidator
     /// <summary>Dictionary whose entries are the valid currencies of Money values (REF-2).</summary>
     public const string CurrencyDictionary = "currencies";
 
+    /// <param name="parents">CHR-6: parent entry code by entry code, per dictionary of a dependent field (марка → модель).</param>
     public static IReadOnlyList<AssetValueError> Validate(
-        IReadOnlyList<SchemaField> fields, JsonObject values, IReadOnlyDictionary<string, IReadOnlySet<string>> activeCodes)
+        IReadOnlyList<SchemaField> fields,
+        JsonObject values,
+        IReadOnlyDictionary<string, IReadOnlySet<string>> activeCodes,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>>? parents = null)
     {
+        var names = fields.ToDictionary(f => f.Definition.Code, f => f.Definition.Name, StringComparer.Ordinal);
         var errors = new List<AssetValueError>();
         var known = fields.Select(f => f.Definition.Code).ToHashSet(StringComparer.Ordinal);
         foreach (var unknown in values.Select(v => v.Key).Where(k => !known.Contains(k)))
@@ -45,7 +50,7 @@ public static class AssetValueValidator
                 continue;
             }
 
-            if (Check(definition, value, activeCodes) is { } message)
+            if ((Check(definition, value, activeCodes) ?? CheckParent(field, value, values, parents, names)) is { } message)
             {
                 errors.Add(new AssetValueError(definition.Code, $"«{definition.Name}»: {message}"));
             }
@@ -118,6 +123,29 @@ public static class AssetValueValidator
             default:
                 return "неизвестный тип характеристики.";
         }
+    }
+
+    private static string? CheckParent(
+        SchemaField field,
+        JsonNode value,
+        JsonObject values,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>>? parents,
+        IReadOnlyDictionary<string, string> names)
+    {
+        if (field.Item.DependsOn is not { } master || !TryString(value, out var code))
+        {
+            return null;
+        }
+
+        var masterName = names.GetValueOrDefault(master, master);
+        if (!values.TryGetPropertyValue(master, out var masterNode) || masterNode is null || !TryString(masterNode, out var masterCode))
+        {
+            return $"сначала выберите «{masterName}».";
+        }
+
+        return parents?.GetValueOrDefault(field.Definition.DictionaryCode!)?.GetValueOrDefault(code) == masterCode
+            ? null
+            : $"значение не относится к выбранному «{masterName}».";
     }
 
     private static string? CheckRange(decimal number, CharacteristicRules rules) =>

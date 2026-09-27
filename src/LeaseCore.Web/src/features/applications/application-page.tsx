@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Download, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, download } from "@/api/client";
-import type { Application, ApplicationDocument, ApplicationFile, FormSchema, FormSchemaSection, ParticipantRole, PartyKind, SchedulePreview } from "@/api/types";
+import type { Application, ApplicationDocument, ApplicationFile, FormSchema, FormSchemaSection, ItemTerms, ParticipantRole, PartyKind, SchedulePreview } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,7 +12,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { EditLockBanner, useEditLock } from "@/components/common/edit-lock";
 import { ErrorBanner } from "@/components/common/error-banner";
+import { FormulaInputs } from "@/components/common/formula-trace";
 import { Breadcrumbs } from "@/components/common/page";
 import { PartyPicker, type PartyFit } from "@/components/common/party-picker";
 import { SchemaForm, type FormValue, type SchemaFormExtensions } from "@/components/schema-form/schema-form";
@@ -74,7 +76,10 @@ function ApplicationEditor({ application }: { application: Application }) {
     const contract = useContracts({ application: application.id }, application.status === "Contracted");
     // ORG-10: a partner edits only the drafts it created itself.
     const ownDraft = isPartner && application.createdByPartnerId !== null && String(application.createdByPartnerId) === me?.partyId;
-    const editable = application.status === "Draft" && (isManager || ownDraft);
+    const mayEdit = application.status === "Draft" && (isManager || ownDraft);
+    // APP-7: one editor at a time; the others see who holds the form.
+    const { lock, lockedByOther, takeOver } = useEditLock(`/api/applications/${application.id}/lock`, mayEdit);
+    const editable = mayEdit && !lockedByOther;
 
     const [value, setValue] = React.useState<FormValue>(() => toForm(application.document));
     const [baseline, setBaseline] = React.useState(() => JSON.stringify(toForm(application.document)));
@@ -294,7 +299,8 @@ function ApplicationEditor({ application }: { application: Application }) {
                             </div>
                         </div>
                     )}
-                    {application.status === "Draft" && !editable && (
+                    <EditLockBanner lock={lock} onTakeOver={() => void takeOver()} />
+                    {application.status === "Draft" && !mayEdit && (
                         <p className="text-[13px] text-muted-foreground">Черновик правит менеджер сделки. У вас доступ только на чтение.</p>
                     )}
                     {!schema.data ? (
@@ -311,6 +317,7 @@ function ApplicationEditor({ application }: { application: Application }) {
                     <Estimate
                         value={value}
                         terms={check.data?.terms ?? null}
+                        agentFeePercent={check.data?.agentFeePercent ?? 0}
                         dirty={dirty}
                         calculating={scheduleQuery.isPending}
                         onShowSchedule={() => void showSchedule()}
@@ -448,12 +455,14 @@ function Stepper({ application }: { application: Application }) {
 function Estimate({
     value,
     terms,
+    agentFeePercent,
     dirty,
     calculating,
     onShowSchedule,
 }: {
     value: FormValue;
-    terms: { rate: { value: number | null }; minAdvance: { value: number | null } }[] | null;
+    terms: ItemTerms[] | null;
+    agentFeePercent: number;
     dirty: boolean;
     calculating: boolean;
     onShowSchedule: () => void;
@@ -466,6 +475,7 @@ function Estimate({
     const rates = [...new Set((terms ?? []).map((t) => t.rate.value).filter((r): r is number => r !== null))];
     const minAdvance = Math.max(...(terms ?? []).map((t) => t.minAdvance.value ?? 0), 0);
     const currency = typeof termsValue.currency === "string" ? termsValue.currency : "";
+    const hasAgent = ((value.participants as Json[] | undefined) ?? []).some((p) => p.role === "Agent");
     const row = (label: string, text: string) => (
         <div className="flex justify-between gap-2">
             <span className="text-muted-foreground">{label}</span>
@@ -480,6 +490,12 @@ function Estimate({
             {row("Финансирование", advance === null || cost === 0 ? EMPTY : formatMoney(cost - advance))}
             {row("Ставка по продукту", rates.length === 0 ? EMPTY : rates.map((r) => `${formatNumber(r)} %`).join(", "))}
             {minAdvance > 0 && row("Минимальный аванс", `${formatNumber(minAdvance)} %`)}
+            {agentFeePercent > 0 &&
+                hasAgent &&
+                advance !== null &&
+                cost > 0 &&
+                row(`Агенту, ${formatNumber(agentFeePercent)} %`, formatMoney(Math.round((cost - advance) * agentFeePercent) / 100))}
+            <Trace terms={terms} />
             <Button variant="outline" size="sm" className="mt-1" disabled={calculating} onClick={onShowSchedule}>
                 {calculating ? "Считаю…" : "Показать график"}
             </Button>
@@ -489,6 +505,40 @@ function Estimate({
                     : "Расчёт не сохраняется, график строится при заключении договора."}
             </span>
         </section>
+    );
+}
+
+/** FRM-9: which formula gave the rate, advance and commission of each item, and from which values. */
+function Trace({ terms }: { terms: ItemTerms[] | null }) {
+    const lines = (terms ?? []).flatMap((t) =>
+        (
+            [
+                ["Ставка", t.rate],
+                ["Мин. аванс", t.minAdvance],
+                ["Комиссия", t.commission],
+            ] as const
+        )
+            .filter(([, f]) => f.expression !== null)
+            .map(([label, f]) => ({ key: `${t.index}-${f.code}`, label: (terms ?? []).length > 1 ? `${label}, предмет ${t.index + 1}` : label, formula: f })),
+    );
+    if (lines.length === 0) return null;
+    return (
+        <details className="rounded-md border bg-zinc-50/60 px-2.5 py-1.5">
+            <summary className="cursor-pointer text-xs text-muted-foreground">Как посчитано</summary>
+            <div className="mt-2 flex flex-col gap-3" aria-label="Трассировка формул">
+                {lines.map(({ key, label, formula }) => (
+                    <div key={key} className="flex flex-col gap-1">
+                        <div className="flex justify-between gap-2 text-xs">
+                            <span className="font-medium">{label}</span>
+                            <span className="tabular">{formula.value === null ? EMPTY : `${formatNumber(formula.value)} %`}</span>
+                        </div>
+                        <code className="break-all text-[11px] text-zinc-600">{formula.expression}</code>
+                        <FormulaInputs inputs={formula.inputs} />
+                        {formula.error && <span className="text-[11px] text-destructive">{formula.error}</span>}
+                    </div>
+                ))}
+            </div>
+        </details>
     );
 }
 

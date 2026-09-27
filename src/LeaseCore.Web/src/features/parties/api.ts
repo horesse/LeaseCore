@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { get, post, put } from "@/api/client";
+import { download, get, post, put } from "@/api/client";
 import type { Address, BankAccount, Contact, Organization, Paged, Party, PartyKind, PartyListItem, PartyRole, PartyVersion, Person } from "@/api/types";
 import { PAGE_SIZE } from "@/components/common/pagination";
 
@@ -25,13 +25,21 @@ export interface PartiesFilter {
     page?: number;
 }
 
-export function useParties(filter: PartiesFilter) {
+function partyParams(filter: PartiesFilter) {
     const params = new URLSearchParams({ page: String(filter.page ?? 1), pageSize: String(PAGE_SIZE) });
     if (filter.q) params.set("search", filter.q);
     if (filter.kind) params.set("kind", filter.kind);
     if (filter.role) params.set("role", filter.role);
     if (filter.sort) params.set("sort", filter.sort);
     if (filter.desc) params.set("desc", "true");
+    return params;
+}
+
+/** SRC-4: the register with the current filters and order, as xlsx. */
+export const exportParties = (filter: PartiesFilter) => download(`/api/parties/export?${partyParams(filter)}`);
+
+export function useParties(filter: PartiesFilter) {
+    const params = partyParams(filter);
     return useQuery({
         queryKey: ["parties", "list", params.toString()],
         queryFn: () => get<Paged<PartyListItem>>(`/api/parties?${params}`),

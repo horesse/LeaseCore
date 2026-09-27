@@ -94,15 +94,28 @@ export function upload<T>(path: string, file: File): Promise<T> {
     return api<T>(path, { method: "POST", body: form });
 }
 
-/** Opens a file the API serves behind the bearer token (a plain link cannot carry it). */
-export async function download(path: string, name: string): Promise<void> {
+/**
+ * Opens a file the API serves behind the bearer token (a plain link cannot carry it). Without <c>name</c> the file is
+ * named as the server names it; with <c>body</c> the request is a POST of that JSON (SRC-4: the register's filters).
+ */
+export async function download(path: string, name?: string, body?: unknown): Promise<void> {
     const token = await accessToken();
-    const response = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-    if (!response.ok) throw new ApiError(response.status, { status: response.status });
+    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const response = await fetch(path, body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) });
+    if (!response.ok) throw new ApiError(response.status, await response.json().catch(() => ({ status: response.status })));
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement("a");
     link.href = url;
-    link.download = name;
+    link.download = name ?? fileName(response.headers.get("Content-Disposition")) ?? "download";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** The name from <c>Content-Disposition</c>, the UTF-8 form first: «Договоры 27.09.2026.xlsx». */
+function fileName(disposition: string | null): string | null {
+    if (!disposition) return null;
+    const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+    if (encoded) return decodeURIComponent(encoded[1]);
+    return /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? null;
 }

@@ -43,6 +43,7 @@ public static class RevisionKinds
         RevisionKind.Participants => "Изменение участников",
         RevisionKind.EarlyBuyout => "Досрочный выкуп",
         RevisionKind.Termination => "Расторжение",
+        RevisionKind.RateChange => "Изменение ставки по индексу",
         _ => kind.ToString(),
     };
 

@@ -50,14 +50,28 @@ public sealed record ApplicationItem(long AssetTypeId, decimal Cost, JsonObject?
 /// FRM-8: a formula's expression next to its result, so a contract revision can store both and a later product
 /// version never changes a signed contract. <see cref="Expression"/> is <c>null</c> for a fixed value.
 /// </summary>
-public sealed record EvaluatedFormula(string Code, string? Expression, decimal? Value, string? Error);
+/// <param name="Inputs">FRM-9: the variables, index values and table rows the value came from.</param>
+public sealed record EvaluatedFormula(string Code, string? Expression, decimal? Value, string? Error, IReadOnlyList<FormulaTrace>? Inputs = null)
+{
+    /// <summary>Value equality, the inputs compared item by item.</summary>
+    public bool Equals(EvaluatedFormula? other) =>
+        other is not null && Code == other.Code && Expression == other.Expression && Value == other.Value && Error == other.Error
+        && (Inputs ?? []).SequenceEqual(other.Inputs ?? []);
+
+    public override int GetHashCode() => HashCode.Combine(Code, Expression, Value, Error);
+}
+
+/// <summary>FRM-9: one input of a formula, e.g. <c>item.chr.age</c> = <c>3</c>. Values are invariant text: numbers
+/// with a dot, dates as <c>yyyy-MM-dd</c>, <c>true</c>/<c>false</c>; <c>null</c> when the variable is empty.</summary>
+public sealed record FormulaTrace(string Name, string? Value);
 
 public sealed record ItemTerms(int Index, EvaluatedFormula Rate, EvaluatedFormula MinAdvance, EvaluatedFormula Commission);
 
 /// <param name="Path">Path of the field the error belongs to, e.g. <c>terms.advancePercent</c> or <c>items[0]</c>.</param>
 public sealed record TermsViolation(string Path, string Message, string? Rule = null);
 
-public sealed record ProductTermsEvaluation(IReadOnlyList<ItemTerms> Items, IReadOnlyList<TermsViolation> Violations)
+/// <param name="AgentFeePercent">PRD-7: the agent's fee, percent of the financed amount, when the application has an agent.</param>
+public sealed record ProductTermsEvaluation(IReadOnlyList<ItemTerms> Items, IReadOnlyList<TermsViolation> Violations, decimal AgentFeePercent = 0)
 {
     public bool IsEligible => Violations.Count == 0;
 }
@@ -106,7 +120,9 @@ public sealed record ScheduleSettings(decimal VatPercent, decimal BuyoutPercent,
 /// <param name="ExchangeRateMarkupPercent">PAY-3: NBRB rate on the payment date ± this percent.</param>
 /// <param name="AllocationStrategy">PAY-4: the default allocation order, e.g. <c>PenaltiesOverdueCurrent</c>.</param>
 /// <param name="PenaltyRatePerDay">PAY-5: percent of the overdue amount per day.</param>
-public sealed record ContractSettings(string NumberMask, decimal ExchangeRateMarkupPercent, string AllocationStrategy, decimal PenaltyRatePerDay);
+/// <param name="AgentFeePercent">PRD-7: the agent's fee, percent of the financed amount.</param>
+public sealed record ContractSettings(
+    string NumberMask, decimal ExchangeRateMarkupPercent, string AllocationStrategy, decimal PenaltyRatePerDay, decimal AgentFeePercent = 0);
 
 public sealed record FormSectionRule(ApplicationSection Section, bool Required);
 

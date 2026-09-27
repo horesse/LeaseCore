@@ -18,14 +18,30 @@ namespace LeaseCore.Catalog.Endpoints;
 public sealed record AssetTypeDto(long Id, string Code, string Name, long? ParentId, int? PublishedVersion, long? PublishedVersionId, bool HasDraft);
 
 public sealed record SchemaItemDto(
-    long CharacteristicId, string Code, string Name, CharacteristicType Type, int Order, bool Required, string? Group, bool Inherited);
+    long CharacteristicId,
+    string Code,
+    string Name,
+    CharacteristicType Type,
+    int Order,
+    bool Required,
+    string? Group,
+    bool Inherited,
+    string? VisibleWhen = null,
+    string? RequiredWhen = null,
+    string? Formula = null,
+    string? DependsOn = null);
 
 public sealed record SchemaVersionDto(
     long Id, long AssetTypeId, int Number, SchemaStatus Status, DateTimeOffset? PublishedAt, IReadOnlyList<SchemaItemDto> Items);
 
 public sealed record CreateAssetTypeRequest(string Code, string Name, long? ParentId);
 
-public sealed record DraftItemRequest(long CharacteristicId, bool Required, string? Group);
+/// <param name="VisibleWhen">CHR-6: Boolean formula over <c>[item.chr.*]</c> and <c>[app.date]</c>.</param>
+/// <param name="RequiredWhen">CHR-6: Boolean formula; required when it holds.</param>
+/// <param name="Formula">CHR-8: computed value.</param>
+/// <param name="DependsOn">CHR-6: code of the parent dictionary characteristic.</param>
+public sealed record DraftItemRequest(
+    long CharacteristicId, bool Required, string? Group, string? VisibleWhen = null, string? RequiredWhen = null, string? Formula = null, string? DependsOn = null);
 
 public sealed record SaveDraftRequest(IReadOnlyList<DraftItemRequest> Items);
 
@@ -141,7 +157,7 @@ internal static class AssetTypeEndpoints
             {
                 var draft = await FindDraftAsync(db, id, ct);
                 var definitions = await LoadDefinitionsAsync(db, request.Items.Select(i => i.CharacteristicId), ct);
-                draft.SetItems(request.Items.Select(i => new SchemaItem(i.CharacteristicId, string.Empty, 0, i.Required, i.Group)).ToList(), definitions);
+                draft.SetItems(request.Items.Select(i => new SchemaItem(i.CharacteristicId, string.Empty, 0, i.Required, i.Group, false, i.VisibleWhen, i.RequiredWhen, i.Formula, i.DependsOn)).ToList(), definitions);
                 await db.SaveChangesAsync(ct);
                 return (await ToDtosAsync([draft], db, ct))[0];
             })
@@ -186,6 +202,12 @@ internal static class AssetTypeEndpoints
                 long versionId, ValidateValuesRequest request, AssetValuesValidationService validation, CancellationToken ct) =>
                 validation.ValidateAsync(versionId, request.Date, request.Values ?? [], ct))
             .RequireAuthorization(Policies.Workspace);
+
+        // CHR-6, CHR-8: the form asks which fields to show and require and what the computed ones are.
+        schemas.MapPost("/{versionId:long}/resolve", (
+                long versionId, ValidateValuesRequest request, AssetValuesValidationService validation, CancellationToken ct) =>
+                validation.ResolveAsync(versionId, request.Date, request.Values ?? [], ct))
+            .RequireAuthorization(Policies.Workspace);
     }
 
     private static async Task<AssetSchemaVersion> FindDraftAsync(CatalogDbContext db, long typeId, CancellationToken ct) =>
@@ -217,7 +239,8 @@ internal static class AssetTypeEndpoints
                     .Select(i =>
                     {
                         var d = definitions[i.CharacteristicId];
-                        return new SchemaItemDto(i.CharacteristicId, d.Code, d.Name, d.Type, i.Order, i.Required, i.Group, i.Inherited);
+                        return new SchemaItemDto(
+                            i.CharacteristicId, d.Code, d.Name, d.Type, i.Order, i.Required, i.Group, i.Inherited, i.VisibleWhen, i.RequiredWhen, i.Formula, i.DependsOn);
                     })
                     .ToList()))
             .ToList();

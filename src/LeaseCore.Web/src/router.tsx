@@ -2,6 +2,8 @@ import { createRootRoute, createRoute, createRouter } from "@tanstack/react-rout
 import { AppShell, Home, NotFound } from "@/components/layout/app-shell";
 import { DictionariesPage } from "@/features/reference/dictionaries-page";
 import { ExchangeRatesPage } from "@/features/reference/exchange-rates-page";
+import { CalendarPage } from "@/features/reference/calendar-page";
+import { RateIndexesPage } from "@/features/reference/rate-indexes-page";
 import { CharacteristicsPage } from "@/features/catalog/characteristics-page";
 import { AssetTypesPage } from "@/features/catalog/asset-types-page";
 import { ProductsPage } from "@/features/products/products-page";
@@ -72,6 +74,19 @@ const ratesRoute = createRoute({
         page: page(s.page),
     }),
     component: ExchangeRatesPage,
+});
+
+const calendarRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/reference/calendar",
+    validateSearch: (s: Record<string, unknown>): { year?: number } => ({ year: id(s.year) }),
+    component: CalendarPage,
+});
+
+const rateIndexesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/reference/indexes",
+    component: RateIndexesPage,
 });
 
 const characteristicsRoute = createRoute({
@@ -329,6 +344,8 @@ const routeTree = rootRoute.addChildren([
     dictionariesRoute,
     dictionaryRoute,
     ratesRoute,
+    calendarRoute,
+    rateIndexesRoute,
     characteristicsRoute,
     assetTypesRoute,
     assetTypeRoute,

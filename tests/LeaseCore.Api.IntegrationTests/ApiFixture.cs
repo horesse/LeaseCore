@@ -54,6 +54,12 @@ public sealed class ApiFixture : IAsyncLifetime
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(9200).ForPath("/_cluster/health")))
         .Build();
 
+    // DOC-4: the PDF converter.
+    private readonly IContainer _gotenberg = new ContainerBuilder("gotenberg/gotenberg:8")
+        .WithPortBinding(3000, true)
+        .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(3000).ForPath("/health")))
+        .Build();
+
     // Picked before Keycloak starts: the realm must list the SPA's redirect URI on this port.
     private readonly int _webPort = FreePort();
 
@@ -80,7 +86,7 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync());
+        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync());
 
         // Program reads configuration while building, so pass it through the environment.
         Environment.SetEnvironmentVariable("ConnectionStrings__leasecore", _postgres.GetConnectionString());
@@ -91,6 +97,7 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Storage__ServiceUrl", $"http://{_rustfs.Hostname}:{_rustfs.GetMappedPublicPort(9000)}");
         Environment.SetEnvironmentVariable("Storage__AccessKey", StorageAccessKey);
         Environment.SetEnvironmentVariable("Storage__SecretKey", StorageSecretKey);
+        Environment.SetEnvironmentVariable("ConnectionStrings__gotenberg", $"http://{_gotenberg.Hostname}:{_gotenberg.GetMappedPublicPort(3000)}");
         Environment.SetEnvironmentVariable("ConnectionStrings__elasticsearch", $"http://{_elasticsearch.Hostname}:{_elasticsearch.GetMappedPublicPort(9200)}");
 
         _factory = new LeaseCoreFactory(Clock);
@@ -142,6 +149,7 @@ public sealed class ApiFixture : IAsyncLifetime
         await _keycloak.DisposeAsync();
         await _rustfs.DisposeAsync();
         await _elasticsearch.DisposeAsync();
+        await _gotenberg.DisposeAsync();
         await _postgres.DisposeAsync();
     }
 

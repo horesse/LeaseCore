@@ -53,7 +53,12 @@ public static class RevisionSignedHandler
         }
         else
         {
+            var overdueSince = account.OverdueSince;
             await ReplaceAsync(db, ledger, account, revision, now, DateOnly.FromDateTime(clock.GetLocalNow().Date), ct);
+            if (OverdueNotice.For(account, overdueSince, now) is { } notice)
+            {
+                messages.Add(notice);
+            }
         }
 
         messages.Add(new AccountChanged(message.ContractId));

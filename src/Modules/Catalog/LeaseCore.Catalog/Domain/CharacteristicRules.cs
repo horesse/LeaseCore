@@ -20,5 +20,8 @@ public sealed record CharacteristicRules
     /// <summary>Maximum digits after the decimal point.</summary>
     public int? Scale { get; init; }
 
+    /// <summary>CHR-7: a value may be in one open contract only, e.g. a VIN. Strings and integers.</summary>
+    public bool Unique { get; init; }
+
     public static CharacteristicRules None { get; } = new();
 }

@@ -3,6 +3,7 @@ using LeaseCore.Billing.Endpoints;
 using LeaseCore.Billing.Ledger;
 using LeaseCore.Billing.Payments;
 using LeaseCore.Billing.Persistence;
+using LeaseCore.Infrastructure.Pdf;
 using LeaseCore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +23,7 @@ public static class BillingModule
         builder.Services.Configure<LedgerJobOptions>(builder.Configuration.GetSection(LedgerJobOptions.Section));
         builder.Services.AddScoped<ContractLedger>();
         builder.Services.AddScoped<PaymentIntake>();
+        builder.AddPdfConverter();
         builder.Services.AddHostedService<LedgerJob>();
         builder.Services.AddValidatorsFromAssemblyContaining<ManualPaymentValidator>(includeInternalTypes: true);
         return builder;
@@ -30,6 +32,7 @@ public static class BillingModule
     public static IEndpointRouteBuilder MapBillingEndpoints(this IEndpointRouteBuilder app)
     {
         BillingEndpoints.Map(app);
+        ReconciliationEndpoints.Map(app);
         return app;
     }
 }

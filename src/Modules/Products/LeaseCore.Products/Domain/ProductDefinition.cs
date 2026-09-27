@@ -80,6 +80,9 @@ public sealed record ProductTerms
     /// <summary>PAY-5: penalty per day of delay, percent of the overdue amount.</summary>
     public decimal PenaltyRatePerDay { get; init; } = 0.1m;
 
+    /// <summary>PRD-7: the agent's fee, percent of the financed amount; paid when the application has an agent.</summary>
+    public decimal AgentFeePercent { get; init; }
+
     /// <summary>CTR-2: the mask of contract numbers, see <see cref="Contracts.ContractNumberMask"/>.</summary>
     public string ContractNumberMask { get; init; } = Contracts.ContractNumberMask.Default;
 }

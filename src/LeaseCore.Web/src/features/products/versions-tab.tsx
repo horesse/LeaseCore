@@ -1,7 +1,10 @@
+import * as React from "react";
 import type { ProductVersion } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EMPTY, formatDate, formatMoment } from "@/lib/format";
+import { useVersionDiff } from "./api";
 import { previousDay } from "./product-page";
 
 const statusBadge = {
@@ -11,8 +14,17 @@ const statusBadge = {
 } as const;
 
 /** PRD-3 version history: periods are shown inclusive, the last day in force is the day before «valid_to». */
-export function VersionsTab({ versions, onOpen }: { versions: ProductVersion[]; onOpen: (number: number) => void }) {
+export function VersionsTab({ productId, versions, onOpen }: { productId: number; versions: ProductVersion[]; onOpen: (number: number) => void }) {
     const sorted = [...versions].sort((a, b) => b.number - a.number);
+    return (
+        <div className="flex flex-col gap-6">
+            <VersionsTable sorted={sorted} onOpen={onOpen} />
+            {sorted.length > 1 && <VersionDiff productId={productId} versions={sorted} />}
+        </div>
+    );
+}
+
+function VersionsTable({ sorted, onOpen }: { sorted: ProductVersion[]; onOpen: (number: number) => void }) {
     return (
         <Table data-testid="versions-table">
             <TableHeader>
@@ -40,5 +52,116 @@ export function VersionsTab({ versions, onOpen }: { versions: ProductVersion[]; 
                 ))}
             </TableBody>
         </Table>
+    );
+}
+
+/** Russian names of the parameters, by path; the rest shows its path. */
+const labels: Record<string, string> = {
+    "terms.assetTypeIds": "Виды имущества",
+    "terms.clientTypes": "Типы клиентов",
+    "terms.currencies": "Валюты",
+    "terms.termMonths.min": "Срок от, мес.",
+    "terms.termMonths.max": "Срок до, мес.",
+    "terms.advancePercent.min": "Аванс от, %",
+    "terms.advancePercent.max": "Аванс до, %",
+    "terms.amounts": "Суммы финансирования",
+    "terms.rate.kind": "Ставка: способ",
+    "terms.rate.value": "Ставка, %",
+    "terms.rate.indexCode": "Ставка: индекс",
+    "terms.rate.expression": "Ставка: формула",
+    "terms.advance.kind": "Мин. аванс: способ",
+    "terms.advance.value": "Мин. аванс, %",
+    "terms.advance.expression": "Мин. аванс: формула",
+    "terms.commission.kind": "Комиссия: способ",
+    "terms.commission.value": "Комиссия, %",
+    "terms.commission.expression": "Комиссия: формула",
+    "terms.scheduleTypes": "Типы графика",
+    "terms.seasonalCoefficients": "Сезонные коэффициенты",
+    "terms.buyoutPercent": "Выкупная стоимость, %",
+    "terms.vatPercent": "НДС, %",
+    "terms.exchangeRateMarkupPercent": "Надбавка к курсу НБ РБ, %",
+    "terms.allocationStrategy": "Порядок разнесения",
+    "terms.penaltyRatePerDay": "Пеня, % в день",
+    "terms.agentFeePercent": "Вознаграждение агента, %",
+    "terms.contractNumberMask": "Маска номера договора",
+};
+
+function label(path: string): string {
+    if (labels[path]) return labels[path];
+    const rule = /^rules\[(.+?)\]\.(\w+)$/.exec(path);
+    if (rule) return `Правило «${rule[1]}»: ${{ name: "название", condition: "условие", constraint: "ограничение", message: "текст ошибки", code: "код" }[rule[2]] ?? rule[2]}`;
+    if (path.startsWith("form.")) return `Форма: ${path.slice(5)}`;
+    return path;
+}
+
+function show(json: string | null): string {
+    if (json === null) return "—";
+    try {
+        const value: unknown = JSON.parse(json);
+        if (Array.isArray(value)) return value.join(", ") || "пусто";
+        if (typeof value === "boolean") return value ? "да" : "нет";
+        return value === null ? "—" : String(value);
+    } catch {
+        return json;
+    }
+}
+
+/** PRD-6: pick two versions and see what changed, field by field. */
+function VersionDiff({ productId, versions }: { productId: number; versions: ProductVersion[] }) {
+    const [to, setTo] = React.useState(versions[0].number);
+    const [from, setFrom] = React.useState(versions[1].number);
+    const diff = useVersionDiff(productId, from, to);
+    const pick = (value: number, onChange: (n: number) => void, label: string) => (
+        <NativeSelect aria-label={label} className="w-36" value={String(value)} onChange={(e) => onChange(Number(e.target.value))}>
+            {versions.map((v) => (
+                <option key={v.id} value={v.number}>
+                    Версия {v.number}
+                </option>
+            ))}
+        </NativeSelect>
+    );
+    return (
+        <section aria-label="Сравнение версий" className="flex flex-col gap-3">
+            <div className="flex items-center gap-2 text-sm">
+                <h2 className="mr-2 text-[15px] font-semibold">Сравнение версий</h2>
+                {pick(from, setFrom, "Было")}
+                <span className="text-muted-foreground">→</span>
+                {pick(to, setTo, "Стало")}
+            </div>
+            {from === to ? (
+                <p className="text-[13px] text-muted-foreground">Выберите две разные версии.</p>
+            ) : (
+                <Table data-testid="version-diff">
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Что</TableHead>
+                            <TableHead className="w-1/3">Версия {from}</TableHead>
+                            <TableHead className="w-1/3">Версия {to}</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {(diff.data ?? []).map((c) => (
+                            <TableRow key={c.path}>
+                                <TableCell>
+                                    <div className="flex flex-col">
+                                        <span>{label(c.path)}</span>
+                                        <span className="font-mono text-[11px] text-muted-foreground">{c.path}</span>
+                                    </div>
+                                </TableCell>
+                                <TableCell className="break-all font-mono text-xs text-red-700">{show(c.before)}</TableCell>
+                                <TableCell className="break-all font-mono text-xs text-green-700">{show(c.after)}</TableCell>
+                            </TableRow>
+                        ))}
+                        {diff.data?.length === 0 && (
+                            <TableRow>
+                                <TableCell colSpan={3} className="h-12 text-center text-muted-foreground">
+                                    Версии совпадают
+                                </TableCell>
+                            </TableRow>
+                        )}
+                    </TableBody>
+                </Table>
+            )}
+        </section>
     );
 }

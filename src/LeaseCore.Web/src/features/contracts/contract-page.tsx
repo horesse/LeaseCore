@@ -26,6 +26,7 @@ import { AuditTable } from "@/features/audit/audit-table";
 import { useContractAudit } from "@/features/audit/api";
 import { ContractStatusBadge } from "./contracts-page";
 import { contractStatusLabels, useContract, useContractAction, useContractChanges, type ContractAction } from "./api";
+import { RevisionTimeline } from "./revision-timeline";
 import { agreementKinds, useContractAsOf, useDraftMutations } from "./revisions-api";
 
 export type ContractTab = "terms" | "schedule" | "payments" | "revisions" | "documents" | "history";
@@ -225,6 +226,11 @@ function TermsTab({ contract }: { contract: Contract }) {
                         {allocationLabels[snapshot.terms.allocationStrategy]} · курс НБ РБ {snapshot.terms.exchangeRateMarkupPercent >= 0 ? "+" : ""}
                         {formatNumber(snapshot.terms.exchangeRateMarkupPercent)} % · пеня {formatNumber(snapshot.terms.penaltyRatePerDay)} % в день
                     </Fact>
+                    {snapshot.terms.agentFee != null && (
+                        <Fact label="Вознаграждение агента">
+                            {formatNumber(snapshot.terms.agentFeePercent ?? 0)} % · {formatMoney(snapshot.terms.agentFee)} {snapshot.terms.currency}
+                        </Fact>
+                    )}
                 </Facts>
             </Section>
 
@@ -338,6 +344,8 @@ function Formulas({ items, pick }: { items: ItemSnapshot[]; pick: (item: ItemSna
 
 /** CTR-3–5: the revisions with both dates, and the contract on a date as known now or on another date. */
 function RevisionsTab({ contract }: { contract: Contract }) {
+    // CTR-9: a click on the timeline opens the panel below on that point.
+    const [point, setPoint] = React.useState<{ on: string; known: string; key: number } | null>(null);
     const latest = [...contract.revisions].sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : a.effectiveFrom > b.effectiveFrom ? -1 : a.signedAt < b.signedAt ? 1 : -1))[0];
     return (
         <div className="flex max-w-[1100px] flex-col gap-5">
@@ -387,22 +395,30 @@ function RevisionsTab({ contract }: { contract: Contract }) {
                     ))}
                 </TableBody>
             </Table>
-            <AsOfPanel contract={contract} />
+            <RevisionTimeline
+                revisions={contract.revisions}
+                end={contract.schedule.lines.at(-1)?.date ?? contract.revision.effectiveFrom}
+                onPick={(on, known) => {
+                    setPoint({ on, known, key: Date.now() });
+                    document.getElementById("as-of")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+            />
+            <AsOfPanel key={point?.key} contract={contract} initial={point} />
         </div>
     );
 }
 
 /** CTR-5: «договор на дату D» and «договор на дату D, как мы знали на дату K». */
-function AsOfPanel({ contract }: { contract: Contract }) {
-    const [on, setOn] = React.useState<string | null>(today());
-    const [known, setKnown] = React.useState<string | null>(null);
-    const [asKnown, setAsKnown] = React.useState(false);
+function AsOfPanel({ contract, initial }: { contract: Contract; initial: { on: string; known: string } | null }) {
+    const [on, setOn] = React.useState<string | null>(initial?.on ?? today());
+    const [known, setKnown] = React.useState<string | null>(initial?.known ?? null);
+    const [asKnown, setAsKnown] = React.useState(initial !== null);
     const result = useContractAsOf(contract.id, on, asKnown ? known : null);
     const [showSchedule, setShowSchedule] = React.useState(false);
     const data = result.data;
 
     return (
-        <section aria-label="Договор на дату" className="flex flex-col gap-4 rounded-xl border p-5">
+        <section id="as-of" aria-label="Договор на дату" className="flex flex-col gap-4 rounded-xl border p-5">
             <h2 className="text-[15px] font-semibold">Договор на дату</h2>
             <div className="flex flex-wrap items-end gap-4">
                 <div className="flex w-40 flex-col gap-2">

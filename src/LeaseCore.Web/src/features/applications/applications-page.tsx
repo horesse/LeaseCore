@@ -12,12 +12,13 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { Pagination } from "@/components/common/pagination";
 import { SortHead } from "@/components/common/sort-head";
+import { ExportButton } from "@/components/common/export-button";
 import { EMPTY, formatDate, formatMoney } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 import { useOrgUnits } from "@/features/admin/api";
 import { useProducts } from "@/features/products/api";
-import { statusLabels, useApplications, type ApplicationSort, type ApplicationsFilter } from "./api";
+import { exportApplications, statusLabels, useApplications, type ApplicationSort, type ApplicationsFilter } from "./api";
 
 export function StatusBadge({ status }: { status: ApplicationStatus }) {
     const variant = status === "Approved" || status === "Contracted" ? "success" : status === "UnderReview" ? "warning" : status === "Rejected" ? "outline" : "secondary";
@@ -57,6 +58,7 @@ export function ApplicationsPage() {
         <>
             <Breadcrumbs items={[{ label: "Работа" }, { label: "Заявления" }]} />
             <PageTitle title="Заявления">
+                <ExportButton onExport={() => exportApplications(search)} />
                 {(has(Roles.DealManager) || isPartner) && (
                     <Button asChild>
                         <Link to="/applications/new">Новое заявление</Link>

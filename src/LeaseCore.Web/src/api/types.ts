@@ -33,6 +33,8 @@ export interface DictionaryEntry {
     parentId: number | null;
     validFrom: string;
     validTo: string | null;
+    /** FRM-10: the row's coefficient for lookup(). */
+    value: number | null;
 }
 
 export type RateSource = "Nbrb" | "Manual";
@@ -67,6 +69,8 @@ export interface CharacteristicRules {
     min?: number | null;
     max?: number | null;
     scale?: number | null;
+    /** CHR-7: one open contract per value (VIN). */
+    unique?: boolean;
 }
 
 export interface Characteristic {
@@ -115,6 +119,10 @@ export interface SchemaItem {
     required: boolean;
     group: string | null;
     inherited: boolean;
+    visibleWhen?: string | null;
+    requiredWhen?: string | null;
+    formula?: string | null;
+    dependsOn?: string | null;
 }
 
 export interface SchemaVersion {
@@ -171,6 +179,8 @@ export interface ProductTerms {
     exchangeRateMarkupPercent: number;
     allocationStrategy: AllocationStrategy;
     penaltyRatePerDay: number;
+    /** PRD-7: percent of the financed amount. */
+    agentFeePercent?: number;
     /** CTR-2: e.g. «{ПРОДУКТ}-{ГГГГ}-{СЧЁТЧИК:6}». */
     contractNumberMask: string;
 }
@@ -242,9 +252,23 @@ export interface Variable {
     description: string;
 }
 
+/** FRM-10: a reference table for lookup('code', key). */
+export interface LookupTable {
+    code: string;
+    name: string;
+    keys: string[];
+}
+
 export interface VariableCatalog {
     variables: Variable[];
     functions: string[];
+    tables: LookupTable[];
+}
+
+/** FRM-9: one input of a formula; the value is invariant text (numbers with a dot, dates yyyy-MM-dd). */
+export interface FormulaTrace {
+    name: string;
+    value: string | null;
 }
 
 export interface SandboxResult {
@@ -252,6 +276,7 @@ export interface SandboxResult {
     value: unknown;
     type: FormulaType | null;
     error: string | null;
+    inputs: FormulaTrace[] | null;
 }
 
 // PRD-5 form schema: JSON Schema of the application plus UI metadata.
@@ -268,6 +293,12 @@ export interface FormField {
     required?: boolean;
     sensitive?: boolean;
     inherited?: boolean;
+    /** CHR-6: shown or required by a condition; the form asks the server. */
+    conditional?: boolean;
+    /** CHR-8: computed by a formula, not typed. */
+    computed?: boolean;
+    /** CHR-6: code of the dictionary field whose entry is the parent of this one's (марка → модель). */
+    dependsOn?: string | null;
     clientTypes?: string[];
     role?: string;
 }
@@ -532,6 +563,7 @@ export interface EvaluatedFormula {
     expression: string | null;
     value: number | null;
     error: string | null;
+    inputs?: FormulaTrace[] | null;
 }
 
 export interface ItemTerms {
@@ -544,6 +576,15 @@ export interface ItemTerms {
 export interface ApplicationCheck {
     errors: Record<string, string[]>;
     terms: ItemTerms[] | null;
+    /** PRD-7 */
+    agentFeePercent?: number;
+}
+
+/** PRD-6: one changed field between two product versions; values are JSON text. */
+export interface VersionChange {
+    path: string;
+    before: string | null;
+    after: string | null;
 }
 
 export type ScheduleLineKind = "Advance" | "Lease" | "Buyout";
@@ -615,7 +656,7 @@ export interface ContractStatusChange {
 }
 
 /** CTR-3: the first contract and the kinds of supplementary agreement. */
-export type RevisionKind = "Initial" | "Restructuring" | "Details" | "ItemReplacement" | "Participants" | "EarlyBuyout" | "Termination";
+export type RevisionKind = "Initial" | "Restructuring" | "Details" | "ItemReplacement" | "Participants" | "EarlyBuyout" | "Termination" | "RateChange";
 
 /** CTR-4: signedOn is the date on the paper, signedAt when we learned of it, effectiveFrom may be in the past. */
 export interface RevisionSummary {
@@ -685,7 +726,15 @@ export interface DraftInput {
     signedOn: string;
     effectiveFrom: string;
     basis: string | null;
-    terms?: { termMonths: number; scheduleType: ScheduleType; paymentDay: number; buyoutPercent: number; seasonalCoefficients: number[] | null; rates: number[] };
+    terms?: {
+        termMonths: number;
+        scheduleType: ScheduleType;
+        paymentDay: number;
+        buyoutPercent: number;
+        seasonalCoefficients: number[] | null;
+        rates: number[];
+        manualPrincipal?: { number: number; principal: number }[] | null;
+    };
     items?: { index: number; values: Record<string, unknown> }[];
     participants?: { role: ParticipantRole; partyId: number }[];
     refreshClient?: boolean;
@@ -766,6 +815,10 @@ export interface RevisionSnapshot {
         exchangeRateMarkupPercent: number;
         allocationStrategy: AllocationStrategy;
         penaltyRatePerDay: number;
+        agentFeePercent?: number;
+        agentFee?: number | null;
+        /** SCH-7: an individual schedule, the reimbursement of each payment set by hand. */
+        manualPrincipal?: { number: number; principal: number }[] | null;
     };
     financed: number;
     extra: { code: string; value: unknown }[];

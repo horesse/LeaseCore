@@ -89,6 +89,12 @@ public sealed class E5PaymentsScenario(ApiFixture api, Browser browser)
         await Expect(rows.Filter(new() { HasText = client.Unp! })).ToHaveCountAsync(0);
         await Expect(rows.Filter(new() { HasText = stranger }).GetByRole(AriaRole.Button, new() { Name = "Привязать к договору" })).ToBeVisibleAsync();
 
+        // SRC-4: the queue as it is on screen, in Excel.
+        var export = await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Выгрузить в Excel" }).ClickAsync());
+        var queue = TestXlsx.Rows(await File.ReadAllBytesAsync(await export.PathAsync(), TestContext.Current.CancellationToken)).Skip(1).ToList();
+        Assert.Contains(queue, r => r.Contains(stranger));
+        Assert.DoesNotContain(queue, r => r.Contains(client.Unp!));
+
         // PAY-8 on the day of the third payment: nothing overdue, the overpayment of 500 EUR lies on the account.
         await page.GotoAsync($"/contracts/{contract.Id}?tab=payments");
         await Expect(page.GetByTestId("balance-paid").GetByTestId("amount")).ToHaveTextAsync(Money(signing + partial + full + over));
@@ -119,6 +125,11 @@ public sealed class E5PaymentsScenario(ApiFixture api, Browser browser)
         await Expect(overpayment.GetByTestId("payment-kind")).ToHaveTextAsync("Переплата");
         await Expect(overpayment.GetByTestId("allocation-line").Last).ToContainTextAsync("Аванс на лицевой счёт");
         await Expect(overpayment.GetByTestId("allocation-line").Last).ToContainTextAsync("500,00");
+
+        // PAY-9: the overdue rest of payment 1 was recognised at 3,45 and paid at 3,46: a positive FX difference on its own line.
+        var fx = page.GetByRole(AriaRole.Region, new() { Name = "Курсовые разницы" }).GetByTestId("fx-line").Filter(new() { HasText = $"Платёж № {first.Number}" });
+        await Expect(fx).ToHaveCountAsync(1);
+        await Expect(fx).ToContainTextAsync($"{Money(overdue)}3,45003,4600+{Money(Byn(overdue, 3.46m) - Byn(overdue, 3.45m))}");
 
         // A balance on a past date: after the partial payment the rest of payment 1 is overdue since its due date.
         await page.GetByLabel("Сальдо на дату").FillAsync(first.DueDate.AddDays(10).ToString("dd.MM.yyyy", Invariant));

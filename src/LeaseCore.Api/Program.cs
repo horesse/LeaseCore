@@ -4,6 +4,7 @@ using LeaseCore.Billing;
 using LeaseCore.Catalog;
 using LeaseCore.Contracts;
 using LeaseCore.Infrastructure.Auditing;
+using LeaseCore.Infrastructure.Notifications;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
@@ -24,6 +25,7 @@ builder.AddServiceDefaults();
 builder.AddLeaseCoreAuthentication();
 builder.Services.AddLeaseCoreWeb();
 builder.AddAudit();
+builder.AddNotifications();
 builder.AddModules();
 builder.AddApiReference();
 
@@ -43,6 +45,10 @@ builder.UseWolverine(opts =>
     {
         opts.Discovery.IncludeAssembly(assembly);
     }
+
+    // Handlers outside the modules: CMN-4 writes the notifications modules send, ORG-11 moves a unit's records in every schema.
+    opts.Discovery.IncludeType(typeof(NotifyHandler));
+    opts.Discovery.IncludeType(typeof(UnitMovedHandler));
 });
 
 var app = builder.Build();
@@ -77,6 +83,7 @@ app.MapContractsEndpoints();
 app.MapBillingEndpoints();
 app.MapSearchEndpoints();
 app.MapAuditEndpoints();
+app.MapNotificationEndpoints();
 
 app.Run();
 

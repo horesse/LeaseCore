@@ -1,8 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, get, post, upload } from "@/api/client";
+import { ApiError, download, get, post, upload } from "@/api/client";
 import { PAGE_SIZE } from "@/components/common/pagination";
 
-export type PaymentState = "Unmatched" | "AwaitingRate" | "Allocated" | "Partial" | "Advance" | "Reversed";
+export type PaymentState = "Unmatched" | "AwaitingRate" | "Allocated" | "Partial" | "Advance" | "Reversed" | "Split";
 export type PaymentMatch = "ContractNumber" | "PayerUnp" | "Manual";
 export type ChargeKind = "Advance" | "Lease" | "Buyout" | "Commission" | "Penalty";
 export type ChargeState = "Paid" | "Future" | "Due" | "Overdue";
@@ -15,6 +15,7 @@ export const paymentStateLabels: Record<PaymentState, string> = {
     Partial: "Частично",
     Advance: "С авансом",
     Reversed: "Сторнирован",
+    Split: "Разделён",
 };
 
 export const matchLabels: Record<PaymentMatch, string> = {
@@ -141,6 +142,9 @@ export interface PaymentView {
     reversalReason: string | null;
     allocations: AllocationView[];
     reversals: number;
+    /** PAY-10: returned to the client, in the contract currency. */
+    refunded: number;
+    source: "Manual" | "Statement" | "Split";
 }
 
 export interface AccountView {
@@ -159,6 +163,36 @@ export interface AccountView {
     payments: PaymentView[];
     annulled: AnnulledChargeView[];
     replays: ReplayView[];
+    /** PAY-9: FX differences in BYN, one line per allocation paid after its charge fell due. */
+    fxDifferences: FxDifference[];
+    /** PAY-10: overpayments returned to the client. */
+    refunds: RefundView[];
+}
+
+export interface RefundView {
+    id: number;
+    date: string;
+    amount: number;
+    bynAmount: number;
+    reason: string;
+    createdAt: string;
+    createdByName: string | null;
+}
+
+export interface FxDifference {
+    allocationId: number;
+    paymentId: number;
+    chargeId: number;
+    kind: ChargeKind;
+    number: number;
+    dueDate: string;
+    paidOn: string;
+    amount: number;
+    dueRate: number;
+    paidRate: number;
+    dueByn: number;
+    paidByn: number;
+    difference: number;
 }
 
 /** PAY-6: a scheduled charge a later revision replaced. */
@@ -233,7 +267,7 @@ export function describeCharge(kind: ChargeKind, number: number, due: string, fo
 }
 
 /** PAY-2, SRC-1: the payments register and the queue. */
-export function usePayments(search: PaymentsSearch) {
+function paymentParams(search: PaymentsSearch) {
     const params = new URLSearchParams({ page: String(search.page ?? 1), pageSize: String(PAGE_SIZE) });
     if (search.queue) params.set("unmatched", "true");
     if (search.state) params.set("state", search.state);
@@ -243,6 +277,14 @@ export function usePayments(search: PaymentsSearch) {
     if (search.q) params.set("q", search.q);
     if (search.sort) params.set("sort", search.sort);
     if (search.asc) params.set("desc", "false");
+    return params;
+}
+
+/** SRC-4: the register with the current filters and order, as xlsx. */
+export const exportPayments = (search: PaymentsSearch) => download(`/api/payments/export?${paymentParams(search)}`);
+
+export function usePayments(search: PaymentsSearch) {
+    const params = paymentParams(search);
     return useQuery({
         queryKey: ["payments", "list", params.toString()],
         queryFn: () => get<PaymentPage>(`/api/payments?${params}`),
@@ -301,9 +343,46 @@ export function usePaymentMutations() {
                 post<PaymentRow>(`/api/payments/${id}/bind`, { contractId, targetChargeId: targetChargeId ?? null }),
             onSuccess: invalidate,
         }),
+        split: useMutation({
+            mutationFn: ({ id, parts }: { id: number; parts: { contractId: number; amount: number }[] }) => post<PaymentRow[]>(`/api/payments/${id}/split`, { parts }),
+            onSuccess: invalidate,
+        }),
+        refund: useMutation({
+            mutationFn: ({ contractId, amount, reason }: { contractId: number; amount: number; reason: string }) =>
+                post<RefundView>(`/api/billing/contracts/${contractId}/refunds`, { amount, reason }),
+            onSuccess: invalidate,
+        }),
         reverse: useMutation({
             mutationFn: ({ id, reason }: { id: number; reason: string }) => post<PaymentRow>(`/api/payments/${id}/reverse`, { reason }),
             onSuccess: invalidate,
         }),
     };
+}
+
+/** PAY-11: the reconciliation act of a contract for a period; balances are what the client owes (negative: an overpayment). */
+export interface Reconciliation {
+    contractId: number;
+    contractNumber: string;
+    clientName: string;
+    clientUnp: string | null;
+    currency: string;
+    lessorName: string;
+    act: {
+        from: string;
+        to: string;
+        opening: number;
+        lines: { date: string; document: string; debit: number; credit: number }[];
+        debit: number;
+        credit: number;
+        closing: number;
+    };
+}
+
+export function useReconciliation(contractId: number, from: string | null, to: string | null) {
+    return useQuery({
+        queryKey: ["billing", "reconciliation", contractId, from, to],
+        queryFn: () => get<Reconciliation>(`/api/billing/contracts/${contractId}/reconciliation?from=${from}&to=${to}`),
+        enabled: !!from && !!to && from <= to,
+        placeholderData: keepPreviousData,
+    });
 }

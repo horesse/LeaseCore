@@ -3,7 +3,7 @@ import { api, del, get, post } from "@/api/client";
 import type { Contract, ContractAsOf, Draft, DraftInput, FieldChange, RevisionKind } from "@/api/types";
 
 /** CTR-3: the kinds of supplementary agreement, what each changes and what it does to the schedule. */
-export const agreementKinds: { kind: Exclude<RevisionKind, "Initial">; label: string; description: string }[] = [
+export const agreementKinds: { kind: Exclude<RevisionKind, "Initial" | "RateChange">; label: string; description: string }[] = [
     { kind: "Restructuring", label: "Изменение графика", description: "Срок, тип графика, день платежа, выкуп и ставка. График пересчитывается с даты начала действия." },
     { kind: "Details", label: "Смена реквизитов", description: "Реквизиты клиента берутся из его карточки. График не меняется." },
     { kind: "ItemReplacement", label: "Замена предмета", description: "Характеристики предметов при той же стоимости. График не меняется." },
@@ -14,6 +14,7 @@ export const agreementKinds: { kind: Exclude<RevisionKind, "Initial">; label: st
 
 export const revisionKindLabels: Record<RevisionKind, string> = {
     Initial: "Договор",
+    RateChange: "Изменение ставки по индексу",
     ...Object.fromEntries(agreementKinds.map((k) => [k.kind, k.label])),
 } as Record<RevisionKind, string>;
 

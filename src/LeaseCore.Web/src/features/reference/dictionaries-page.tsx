@@ -22,7 +22,7 @@ import { NumberInput } from "@/components/common/number-input";
 import { Breadcrumbs } from "@/components/common/page";
 import { Pagination, paginate } from "@/components/common/pagination";
 import { SearchInput } from "@/components/common/search-input";
-import { EMPTY, formatDate, today } from "@/lib/format";
+import { EMPTY, formatDate, formatNumber, today } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { isActiveOn, useCreateDictionary, useDictionaries, useEntries, useEntryMutations } from "./api";
@@ -242,6 +242,7 @@ function DictionaryEntries({ dictionary, search }: { dictionary: Dictionary; sea
                         <TableRow>
                             <TableHead className="w-40">Код</TableHead>
                             <TableHead>Значение</TableHead>
+                            <TableHead className="w-32 text-right">Коэффициент</TableHead>
                             <TableHead className="w-36">Действует с</TableHead>
                             <TableHead className="w-36">Действует по</TableHead>
                             <TableHead className="w-12">
@@ -253,7 +254,7 @@ function DictionaryEntries({ dictionary, search }: { dictionary: Dictionary; sea
                         {entries.isLoading
                             ? [0, 1, 2].map((i) => (
                                   <TableRow key={i}>
-                                      <TableCell colSpan={5}>
+                                      <TableCell colSpan={6}>
                                           <Skeleton className="h-5" />
                                       </TableCell>
                                   </TableRow>
@@ -262,6 +263,7 @@ function DictionaryEntries({ dictionary, search }: { dictionary: Dictionary; sea
                                   <TableRow key={entry.id}>
                                       <TableCell className="font-mono text-xs">{entry.code}</TableCell>
                                       <TableCell>{entry.name}</TableCell>
+                                      <TableCell className="tabular text-right">{entry.value === null ? "" : formatNumber(entry.value)}</TableCell>
                                       <TableCell className="tabular text-zinc-700">{formatDate(entry.validFrom)}</TableCell>
                                       <TableCell className={cn("tabular", entry.validTo ? "text-zinc-700" : "text-zinc-400")}>
                                           {entry.validTo ? formatDate(entry.validTo) : EMPTY}
@@ -317,14 +319,14 @@ function EntrySheet({
 }) {
     const { create, update } = useEntryMutations(dictionary.code);
     const isNew = entry === "new";
-    const [form, setForm] = React.useState({ code: "", name: "", sortOrder: 0 as number | null, validFrom: today(), validTo: "", parentId: "" });
+    const [form, setForm] = React.useState({ code: "", name: "", sortOrder: 0 as number | null, validFrom: today(), validTo: "", parentId: "", value: null as number | null });
     const mutation = isNew ? create : update;
     const errors = mutation.error instanceof ApiError ? mutation.error.fieldErrors : {};
 
     React.useEffect(() => {
         if (entry === "new") {
             const next = Math.max(0, ...entries.map((e) => e.sortOrder)) + 10;
-            setForm({ code: "", name: "", sortOrder: next, validFrom: today(), validTo: "", parentId: "" });
+            setForm({ code: "", name: "", sortOrder: next, validFrom: today(), validTo: "", parentId: "", value: null });
         } else if (entry) {
             setForm({
                 code: entry.code,
@@ -333,6 +335,7 @@ function EntrySheet({
                 validFrom: entry.validFrom,
                 validTo: entry.validTo ?? "",
                 parentId: entry.parentId ? String(entry.parentId) : "",
+                value: entry.value,
             });
         }
         create.reset();
@@ -351,11 +354,12 @@ function EntrySheet({
                     validFrom: form.validFrom,
                     validTo: form.validTo || null,
                     parentId: form.parentId ? Number(form.parentId) : null,
+                    value: form.value,
                 },
                 done,
             );
         } else if (entry) {
-            update.mutate({ id: entry.id, name: form.name, sortOrder: form.sortOrder ?? 0 }, done);
+            update.mutate({ id: entry.id, name: form.name, sortOrder: form.sortOrder ?? 0, value: form.value }, done);
         }
     };
 
@@ -387,6 +391,9 @@ function EntrySheet({
                         </div>
                         <Field label="Значение" htmlFor="entry-name" error={errors.name}>
                             <Input id="entry-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                        </Field>
+                        <Field label="Коэффициент" htmlFor="entry-value" error={errors.value} hint="Для формул: lookup('код_справочника', код_значения). Пусто: не участвует">
+                            <NumberInput id="entry-value" value={form.value} onValueChange={(v) => setForm({ ...form, value: v })} />
                         </Field>
                         {dictionary.isHierarchical && (
                             <Field label="Родитель" htmlFor="entry-parent">

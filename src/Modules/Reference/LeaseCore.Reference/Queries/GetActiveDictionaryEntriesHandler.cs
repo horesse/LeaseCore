@@ -19,7 +19,7 @@ public static class GetActiveDictionaryEntriesHandler
         var entries = await db.Entries.AsNoTracking()
             .Where(e => e.DictionaryId == dictionary.Id && e.ValidFrom <= date && (e.ValidTo == null || date < e.ValidTo))
             .OrderBy(e => e.SortOrder).ThenBy(e => e.Name)
-            .Select(e => new DictionaryEntryRef(e.Code, e.Name))
+            .Select(e => new DictionaryEntryRef(e.Code, e.Name, db.Entries.Where(p => p.Id == e.ParentId).Select(p => p.Code).FirstOrDefault()))
             .ToListAsync(ct);
         return new ActiveDictionaryEntries(true, entries);
     }

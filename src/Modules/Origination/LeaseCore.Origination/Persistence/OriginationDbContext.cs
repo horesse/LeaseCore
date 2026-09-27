@@ -40,6 +40,7 @@ public sealed class OriginationDbContext(DbContextOptions<OriginationDbContext> 
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
+        modelBuilder.MapEditLocks();
         modelBuilder.HasPostgresExtension("ltree");
         modelBuilder.HasSequence<long>(NumberSequence);
 

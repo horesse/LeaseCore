@@ -68,7 +68,7 @@ public sealed class RevisionDraft : IAuditedPart
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(@base);
-        if (kind == RevisionKind.Initial || !Enum.IsDefined(kind))
+        if (kind is RevisionKind.Initial or RevisionKind.RateChange || !Enum.IsDefined(kind))
         {
             throw new DomainException("Выберите вид допсоглашения.");
         }
@@ -114,6 +114,13 @@ public sealed class RevisionDraft : IAuditedPart
         Status = DraftStatus.Signed;
         RevisionId = revisionId;
         ClosedAt = now;
+    }
+
+    /// <summary>SCH-6: the system signed a revision while the draft was open; the draft's number moves after it.</summary>
+    public void Renumber(int number)
+    {
+        EnsureOpen();
+        Number = number;
     }
 
     public void Discard(DateTimeOffset now)

@@ -76,10 +76,16 @@ internal sealed class LedgerJob(IServiceScopeFactory scopes, IOptions<LedgerJobO
             var db = outbox.DbContext;
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var account = await db.Accounts.IgnoreQueryFilters().SingleAsync(a => a.Id == id, ct);
-            if (await ledger.ReconcileAsync(db, account, today, clock.GetUtcNow(), ReplayReason.Job, ct))
+            var overdueSince = account.OverdueSince;
+            var now = clock.GetUtcNow();
+            if (await ledger.ReconcileAsync(db, account, today, now, ReplayReason.Job, ct))
             {
                 changed++;
                 await outbox.PublishAsync(new AccountChanged(account.ContractId));
+                if (OverdueNotice.For(account, overdueSince, now) is { } notice)
+                {
+                    await outbox.PublishAsync(notice);
+                }
             }
 
             await outbox.SaveChangesAndFlushMessagesAsync(ct);
