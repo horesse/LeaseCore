@@ -25,9 +25,14 @@ export function RulesTab({ version, value, onChange, readOnly, problems }: Edito
     const setRules = (next: EligibilityRule[]) => onChange({ ...value, rules: next });
     const rule = rules[selected];
     const errorsOf = (i: number) => Object.entries(problems).filter(([path]) => path.startsWith(`rules[${i}]`));
+    const [selection, setSelection] = React.useState<Selection | null>(null);
+    const [target, setTarget] = React.useState<"condition" | "constraint">("constraint");
+    const condition = React.useRef<FormulaEditorHandle>(null);
+    const constraint = React.useRef<FormulaEditorHandle>(null);
 
+    // Same layout as «Цена и условия»: list on the left, the formula with its check below, variables on the right.
     return (
-        <div className="grid grid-cols-[260px_minmax(0,1fr)_340px] gap-6">
+        <div className="grid grid-cols-[200px_minmax(0,1fr)_320px] gap-6">
             <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
                     <h2 className="text-[15px] font-semibold">Правила</h2>
@@ -67,24 +72,43 @@ export function RulesTab({ version, value, onChange, readOnly, problems }: Edito
             </div>
 
             {rule ? (
-                <RuleEditor
-                    key={selected}
-                    rule={rule}
-                    index={selected}
-                    readOnly={readOnly}
-                    problems={problems}
-                    catalog={variables.data}
-                    onChange={(r) => setRules(rules.map((x, i) => (i === selected ? r : x)))}
-                    onRemove={() => {
-                        setRules(rules.filter((_, i) => i !== selected));
-                        setSelected(Math.max(0, selected - 1));
-                    }}
-                />
+                <div className="flex min-w-0 flex-col gap-4">
+                    <RuleEditor
+                        key={selected}
+                        rule={rule}
+                        index={selected}
+                        readOnly={readOnly}
+                        problems={problems}
+                        catalog={variables.data}
+                        selection={selection}
+                        onSelect={setSelection}
+                        conditionRef={condition}
+                        constraintRef={constraint}
+                        onTarget={setTarget}
+                        onChange={(r) => setRules(rules.map((x, i) => (i === selected ? r : x)))}
+                        onRemove={() => {
+                            setRules(rules.filter((_, i) => i !== selected));
+                            setSelected(Math.max(0, selected - 1));
+                        }}
+                    />
+                    <Sandbox versionId={version.id} rule={rule} variables={variables.data?.variables ?? []} />
+                </div>
             ) : (
                 <EmptyState title="Выберите или добавьте правило">Правило: «если условие, то должно выполняться ограничение», иначе заявление получает ошибку.</EmptyState>
             )}
 
-            <Sandbox versionId={version.id} rule={rule} variables={variables.data?.variables ?? []} />
+            <aside aria-label="Переменные" className="flex max-h-[calc(100vh-220px)] min-h-[420px] flex-col gap-3 border-l pl-5">
+                <h2 className="text-[15px] font-semibold">Переменные</h2>
+                <VariableDetails catalog={variables.data} selection={selection} />
+                <VariableList
+                    className="grow"
+                    catalog={variables.data}
+                    selected={selection}
+                    onSelect={setSelection}
+                    onInsert={readOnly || !rule ? undefined : (text) => (target === "condition" ? condition : constraint).current?.insert(text)}
+                />
+                {!readOnly && rule && <p className="text-xs text-muted-foreground">Нажмите на переменную, чтобы вставить её в формулу.</p>}
+            </aside>
         </div>
     );
 }
@@ -95,6 +119,11 @@ function RuleEditor({
     readOnly,
     problems,
     catalog,
+    selection,
+    onSelect,
+    conditionRef,
+    constraintRef,
+    onTarget,
     onChange,
     onRemove,
 }: {
@@ -103,14 +132,15 @@ function RuleEditor({
     readOnly: boolean;
     problems: Record<string, string[]>;
     catalog?: VariableCatalog;
+    selection: Selection | null;
+    onSelect: (selection: Selection) => void;
+    conditionRef: React.Ref<FormulaEditorHandle>;
+    constraintRef: React.Ref<FormulaEditorHandle>;
+    onTarget: (target: "condition" | "constraint") => void;
     onChange: (rule: EligibilityRule) => void;
     onRemove: () => void;
 }) {
     const error = (field: string) => problems[`rules[${index}].${field}`];
-    const [selection, setSelection] = React.useState<Selection | null>(null);
-    const [target, setTarget] = React.useState<"condition" | "constraint">("constraint");
-    const condition = React.useRef<FormulaEditorHandle>(null);
-    const constraint = React.useRef<FormulaEditorHandle>(null);
     return (
         <div className="flex flex-col gap-4">
             {/* Only the inputs are disabled on a published version: the formulas stay switchable between names and code. */}
@@ -127,50 +157,40 @@ function RuleEditor({
                 </div>
             </fieldset>
             <FormulaEditor
-                ref={condition}
+                ref={conditionRef}
                 id="rule-condition"
                 label="Если (условие; пусто: правило действует всегда)"
                 value={rule.condition ?? ""}
                 onChange={(value) => {
-                    setTarget("condition");
+                    onTarget("condition");
                     onChange({ ...rule, condition: value });
                 }}
                 catalog={catalog}
                 readOnly={readOnly}
                 error={error("condition")}
                 selected={selection}
-                onSelect={setSelection}
+                onSelect={onSelect}
             />
             <FormulaEditor
-                ref={constraint}
+                ref={constraintRef}
                 id="rule-constraint"
                 label="То должно выполняться (ограничение)"
                 value={rule.constraint}
                 onChange={(value) => {
-                    setTarget("constraint");
+                    onTarget("constraint");
                     onChange({ ...rule, constraint: value });
                 }}
                 catalog={catalog}
                 readOnly={readOnly}
                 error={error("constraint")}
                 selected={selection}
-                onSelect={setSelection}
+                onSelect={onSelect}
             />
             <fieldset disabled={readOnly} className="flex flex-col gap-2">
                 <Label htmlFor="rule-message">Текст ошибки для менеджера</Label>
                 <Input id="rule-message" value={rule.message} onChange={(e) => onChange({ ...rule, message: e.target.value })} />
                 {error("message") && <p className="text-xs text-destructive">{error("message")!.join(" ")}</p>}
             </fieldset>
-            <div className="grid grid-cols-2 gap-4">
-                <VariableDetails catalog={catalog} selection={selection} />
-                <VariableList
-                    className="max-h-72"
-                    catalog={catalog}
-                    selected={selection}
-                    onSelect={setSelection}
-                    onInsert={readOnly ? undefined : (text) => (target === "condition" ? condition : constraint).current?.insert(text)}
-                />
-            </div>
             {!readOnly && (
                 <div>
                     <Button variant="ghost" size="sm" className="text-destructive" onClick={onRemove}>
@@ -236,11 +256,13 @@ function Sandbox({ versionId, rule, variables }: { versionId: number; rule?: Eli
     }
 
     return (
-        <aside aria-label="Песочница" className="flex flex-col gap-4 rounded-xl border bg-zinc-50/60 p-4">
-            <div className="flex flex-col gap-0.5">
-                <h2 className="text-[15px] font-semibold">Песочница</h2>
-                <span className="text-xs text-muted-foreground">Подставьте значения и проверьте правило</span>
+        <section aria-label="Проверка на примере" className="flex flex-col gap-3 rounded-lg border bg-zinc-50/70 p-4">
+            <div className="flex items-baseline justify-between gap-2">
+                <h3 className="text-sm font-semibold">Проверка на примере</h3>
+                <span className="text-xs text-muted-foreground">поля — только переменные этого правила</span>
             </div>
+            {used.length > 0 && (
+            <div className="grid grid-cols-3 gap-3">
             {used.map((name) => {
                 const variable = variables.find((v) => v.name === name);
                 const id = `sandbox-${name}`;
@@ -261,6 +283,8 @@ function Sandbox({ versionId, rule, variables }: { versionId: number; rule?: Eli
                     </div>
                 );
             })}
+            </div>
+            )}
             <div
                 data-testid="sandbox-result"
                 aria-live="polite"
@@ -289,6 +313,6 @@ function Sandbox({ versionId, rule, variables }: { versionId: number; rule?: Eli
             <p className="text-xs text-muted-foreground">
                 Переменные характеристик берутся из сохранённой версии: после добавления вида имущества сохраните черновик. Версию нельзя опубликовать, пока хоть одна формула не проходит проверку.
             </p>
-        </aside>
+        </section>
     );
 }

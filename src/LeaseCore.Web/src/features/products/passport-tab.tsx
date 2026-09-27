@@ -3,6 +3,7 @@ import { CheckCircle2, CircleAlert } from "lucide-react";
 import type { ApplicationTermsInput, ClientType, EvaluatedFormula, Pricing, ProductTermsEvaluation, ScheduleType } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { NativeSelect } from "@/components/ui/native-select";
 import { NumberInput } from "@/components/common/number-input";
 import { formatNumber, today } from "@/lib/format";
@@ -85,7 +86,9 @@ export function PassportTab({
     const { schemas } = useAssetSchemas(terms.assetTypeIds);
     const diff = useVersionDiff(version.productId, previous?.number, version.status === "Draft" || previous ? version.number : undefined);
     const changes = diff.data ?? [];
-    const changesOf = (...prefixes: string[]) => changes.filter((c) => prefixes.some((p) => c.path.startsWith(p)));
+    // Comparison is opt-in (вне ТЗ): an open version reads as it is; the changes show only when asked for.
+    const [compare, setCompare] = React.useState(false);
+    const changesOf = (...prefixes: string[]) => (compare ? changes.filter((c) => prefixes.some((p) => c.path.startsWith(p))) : []);
     const usage = formulaUsage(value);
     const nameOf = (id: number) => types.data?.find((t) => t.id === id)?.name ?? `Вид ${id}`;
     const problems = Object.values(version.problems).flat().length;
@@ -116,6 +119,14 @@ export function PassportTab({
                             </button>
                         )}
                     </div>
+                )}
+
+                {previous && (
+                    <label className="flex w-fit items-center gap-2 text-[13px] text-zinc-700">
+                        <Switch checked={compare} onCheckedChange={setCompare} aria-label={`Сравнить с версией ${previous.number}`} />
+                        Сравнить с версией {previous.number}
+                        {compare && <span className="text-xs text-muted-foreground">· отличий: {changes.length}</span>}
+                    </label>
                 )}
 
                 <Card title="1. Что финансируем" tab="assets" onOpen={onOpen} changes={changesOf("terms.assetTypeIds")}>
@@ -249,7 +260,7 @@ export function PassportTab({
                 </div>
             </div>
 
-            <SampleCheck version={version} activeVersionId={activeVersionId} dirty={dirty} extraCodes={value.form.extraFields.map((f) => f.code)} />
+            <SampleCheck version={version} activeVersionId={activeVersionId} compareActive={compare} dirty={dirty} extraCodes={value.form.extraFields.map((f) => f.code)} />
         </div>
     );
 }
@@ -283,11 +294,14 @@ interface Sample {
 function SampleCheck({
     version,
     activeVersionId,
+    compareActive,
     dirty,
     extraCodes,
 }: {
     version: EditorProps["version"];
     activeVersionId: number | null;
+    /** Show what the version in force gives the same application. */
+    compareActive: boolean;
     dirty: boolean;
     extraCodes: string[];
 }) {
@@ -331,7 +345,7 @@ function SampleCheck({
     const debounced = useDebounced(input);
     const active = (versions.data ?? []).find((v) => v.id === activeVersionId);
     const current = useEvaluation(version.id, debounced);
-    const compare = active && active.id !== version.id ? active : undefined;
+    const compare = compareActive && active && active.id !== version.id ? active : undefined;
     const before = useEvaluation(compare?.id, compare && debounced ? debounced : null);
     const set = (patch: Partial<Sample>) => setSample({ ...sample, ...patch });
 
