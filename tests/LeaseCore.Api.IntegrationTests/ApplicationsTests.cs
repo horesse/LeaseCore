@@ -66,6 +66,28 @@ public sealed class ApplicationsTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Register_counts_stages_and_by_default_shows_the_applications_without_a_contract()
+    {
+        var setup = await ApplicationCatalog.ArrangeAsync(api);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        var draft = await manager.PostJson("/api/applications", new CreateApplicationRequest(setup.ProductId, null)).Read<ApplicationDto>();
+        var other = await manager.PostJson("/api/applications", new CreateApplicationRequest(setup.ProductId, null)).Read<ApplicationDto>();
+        (await Post(manager, $"/api/applications/{other.Id}/withdraw", other.Version, "Клиент передумал")).EnsureSuccessStatusCode();
+
+        var stages = await manager.GetJson<List<ApplicationStageCount>>($"/api/applications/stages?productId={setup.ProductId}");
+        var open = await manager.GetJson<LeaseCore.Origination.Endpoints.PagedResult<ApplicationListItem>>($"/api/applications?productId={setup.ProductId}&stage=open");
+        var closed = await manager.GetJson<LeaseCore.Origination.Endpoints.PagedResult<ApplicationListItem>>($"/api/applications?productId={setup.ProductId}&stage=closed");
+        var unknown = await manager.GetAsync(new Uri("/api/applications?stage=someday", UriKind.Relative), TestContext.Current.CancellationToken);
+
+        Assert.Equal(Enum.GetValues<ApplicationStatus>().Length, stages.Count);
+        Assert.Equal((1, 1, 0), (stages.Single(s => s.Status == ApplicationStatus.Draft).Count, stages.Single(s => s.Status == ApplicationStatus.Withdrawn).Count,
+            stages.Single(s => s.Status == ApplicationStatus.Approved).Count));
+        Assert.Equal([draft.Id], open.Items.Select(a => a.Id));
+        Assert.Equal([other.Id], closed.Items.Select(a => a.Id));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, unknown.StatusCode);
+    }
+
+    [Fact]
     public async Task Formula_that_fails_on_the_data_is_a_message_not_a_500()
     {
         // Section 5: a formula valid on save may still fail on the numbers of an application (1 year old → division by zero).

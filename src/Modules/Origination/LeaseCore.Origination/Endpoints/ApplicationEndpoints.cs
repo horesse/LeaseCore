@@ -80,10 +80,24 @@ internal static class ApplicationEndpoints
         .Column("Валюта", a => a.Currency, width: 8)
         .Column("Изменено", a => a.UpdatedAt, XlsxFormat.DateTime, 17);
 
+    /// <summary>The register's stage cards (вне ТЗ): an application without a contract yet, or one that left the way.</summary>
+    private static readonly ApplicationStatus[] OpenStatuses = [ApplicationStatus.Draft, ApplicationStatus.UnderReview, ApplicationStatus.Approved];
+
+    private static readonly ApplicationStatus[] ClosedStatuses = [ApplicationStatus.Rejected, ApplicationStatus.Withdrawn];
+
     /// <summary>SRC-1: the register's filters, shared by the page and the export.</summary>
     private static IQueryable<Application> Filter(
-        IQueryable<Application> query, string? number, string? client, long? productId, ApplicationStatus? status, long? clientId = null)
+        IQueryable<Application> query, string? number, string? client, long? productId, ApplicationStatus? status, long? clientId = null,
+        string? stage = null)
     {
+        query = stage?.ToUpperInvariant() switch
+        {
+            null or "" => query,
+            "OPEN" => query.Where(a => OpenStatuses.Contains(a.Status)),
+            "CLOSED" => query.Where(a => ClosedStatuses.Contains(a.Status)),
+            _ => throw new DomainException($"Этап «{stage}» не поддерживается."),
+        };
+
         // PER-1: the applications of one party, for its card.
         if (clientId is not null)
         {
@@ -118,12 +132,12 @@ internal static class ApplicationEndpoints
         var group = app.MapGroup("/api/applications").WithTags("Origination");
 
         group.MapGet("/", async (
-                OriginationDbContext db, string? number, string? client, long? productId, ApplicationStatus? status, long? clientId, string? sort,
-                bool? desc, int? page, int? pageSize, CancellationToken ct) =>
+                OriginationDbContext db, string? number, string? client, long? productId, ApplicationStatus? status, string? stage, long? clientId,
+                string? sort, bool? desc, int? page, int? pageSize, CancellationToken ct) =>
             {
                 var size = Math.Clamp(pageSize ?? 50, 1, 200);
                 var current = Math.Max(page ?? 1, 1);
-                var query = Filter(db.Applications.AsNoTracking(), number, client, productId, status, clientId);
+                var query = Filter(db.Applications.AsNoTracking(), number, client, productId, status, clientId, stage);
                 var total = await query.CountAsync(ct);
                 var items = await Sort(query, sort, desc ?? true)
                     .Skip((current - 1) * size)
@@ -134,12 +148,23 @@ internal static class ApplicationEndpoints
             })
             .RequireAuthorization(Policies.Workspace);
 
+        // The register's stage cards (вне ТЗ): how many visible applications each status holds under the other filters.
+        group.MapGet("/stages", async (OriginationDbContext db, string? number, string? client, long? productId, CancellationToken ct) =>
+            {
+                var counts = await Filter(db.Applications.AsNoTracking(), number, client, productId, status: null)
+                    .GroupBy(a => a.Status)
+                    .Select(g => new { Status = g.Key, Count = g.Count() })
+                    .ToDictionaryAsync(g => g.Status, g => g.Count, ct);
+                return Enum.GetValues<ApplicationStatus>().Select(s => new ApplicationStageCount(s, counts.GetValueOrDefault(s))).ToList();
+            })
+            .RequireAuthorization(Policies.Workspace);
+
         // SRC-4: the register with the same filters and order, as xlsx.
         group.MapGet("/export", async (
-                OriginationDbContext db, string? number, string? client, long? productId, ApplicationStatus? status, string? sort, bool? desc,
-                HttpContext http, TimeProvider clock, CancellationToken ct) =>
+                OriginationDbContext db, string? number, string? client, long? productId, ApplicationStatus? status, string? stage, string? sort,
+                bool? desc, HttpContext http, TimeProvider clock, CancellationToken ct) =>
             {
-                var rows = await Sort(Filter(db.Applications.AsNoTracking(), number, client, productId, status), sort, desc ?? true)
+                var rows = await Sort(Filter(db.Applications.AsNoTracking(), number, client, productId, status, stage: stage), sort, desc ?? true)
                     .Take(XlsxExport<ApplicationListItem>.MaxRows)
                     .Select(ListItem)
                     .ToListAsync(ct);
