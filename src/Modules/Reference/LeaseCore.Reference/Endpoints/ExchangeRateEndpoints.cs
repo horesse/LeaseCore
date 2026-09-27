@@ -18,7 +18,7 @@ public sealed record SetExchangeRateRequest(string CurrencyCode, DateOnly Date, 
 
 public sealed record ImportRatesRequest(DateOnly Date);
 
-public sealed record ImportRatesResult(DateOnly Date, int Imported);
+public sealed record ImportRatesResult(DateOnly Date, int Added, int Updated, int Unchanged);
 
 public sealed class SetExchangeRateRequestValidator : AbstractValidator<SetExchangeRateRequest>
 {
@@ -76,7 +76,10 @@ internal static class ExchangeRateEndpoints
             .RequireAuthorization(Policies.ReferenceAdmin);
 
         group.MapPost("/import", async (ImportRatesRequest request, NbrbRateImporter importer, CancellationToken ct) =>
-                new ImportRatesResult(request.Date, await importer.ImportAsync(request.Date, ct)))
+            {
+                var import = await importer.ImportAsync(request.Date, ct);
+                return new ImportRatesResult(request.Date, import.Added, import.Updated, import.Unchanged);
+            })
             .RequireAuthorization(Policies.ReferenceAdmin);
     }
 }

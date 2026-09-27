@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 using LeaseCore.Reference.Domain;
 using LeaseCore.Reference.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -24,6 +25,9 @@ public sealed class NbrbOptions
     public TimeSpan Interval { get; set; } = TimeSpan.FromHours(6);
 }
 
+/// <summary>What an NBRB import did: rates stored for the first time, replaced (a manual rate or a corrected value), already known.</summary>
+public sealed record NbrbImport(int Added, int Updated, int Unchanged);
+
 /// <summary>
 /// REF-3: official daily rates from the National Bank of the Republic of Belarus
 /// (<c>GET exrates/rates?ondate=yyyy-MM-dd&amp;periodicity=0</c>). Official rates replace manual ones.
@@ -31,21 +35,35 @@ public sealed class NbrbOptions
 public sealed class NbrbRateImporter(
     HttpClient http, ExchangeRateService rates, ReferenceDbContext db, IOptions<NbrbOptions> options, ILogger<NbrbRateImporter> logger)
 {
-    public async Task<int> ImportAsync(DateOnly date, CancellationToken ct)
+    public async Task<NbrbImport> ImportAsync(DateOnly date, CancellationToken ct)
     {
         var published = await http.GetFromJsonAsync<List<NbrbRate>>($"exrates/rates?ondate={date:yyyy-MM-dd}&periodicity=0", ct) ?? [];
         var wanted = options.Value.Currencies.Select(c => c.ToUpperInvariant()).ToHashSet();
+        var known = await db.ExchangeRates.AsNoTracking().Where(r => r.Date == date).ToDictionaryAsync(r => r.CurrencyCode, ct);
 
-        var imported = 0;
+        int added = 0, updated = 0, unchanged = 0;
         foreach (var rate in published.Where(r => wanted.Contains(r.Abbreviation) && DateOnly.FromDateTime(r.Date) == date))
         {
+            if (!known.TryGetValue(rate.Abbreviation, out var stored))
+            {
+                added++;
+            }
+            else if (stored.Source == RateSource.Nbrb && stored.Rate == rate.OfficialRate && stored.Scale == rate.Scale)
+            {
+                unchanged++;
+                continue;
+            }
+            else
+            {
+                updated++;
+            }
+
             await rates.SetAsync(rate.Abbreviation, date, rate.OfficialRate, rate.Scale, RateSource.Nbrb, ct);
-            imported++;
         }
 
         await db.SaveChangesAsync(ct);
-        logger.LogInformation("Imported {Count} NBRB rates for {Date}", imported, date);
-        return imported;
+        logger.LogInformation("NBRB rates for {Date}: {Added} added, {Updated} updated, {Unchanged} unchanged", date, added, updated, unchanged);
+        return new NbrbImport(added, updated, unchanged);
     }
 
     private sealed record NbrbRate(

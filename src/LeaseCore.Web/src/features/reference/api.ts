@@ -103,7 +103,7 @@ export function useRateMutations() {
             onSuccess: invalidate,
         }),
         importNbrb: useMutation({
-            mutationFn: (date: string) => post<{ date: string; imported: number }>("/api/exchange-rates/import", { date }),
+            mutationFn: (date: string) => post<{ date: string; added: number; updated: number; unchanged: number }>("/api/exchange-rates/import", { date }),
             onSuccess: invalidate,
         }),
     };
