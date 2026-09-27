@@ -55,6 +55,13 @@ public sealed partial class E2ProductVersionsScenario(ApiFixture api, Browser br
         await page.GetByRole(AriaRole.Button, new() { Name = "Сохранить черновик" }).ClickAsync();
         await Expect(page.GetByText("Есть несохранённые изменения")).ToHaveCountAsync(0);
 
+        // Форма заявления: видимость и обязательность секции задаются одним выбором.
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Форма заявления" }).ClickAsync();
+        var files = page.GetByRole(AriaRole.Radiogroup, new() { Name = "Секция «Файлы»" });
+        await files.GetByRole(AriaRole.Radio, new() { Name = "Обязательна", Exact = true }).ClickAsync();
+        await Expect(files.GetByRole(AriaRole.Radio, new() { Name = "Обязательна", Exact = true })).ToHaveAttributeAsync("aria-checked", "true");
+        await Expect(page.GetByRole(AriaRole.Radiogroup, new() { Name = "Секция «Клиент»" }).GetByRole(AriaRole.Radio, new() { Name = "Скрыта" })).ToBeDisabledAsync();
+
         // Правило «Возраст > 5 лет → аванс ≥ 30%», проверенное в песочнице.
         await page.GetByRole(AriaRole.Tab, new() { Name = "Правила допустимости" }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Добавить", Exact = true }).ClickAsync();

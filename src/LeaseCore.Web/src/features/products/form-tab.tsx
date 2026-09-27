@@ -5,7 +5,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { SchemaForm } from "@/components/schema-form/schema-form";
 import { cn } from "@/lib/utils";
@@ -14,6 +13,38 @@ import { sectionLabels, sectionNotes, useFormSchema } from "./api";
 import type { EditorProps } from "./product-page";
 
 const mandatory: FormSection[] = ["Client", "Items", "Terms"];
+
+type Mode = "hidden" | "optional" | "required";
+
+const modeLabels: Record<Mode, string> = { hidden: "Скрыта", optional: "Необязательна", required: "Обязательна" };
+
+/**
+ * One control for a section instead of a switch and a checkbox side by side (вне ТЗ): whether the manager sees it
+ * and whether it must be filled are one choice of three.
+ */
+function SectionMode({ label, value, disabled, onChange }: { label: string; value: Mode; disabled: boolean; onChange: (mode: Mode) => void }) {
+    return (
+        <div role="radiogroup" aria-label={`Секция «${label}»`} className="flex shrink-0 gap-0.5 rounded-md bg-zinc-100 p-0.5">
+            {(Object.keys(modeLabels) as Mode[]).map((mode) => (
+                <button
+                    key={mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={value === mode}
+                    disabled={disabled && value !== mode}
+                    onClick={() => onChange(mode)}
+                    className={cn(
+                        "h-7 rounded px-2 text-xs disabled:opacity-40",
+                        value === mode ? (mode === "hidden" ? "bg-background text-muted-foreground shadow-sm" : "bg-background font-medium shadow-sm") : "text-muted-foreground enabled:hover:text-foreground",
+                        disabled && value === mode && "pointer-events-none",
+                    )}
+                >
+                    {modeLabels[mode]}
+                </button>
+            ))}
+        </div>
+    );
+}
 
 /** PRD-2 form configurator with a live preview built from the PRD-5 schema (mockup «E2: конфигуратор формы»). */
 export function FormTab({ version, value, onChange, readOnly, problems }: EditorProps) {
@@ -66,21 +97,15 @@ export function FormTab({ version, value, onChange, readOnly, problems }: Editor
                                 )}
                                 <div className="flex grow flex-col">
                                     <span className="text-sm font-medium">{sectionLabels[s.section]}</span>
-                                    <span className="text-xs text-muted-foreground">{s.section === "Extra" ? `${extra.length} пол.` : sectionNotes[s.section]}</span>
+                                    <span className="text-xs text-muted-foreground">
+                                        {s.section === "Extra" ? `${extra.length} пол.` : sectionNotes[s.section]}
+                                    </span>
                                 </div>
-                                <label className="flex items-center gap-1.5 text-[13px]">
-                                    <Checkbox
-                                        checked={s.required}
-                                        disabled={readOnly || locked || !s.enabled}
-                                        onCheckedChange={(v) => setSection(s.section, { required: v === true })}
-                                    />
-                                    Обязательна
-                                </label>
-                                <Switch
-                                    aria-label={`Показывать секцию «${sectionLabels[s.section]}»`}
-                                    checked={s.enabled}
+                                <SectionMode
+                                    label={sectionLabels[s.section]}
+                                    value={!s.enabled ? "hidden" : s.required ? "required" : "optional"}
                                     disabled={readOnly || locked}
-                                    onCheckedChange={(v) => setSection(s.section, { enabled: v, required: v ? s.required : false })}
+                                    onChange={(mode) => setSection(s.section, { enabled: mode !== "hidden", required: mode === "required" })}
                                 />
                             </div>
                             {s.section === "Extra" && s.enabled && (
@@ -108,7 +133,7 @@ export function FormTab({ version, value, onChange, readOnly, problems }: Editor
                                                         disabled={readOnly}
                                                         onCheckedChange={(v) => setForm({ extraFields: form.extraFields.map((x) => (x === f ? { ...x, required: v === true } : x)) })}
                                                     />
-                                                    обяз.
+                                                    обязательное
                                                 </label>
                                                 {!readOnly && (
                                                     <Button
