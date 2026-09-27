@@ -193,7 +193,8 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
     private static async Task PickPartyAsync(IPage page, string id, string search, string name)
     {
         await page.Locator($"[id=\"{id}\"]").FillAsync(search);
-        await page.GetByRole(AriaRole.Option).Filter(new() { HasText = name }).ClickAsync();
+        // Names repeat across tests (a short random suffix), the UNP searched for does not.
+        await page.GetByRole(AriaRole.Option).Filter(new() { HasText = name }).Filter(new() { HasText = search }).ClickAsync();
         await Expect(page.GetByTestId($"{id}-selected")).ToContainTextAsync(name);
     }
 
