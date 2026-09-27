@@ -14,6 +14,9 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
 
     public DbSet<OrgUnit> OrgUnits => Set<OrgUnit>();
 
+    /// <summary>ORG-11: moves of units and their background jobs.</summary>
+    public DbSet<UnitMove> UnitMoves => Set<UnitMove>();
+
     public DbSet<Party> Parties => Set<Party>();
 
     public DbSet<Employee> Employees => Set<Employee>();
@@ -34,6 +37,17 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
             b.HasIndex(u => u.Path).HasMethod("gist");
             b.HasOne<OrgUnit>().WithMany().HasForeignKey(u => u.ParentId).OnDelete(DeleteBehavior.Restrict);
             b.Ignore(u => u.Depth);
+        });
+
+        modelBuilder.Entity<UnitMove>(b =>
+        {
+            b.Property(m => m.Id).UseIdentityByDefaultColumn();
+            b.Property(m => m.UnitName).HasMaxLength(200);
+            b.Property(m => m.FromPath).HasMaxLength(1000);
+            b.Property(m => m.ToPath).HasMaxLength(1000);
+            b.Property(m => m.RequestedBy).HasMaxLength(64);
+            b.Property(m => m.RequestedByName).HasMaxLength(200);
+            b.HasIndex(m => m.RequestedAt);
         });
 
         modelBuilder.Entity<Party>(b =>

@@ -13,12 +13,21 @@ public interface IModuleDatabase
     string Name { get; }
 
     Task MigrateAsync(IServiceProvider services, CancellationToken cancellationToken);
+
+    /// <summary>ORG-11: moves every record of the unit <paramref name="from"/> and below under <paramref name="to"/>; returns how many.</summary>
+    Task<int> MoveUnitAsync(string from, string to, CancellationToken cancellationToken);
 }
 
-internal sealed class ModuleDatabase<TContext> : IModuleDatabase
+internal sealed class ModuleDatabase<TContext>(IServiceScopeFactory scopes) : IModuleDatabase
     where TContext : DbContext
 {
     public string Name => typeof(TContext).Name;
+
+    public async Task<int> MoveUnitAsync(string from, string to, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await Scoping.UnitPaths.RewriteAsync(scope.ServiceProvider.GetRequiredService<TContext>(), from, to, cancellationToken);
+    }
 
     public async Task MigrateAsync(IServiceProvider services, CancellationToken cancellationToken)
     {

@@ -9,6 +9,19 @@ export function useOrgUnits() {
 /** Depth in the ltree path: «hq.minsk.minsk1» is 2. */
 export const depthOf = (unit: OrgUnit) => unit.path.split(".").length - 1;
 
+/** ORG-11: a move of a unit and its background job; completedAt is null while the records are moving. */
+export interface UnitMove {
+    id: number;
+    unitId: number;
+    unitName: string;
+    fromPath: string;
+    toPath: string;
+    requestedByName: string | null;
+    requestedAt: string;
+    completedAt: string | null;
+    records: number | null;
+}
+
 export function useOrgUnitMutations() {
     const client = useQueryClient();
     return {
@@ -16,7 +29,23 @@ export function useOrgUnitMutations() {
             mutationFn: (body: { parentId: number | null; code: string; name: string; validFrom: string }) => post<OrgUnit>("/api/org-units", body),
             onSuccess: () => client.invalidateQueries({ queryKey: ["org-units"] }),
         }),
+        move: useMutation({
+            mutationFn: ({ id, parentId }: { id: number; parentId: number }) => post<UnitMove>(`/api/org-units/${id}/move`, { parentId }),
+            onSuccess: () => {
+                void client.invalidateQueries({ queryKey: ["org-units"] });
+                void client.invalidateQueries({ queryKey: ["unit-moves"] });
+            },
+        }),
     };
+}
+
+/** ORG-11: the latest moves; asked again every few seconds while one is running. */
+export function useUnitMoves() {
+    return useQuery({
+        queryKey: ["unit-moves"],
+        queryFn: () => get<UnitMove[]>("/api/org-units/moves"),
+        refetchInterval: (query) => (query.state.data?.some((m) => !m.completedAt) ? 3_000 : false),
+    });
 }
 
 export function useEmployees() {

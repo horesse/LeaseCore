@@ -45,8 +45,9 @@ builder.UseWolverine(opts =>
         opts.Discovery.IncludeAssembly(assembly);
     }
 
-    // CMN-4: modules send notifications as messages; the one handler outside the modules writes them.
+    // Handlers outside the modules: CMN-4 writes the notifications modules send, ORG-11 moves a unit's records in every schema.
     opts.Discovery.IncludeType(typeof(NotifyHandler));
+    opts.Discovery.IncludeType(typeof(UnitMovedHandler));
 });
 
 var app = builder.Build();
