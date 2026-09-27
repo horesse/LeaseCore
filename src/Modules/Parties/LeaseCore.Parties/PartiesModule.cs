@@ -1,5 +1,6 @@
 using FluentValidation;
 using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.Parties.Accounts;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Parties.Endpoints;
 using LeaseCore.Parties.Persistence;
@@ -22,6 +23,7 @@ public static class PartiesModule
         builder.Services.AddHybridCache();
         builder.Services.AddScoped<IUserUnitDirectory, UserUnitDirectory>();
         builder.Services.AddScoped<DuplicateCheck>();
+        builder.Services.AddHttpClient<IAccountDirectory, KeycloakAccounts>();
         builder.Services.AddScoped<IModuleSeeder, PartiesSeeder>();
         builder.Services.AddValidatorsFromAssemblyContaining<SavePartyRequestValidator>(includeInternalTypes: true);
         return builder;

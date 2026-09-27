@@ -46,20 +46,56 @@ public sealed class Employee : IUnitScoped
             throw new DomainException("Работником может быть только физическое лицо.");
         }
 
-        if (string.IsNullOrWhiteSpace(accountSubject) || string.IsNullOrWhiteSpace(position))
-        {
-            throw new DomainException("Учётная запись и должность обязательны.");
-        }
-
-        if (string.IsNullOrWhiteSpace(personnelNumber) || personnelNumber.Trim().Length > 20)
-        {
-            throw new DomainException("Табельный номер обязателен, до 20 символов.");
-        }
-
+        Validate(personnelNumber, accountSubject, position);
         party.AssignRole(new PartyRole(PartyRoleKind.Employee));
         var employee = new Employee { PartyId = party.Id, PersonnelNumber = personnelNumber.Trim(), HiredOn = from, AccountSubject = accountSubject, Position = position.Trim() };
         employee.Assign(unit, from);
         return employee;
+    }
+
+    /// <summary>
+    /// Fixes what was entered wrong at hire (вне ТЗ): personnel number, position, account and hire date. The unit of the
+    /// first assignment can be corrected only while there were no transfers and the employee works: afterwards the
+    /// history of assignments is what visibility was, and a change of unit is a transfer.
+    /// </summary>
+    public void Correct(string personnelNumber, string position, string accountSubject, DateOnly hiredOn, OrgUnit firstUnit)
+    {
+        ArgumentNullException.ThrowIfNull(firstUnit);
+        Validate(personnelNumber, accountSubject, position);
+        var ordered = _assignments.OrderBy(a => a.From).ToList();
+        var first = ordered[0];
+        var unitChanged = !first.UnitPath.Equals(firstUnit.Path);
+        if (unitChanged && ordered.Count > 1)
+        {
+            throw new DomainException("После перевода подразделение не исправляется: оформите новый перевод.");
+        }
+
+        if (unitChanged && DismissedOn is not null)
+        {
+            throw new DomainException($"Работник уволен с {DismissedOn:dd.MM.yyyy}: подразделение не исправляется.");
+        }
+
+        var next = ordered.Count > 1 ? ordered[1].From : DismissedOn;
+        if (next is { } limit && hiredOn >= limit)
+        {
+            throw new DomainException($"Дата приёма должна быть раньше {limit:dd.MM.yyyy}.");
+        }
+
+        if ((unitChanged || hiredOn != HiredOn) && !firstUnit.IsActiveOn(hiredOn))
+        {
+            throw new DomainException($"Подразделение «{firstUnit.Name}» не действует на {hiredOn:dd.MM.yyyy}.");
+        }
+
+        PersonnelNumber = personnelNumber.Trim();
+        Position = position.Trim();
+        AccountSubject = accountSubject;
+        HiredOn = hiredOn;
+        first.Correct(firstUnit.Id, firstUnit.Path, hiredOn);
+        if (ordered.Count == 1)
+        {
+            UnitId = firstUnit.Id;
+            OwnerUnitPath = firstUnit.Path;
+        }
     }
 
     /// <summary>Moves the employee to another unit from <paramref name="date"/>; the previous assignment is closed.</summary>
@@ -96,6 +132,19 @@ public sealed class Employee : IUnitScoped
     }
 
     public bool IsEmployedOn(DateOnly date) => HiredOn <= date && (DismissedOn is null || date < DismissedOn);
+
+    private static void Validate(string personnelNumber, string accountSubject, string position)
+    {
+        if (string.IsNullOrWhiteSpace(accountSubject) || string.IsNullOrWhiteSpace(position))
+        {
+            throw new DomainException("Учётная запись и должность обязательны.");
+        }
+
+        if (string.IsNullOrWhiteSpace(personnelNumber) || personnelNumber.Trim().Length > 20)
+        {
+            throw new DomainException("Табельный номер обязателен, до 20 символов.");
+        }
+    }
 
     private void EnsureEmployed()
     {
@@ -143,4 +192,11 @@ public sealed class EmployeeAssignment
     public DateOnly? To { get; private set; }
 
     internal void Close(DateOnly to) => To = to;
+
+    internal void Correct(long unitId, LTree unitPath, DateOnly from)
+    {
+        UnitId = unitId;
+        UnitPath = unitPath;
+        From = from;
+    }
 }

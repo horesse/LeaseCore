@@ -15,13 +15,14 @@ public sealed class EmployeeTransferTests(ApiFixture api)
         var units = await hq.GetJson<List<OrgUnitDto>>("/api/org-units");
         var minsk1 = units.Single(u => u.Code == "minsk1");
         var gomel1 = units.Single(u => u.Code == "gomel1");
-        var subject = Guid.NewGuid().ToString();
         var person = PartyVisibilityTests.NewPerson(out _).Person!;
 
         var employee = await hq.PostJson("/api/employees", new
         {
-            Person = person, PersonnelNumber = "T" + TestJson.Unique(8), AccountSubject = subject, Position = "Менеджер", UnitId = minsk1.Id, From = new DateOnly(2025, 1, 1),
+            Person = person, PersonnelNumber = "T" + TestJson.Unique(8), Position = "Менеджер", UnitId = minsk1.Id, From = new DateOnly(2025, 1, 1),
+            NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
         }).Read<EmployeeDto>();
+        var subject = employee.AccountSubject;
 
         await using var scope = api.Factory.Services.CreateAsyncScope();
         var directory = scope.ServiceProvider.GetRequiredService<IUserUnitDirectory>();
@@ -45,17 +46,17 @@ public sealed class EmployeeTransferTests(ApiFixture api)
     {
         using var hq = await api.CreateClientAsync("hq.admin");
         var minsk1 = (await hq.GetJson<List<OrgUnitDto>>("/api/org-units")).Single(u => u.Code == "minsk1");
-        var subject = Guid.NewGuid().ToString();
         var number = "T" + TestJson.Unique(8);
 
         var employee = await hq.PostJson("/api/employees", new
         {
-            Person = PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = number, AccountSubject = subject,
+            Person = PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = number, NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
             Position = "Менеджер", UnitId = minsk1.Id, From = new DateOnly(2025, 1, 1),
         }).Read<EmployeeDto>();
+        var subject = employee.AccountSubject;
         var sameNumber = await hq.PostJson("/api/employees", new
         {
-            Person = PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = number, AccountSubject = Guid.NewGuid().ToString(),
+            Person = PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = number, NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
             Position = "Менеджер", UnitId = minsk1.Id, From = new DateOnly(2025, 1, 1),
         });
 

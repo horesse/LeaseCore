@@ -31,6 +31,9 @@ public sealed class ApiFixture : IAsyncLifetime
     public const string Realm = "leasecore";
     public const string DevPassword = "dev";
 
+    /// <summary>The realm's client for employee accounts (deploy/keycloak).</summary>
+    public const string AdminClientSecret = "leasecore-api-admin-dev-secret";
+
     private const string StorageAccessKey = "leasecore";
     private const string StorageSecretKey = "leasecore-test-secret";
 
@@ -96,6 +99,7 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("ConnectionStrings__leasecore", _postgres.GetConnectionString());
         Environment.SetEnvironmentVariable("Auth__Authority", Authority);
         Environment.SetEnvironmentVariable("Auth__RequireHttpsMetadata", "false");
+        Environment.SetEnvironmentVariable("Auth__Admin__ClientSecret", AdminClientSecret);
         Environment.SetEnvironmentVariable("Reference__Nbrb__Enabled", "false");
         Environment.SetEnvironmentVariable("Web__Root", WebRoot());
         Environment.SetEnvironmentVariable("Storage__ServiceUrl", $"http://{_rustfs.Hostname}:{_rustfs.GetMappedPublicPort(9000)}");

@@ -57,6 +57,9 @@ var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WithReference(redis)
     .WithReference(elasticsearch)
     .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
+    // Employee accounts (вне ТЗ): the confidential client of the realm that checks and creates Keycloak users. The secret
+    // is the development one from deploy/keycloak; a real realm gets its own through configuration.
+    .WithEnvironment("Auth__Admin__ClientSecret", "leasecore-api-admin-dev-secret")
     .WithEnvironment("OpenApi__Enabled", "true")
     .WithUrlForEndpoint("http", _ => new ResourceUrlAnnotation { Url = "/scalar", DisplayText = "Scalar" })
     .WithEnvironment("Storage__ServiceUrl", rustfs.GetEndpoint("s3"))

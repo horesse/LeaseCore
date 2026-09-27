@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { get, post } from "@/api/client";
+import { ApiError, get, post, put } from "@/api/client";
 import type { Employee, OrgUnit, Person } from "@/api/types";
 
 export function useOrgUnits() {
@@ -27,6 +27,10 @@ export function useOrgUnitMutations() {
     return {
         create: useMutation({
             mutationFn: (body: { parentId: number | null; code: string; name: string; validFrom: string }) => post<OrgUnit>("/api/org-units", body),
+            onSuccess: () => client.invalidateQueries({ queryKey: ["org-units"] }),
+        }),
+        update: useMutation({
+            mutationFn: ({ id, ...body }: { id: number; name: string; validFrom: string; validTo: string | null }) => put<OrgUnit>(`/api/org-units/${id}`, body),
             onSuccess: () => client.invalidateQueries({ queryKey: ["org-units"] }),
         }),
         move: useMutation({
@@ -63,21 +67,75 @@ export function useAssignments(id: number | undefined) {
     return useQuery({ queryKey: ["employees", id, "assignments"], queryFn: () => get<Assignment[]>(`/api/employees/${id}/assignments`), enabled: id !== undefined });
 }
 
+/** A Keycloak account (вне ТЗ) and the employee it is bound to, if any. */
+export interface Account {
+    subject: string;
+    login: string;
+    fullName: string | null;
+    email: string | null;
+    enabled: boolean;
+    employeeId: number | null;
+    boundTo: string | null;
+}
+
+/** A Keycloak account created with the employee: the user signs in with a temporary password and sets their own. */
+export interface NewAccount {
+    login: string;
+    email: string | null;
+    roles: string[];
+}
+
+/** The answer to a hire or a correction: a created account's temporary password is shown once. */
+export type SavedEmployee = Employee & { temporaryPassword: string | null };
+
+/** The account by login or by subject; null when Keycloak has no such user. */
+export function useAccount(by: { login?: string; subject?: string }) {
+    const query = by.subject ? `subject=${encodeURIComponent(by.subject)}` : by.login ? `login=${encodeURIComponent(by.login)}` : null;
+    return useQuery({
+        queryKey: ["accounts", query],
+        queryFn: async () => {
+            try {
+                return await get<Account>(`/api/employees/accounts?${query}`);
+            } catch (e) {
+                if (e instanceof ApiError && e.status === 404) return null;
+                throw e;
+            }
+        },
+        enabled: query !== null,
+        retry: false,
+    });
+}
+
 export interface HireEmployee {
     partyId: number | null;
     person: Person | null;
     personnelNumber: string;
-    accountSubject: string;
+    accountSubject: string | null;
+    newAccount: NewAccount | null;
     position: string;
     unitId: number | null;
     from: string;
+}
+
+export interface UpdateEmployee {
+    personnelNumber: string;
+    position: string;
+    accountSubject: string | null;
+    newAccount: NewAccount | null;
+    hiredOn: string;
+    /** The unit of the first assignment; null keeps it. */
+    unitId: number | null;
 }
 
 export function useEmployeeMutations() {
     const client = useQueryClient();
     const invalidate = () => Promise.all([client.invalidateQueries({ queryKey: ["employees"] }), client.invalidateQueries({ queryKey: ["parties"] })]);
     return {
-        hire: useMutation({ mutationFn: (body: HireEmployee) => post<Employee>("/api/employees", body), onSuccess: invalidate }),
+        hire: useMutation({ mutationFn: (body: HireEmployee) => post<SavedEmployee>("/api/employees", body), onSuccess: invalidate }),
+        update: useMutation({
+            mutationFn: ({ id, ...body }: UpdateEmployee & { id: number }) => put<SavedEmployee>(`/api/employees/${id}`, body),
+            onSuccess: () => Promise.all([invalidate(), client.invalidateQueries({ queryKey: ["accounts"] })]),
+        }),
         transfer: useMutation({
             mutationFn: ({ id, unitId, date }: { id: number; unitId: number; date: string }) => post<Employee>(`/api/employees/${id}/transfer`, { unitId, date }),
             onSuccess: invalidate,
