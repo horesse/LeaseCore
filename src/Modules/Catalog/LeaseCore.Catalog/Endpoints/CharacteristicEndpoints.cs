@@ -76,7 +76,7 @@ internal static class CharacteristicEndpoints
 
         group.MapPost("/", async (SaveCharacteristicRequest request, CatalogDbContext db, IMessageBus bus, TimeProvider clock, CancellationToken ct) =>
             {
-                await EnsureDictionaryExistsAsync(request.DictionaryCode, bus, clock, ct);
+                await EnsureDictionaryExistsAsync(request.DictionaryCode, null, bus, clock, ct);
                 var definition = CharacteristicDefinition.Create(
                     request.Code, request.Name, request.Type, request.DictionaryCode, request.Rules ?? CharacteristicRules.None,
                     request.Unit, request.Hint, request.IsSensitive);
@@ -102,7 +102,7 @@ internal static class CharacteristicEndpoints
                     return TypedResults.NotFound();
                 }
 
-                await EnsureDictionaryExistsAsync(request.DictionaryCode, bus, clock, ct);
+                await EnsureDictionaryExistsAsync(request.DictionaryCode, definition.DictionaryCode, bus, clock, ct);
 
                 definition.Update(
                     request.Name, request.Type, request.DictionaryCode, request.Rules ?? CharacteristicRules.None,
@@ -142,18 +142,26 @@ internal static class CharacteristicEndpoints
             .RequireAuthorization(Policies.ReferenceAdmin);
     }
 
-    private static async Task EnsureDictionaryExistsAsync(string? dictionaryCode, IMessageBus bus, TimeProvider clock, CancellationToken ct)
+    /// <param name="current">The characteristic's dictionary so far: it may stay even when archived since.</param>
+    private static async Task EnsureDictionaryExistsAsync(
+        string? dictionaryCode, string? current, IMessageBus bus, TimeProvider clock, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(dictionaryCode))
         {
             return;
         }
 
+        var code = dictionaryCode.Trim();
         var today = DateOnly.FromDateTime(clock.GetLocalNow().Date);
-        var dictionary = await bus.InvokeAsync<ActiveDictionaryEntries>(new GetActiveDictionaryEntries(dictionaryCode.Trim(), today), ct);
+        var dictionary = await bus.InvokeAsync<ActiveDictionaryEntries>(new GetActiveDictionaryEntries(code, today), ct);
         if (!dictionary.DictionaryExists)
         {
             throw new DomainException($"Справочника «{dictionaryCode}» нет в НСИ.");
+        }
+
+        if (dictionary.IsArchived && code != current)
+        {
+            throw new DomainException($"Справочник «{dictionaryCode}» в архиве: новые характеристики его не берут.");
         }
     }
 

@@ -21,6 +21,6 @@ public static class GetActiveDictionaryEntriesHandler
             .OrderBy(e => e.SortOrder).ThenBy(e => e.Name)
             .Select(e => new DictionaryEntryRef(e.Code, e.Name, db.Entries.Where(p => p.Id == e.ParentId).Select(p => p.Code).FirstOrDefault()))
             .ToListAsync(ct);
-        return new ActiveDictionaryEntries(true, entries);
+        return new ActiveDictionaryEntries(true, entries, dictionary.IsArchived);
     }
 }

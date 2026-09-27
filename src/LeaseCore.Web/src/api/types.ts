@@ -21,8 +21,18 @@ export interface Dictionary {
     id: number;
     code: string;
     name: string;
+    description: string | null;
     isSystem: boolean;
     isHierarchical: boolean;
+    isArchived: boolean;
+}
+
+/** Where a dictionary is used; a user dictionary nothing refers to can be deleted (вне ТЗ). */
+export interface DictionaryUsage {
+    entryCount: number;
+    characteristics: { id: number; code: string; name: string; isArchived: boolean; isInUse: boolean; assetTypes: string[] }[];
+    products: { productId: number; code: string; name: string; versions: number[] }[];
+    canDelete: boolean;
 }
 
 export interface DictionaryEntry {
