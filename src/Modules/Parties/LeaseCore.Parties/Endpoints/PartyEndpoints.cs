@@ -98,6 +98,12 @@ internal static class PartyEndpoints
 
         if (filter.Overdue == true)
         {
+            // E7: a partner never sees overdue amounts, so it cannot filter by them either.
+            if (scope.IsPartner)
+            {
+                throw new ForbiddenException("Просрочка по договорам партнёру недоступна.");
+            }
+
             var overdue = await bus.InvokeAsync<ClientAccountStats>(new GetClientAccountStats(null, OverdueOnly: true, scope.RequireViewer()), ct);
             var ids = overdue.Clients.Select(c => c.ClientId).ToList();
             query = query.Where(p => ids.Contains(p.Id));
@@ -307,7 +313,9 @@ internal static class PartyEndpoints
         }
 
         var stats = await bus.InvokeAsync<ClientAccountStats>(new GetClientAccountStats(clients, OverdueOnly: false, scope.RequireViewer()), ct);
-        return stats.Clients.ToDictionary(c => c.ClientId);
+
+        // E7: a partner sees how many contracts, not which of them are overdue.
+        return stats.Clients.ToDictionary(c => c.ClientId, c => scope.IsPartner ? c with { OverdueContracts = 0 } : c);
     }
 
     private static void Apply(Party party, SavePartyRequest request)

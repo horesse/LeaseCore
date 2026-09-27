@@ -45,6 +45,8 @@ export function initials(name: string): string {
 export type PartySort = "name" | "unp" | "kind";
 
 export interface PartiesFilter {
+    /** Name or UNP; for pickers only, the register has no text box (Ctrl+K finds a party). */
+    q?: string;
     /** The register's tab. */
     role?: PartyRoleKind;
     /** Several kinds, comma-separated in the URL. */
@@ -60,6 +62,7 @@ export interface PartiesFilter {
 
 function partyParams(filter: PartiesFilter) {
     const params = new URLSearchParams({ page: String(filter.page ?? 1), pageSize: String(PAGE_SIZE) });
+    if (filter.q) params.set("search", filter.q);
     for (const kind of filter.kind?.split(",") ?? []) params.append("kind", kind);
     if (filter.role) params.set("role", filter.role);
     if (filter.compliance) params.set("compliance", filter.compliance);
