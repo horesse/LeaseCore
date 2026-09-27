@@ -39,6 +39,9 @@ public sealed class Browser : IAsyncDisposable
         return page;
     }
 
+    /// <summary>A context of its own on the shared Chromium, for a scenario that needs other options (the demo video records one).</summary>
+    public async Task<IBrowserContext> NewContextAsync(BrowserNewContextOptions options) => await (await GetAsync()).NewContextAsync(options);
+
     private async Task<IBrowser> GetAsync()
     {
         await _lock.WaitAsync();
