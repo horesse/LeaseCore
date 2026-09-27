@@ -1,12 +1,15 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using System.Security.Claims;
 using System.Text.Json.Nodes;
 using LeaseCore.Catalog.Contracts;
 using LeaseCore.Contracts.Contracts;
+using LeaseCore.Documents;
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Security;
 using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.Infrastructure.Web;
 using LeaseCore.Origination.Checking;
 using LeaseCore.Origination.Contracts;
 using LeaseCore.Origination.Domain;
@@ -51,6 +54,57 @@ internal static class ApplicationEndpoints
         return descending ? ordered.ThenByDescending(a => a.Id) : ordered.ThenBy(a => a.Id);
     }
 
+    private static readonly Expression<Func<Application, ApplicationListItem>> ListItem = a => new ApplicationListItem(
+        a.Id, a.Number, a.Date, a.Status, a.ProductId, a.ProductName, a.ProductVersionNumber, a.ClientId, a.ClientName,
+        a.TotalCost, a.Currency, a.OwnerUnitId, a.UpdatedAt);
+
+    private static readonly Dictionary<ApplicationStatus, string> StatusLabels = new()
+    {
+        [ApplicationStatus.Draft] = "Черновик",
+        [ApplicationStatus.UnderReview] = "На рассмотрении",
+        [ApplicationStatus.Approved] = "Одобрено",
+        [ApplicationStatus.Rejected] = "Отклонено",
+        [ApplicationStatus.Contracted] = "Договор заключён",
+        [ApplicationStatus.Withdrawn] = "Отозвано клиентом",
+    };
+
+    private static readonly XlsxExport<ApplicationListItem> Export = new XlsxExport<ApplicationListItem>()
+        .Column("Номер", a => a.Number, width: 18)
+        .Column("Дата", a => a.Date, XlsxFormat.Date, 12)
+        .Column("Статус", a => a.Status, s => StatusLabels.GetValueOrDefault(s, s.ToString()), width: 18)
+        .Column("Продукт", a => a.ProductName, width: 28)
+        .Column("Версия продукта", a => a.ProductVersionNumber, XlsxFormat.Integer, 10)
+        .Column("Клиент", a => a.ClientName, width: 36)
+        .Column("Стоимость", a => a.TotalCost, XlsxFormat.Money, 16)
+        .Column("Валюта", a => a.Currency, width: 8)
+        .Column("Изменено", a => a.UpdatedAt, XlsxFormat.DateTime, 17);
+
+    /// <summary>SRC-1: the register's filters, shared by the page and the export.</summary>
+    private static IQueryable<Application> Filter(IQueryable<Application> query, string? number, string? client, long? productId, ApplicationStatus? status)
+    {
+        if (!string.IsNullOrWhiteSpace(number))
+        {
+            query = query.Where(a => EF.Functions.ILike(a.Number, $"%{number.Trim()}%"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(client))
+        {
+            query = query.Where(a => a.ClientName != null && EF.Functions.ILike(a.ClientName, $"%{client.Trim()}%"));
+        }
+
+        if (productId is not null)
+        {
+            query = query.Where(a => a.ProductId == productId);
+        }
+
+        if (status is not null)
+        {
+            query = query.Where(a => a.Status == status);
+        }
+
+        return query;
+    }
+
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/applications").WithTags("Origination");
@@ -61,36 +115,27 @@ internal static class ApplicationEndpoints
             {
                 var size = Math.Clamp(pageSize ?? 50, 1, 200);
                 var current = Math.Max(page ?? 1, 1);
-                var query = db.Applications.AsNoTracking();
-                if (!string.IsNullOrWhiteSpace(number))
-                {
-                    query = query.Where(a => EF.Functions.ILike(a.Number, $"%{number.Trim()}%"));
-                }
-
-                if (!string.IsNullOrWhiteSpace(client))
-                {
-                    query = query.Where(a => a.ClientName != null && EF.Functions.ILike(a.ClientName, $"%{client.Trim()}%"));
-                }
-
-                if (productId is not null)
-                {
-                    query = query.Where(a => a.ProductId == productId);
-                }
-
-                if (status is not null)
-                {
-                    query = query.Where(a => a.Status == status);
-                }
-
+                var query = Filter(db.Applications.AsNoTracking(), number, client, productId, status);
                 var total = await query.CountAsync(ct);
                 var items = await Sort(query, sort, desc ?? true)
                     .Skip((current - 1) * size)
                     .Take(size)
-                    .Select(a => new ApplicationListItem(
-                        a.Id, a.Number, a.Date, a.Status, a.ProductId, a.ProductName, a.ProductVersionNumber, a.ClientId, a.ClientName,
-                        a.TotalCost, a.Currency, a.OwnerUnitId, a.UpdatedAt))
+                    .Select(ListItem)
                     .ToListAsync(ct);
                 return new PagedResult<ApplicationListItem>(items, total, current, size);
+            })
+            .RequireAuthorization(Policies.Workspace);
+
+        // SRC-4: the register with the same filters and order, as xlsx.
+        group.MapGet("/export", async (
+                OriginationDbContext db, string? number, string? client, long? productId, ApplicationStatus? status, string? sort, bool? desc,
+                HttpContext http, TimeProvider clock, CancellationToken ct) =>
+            {
+                var rows = await Sort(Filter(db.Applications.AsNoTracking(), number, client, productId, status), sort, desc ?? true)
+                    .Take(XlsxExport<ApplicationListItem>.MaxRows)
+                    .Select(ListItem)
+                    .ToListAsync(ct);
+                return Export.File(http, "Заявления", rows, Today(clock));
             })
             .RequireAuthorization(Policies.Workspace);
 

@@ -21,12 +21,14 @@ import { NumberInput } from "@/components/common/number-input";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { Pagination } from "@/components/common/pagination";
 import { SortHead } from "@/components/common/sort-head";
+import { ExportButton } from "@/components/common/export-button";
 import { EMPTY, formatDate, formatMoney, today } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Roles, useSession } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 import { useEntries } from "@/features/reference/api";
 import {
+    exportPayments,
     matchLabels,
     paymentStateLabels,
     useAccountLookup,
@@ -127,6 +129,7 @@ export function PaymentsPage() {
         <>
             <Breadcrumbs items={[{ label: "Работа" }, { label: "Платежи" }]} />
             <PageTitle title="Платежи">
+                <ExportButton onExport={() => exportPayments(search)} />
                 {accountant && (
                     <>
                         <Button variant="outline" onClick={() => setEntering(true)}>

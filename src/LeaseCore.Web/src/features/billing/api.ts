@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, get, post, upload } from "@/api/client";
+import { ApiError, download, get, post, upload } from "@/api/client";
 import { PAGE_SIZE } from "@/components/common/pagination";
 
 export type PaymentState = "Unmatched" | "AwaitingRate" | "Allocated" | "Partial" | "Advance" | "Reversed" | "Split";
@@ -267,7 +267,7 @@ export function describeCharge(kind: ChargeKind, number: number, due: string, fo
 }
 
 /** PAY-2, SRC-1: the payments register and the queue. */
-export function usePayments(search: PaymentsSearch) {
+function paymentParams(search: PaymentsSearch) {
     const params = new URLSearchParams({ page: String(search.page ?? 1), pageSize: String(PAGE_SIZE) });
     if (search.queue) params.set("unmatched", "true");
     if (search.state) params.set("state", search.state);
@@ -277,6 +277,14 @@ export function usePayments(search: PaymentsSearch) {
     if (search.q) params.set("q", search.q);
     if (search.sort) params.set("sort", search.sort);
     if (search.asc) params.set("desc", "false");
+    return params;
+}
+
+/** SRC-4: the register with the current filters and order, as xlsx. */
+export const exportPayments = (search: PaymentsSearch) => download(`/api/payments/export?${paymentParams(search)}`);
+
+export function usePayments(search: PaymentsSearch) {
+    const params = paymentParams(search);
     return useQuery({
         queryKey: ["payments", "list", params.toString()],
         queryFn: () => get<PaymentPage>(`/api/payments?${params}`),

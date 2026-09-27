@@ -18,6 +18,7 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\LeaseCore.Documents\LeaseCore.Documents.csproj" />
     <ProjectReference Include="..\LeaseCore.SharedKernel\LeaseCore.SharedKernel.csproj" />
   </ItemGroup>
 </Project>

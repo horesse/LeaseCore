@@ -1,4 +1,5 @@
 using Hindsight;
+using LeaseCore.Documents;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Parties.Domain;
@@ -29,6 +30,56 @@ internal static class PartyEndpoints
         return descending ? ordered.ThenByDescending(p => p.Id) : ordered.ThenBy(p => p.Id);
     }
 
+    private static readonly Dictionary<PartyKind, string> KindLabels = new()
+    {
+        [PartyKind.Individual] = "Физлицо",
+        [PartyKind.Entrepreneur] = "ИП",
+        [PartyKind.Organization] = "Юрлицо",
+    };
+
+    private static readonly Dictionary<PartyRoleKind, string> RoleLabels = new()
+    {
+        [PartyRoleKind.Client] = "клиент",
+        [PartyRoleKind.Partner] = "партнёр",
+        [PartyRoleKind.Employee] = "сотрудник",
+    };
+
+    private static readonly Dictionary<ComplianceStatus, string> ComplianceLabels = new()
+    {
+        [ComplianceStatus.NotChecked] = "не проверен",
+        [ComplianceStatus.Approved] = "одобрен",
+        [ComplianceStatus.ManualReview] = "на ручной проверке",
+        [ComplianceStatus.Rejected] = "отклонён",
+    };
+
+    private static readonly XlsxExport<PartyListItem> Export = new XlsxExport<PartyListItem>()
+        .Column("Наименование", p => p.DisplayName, width: 40)
+        .Column("Вид", p => p.Kind, k => KindLabels.GetValueOrDefault(k, k.ToString()), width: 10)
+        .Column("УНП", p => p.Unp, width: 12)
+        .Column("Роли", p => p.Roles, r => string.Join(", ", r.Select(x => RoleLabels.GetValueOrDefault(x.Kind, x.Kind.ToString()))), width: 24)
+        .Column("Комплаенс", p => p.Compliance, c => ComplianceLabels.GetValueOrDefault(c, c.ToString()), width: 18);
+
+    /// <summary>SRC-1: the register's filters and order, shared by the page and the export.</summary>
+    private static async Task<List<Party>> ListAsync(
+        PartiesDbContext db, string? search, PartyRoleKind? role, PartyKind? kind, string? sort, bool? desc, CancellationToken ct)
+    {
+        var query = db.Parties.AsNoTracking();
+        if (kind is not null)
+        {
+            query = query.Where(p => p.Kind == kind);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(p => EF.Functions.ILike(p.DisplayName, $"%{term}%") || p.Unp == term.ToUpperInvariant());
+        }
+
+        // Roles are a small jsonb list; filtering them in memory keeps the query simple for day 2.
+        var rows = await Sort(query, sort, desc ?? false).ToListAsync(ct);
+        return role is null ? rows : rows.Where(p => p.HasRole(role.Value)).ToList();
+    }
+
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/parties").WithTags("Parties");
@@ -40,29 +91,23 @@ internal static class PartyEndpoints
                 var size = Math.Clamp(pageSize ?? 20, 1, 200);
                 var number = Math.Max(page ?? 1, 1);
 
-                var query = db.Parties.AsNoTracking();
-                if (kind is not null)
-                {
-                    query = query.Where(p => p.Kind == kind);
-                }
-
-                if (!string.IsNullOrWhiteSpace(search))
-                {
-                    var term = search.Trim();
-                    query = query.Where(p => EF.Functions.ILike(p.DisplayName, $"%{term}%") || p.Unp == term.ToUpperInvariant());
-                }
-
-                // Roles are a small jsonb list; filtering them in memory keeps the query simple for day 2.
-                var rows = await Sort(query, sort, desc ?? false).ToListAsync(ct);
-                if (role is not null)
-                {
-                    rows = rows.Where(p => p.HasRole(role.Value)).ToList();
-                }
-
+                var rows = await ListAsync(db, search, role, kind, sort, desc, ct);
                 var items = rows.Skip((number - 1) * size).Take(size)
                     .Select(p => new PartyListItem(p.Id, p.Kind, p.DisplayName, p.Unp, p.Roles, p.Compliance, p.OwnerUnitId))
                     .ToList();
                 return new PagedResult<PartyListItem>(items, rows.Count, number, size);
+            })
+            .RequireAuthorization(Policies.Workspace);
+
+        // SRC-4: the register with the same filters and order, as xlsx.
+        group.MapGet("/export", async (
+                PartiesDbContext db, string? search, PartyRoleKind? role, PartyKind? kind, string? sort, bool? desc, HttpContext http, TimeProvider clock,
+                CancellationToken ct) =>
+            {
+                var rows = (await ListAsync(db, search, role, kind, sort, desc, ct))
+                    .Take(XlsxExport<PartyListItem>.MaxRows)
+                    .Select(p => new PartyListItem(p.Id, p.Kind, p.DisplayName, p.Unp, p.Roles, p.Compliance, p.OwnerUnitId));
+                return Export.File(http, "Лица", rows, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
             })
             .RequireAuthorization(Policies.Workspace);
 

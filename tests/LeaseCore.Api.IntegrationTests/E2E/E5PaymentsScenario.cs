@@ -89,6 +89,12 @@ public sealed class E5PaymentsScenario(ApiFixture api, Browser browser)
         await Expect(rows.Filter(new() { HasText = client.Unp! })).ToHaveCountAsync(0);
         await Expect(rows.Filter(new() { HasText = stranger }).GetByRole(AriaRole.Button, new() { Name = "Привязать к договору" })).ToBeVisibleAsync();
 
+        // SRC-4: the queue as it is on screen, in Excel.
+        var export = await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Выгрузить в Excel" }).ClickAsync());
+        var queue = TestXlsx.Rows(await File.ReadAllBytesAsync(await export.PathAsync(), TestContext.Current.CancellationToken)).Skip(1).ToList();
+        Assert.Contains(queue, r => r.Contains(stranger));
+        Assert.DoesNotContain(queue, r => r.Contains(client.Unp!));
+
         // PAY-8 on the day of the third payment: nothing overdue, the overpayment of 500 EUR lies on the account.
         await page.GotoAsync($"/contracts/{contract.Id}?tab=payments");
         await Expect(page.GetByTestId("balance-paid").GetByTestId("amount")).ToHaveTextAsync(Money(signing + partial + full + over));

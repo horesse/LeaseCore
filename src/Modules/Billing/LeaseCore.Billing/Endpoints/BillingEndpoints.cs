@@ -5,6 +5,7 @@ using LeaseCore.Billing.Domain;
 using LeaseCore.Billing.Ledger;
 using LeaseCore.Billing.Payments;
 using LeaseCore.Billing.Persistence;
+using LeaseCore.Documents;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Reference.Contracts;
 using LeaseCore.SharedKernel.Errors;
@@ -48,6 +49,107 @@ internal static class BillingEndpoints
         ["contract"] = "contract",
     };
 
+    private static readonly Dictionary<PaymentState, string> StateLabels = new()
+    {
+        [PaymentState.Unmatched] = "Ожидает",
+        [PaymentState.AwaitingRate] = "Нет курса",
+        [PaymentState.Allocated] = "Разнесён",
+        [PaymentState.Partial] = "Частично",
+        [PaymentState.Advance] = "С авансом",
+        [PaymentState.Reversed] = "Сторнирован",
+        [PaymentState.Split] = "Разделён",
+    };
+
+    private static readonly Dictionary<PaymentMatch, string> MatchLabels = new()
+    {
+        [PaymentMatch.ContractNumber] = "по номеру в назначении",
+        [PaymentMatch.PayerUnp] = "по УНП плательщика",
+        [PaymentMatch.Manual] = "вручную",
+    };
+
+    private static readonly XlsxExport<PaymentRow> PaymentExport = new XlsxExport<PaymentRow>()
+        .Column("Дата", p => p.ValueDate, XlsxFormat.Date, 12)
+        .Column("Плательщик", p => p.PayerName, width: 36)
+        .Column("УНП", p => p.PayerUnp, width: 12)
+        .Column("Назначение", p => p.Purpose, width: 48)
+        .Column("Сумма", p => p.Amount, XlsxFormat.Money, 14)
+        .Column("Валюта", p => p.Currency, width: 8)
+        .Column("Договор", p => p.ContractNumber, width: 20)
+        .Column("Сумма по договору", p => p.ContractAmount, XlsxFormat.Money, 16)
+        .Column("Валюта договора", p => p.ContractCurrency, width: 10)
+        .Column("Разнесено", p => p.Allocated, XlsxFormat.Money, 14)
+        .Column("Состояние", p => p.State, s => StateLabels[s], width: 14)
+        .Column("Привязан", p => p.MatchedBy, m => m is { } match ? MatchLabels[match] : null, width: 22)
+        .Column("Внесён", p => p.CreatedAt, XlsxFormat.DateTime, 17)
+        .Column("Кем", p => p.CreatedByName, width: 24);
+
+    /// <summary>SRC-1: the register's filters, shared by the page and the export.</summary>
+    private static IQueryable<Payment> Filter(
+        IQueryable<Payment> query, PaymentState? state, bool? unmatched, DateOnly? from, DateOnly? to, string? currency, string? q, long? contractId)
+    {
+        if (unmatched == true)
+        {
+            query = query.Where(p => p.State == PaymentState.Unmatched);
+        }
+
+        if (state is not null)
+        {
+            query = query.Where(p => p.State == state);
+        }
+
+        if (from is not null)
+        {
+            query = query.Where(p => p.ValueDate >= from);
+        }
+
+        if (to is not null)
+        {
+            query = query.Where(p => p.ValueDate <= to);
+        }
+
+        if (!string.IsNullOrWhiteSpace(currency))
+        {
+            var code = currency.Trim().ToUpperInvariant();
+            query = query.Where(p => p.Currency == code);
+        }
+
+        if (contractId is not null)
+        {
+            query = query.Where(p => p.ContractId == contractId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var pattern = $"%{q.Trim()}%";
+            query = query.Where(p => EF.Functions.ILike(p.PayerName, pattern) || EF.Functions.ILike(p.Purpose, pattern)
+                || (p.PayerUnp != null && EF.Functions.ILike(p.PayerUnp, pattern)) || (p.ContractNumber != null && EF.Functions.ILike(p.ContractNumber, pattern)));
+        }
+
+        return query;
+    }
+
+    private static IOrderedQueryable<Payment> Order(IQueryable<Payment> query, string? sort, bool? desc)
+    {
+        var descending = desc ?? true;
+        var key = string.IsNullOrWhiteSpace(sort) ? "date" : Sorts.GetValueOrDefault(sort) ?? throw new DomainException($"По полю «{sort}» реестр не сортируется.");
+        var ordered = (key, descending) switch
+        {
+            ("amount", true) => query.OrderByDescending(p => p.Amount),
+            ("amount", false) => query.OrderBy(p => p.Amount),
+            ("payer", true) => query.OrderByDescending(p => p.PayerName),
+            ("payer", false) => query.OrderBy(p => p.PayerName),
+            ("contract", true) => query.OrderByDescending(p => p.ContractNumber),
+            ("contract", false) => query.OrderBy(p => p.ContractNumber),
+            (_, true) => query.OrderByDescending(p => p.ValueDate),
+            _ => query.OrderBy(p => p.ValueDate),
+        };
+        return ordered.ThenByDescending(p => p.Id);
+    }
+
+    private static IQueryable<PaymentRow> ToRows(IQueryable<Payment> query) => query.Select(p => new PaymentRow(
+        p.Id, p.ValueDate, p.PayerName, p.PayerUnp, p.Purpose, p.Amount, p.Currency, p.ContractId, p.ContractNumber, p.MatchedBy, p.State,
+        p.ContractAmount, p.ContractCurrency, p.Allocated, p.Source, p.StatementFile, p.CreatedAt, p.CreatedByName));
+
     public static void Map(IEndpointRouteBuilder app)
     {
         var payments = app.MapGroup("/api/payments").WithTags("Payments");
@@ -58,69 +160,23 @@ internal static class BillingEndpoints
             {
                 var size = Math.Clamp(pageSize ?? 50, 1, 200);
                 var current = Math.Max(page ?? 1, 1);
-                var query = db.Payments.AsNoTracking();
-                if (unmatched == true)
-                {
-                    query = query.Where(p => p.State == PaymentState.Unmatched);
-                }
-
-                if (state is not null)
-                {
-                    query = query.Where(p => p.State == state);
-                }
-
-                if (from is not null)
-                {
-                    query = query.Where(p => p.ValueDate >= from);
-                }
-
-                if (to is not null)
-                {
-                    query = query.Where(p => p.ValueDate <= to);
-                }
-
-                if (!string.IsNullOrWhiteSpace(currency))
-                {
-                    var code = currency.Trim().ToUpperInvariant();
-                    query = query.Where(p => p.Currency == code);
-                }
-
-                if (contractId is not null)
-                {
-                    query = query.Where(p => p.ContractId == contractId);
-                }
-
-                if (!string.IsNullOrWhiteSpace(q))
-                {
-                    var pattern = $"%{q.Trim()}%";
-                    query = query.Where(p => EF.Functions.ILike(p.PayerName, pattern) || EF.Functions.ILike(p.Purpose, pattern)
-                        || (p.PayerUnp != null && EF.Functions.ILike(p.PayerUnp, pattern)) || (p.ContractNumber != null && EF.Functions.ILike(p.ContractNumber, pattern)));
-                }
-
-                var descending = desc ?? true;
-                var key = string.IsNullOrWhiteSpace(sort) ? "date" : Sorts.GetValueOrDefault(sort) ?? throw new DomainException($"По полю «{sort}» реестр не сортируется.");
-                var ordered = (key, descending) switch
-                {
-                    ("amount", true) => query.OrderByDescending(p => p.Amount),
-                    ("amount", false) => query.OrderBy(p => p.Amount),
-                    ("payer", true) => query.OrderByDescending(p => p.PayerName),
-                    ("payer", false) => query.OrderBy(p => p.PayerName),
-                    ("contract", true) => query.OrderByDescending(p => p.ContractNumber),
-                    ("contract", false) => query.OrderBy(p => p.ContractNumber),
-                    (_, true) => query.OrderByDescending(p => p.ValueDate),
-                    _ => query.OrderBy(p => p.ValueDate),
-                };
-
+                var query = Filter(db.Payments.AsNoTracking(), state, unmatched, from, to, currency, q, contractId);
+                var ordered = Order(query, sort, desc);
                 var total = await query.CountAsync(ct);
                 var queue = await db.Payments.CountAsync(p => p.State == PaymentState.Unmatched, ct);
-                var items = await ordered.ThenByDescending(p => p.Id)
-                    .Skip((current - 1) * size)
-                    .Take(size)
-                    .Select(p => new PaymentRow(
-                        p.Id, p.ValueDate, p.PayerName, p.PayerUnp, p.Purpose, p.Amount, p.Currency, p.ContractId, p.ContractNumber, p.MatchedBy, p.State,
-                        p.ContractAmount, p.ContractCurrency, p.Allocated, p.Source, p.StatementFile, p.CreatedAt, p.CreatedByName))
-                    .ToListAsync(ct);
+                var items = await ToRows(ordered.Skip((current - 1) * size).Take(size)).ToListAsync(ct);
                 return new PaymentPage(items, total, current, size, queue);
+            })
+            .RequireAuthorization(Policies.Staff);
+
+        // SRC-4: the register with the same filters and order, as xlsx.
+        payments.MapGet("/export", async (
+                BillingDbContext db, PaymentState? state, bool? unmatched, DateOnly? from, DateOnly? to, string? currency, string? q, long? contractId, string? sort,
+                bool? desc, HttpContext http, TimeProvider clock, CancellationToken ct) =>
+            {
+                var query = Order(Filter(db.Payments.AsNoTracking(), state, unmatched, from, to, currency, q, contractId), sort, desc);
+                var rows = await ToRows(query.Take(XlsxExport<PaymentRow>.MaxRows)).ToListAsync(ct);
+                return PaymentExport.File(http, "Платежи", rows, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
             })
             .RequireAuthorization(Policies.Staff);
 
