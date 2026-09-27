@@ -110,6 +110,10 @@ public sealed class E5PaymentsScenario(ApiFixture api, Browser browser)
         await Expect(latePayment).ToContainTextAsync($"курс 3,4600 → {Money(full)} EUR");
         await Expect(latePayment.GetByTestId("payment-kind")).ToHaveTextAsync("Полный с просрочкой");
         await Expect(payments.Filter(new() { HasText = Money(partial * 3.45m) }).GetByTestId("payment-kind")).ToHaveTextAsync("Частичный");
+        // A picked payment unfolds its allocations and lights up the charges it closed (вне ТЗ).
+        await latePayment.GetByTestId("payment-toggle").ClickAsync();
+        await Expect(page.GetByTestId("charges-hint")).ToHaveTextAsync($"подсвечено, что закрыл платёж {late:dd.MM.yyyy}");
+        await Expect(page.Locator("[data-testid=charge-row][data-covered]").First).ToContainTextAsync("из платежа");
         var lines = latePayment.GetByTestId("allocation-line");
         await Expect(lines).ToHaveCountAsync(3);
         var from = first.DueDate.AddDays(1);
@@ -123,6 +127,7 @@ public sealed class E5PaymentsScenario(ApiFixture api, Browser browser)
         await Expect(lines.Nth(2)).ToContainTextAsync($"зачтено из аванса {second.DueDate:dd.MM.yyyy}");
         var overpayment = payments.Filter(new() { HasText = Money(over * 3.44m) });
         await Expect(overpayment.GetByTestId("payment-kind")).ToHaveTextAsync("Переплата");
+        await overpayment.GetByTestId("payment-toggle").ClickAsync();
         await Expect(overpayment.GetByTestId("allocation-line").Last).ToContainTextAsync("Аванс на лицевой счёт");
         await Expect(overpayment.GetByTestId("allocation-line").Last).ToContainTextAsync("500,00");
 

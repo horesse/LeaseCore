@@ -129,6 +129,7 @@ public sealed class E6RevisionScenario(ApiFixture api, Browser browser)
         // The old payment 1 closes the new, smaller one; the rest lies on the account as an advance.
         var payment = page.GetByTestId("account-payment").Filter(new() { HasText = Money(first.Amount) });
         await Expect(payment.GetByTestId("payment-kind")).ToHaveTextAsync("Переплата");
+        await payment.GetByTestId("payment-toggle").ClickAsync();
         await Expect(payment.GetByTestId("allocation-line").First).ToContainTextAsync($"Платёж № {first.Number} от {first.DueDate:dd.MM.yyyy}");
         await Expect(payment.GetByTestId("allocation-line").First).ToContainTextAsync(Money(newFirst.Amount));
         await Expect(page.GetByTestId("balance-advance").GetByTestId("amount")).ToHaveTextAsync(Money(over));

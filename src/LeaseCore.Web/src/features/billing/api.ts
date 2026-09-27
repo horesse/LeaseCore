@@ -296,13 +296,14 @@ export function usePayments(search: PaymentsSearch) {
  * PAY-8: the contract's account on a date; null when the account is not opened yet (or not visible). PAY-6: with
  * <paramref>known</paramref>, as the ledger stood at the end of that day.
  */
-export function useAccount(contractId: number, on: string | null, known: string | null = null) {
+export function useAccount(contractId: number, on: string | null, known: string | null = null, enabled = true) {
     const params = new URLSearchParams();
     if (on) params.set("on", on);
     if (known) params.set("known", known);
     const query = params.size > 0 ? `?${params}` : "";
     return useQuery({
         queryKey: ["billing", contractId, on, known],
+        enabled,
         queryFn: async () => {
             try {
                 return await get<AccountView>(`/api/billing/contracts/${contractId}${query}`);
