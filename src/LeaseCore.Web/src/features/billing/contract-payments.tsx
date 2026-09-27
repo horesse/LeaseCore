@@ -1,7 +1,7 @@
 import * as React from "react";
 import { MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
-import { ApiError } from "@/api/client";
+import { ApiError, download } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,13 +16,14 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
 import { NumberInput } from "@/components/common/number-input";
 import { Pagination, paginate } from "@/components/common/pagination";
-import { formatDate, formatMoment, formatMoney, formatNumber } from "@/lib/format";
+import { formatDate, formatMoment, formatMoney, formatNumber, today } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Roles, useSession } from "@/lib/session";
 import {
     describeCharge,
     useAccount,
     usePaymentMutations,
+    useReconciliation,
     type AccountView,
     type AllocationView,
     type AnnulledChargeView,
@@ -242,6 +243,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
     const history = account.knownOn !== null;
     const [reversing, setReversing] = React.useState<PaymentView | null>(null);
     const [refunding, setRefunding] = React.useState(false);
+    const [reconciling, setReconciling] = React.useState(false);
     const [page, setPage] = React.useState(1);
     const date = balance.date;
     const payments = account.payments.filter((p) => p.valueDate <= date);
@@ -299,6 +301,9 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                     {known !== null && (
                         <DateInput id="balance-known" aria-label="Знали на дату" className="h-8 w-[120px] px-2.5 text-[13px]" value={known} onValueChange={(v) => v && onKnown(v)} />
                     )}
+                    <Button variant="outline" size="sm" className="order-last ml-auto" onClick={() => setReconciling(true)}>
+                        Акт сверки
+                    </Button>
                     <span className="text-muted-foreground">
                         суммы в {account.currency}
                         {account.currency !== "BYN" && (balance.rate !== null ? `, в скобках BYN по курсу ${formatRate(balance.rate)} на ${formatDate(balance.rateDate)}` : ", курса на эту дату нет")}
@@ -472,6 +477,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
             {account.fxDifferences.length > 0 && <FxDifferences lines={account.fxDifferences} currency={account.currency} />}
             <ReverseDialog payment={reversing} onClose={() => setReversing(null)} />
             <RefundDialog open={refunding} account={account} onClose={() => setRefunding(false)} />
+            <ReconciliationDialog open={reconciling} account={account} onClose={() => setReconciling(false)} />
         </div>
     );
 }
@@ -720,6 +726,101 @@ function RefundDialog({ open, account, onClose }: { open: boolean; account: Acco
                         }
                     >
                         Вернуть
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** PAY-11: the reconciliation act for a period, previewed and downloaded as the printed form. */
+function ReconciliationDialog({ open, account, onClose }: { open: boolean; account: AccountView; onClose: () => void }) {
+    const [from, setFrom] = React.useState<string | null>(account.openedOn);
+    const [to, setTo] = React.useState<string | null>(today());
+    const act = useReconciliation(account.contractId, open ? from : null, to);
+    const [busy, setBusy] = React.useState(false);
+    const balance = (v: number) => (v > 0 ? `долг клиента ${formatMoney(v)}` : v < 0 ? `переплата ${formatMoney(-v)}` : "0,00");
+    const save = async (format: "docx") => {
+        if (!from || !to || !act.data) return;
+        setBusy(true);
+        try {
+            await download(
+                `/api/billing/contracts/${account.contractId}/reconciliation.${format}?from=${from}&to=${to}`,
+                `Акт сверки ${account.contractNumber} ${formatDate(from)}–${formatDate(to)}.${format}`,
+            );
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : "Не удалось скачать акт");
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+            <DialogContent className="max-w-3xl">
+                <DialogHeader>
+                    <DialogTitle>Акт сверки по договору {account.contractNumber}</DialogTitle>
+                    <DialogDescription>Начисления — дебет, оплаты — кредит, суммы в {account.currency}. Сальдо на начало включает всё до периода.</DialogDescription>
+                </DialogHeader>
+                <div className="flex items-end gap-3">
+                    <Field label="С" htmlFor="act-from">
+                        <DateInput id="act-from" value={from} onValueChange={setFrom} />
+                    </Field>
+                    <Field label="По" htmlFor="act-to">
+                        <DateInput id="act-to" value={to} onValueChange={setTo} />
+                    </Field>
+                </div>
+                <ErrorBanner error={act.error} />
+                {act.data && (
+                    <div className="max-h-[50vh] overflow-auto" data-testid="reconciliation">
+                        <Table aria-label="Акт сверки">
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead className="w-28">Дата</TableHead>
+                                    <TableHead>Документ</TableHead>
+                                    <TableHead className="w-32 text-right">Дебет</TableHead>
+                                    <TableHead className="w-32 text-right">Кредит</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                <TableRow className="font-medium">
+                                    <TableCell />
+                                    <TableCell>Сальдо на {formatDate(act.data.act.from)}</TableCell>
+                                    <TableCell colSpan={2} className="tabular text-right" data-testid="act-opening">
+                                        {balance(act.data.act.opening)}
+                                    </TableCell>
+                                </TableRow>
+                                {act.data.act.lines.map((l, i) => (
+                                    <TableRow key={i} data-testid="act-line">
+                                        <TableCell className="tabular">{formatDate(l.date)}</TableCell>
+                                        <TableCell>{l.document}</TableCell>
+                                        <TableCell className="tabular text-right">{l.debit ? formatMoney(l.debit) : ""}</TableCell>
+                                        <TableCell className="tabular text-right">{l.credit ? formatMoney(l.credit) : ""}</TableCell>
+                                    </TableRow>
+                                ))}
+                                <TableRow className="font-medium">
+                                    <TableCell />
+                                    <TableCell>Обороты</TableCell>
+                                    <TableCell className="tabular text-right">{formatMoney(act.data.act.debit)}</TableCell>
+                                    <TableCell className="tabular text-right">{formatMoney(act.data.act.credit)}</TableCell>
+                                </TableRow>
+                                <TableRow className="font-medium">
+                                    <TableCell />
+                                    <TableCell>Сальдо на {formatDate(act.data.act.to)}</TableCell>
+                                    <TableCell colSpan={2} className="tabular text-right" data-testid="act-closing">
+                                        {balance(act.data.act.closing)}
+                                    </TableCell>
+                                </TableRow>
+                            </TableBody>
+                        </Table>
+                    </div>
+                )}
+                <DialogFooter>
+                    <Button variant="outline" onClick={onClose}>
+                        Закрыть
+                    </Button>
+                    <Button pending={busy} disabled={!act.data} onClick={() => void save("docx")}>
+                        Скачать DOCX
                     </Button>
                 </DialogFooter>
             </DialogContent>

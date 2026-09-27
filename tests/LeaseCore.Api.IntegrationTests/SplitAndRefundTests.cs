@@ -1,4 +1,5 @@
 using System.Net;
+using DocumentFormat.OpenXml.Packaging;
 using LeaseCore.Billing.Domain;
 using LeaseCore.Billing.Endpoints;
 using LeaseCore.Billing.Payments;
@@ -6,7 +7,7 @@ using LeaseCore.Contracts.Endpoints;
 
 namespace LeaseCore.Api.IntegrationTests;
 
-/// <summary>PAY-10: one payment between two contracts of one client, and the overpayment returned.</summary>
+/// <summary>PAY-10: one payment between two contracts of one client, and the overpayment returned; PAY-11: the reconciliation act.</summary>
 public sealed class SplitAndRefundTests(ApiFixture api)
 {
     private const decimal EurRate = 3.45m;
@@ -62,6 +63,21 @@ public sealed class SplitAndRefundTests(ApiFixture api)
         Assert.Equal(account.Balance.Paid - 200m, after.Balance.Paid);
         Assert.Equal(200m, Assert.Single(after.Payments, p => p.Refunded > 0).Refunded);
         Assert.Equal("Заявление клиента от 27.09", Assert.Single(after.Refunds).Reason);
+
+        // PAY-11: the act for the contract's life so far closes with the account's charged minus paid, the refund a debit.
+        var today = after.Balance.Date;
+        var act = await accountant.GetJson<ReconciliationView>($"/api/billing/contracts/{second.Id}/reconciliation?from={second.SignedOn:yyyy-MM-dd}&to={today:yyyy-MM-dd}");
+        var docx = await accountant.GetAsync($"/api/billing/contracts/{second.Id}/reconciliation.docx?from={second.SignedOn:yyyy-MM-dd}&to={today:yyyy-MM-dd}", TestContext.Current.CancellationToken);
+        using var word = WordprocessingDocument.Open(await docx.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken), false);
+        var text = word.MainDocumentPart!.Document!.Body!.InnerText;
+
+        Assert.Equal(0m, act.Act.Opening);
+        Assert.Equal(after.Balance.Charged - after.Balance.Paid, act.Act.Closing);
+        Assert.Contains(act.Act.Lines, l => l.Document.StartsWith("Возврат переплаты", StringComparison.Ordinal) && l.Debit == 200m);
+        Assert.Equal("ООО «ЛизКор»", act.LessorName);
+        Assert.Contains("Акт сверки взаимных расчётов", text, StringComparison.Ordinal);
+        Assert.Contains($"по договору лизинга № {second.Number}", text, StringComparison.Ordinal);
+        Assert.Contains("переплата", text, StringComparison.Ordinal);
     }
 
     /// <summary>What falls due by the payment date: the advance and the commission, or nothing when signed on a day off.</summary>

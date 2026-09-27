@@ -350,3 +350,31 @@ export function usePaymentMutations() {
         }),
     };
 }
+
+/** PAY-11: the reconciliation act of a contract for a period; balances are what the client owes (negative: an overpayment). */
+export interface Reconciliation {
+    contractId: number;
+    contractNumber: string;
+    clientName: string;
+    clientUnp: string | null;
+    currency: string;
+    lessorName: string;
+    act: {
+        from: string;
+        to: string;
+        opening: number;
+        lines: { date: string; document: string; debit: number; credit: number }[];
+        debit: number;
+        credit: number;
+        closing: number;
+    };
+}
+
+export function useReconciliation(contractId: number, from: string | null, to: string | null) {
+    return useQuery({
+        queryKey: ["billing", "reconciliation", contractId, from, to],
+        queryFn: () => get<Reconciliation>(`/api/billing/contracts/${contractId}/reconciliation?from=${from}&to=${to}`),
+        enabled: !!from && !!to && from <= to,
+        placeholderData: keepPreviousData,
+    });
+}

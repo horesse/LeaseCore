@@ -30,6 +30,7 @@ public static class BillingModule
     public static IEndpointRouteBuilder MapBillingEndpoints(this IEndpointRouteBuilder app)
     {
         BillingEndpoints.Map(app);
+        ReconciliationEndpoints.Map(app);
         return app;
     }
 }
