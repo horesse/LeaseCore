@@ -32,7 +32,6 @@ export function CalendarPage() {
     const { has } = useSession();
     const year = search.year ?? new Date().getFullYear();
     const days = useCalendar(year);
-    const { remove } = useCalendarMutations();
     const [editing, setEditing] = React.useState<CalendarDay | "new" | null>(null);
     const admin = has(Roles.ReferenceAdmin);
 
@@ -47,7 +46,9 @@ export function CalendarPage() {
                             <option key={y}>{y}</option>
                         ))}
                     </NativeSelect>
-                    <span className="text-[13px] text-muted-foreground">Суббота и воскресенье выходные, остальные дни рабочие, если ниже не сказано иное.</span>
+                    <span className="text-[13px] text-muted-foreground">
+                        Суббота и воскресенье выходные, остальные дни рабочие, если ниже не сказано иное.{admin && " Нажмите на день, чтобы изменить или убрать его."}
+                    </span>
                 </div>
                 {days.error ? (
                     <ErrorBanner error={days.error} />
@@ -59,41 +60,29 @@ export function CalendarPage() {
                                 <TableHead className="w-20">День</TableHead>
                                 <TableHead className="w-48">Что</TableHead>
                                 <TableHead>Название</TableHead>
-                                {admin && <TableHead className="w-40" />}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {days.isLoading
                                 ? [0, 1, 2].map((i) => (
                                       <TableRow key={i}>
-                                          <TableCell colSpan={admin ? 5 : 4}>
+                                          <TableCell colSpan={4}>
                                               <Skeleton className="h-5" />
                                           </TableCell>
                                       </TableRow>
                                   ))
                                 : (days.data ?? []).map((d) => (
-                                      <TableRow key={d.date}>
+                                      <TableRow
+                                          key={d.date}
+                                          className={admin ? "cursor-pointer hover:bg-zinc-50" : undefined}
+                                          onClick={admin ? () => setEditing(d) : undefined}
+                                      >
                                           <TableCell className="tabular">{formatDate(d.date)}</TableCell>
                                           <TableCell className="text-muted-foreground">{weekday(d.date)}</TableCell>
                                           <TableCell>
                                               <Badge variant={d.kind === "Holiday" ? "warning" : "outline"}>{kindLabels[d.kind]}</Badge>
                                           </TableCell>
                                           <TableCell>{d.name}</TableCell>
-                                          {admin && (
-                                              <TableCell className="text-right">
-                                                  <Button variant="ghost" size="sm" onClick={() => setEditing(d)}>
-                                                      Изменить
-                                                  </Button>
-                                                  <Button
-                                                      variant="ghost"
-                                                      size="sm"
-                                                      aria-label={`Убрать ${formatDate(d.date)}`}
-                                                      onClick={() => remove.mutate(d.date, { onSuccess: () => toast.success(`${formatDate(d.date)} убран из календаря`) })}
-                                                  >
-                                                      Убрать
-                                                  </Button>
-                                              </TableCell>
-                                          )}
                                       </TableRow>
                                   ))}
                         </TableBody>
@@ -107,7 +96,7 @@ export function CalendarPage() {
 }
 
 function DaySheet({ day, onClose }: { day: CalendarDay | "new" | null; onClose: () => void }) {
-    const { set } = useCalendarMutations();
+    const { set, remove } = useCalendarMutations();
     const [form, setForm] = React.useState<CalendarDay>({ date: today(), kind: "Holiday", name: "" });
     const errors = set.error instanceof ApiError ? set.error.fieldErrors : {};
     const isNew = day === "new";
@@ -116,6 +105,7 @@ function DaySheet({ day, onClose }: { day: CalendarDay | "new" | null; onClose: 
         if (day) {
             setForm(day === "new" ? { date: today(), kind: "Holiday", name: "" } : day);
             set.reset();
+            remove.reset();
         }
     }, [day]);
 
@@ -134,6 +124,7 @@ function DaySheet({ day, onClose }: { day: CalendarDay | "new" | null; onClose: 
                     </SheetHeader>
                     <SheetBody>
                         <ErrorBanner error={set.error instanceof ApiError && [400, 422].includes(set.error.status) ? null : set.error} />
+                        <ErrorBanner error={remove.error} />
                         <div className="flex flex-col gap-4">
                             <Field label="Дата" htmlFor="day-date" error={errors.date}>
                                 <DateInput id="day-date" className="w-full" disabled={!isNew} value={form.date} onValueChange={(v) => setForm({ ...form, date: v ?? "" })} />
@@ -150,6 +141,20 @@ function DaySheet({ day, onClose }: { day: CalendarDay | "new" | null; onClose: 
                         </div>
                     </SheetBody>
                     <SheetFooter>
+                        {!isNew && (
+                            <Button
+                                variant="outline"
+                                className="mr-auto border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                                pending={remove.isPending}
+                                onClick={() =>
+                                    remove.mutate(form.date, {
+                                        onSuccess: () => (toast.success(`${formatDate(form.date)} убран из календаря`), onClose()),
+                                    })
+                                }
+                            >
+                                Убрать из календаря
+                            </Button>
+                        )}
                         <Button variant="outline" onClick={onClose}>
                             Отмена
                         </Button>
