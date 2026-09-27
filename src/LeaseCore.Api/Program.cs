@@ -4,6 +4,7 @@ using LeaseCore.Billing;
 using LeaseCore.Catalog;
 using LeaseCore.Contracts;
 using LeaseCore.Infrastructure.Auditing;
+using LeaseCore.Infrastructure.Notifications;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
@@ -24,6 +25,7 @@ builder.AddServiceDefaults();
 builder.AddLeaseCoreAuthentication();
 builder.Services.AddLeaseCoreWeb();
 builder.AddAudit();
+builder.AddNotifications();
 builder.AddModules();
 
 builder.UseWolverine(opts =>
@@ -42,6 +44,9 @@ builder.UseWolverine(opts =>
     {
         opts.Discovery.IncludeAssembly(assembly);
     }
+
+    // CMN-4: modules send notifications as messages; the one handler outside the modules writes them.
+    opts.Discovery.IncludeType(typeof(NotifyHandler));
 });
 
 var app = builder.Build();
@@ -74,6 +79,7 @@ app.MapContractsEndpoints();
 app.MapBillingEndpoints();
 app.MapSearchEndpoints();
 app.MapAuditEndpoints();
+app.MapNotificationEndpoints();
 
 app.Run();
 

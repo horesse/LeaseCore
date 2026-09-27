@@ -282,8 +282,13 @@ public sealed partial class PaymentIntake(IDbContextOutbox<BillingDbContext> out
         await db.SaveChangesAsync(ct);
         foreach (var account in accounts)
         {
+            var overdueSince = account.OverdueSince;
             await ledger.ReconcileAsync(db, account, today, now, reason, ct);
             await outbox.PublishAsync(new AccountChanged(account.ContractId));
+            if (OverdueNotice.For(account, overdueSince, now) is { } notice)
+            {
+                await outbox.PublishAsync(notice);
+            }
         }
 
         await outbox.SaveChangesAndFlushMessagesAsync(ct);

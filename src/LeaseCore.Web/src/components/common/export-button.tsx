@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
@@ -17,6 +18,7 @@ export function ExportButton({ onExport }: { onExport: () => Promise<void> }) {
     };
     return (
         <Button variant="outline" pending={pending} onClick={() => void run()} data-testid="export-xlsx">
+            <Download aria-hidden />
             Выгрузить в Excel
         </Button>
     );

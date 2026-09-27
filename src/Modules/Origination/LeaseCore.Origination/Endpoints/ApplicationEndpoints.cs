@@ -6,6 +6,7 @@ using LeaseCore.Catalog.Contracts;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Documents;
 using LeaseCore.Infrastructure.Files;
+using LeaseCore.Infrastructure.Notifications;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Security;
 using LeaseCore.Infrastructure.Scoping;
@@ -295,9 +296,11 @@ internal static class ApplicationEndpoints
             })
             .RequireAuthorization(Policies.Workspace);
 
+        // CMN-4: the deal managers of the unit and above hear about it, with the status in one transaction (outbox).
         group.MapPost("/{id:long}/submit", (
-                long id, HttpRequest http, OriginationDbContext db, ApplicationReview review, UnitScope scope, TimeProvider clock, CancellationToken ct) =>
-                ChangeStatusAsync(id, http, db, clock, ct, async (application, actor, now) =>
+                long id, HttpRequest http, IDbContextOutbox<OriginationDbContext> outbox, ApplicationReview review, UnitScope scope, TimeProvider clock,
+                CancellationToken ct) =>
+                ChangeStatusAsync(id, http, outbox.DbContext, clock, ct, async (application, actor, now) =>
                 {
                     EnsureEditableBy(scope, application);
                     if (!application.IsEditable)
@@ -313,7 +316,17 @@ internal static class ApplicationEndpoints
                     }
 
                     application.Submit(actor, now);
-                }))
+                    await outbox.PublishAsync(new Notify(
+                        NotificationKind.ApplicationUnderReview,
+                        $"application:{application.Id}:review:{now.ToUnixTimeMilliseconds()}",
+                        $"Заявление № {application.Number} на рассмотрении",
+                        string.Join(" · ", new[] { application.ClientName, application.ProductName, actor.Name is { } name ? $"передал {name}" : null }.OfType<string>()),
+                        $"/applications/{application.Id}",
+                        [Roles.DealManager],
+                        application.OwnerUnitPath.ToString(),
+                        actor.Subject,
+                        now));
+                }, save: outbox.SaveChangesAndFlushMessagesAsync))
             .RequireAuthorization(Policies.Origination);
 
         // The status and ApplicationApproved are one transaction: the event leaves the outbox only if the approval is saved.
