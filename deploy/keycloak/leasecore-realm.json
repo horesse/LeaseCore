@@ -194,6 +194,19 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "leasecore-api-admin",
+      "name": "LeaseCore API: учётные записи сотрудников",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "leasecore-api-admin-dev-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "protocol": "openid-connect"
     }
   ],
   "users": [
@@ -355,6 +368,19 @@
       "attributes": {
         "party_id": [
           "1001"
+        ]
+      }
+    },
+    {
+      "username": "service-account-leasecore-api-admin",
+      "enabled": true,
+      "serviceAccountClientId": "leasecore-api-admin",
+      "clientRoles": {
+        "realm-management": [
+          "query-users",
+          "view-users",
+          "manage-users",
+          "view-realm"
         ]
       }
     }

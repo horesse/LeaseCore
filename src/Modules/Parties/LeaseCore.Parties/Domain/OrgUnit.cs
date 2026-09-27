@@ -56,6 +56,49 @@ public sealed partial class OrgUnit
     public void Rename(string name) => Name = ValidateName(name);
 
     /// <summary>
+    /// Edits the unit (вне ТЗ): name and the period it is active, [<paramref name="validFrom"/>, <paramref name="validTo"/>).
+    /// The period stays within the parent's and covers the children's, so a unit is closed after its children.
+    /// The code is not edited: it is the unit's label in every owner path.
+    /// </summary>
+    public void Change(string name, DateOnly validFrom, DateOnly? validTo, OrgUnit? parent, IReadOnlyCollection<OrgUnit> children)
+    {
+        ArgumentNullException.ThrowIfNull(children);
+        if (validTo is { } to && to <= validFrom)
+        {
+            throw new DomainException("Дата «Действует по» должна быть позже даты «Действует с».");
+        }
+
+        if (parent is null && validTo is not null)
+        {
+            throw new DomainException("Головную организацию закрыть нельзя.");
+        }
+
+        if (parent is not null && validFrom < parent.ValidFrom)
+        {
+            throw new DomainException($"Родительское подразделение «{parent.Name}» действует только с {parent.ValidFrom:dd.MM.yyyy}.");
+        }
+
+        if (parent?.ValidTo is { } parentTo && (validTo is null || validTo > parentTo))
+        {
+            throw new DomainException($"Родительское подразделение «{parent.Name}» действует по {parentTo:dd.MM.yyyy}: укажите эту дату или раньше.");
+        }
+
+        if (children.FirstOrDefault(c => c.ValidFrom < validFrom) is { } early)
+        {
+            throw new DomainException($"Дочернее подразделение «{early.Name}» открыто раньше, {early.ValidFrom:dd.MM.yyyy}.");
+        }
+
+        if (validTo is { } until && children.FirstOrDefault(c => c.ValidTo is null || c.ValidTo > until) is { } open)
+        {
+            throw new DomainException($"Сначала закройте дочернее подразделение «{open.Name}» не позже {until:dd.MM.yyyy}.");
+        }
+
+        Name = ValidateName(name);
+        ValidFrom = validFrom;
+        ValidTo = validTo;
+    }
+
+    /// <summary>
     /// ORG-11: moves the unit under <paramref name="parent"/>; its path changes, and the caller moves the paths of
     /// the units below it with <see cref="Rebase"/>. A unit cannot go under itself or its own subtree.
     /// </summary>

@@ -76,4 +76,29 @@ public sealed class EmployeeTests
         Assert.Equal(new DateOnly(2026, 2, 1), Assert.Single(employee.Assignments).To);
         Assert.Throws<DomainException>(() => employee.Transfer(minsk, new DateOnly(2026, 3, 1)));
     }
+
+    [Fact]
+    public void Correction_fixes_the_card_and_the_first_unit_while_there_were_no_transfers()
+    {
+        var hq = OrgUnit.CreateRoot("hq", "Головной офис", Opened);
+        var minsk = hq.CreateChild("minsk", "Минский регион", Opened);
+        var gomel = hq.CreateChild("gomel", "Гомельский регион", Opened);
+        var party = Party.CreateIndividual(
+            new PersonDetails
+            {
+                LastName = "Петров", FirstName = "Пётр", BirthDate = new DateOnly(1990, 1, 1),
+                DocumentType = "passport", DocumentNumber = "MP7654321",
+            },
+            0,
+            hq.Path);
+        var employee = Employee.Hire(party, "T-1", "subject-4", "Менеджр", minsk, new DateOnly(2025, 1, 10));
+
+        employee.Correct(" T-2 ", "Менеджер", "subject-5", new DateOnly(2025, 1, 1), gomel);
+        employee.Transfer(minsk, new DateOnly(2026, 1, 1));
+
+        Assert.Equal(("T-2", "Менеджер", "subject-5", new DateOnly(2025, 1, 1)), (employee.PersonnelNumber, employee.Position, employee.AccountSubject, employee.HiredOn));
+        Assert.Equal(("hq.gomel", new DateOnly(2025, 1, 1)), (employee.Assignments[0].UnitPath.ToString(), employee.Assignments[0].From));
+        Assert.Throws<DomainException>(() => employee.Correct("T-2", "Менеджер", "subject-5", new DateOnly(2025, 1, 1), minsk));
+        Assert.Throws<DomainException>(() => employee.Correct("T-2", "Менеджер", "subject-5", new DateOnly(2026, 1, 1), gomel));
+    }
 }

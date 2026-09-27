@@ -38,4 +38,24 @@ public sealed class OrgUnitTests
         Assert.True(unit.IsActiveOn(new DateOnly(2025, 12, 31)));
         Assert.False(unit.IsActiveOn(new DateOnly(2026, 1, 1)));
     }
+
+    [Fact]
+    public void Change_keeps_the_period_within_the_parent_and_around_the_children()
+    {
+        var hq = OrgUnit.CreateRoot("hq", "Головной офис", Opened);
+        var minsk = hq.CreateChild("minsk", "Минский регион", Opened);
+        var branch = minsk.CreateChild("minsk1", "Минск-1", new DateOnly(2021, 1, 1));
+        var closing = new DateOnly(2026, 1, 1);
+
+        Assert.Throws<DomainException>(() => hq.Change("Головной офис", Opened, closing, null, [minsk]));
+        Assert.Throws<DomainException>(() => minsk.Change("Минск", Opened, closing, hq, [branch]));
+        Assert.Throws<DomainException>(() => minsk.Change("Минск", new DateOnly(2022, 1, 1), null, hq, [branch]));
+        Assert.Throws<DomainException>(() => minsk.Change("Минск", new DateOnly(2019, 1, 1), null, hq, [branch]));
+
+        branch.Change("Минск-1", new DateOnly(2021, 1, 1), closing, minsk, []);
+        minsk.Change(" Минск ", Opened, closing, hq, [branch]);
+
+        Assert.Equal(("Минск", (DateOnly?)closing), (minsk.Name, minsk.ValidTo));
+        Assert.Throws<DomainException>(() => branch.Change("Минск-1", new DateOnly(2021, 1, 1), null, minsk, []));
+    }
 }

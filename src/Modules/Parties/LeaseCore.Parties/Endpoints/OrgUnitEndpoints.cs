@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Wolverine.EntityFrameworkCore;
 
 namespace LeaseCore.Parties.Endpoints;
@@ -21,6 +22,9 @@ public sealed record OrgUnitDto(long Id, long? ParentId, string Code, string Nam
 }
 
 public sealed record CreateOrgUnitRequest(long? ParentId, string Code, string Name, DateOnly ValidFrom);
+
+/// <summary>Edits a unit (вне ТЗ): name and the period it is active; <paramref name="ValidTo"/> null keeps it open.</summary>
+public sealed record UpdateOrgUnitRequest(string Name, DateOnly ValidFrom, DateOnly? ValidTo);
 
 /// <summary>ORG-11: the new parent of the unit.</summary>
 public sealed record MoveOrgUnitRequest(long ParentId);
@@ -39,6 +43,16 @@ public sealed class CreateOrgUnitRequestValidator : AbstractValidator<CreateOrgU
     {
         RuleFor(r => r.Code).NotEmpty().MaximumLength(64);
         RuleFor(r => r.Name).NotEmpty().MaximumLength(200);
+    }
+}
+
+public sealed class UpdateOrgUnitRequestValidator : AbstractValidator<UpdateOrgUnitRequest>
+{
+    public UpdateOrgUnitRequestValidator()
+    {
+        RuleFor(r => r.Name).NotEmpty().MaximumLength(200);
+        RuleFor(r => r.ValidTo).GreaterThan(r => r.ValidFrom).When(r => r.ValidTo is not null)
+            .WithMessage("Дата «Действует по» должна быть позже даты «Действует с».");
     }
 }
 
@@ -81,6 +95,42 @@ internal static class OrgUnitEndpoints
                 return TypedResults.Created($"/api/org-units/{unit.Id}", OrgUnitDto.From(unit));
             })
             .Validate<CreateOrgUnitRequest>()
+            .RequireAuthorization(Policies.ReferenceAdmin);
+
+        // Вне ТЗ: rename and set the period; a unit closes after its children and once nobody works in it.
+        group.MapPut("/{id:long}", async Task<Results<Ok<OrgUnitDto>, NotFound>> (
+                long id, UpdateOrgUnitRequest request, PartiesDbContext db, ILogger<OrgUnit> logger, CancellationToken ct) =>
+            {
+                var unit = await db.OrgUnits.FindAsync([id], ct);
+                if (unit is null)
+                {
+                    return TypedResults.NotFound();
+                }
+
+                var parent = unit.ParentId is { } parentId ? await db.OrgUnits.FindAsync([parentId], ct) : null;
+                var children = await db.OrgUnits.Where(u => u.ParentId == id).ToListAsync(ct);
+
+                // Employees of the unit: nobody may have started in it before it opens or still work in it when it closes.
+                var assignments = await db.Employees.AsNoTracking()
+                    .SelectMany(e => e.Assignments.Where(a => a.UnitId == id).Select(a => new { a.From, a.To, e.DismissedOn, e.PersonnelNumber }))
+                    .ToListAsync(ct);
+                if (assignments.OrderBy(a => a.From).FirstOrDefault(a => a.From < request.ValidFrom) is { } early)
+                {
+                    throw new DomainException($"Сотрудник {early.PersonnelNumber} числится в подразделении с {early.From:dd.MM.yyyy}: «Действует с» не позже этой даты.");
+                }
+
+                if (request.ValidTo is { } until
+                    && assignments.FirstOrDefault(a => (a.To ?? a.DismissedOn) is not { } left || left > until) is { } staying)
+                {
+                    throw new DomainException($"В подразделении работает сотрудник {staying.PersonnelNumber}: переведите его или оформите увольнение не позже {until:dd.MM.yyyy}.");
+                }
+
+                unit.Change(request.Name, request.ValidFrom, request.ValidTo, parent, children);
+                await db.SaveChangesAsync(ct);
+                PartiesLog.OrgUnitChanged(logger, unit.Id, unit.ValidTo);
+                return TypedResults.Ok(OrgUnitDto.From(unit));
+            })
+            .Validate<UpdateOrgUnitRequest>()
             .RequireAuthorization(Policies.ReferenceAdmin);
 
         // ORG-11: the tree moves in this request; the records of every module follow in a background job (UnitMoved).

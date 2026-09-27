@@ -26,7 +26,8 @@ import { Roles, useSession } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 import { useEntries } from "@/features/reference/api";
 import { useParties } from "@/features/parties/api";
-import { depthOf, useAssignments, useEmployeeMutations, useEmployees, useOrgUnits, type HireEmployee } from "./api";
+import { AccountField, TemporaryPasswordDialog, accountBody, accountReady, newAccountChoice, type AccountChoice } from "./account-field";
+import { depthOf, useAccount, useAssignments, useEmployeeMutations, useEmployees, useOrgUnits, type HireEmployee, type SavedEmployee } from "./api";
 
 interface EmployeesSearch {
     q?: string;
@@ -47,6 +48,9 @@ export function EmployeesPage() {
     const [opened, setOpened] = React.useState<Employee | null>(null);
     const [transferring, setTransferring] = React.useState<Employee | null>(null);
     const [dismissing, setDismissing] = React.useState<Employee | null>(null);
+    const [editing, setEditing] = React.useState<Employee | null>(null);
+    const [created, setCreated] = React.useState<{ login: string; password: string } | null>(null);
+    const saved = (e: SavedEmployee, login: string) => e.temporaryPassword && setCreated({ login, password: e.temporaryPassword });
 
     const setSearch = (patch: Partial<EmployeesSearch>) =>
         void navigate({ to: ".", search: ((s: EmployeesSearch) => ({ ...s, page: undefined, ...patch })) as never, replace: true });
@@ -115,7 +119,7 @@ export function EmployeesPage() {
                                       <TableCell className="tabular">{formatDate(e.hiredOn)}</TableCell>
                                       <TableCell className="tabular">{e.dismissedOn ? <Badge variant="outline">{formatDate(e.dismissedOn)}</Badge> : EMPTY}</TableCell>
                                       <TableCell className="text-right" onClick={(ev) => ev.stopPropagation()}>
-                                          {canEdit && !e.dismissedOn && (
+                                          {canEdit && (
                                               <DropdownMenu>
                                                   <DropdownMenuTrigger asChild>
                                                       <Button variant="ghost" size="icon" aria-label={`Действия с ${e.personnelNumber}`}>
@@ -123,10 +127,15 @@ export function EmployeesPage() {
                                                       </Button>
                                                   </DropdownMenuTrigger>
                                                   <DropdownMenuContent align="end">
-                                                      <DropdownMenuItem onSelect={() => setTransferring(e)}>Перевести</DropdownMenuItem>
-                                                      <DropdownMenuItem className="text-destructive" onSelect={() => setDismissing(e)}>
-                                                          Уволить
-                                                      </DropdownMenuItem>
+                                                      <DropdownMenuItem onSelect={() => setEditing(e)}>Изменить</DropdownMenuItem>
+                                                      {!e.dismissedOn && (
+                                                          <>
+                                                              <DropdownMenuItem onSelect={() => setTransferring(e)}>Перевести</DropdownMenuItem>
+                                                              <DropdownMenuItem className="text-destructive" onSelect={() => setDismissing(e)}>
+                                                                  Уволить
+                                                              </DropdownMenuItem>
+                                                          </>
+                                                      )}
                                                   </DropdownMenuContent>
                                               </DropdownMenu>
                                           )}
@@ -138,21 +147,48 @@ export function EmployeesPage() {
                 {!employees.isLoading && rows.length === 0 && <EmptyState title={term || unit ? "Ничего не нашлось" : "Сотрудников пока нет"} />}
                 <Pagination total={rows.length} page={page} onPage={(p) => setSearch({ page: p > 1 ? p : undefined })} />
             </div>
-            <HireSheet open={hiring} units={units.data ?? []} onClose={() => setHiring(false)} />
-            <EmployeeSheet employee={opened} unitName={unitName} onClose={() => setOpened(null)} />
+            <HireSheet open={hiring} units={units.data ?? []} onClose={() => setHiring(false)} onSaved={saved} />
+            <EmployeeSheet
+                employee={opened}
+                unitName={unitName}
+                onEdit={canEdit ? (e) => (setOpened(null), setEditing(e)) : undefined}
+                onClose={() => setOpened(null)}
+            />
+            <EditEmployeeSheet employee={editing} units={units.data ?? []} onClose={() => setEditing(null)} onSaved={saved} />
+            <TemporaryPasswordDialog login={created?.login ?? ""} password={created?.password ?? null} onClose={() => setCreated(null)} />
             <TransferSheet employee={transferring} units={units.data ?? []} onClose={() => setTransferring(null)} />
             <DismissDialog employee={dismissing} onClose={() => setDismissing(null)} />
         </>
     );
 }
 
+const unitOptions = (units: OrgUnit[]) =>
+    units.map((u) => (
+        <option key={u.id} value={u.id} disabled={!!u.validTo && u.validTo <= today()}>
+            {"  ".repeat(depthOf(u))}
+            {u.name}
+            {u.validTo && u.validTo <= today() ? " (закрыто)" : ""}
+        </option>
+    ));
+
 const emptyPerson: Person = { lastName: "", firstName: "", middleName: null, birthDate: "", documentType: "passport", documentNumber: "" };
 
-function HireSheet({ open, units, onClose }: { open: boolean; units: OrgUnit[]; onClose: () => void }) {
+function HireSheet({
+    open,
+    units,
+    onClose,
+    onSaved,
+}: {
+    open: boolean;
+    units: OrgUnit[];
+    onClose: () => void;
+    onSaved: (e: SavedEmployee, login: string) => void;
+}) {
     const { hire } = useEmployeeMutations();
     const documents = useEntries("document-types");
     const [existing, setExisting] = React.useState(false);
-    const [form, setForm] = React.useState<HireEmployee>({ partyId: null, person: emptyPerson, personnelNumber: "", accountSubject: "", position: "", unitId: null, from: today() });
+    const [form, setForm] = React.useState<HireEmployee>(emptyHire(null));
+    const [account, setAccount] = React.useState<AccountChoice>(newAccountChoice());
     const [find, setFind] = React.useState("");
     const term = useDebounced(find.trim());
     const candidates = useParties({ q: term || undefined, kind: "Individual" });
@@ -164,17 +200,21 @@ function HireSheet({ open, units, onClose }: { open: boolean; units: OrgUnit[]; 
         if (open) {
             setExisting(false);
             setFind("");
-            setForm({ partyId: null, person: emptyPerson, personnelNumber: "", accountSubject: "", position: "", unitId: units[0]?.id ?? null, from: today() });
+            setForm(emptyHire(units.find((u) => !u.validTo)?.id ?? null));
+            setAccount(newAccountChoice());
             hire.reset();
         }
     }, [open]);
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        const base: HireEmployee = { ...form, ...accountBody(account) };
         const body: HireEmployee = existing
-            ? { ...form, person: null }
-            : { ...form, partyId: null, person: { ...person, middleName: person.middleName || null } };
-        hire.mutate(body, { onSuccess: (x) => (toast.success(`${x.fullName} принят(а), табельный ${x.personnelNumber}`), onClose()) });
+            ? { ...base, person: null }
+            : { ...base, partyId: null, person: { ...person, middleName: person.middleName || null } };
+        hire.mutate(body, {
+            onSuccess: (x) => (toast.success(`${x.fullName} принят(а), табельный ${x.personnelNumber}`), onClose(), onSaved(x, account.account.login.trim())),
+        });
     };
 
     return (
@@ -254,24 +294,17 @@ function HireSheet({ open, units, onClose }: { open: boolean; units: OrgUnit[]; 
                             </Field>
                             <Field label="Подразделение" htmlFor="hire-unit" className="col-span-2">
                                 <NativeSelect id="hire-unit" value={form.unitId ?? ""} onChange={(e) => setForm({ ...form, unitId: Number(e.target.value) })}>
-                                    {units.map((u) => (
-                                        <option key={u.id} value={u.id}>
-                                            {"  ".repeat(depthOf(u))}
-                                            {u.name}
-                                        </option>
-                                    ))}
+                                    {unitOptions(units)}
                                 </NativeSelect>
                             </Field>
-                            <Field label="Учётная запись" htmlFor="hire-account" hint="Идентификатор пользователя в Keycloak (sub)" error={errors.accountSubject} className="col-span-2">
-                                <Input id="hire-account" className="font-mono" value={form.accountSubject} onChange={(e) => setForm({ ...form, accountSubject: e.target.value })} />
-                            </Field>
+                            <AccountField value={account} onChange={setAccount} errors={errors} />
                         </div>
                     </SheetBody>
                     <SheetFooter>
                         <Button variant="outline" onClick={onClose}>
                             Отмена
                         </Button>
-                        <Button type="submit" pending={hire.isPending}>
+                        <Button type="submit" pending={hire.isPending} disabled={!accountReady(account)}>
                             Принять
                         </Button>
                     </SheetFooter>
@@ -281,9 +314,31 @@ function HireSheet({ open, units, onClose }: { open: boolean; units: OrgUnit[]; 
     );
 }
 
+const emptyHire = (unitId: number | null): HireEmployee => ({
+    partyId: null,
+    person: emptyPerson,
+    personnelNumber: "",
+    accountSubject: null,
+    newAccount: null,
+    position: "",
+    unitId,
+    from: today(),
+});
+
 /** The employee and the history of their assignments (ORG-2): visibility follows the unit at each date. */
-function EmployeeSheet({ employee, unitName, onClose }: { employee: Employee | null; unitName: (id: number) => string; onClose: () => void }) {
+function EmployeeSheet({
+    employee,
+    unitName,
+    onEdit,
+    onClose,
+}: {
+    employee: Employee | null;
+    unitName: (id: number) => string;
+    onEdit?: (e: Employee) => void;
+    onClose: () => void;
+}) {
     const assignments = useAssignments(employee?.id);
+    const account = useAccount({ subject: employee?.accountSubject });
     const units = useOrgUnits();
     const byPath = (path: string) => units.data?.find((u) => u.path === path)?.name ?? path;
     return (
@@ -304,7 +359,20 @@ function EmployeeSheet({ employee, unitName, onClose }: { employee: Employee | n
                             <dt className="text-muted-foreground">Уволен</dt>
                             <dd>{employee.dismissedOn ? formatDate(employee.dismissedOn) : EMPTY}</dd>
                             <dt className="text-muted-foreground">Учётная запись</dt>
-                            <dd className="font-mono text-xs">{employee.accountSubject}</dd>
+                            <dd>
+                                {account.isLoading ? (
+                                    <Skeleton className="h-4 w-40" />
+                                ) : account.data ? (
+                                    <span className="font-mono text-xs">
+                                        {account.data.login}
+                                        {!account.data.enabled && <span className="ml-2 font-sans text-destructive">отключена</span>}
+                                    </span>
+                                ) : account.error ? (
+                                    <span className="font-mono text-xs">{employee.accountSubject}</span>
+                                ) : (
+                                    <span className="text-destructive">Не найдена в Keycloak: исправьте в карточке</span>
+                                )}
+                            </dd>
                             <dt className="text-muted-foreground">Карточка лица</dt>
                             <dd>
                                 <Link to="/parties/$partyId" params={{ partyId: String(employee.partyId) }} className="underline">
@@ -341,7 +409,116 @@ function EmployeeSheet({ employee, unitName, onClose }: { employee: Employee | n
                     <Button variant="outline" onClick={onClose}>
                         Закрыть
                     </Button>
+                    {onEdit && employee && <Button onClick={() => onEdit(employee)}>Изменить</Button>}
                 </SheetFooter>
+            </SheetContent>
+        </Sheet>
+    );
+}
+
+/** Вне ТЗ: fixes what was entered wrong at hire. The unit is corrected only before the first transfer. */
+function EditEmployeeSheet({
+    employee,
+    units,
+    onClose,
+    onSaved,
+}: {
+    employee: Employee | null;
+    units: OrgUnit[];
+    onClose: () => void;
+    onSaved: (e: SavedEmployee, login: string) => void;
+}) {
+    const { update } = useEmployeeMutations();
+    const assignments = useAssignments(employee?.id);
+    const current = useAccount({ subject: employee?.accountSubject });
+    const [form, setForm] = React.useState({ personnelNumber: "", position: "", hiredOn: today() as string | null, unitId: null as number | null });
+    const [account, setAccount] = React.useState<AccountChoice>(newAccountChoice());
+    const errors = update.error instanceof ApiError ? update.error.fieldErrors : {};
+    const unitEditable = !employee?.dismissedOn && assignments.data?.length === 1;
+
+    React.useEffect(() => {
+        if (employee) {
+            setForm({ personnelNumber: employee.personnelNumber, position: employee.position, hiredOn: employee.hiredOn, unitId: employee.unitId });
+            update.reset();
+        }
+    }, [employee]);
+
+    // The current account, once known: the login shown as found, the subject kept unless it is changed.
+    React.useEffect(() => {
+        if (employee) setAccount({ ...newAccountChoice(employee.accountSubject), login: current.data?.login ?? "" });
+    }, [employee, current.data]);
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!employee || !form.hiredOn) return;
+        update.mutate(
+            {
+                id: employee.id,
+                personnelNumber: form.personnelNumber.trim(),
+                position: form.position.trim(),
+                hiredOn: form.hiredOn,
+                unitId: unitEditable ? form.unitId : null,
+                ...accountBody(account),
+            },
+            { onSuccess: (x) => (toast.success(`Карточка ${x.personnelNumber} сохранена`), onClose(), onSaved(x, account.account.login.trim())) },
+        );
+    };
+
+    return (
+        <Sheet open={employee !== null} onOpenChange={(o) => !o && onClose()}>
+            <SheetContent aria-describedby={undefined}>
+                <form onSubmit={submit} className="flex h-full flex-col">
+                    <SheetHeader>
+                        <SheetTitle>Изменить: {employee?.fullName}</SheetTitle>
+                    </SheetHeader>
+                    <SheetBody>
+                        <ErrorBanner error={update.error instanceof ApiError && update.error.status === 400 ? null : update.error} />
+                        <div className="grid grid-cols-2 gap-4">
+                            <Field label="Табельный номер" htmlFor="edit-number" error={errors.personnelNumber}>
+                                <Input id="edit-number" className="font-mono" value={form.personnelNumber} onChange={(e) => setForm({ ...form, personnelNumber: e.target.value })} />
+                            </Field>
+                            <Field label="Дата приёма" htmlFor="edit-hired">
+                                <DateInput id="edit-hired" value={form.hiredOn} onValueChange={(v) => setForm({ ...form, hiredOn: v })} />
+                            </Field>
+                            <Field label="Должность" htmlFor="edit-position" error={errors.position} className="col-span-2">
+                                <Input id="edit-position" value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} />
+                            </Field>
+                            <Field
+                                label="Подразделение при приёме"
+                                htmlFor="edit-unit"
+                                className="col-span-2"
+                                hint={unitEditable ? "Исправляет подразделение с даты приёма. Смена подразделения по работе оформляется переводом." : "После перевода или увольнения подразделение не исправляется: история назначений остаётся как была."}
+                            >
+                                <NativeSelect
+                                    id="edit-unit"
+                                    value={form.unitId ?? ""}
+                                    disabled={!unitEditable}
+                                    onChange={(e) => setForm({ ...form, unitId: Number(e.target.value) })}
+                                >
+                                    {unitOptions(units)}
+                                </NativeSelect>
+                            </Field>
+                            <AccountField value={account} onChange={setAccount} employeeId={employee?.id} errors={errors} />
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                            ФИО и документ меняются в{" "}
+                            {employee && (
+                                <Link to="/parties/$partyId" params={{ partyId: String(employee.partyId) }} className="underline">
+                                    карточке лица
+                                </Link>
+                            )}
+                            .
+                        </p>
+                    </SheetBody>
+                    <SheetFooter>
+                        <Button variant="outline" onClick={onClose}>
+                            Отмена
+                        </Button>
+                        <Button type="submit" pending={update.isPending} disabled={!form.hiredOn || !accountReady(account)}>
+                            Сохранить
+                        </Button>
+                    </SheetFooter>
+                </form>
             </SheetContent>
         </Sheet>
     );
@@ -354,7 +531,7 @@ function TransferSheet({ employee, units, onClose }: { employee: Employee | null
 
     React.useEffect(() => {
         if (employee) {
-            setUnitId(units.find((u) => u.id !== employee.unitId)?.id ?? null);
+            setUnitId(units.find((u) => u.id !== employee.unitId && !u.validTo)?.id ?? null);
             setDate(today());
             transfer.reset();
         }
@@ -378,14 +555,7 @@ function TransferSheet({ employee, units, onClose }: { employee: Employee | null
                         <ErrorBanner error={transfer.error} />
                         <Field label="В подразделение" htmlFor="transfer-unit">
                             <NativeSelect id="transfer-unit" value={unitId ?? ""} onChange={(e) => setUnitId(Number(e.target.value))}>
-                                {units
-                                    .filter((u) => u.id !== employee?.unitId)
-                                    .map((u) => (
-                                        <option key={u.id} value={u.id}>
-                                            {"  ".repeat(depthOf(u))}
-                                            {u.name}
-                                        </option>
-                                    ))}
+                                {unitOptions(units.filter((u) => u.id !== employee?.unitId))}
                             </NativeSelect>
                         </Field>
                         <Field label="Дата перевода" htmlFor="transfer-date" hint="С этой даты сотрудник видит данные нового подразделения. Будущей датой перевод не оформляется.">

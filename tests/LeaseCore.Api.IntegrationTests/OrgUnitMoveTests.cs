@@ -22,12 +22,12 @@ public sealed class OrgUnitMoveTests(ApiFixture api)
         var unit = await hq.PostJson("/api/org-units", new CreateOrgUnitRequest(root.Id, code, "Отдел лизинга", from)).Read<OrgUnitDto>();
         var child = await hq.PostJson("/api/org-units", new CreateOrgUnitRequest(unit.Id, code + "_1", "Сектор 1", from)).Read<OrgUnitDto>();
         var target = await hq.PostJson("/api/org-units", new CreateOrgUnitRequest(root.Id, code + "_to", "Региональная дирекция", from)).Read<OrgUnitDto>();
-        var subject = Guid.NewGuid().ToString();
         var employee = await hq.PostJson("/api/employees", new
         {
-            PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = "T" + TestJson.Unique(8), AccountSubject = subject, Position = "Менеджер",
-            UnitId = child.Id, From = from,
+            PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = "T" + TestJson.Unique(8), Position = "Менеджер",
+            UnitId = child.Id, From = from, NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
         }).Read<EmployeeDto>();
+        var subject = employee.AccountSubject;
         await using var scope = api.Factory.Services.CreateAsyncScope();
         var directory = scope.ServiceProvider.GetRequiredService<IUserUnitDirectory>();
         var key = $"test:{code}";

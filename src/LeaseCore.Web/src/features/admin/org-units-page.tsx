@@ -1,10 +1,12 @@
 import * as React from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import type { OrgUnit } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -29,6 +31,7 @@ export function OrgUnitsPage() {
     const employees = useEmployees();
     const [creating, setCreating] = React.useState<OrgUnit | "root" | null>(null);
     const [moving, setMoving] = React.useState<OrgUnit | null>(null);
+    const [editing, setEditing] = React.useState<OrgUnit | null>(null);
     const moves = useUnitMoves();
     const latest = moves.data?.[0];
 
@@ -75,18 +78,23 @@ export function OrgUnitsPage() {
                                 <TableHead className="w-36">Действует с</TableHead>
                                 <TableHead className="w-36">Действует по</TableHead>
                                 <TableHead className="w-32 text-right">Сотрудников</TableHead>
-                                <TableHead className="w-64">
+                                <TableHead className="w-12">
                                     <span className="sr-only">Действия</span>
                                 </TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {rows.map((u) => (
-                                <TableRow key={u.id}>
+                                <TableRow key={u.id} className={canEdit ? "cursor-pointer hover:bg-zinc-50" : undefined} onClick={() => canEdit && setEditing(u)}>
                                     <TableCell>
-                                        <span style={{ paddingLeft: term ? 0 : depthOf(u) * 20 }} className="font-medium">
+                                        <span style={{ paddingLeft: term ? 0 : depthOf(u) * 20 }} className={u.validTo && u.validTo <= today() ? "font-medium text-muted-foreground" : "font-medium"}>
                                             {u.name}
                                         </span>
+                                        {u.validTo && u.validTo <= today() && (
+                                            <Badge variant="outline" className="ml-2">
+                                                закрыто
+                                            </Badge>
+                                        )}
                                         {term && depthOf(u) > 0 && <span className="ml-2 text-xs text-muted-foreground">{all.find((p) => p.id === u.parentId)?.name}</span>}
                                     </TableCell>
                                     <TableCell>
@@ -95,18 +103,26 @@ export function OrgUnitsPage() {
                                     <TableCell className="tabular">{formatDate(u.validFrom)}</TableCell>
                                     <TableCell className="tabular">{u.validTo ? formatDate(u.validTo) : EMPTY}</TableCell>
                                     <TableCell className="tabular text-right">{staff(u)}</TableCell>
-                                    <TableCell className="text-right">
+                                    <TableCell className="text-right" onClick={(ev) => ev.stopPropagation()}>
                                         {canEdit && (
-                                            <>
-                                                {u.parentId !== null && (
-                                                    <Button variant="ghost" size="sm" onClick={() => setMoving(u)} disabled={latest ? !latest.completedAt : false}>
-                                                        Перенести
+                                            <DropdownMenu>
+                                                <DropdownMenuTrigger asChild>
+                                                    <Button variant="ghost" size="icon" aria-label={`Действия с ${u.name}`}>
+                                                        <MoreHorizontal />
                                                     </Button>
-                                                )}
-                                                <Button variant="ghost" size="sm" onClick={() => setCreating(u)}>
-                                                    Добавить дочернее
-                                                </Button>
-                                            </>
+                                                </DropdownMenuTrigger>
+                                                <DropdownMenuContent align="end">
+                                                    <DropdownMenuItem onSelect={() => setEditing(u)}>Изменить</DropdownMenuItem>
+                                                    <DropdownMenuItem onSelect={() => setCreating(u)} disabled={!!u.validTo && u.validTo <= today()}>
+                                                        Добавить дочернее
+                                                    </DropdownMenuItem>
+                                                    {u.parentId !== null && (
+                                                        <DropdownMenuItem onSelect={() => setMoving(u)} disabled={latest ? !latest.completedAt : false}>
+                                                            Перенести
+                                                        </DropdownMenuItem>
+                                                    )}
+                                                </DropdownMenuContent>
+                                            </DropdownMenu>
                                         )}
                                     </TableCell>
                                 </TableRow>
@@ -118,6 +134,7 @@ export function OrgUnitsPage() {
             </div>
             <CreateUnitSheet parent={creating} units={all} onClose={() => setCreating(null)} />
             <MoveUnitSheet unit={moving} units={all} onClose={() => setMoving(null)} />
+            <EditUnitSheet unit={editing} units={all} onClose={() => setEditing(null)} />
         </>
     );
 }
@@ -180,6 +197,78 @@ function CreateUnitSheet({ parent, units, onClose }: { parent: OrgUnit | "root" 
                         </Button>
                         <Button type="submit" pending={create.isPending} disabled={!form.validFrom}>
                             Создать
+                        </Button>
+                    </SheetFooter>
+                </form>
+            </SheetContent>
+        </Sheet>
+    );
+}
+
+/** Вне ТЗ: name and the period. A unit closes after its children and once its employees are transferred or dismissed. */
+function EditUnitSheet({ unit, units, onClose }: { unit: OrgUnit | null; units: OrgUnit[]; onClose: () => void }) {
+    const { update } = useOrgUnitMutations();
+    const [form, setForm] = React.useState({ name: "", validFrom: today() as string | null, validTo: null as string | null });
+    const errors = update.error instanceof ApiError ? update.error.fieldErrors : {};
+    const parent = units.find((u) => u.id === unit?.parentId);
+
+    React.useEffect(() => {
+        if (unit) {
+            setForm({ name: unit.name, validFrom: unit.validFrom, validTo: unit.validTo });
+            update.reset();
+        }
+    }, [unit]);
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!unit || !form.validFrom) return;
+        update.mutate(
+            { id: unit.id, name: form.name.trim(), validFrom: form.validFrom, validTo: form.validTo },
+            { onSuccess: (u) => (toast.success(`Подразделение «${u.name}» сохранено`), onClose()) },
+        );
+    };
+
+    return (
+        <Sheet open={unit !== null} onOpenChange={(open) => !open && onClose()}>
+            <SheetContent aria-describedby={undefined}>
+                <form onSubmit={submit} className="flex h-full flex-col">
+                    <SheetHeader>
+                        <SheetTitle>Изменить «{unit?.name}»</SheetTitle>
+                    </SheetHeader>
+                    <SheetBody>
+                        <ErrorBanner error={update.error instanceof ApiError && update.error.status === 400 ? null : update.error} />
+                        <Field label="Название" htmlFor="edit-unit-name" error={errors.name}>
+                            <Input id="edit-unit-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus />
+                        </Field>
+                        <Field label="Код" htmlFor="edit-unit-code" hint="Код входит в путь всех записей подразделения и не меняется">
+                            <Input id="edit-unit-code" className="font-mono" value={unit?.code ?? ""} disabled />
+                        </Field>
+                        <div className="grid grid-cols-2 gap-4">
+                            <Field label="Действует с" htmlFor="edit-unit-from" error={form.validFrom ? errors.validFrom : "Введите дату в формате ДД.ММ.ГГГГ"}>
+                                <DateInput id="edit-unit-from" value={form.validFrom} onValueChange={(v) => setForm({ ...form, validFrom: v })} />
+                            </Field>
+                            <Field
+                                label="Действует по"
+                                htmlFor="edit-unit-to"
+                                error={errors.validTo}
+                                hint={unit?.parentId === null ? "Головная организация действует бессрочно" : "Пусто, если бессрочно. С этой даты подразделение закрыто"}
+                            >
+                                <DateInput id="edit-unit-to" value={form.validTo} disabled={unit?.parentId === null} onValueChange={(v) => setForm({ ...form, validTo: v })} />
+                            </Field>
+                        </div>
+                        {parent && (
+                            <p className="text-xs text-muted-foreground">
+                                Период не выходит за рамки «{parent.name}» ({formatDate(parent.validFrom)} – {parent.validTo ? formatDate(parent.validTo) : "бессрочно"}). Закрыть
+                                подразделение можно после дочерних и когда в нём никто не работает.
+                            </p>
+                        )}
+                    </SheetBody>
+                    <SheetFooter>
+                        <Button variant="outline" onClick={onClose}>
+                            Отмена
+                        </Button>
+                        <Button type="submit" pending={update.isPending} disabled={!form.validFrom}>
+                            Сохранить
                         </Button>
                     </SheetFooter>
                 </form>
