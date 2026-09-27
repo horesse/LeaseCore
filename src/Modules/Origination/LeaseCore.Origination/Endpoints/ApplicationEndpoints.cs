@@ -81,8 +81,15 @@ internal static class ApplicationEndpoints
         .Column("Изменено", a => a.UpdatedAt, XlsxFormat.DateTime, 17);
 
     /// <summary>SRC-1: the register's filters, shared by the page and the export.</summary>
-    private static IQueryable<Application> Filter(IQueryable<Application> query, string? number, string? client, long? productId, ApplicationStatus? status)
+    private static IQueryable<Application> Filter(
+        IQueryable<Application> query, string? number, string? client, long? productId, ApplicationStatus? status, long? clientId = null)
     {
+        // PER-1: the applications of one party, for its card.
+        if (clientId is not null)
+        {
+            query = query.Where(a => a.ClientId == clientId);
+        }
+
         if (!string.IsNullOrWhiteSpace(number))
         {
             query = query.Where(a => EF.Functions.ILike(a.Number, $"%{number.Trim()}%"));
@@ -111,12 +118,12 @@ internal static class ApplicationEndpoints
         var group = app.MapGroup("/api/applications").WithTags("Origination");
 
         group.MapGet("/", async (
-                OriginationDbContext db, string? number, string? client, long? productId, ApplicationStatus? status, string? sort, bool? desc,
-                int? page, int? pageSize, CancellationToken ct) =>
+                OriginationDbContext db, string? number, string? client, long? productId, ApplicationStatus? status, long? clientId, string? sort,
+                bool? desc, int? page, int? pageSize, CancellationToken ct) =>
             {
                 var size = Math.Clamp(pageSize ?? 50, 1, 200);
                 var current = Math.Max(page ?? 1, 1);
-                var query = Filter(db.Applications.AsNoTracking(), number, client, productId, status);
+                var query = Filter(db.Applications.AsNoTracking(), number, client, productId, status, clientId);
                 var total = await query.CountAsync(ct);
                 var items = await Sort(query, sort, desc ?? true)
                     .Skip((current - 1) * size)

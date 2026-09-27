@@ -120,10 +120,21 @@ public sealed class BillingTests(ApiFixture api)
     /// <summary>The advance payment falls due at signing, or on the next working day when signed on a day off.</summary>
     private bool AdvanceIsDue(AccountView account) => account.Charges.Single(c => c.Kind == ChargeKind.Advance).DueDate <= api.Clock.Today;
 
+    /// <remarks>
+    /// Tests running at once may set the same day's rate together: the upsert then loses the insert race with a 409.
+    /// The value is the same for every test, so the second attempt updates the row the other one inserted.
+    /// </remarks>
     internal async Task SetRateAsync(DateOnly date)
     {
         using var admin = await api.CreateClientAsync("hq.admin");
-        (await admin.PutJson("/api/exchange-rates", new SetExchangeRateRequest("EUR", date, EurRate, 1))).EnsureSuccessStatusCode();
+        var request = new SetExchangeRateRequest("EUR", date, EurRate, 1);
+        var response = await admin.PutJson("/api/exchange-rates", request);
+        if (response.StatusCode == HttpStatusCode.Conflict)
+        {
+            response = await admin.PutJson("/api/exchange-rates", request);
+        }
+
+        response.EnsureSuccessStatusCode();
     }
 
     /// <summary>The account is opened through the outbox once the revision is signed.</summary>

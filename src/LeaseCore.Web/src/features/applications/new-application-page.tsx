@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ErrorBanner } from "@/components/common/error-banner";
@@ -15,7 +15,9 @@ export function NewApplicationPage() {
     const products = useProducts();
     const { create } = useApplicationMutations();
     const [productId, setProductId] = React.useState<number | null>(null);
-    const [clientId, setClientId] = React.useState<number | null>(null);
+    // PER-1: «Новое заявление» on a party card comes with the client chosen.
+    const { client } = useSearch({ from: "/applications/new" }) as { client?: number };
+    const [clientId, setClientId] = React.useState<number | null>(client ?? null);
     const available = (products.data ?? []).filter((p) => p.activeVersionId != null);
     const product = available.find((p) => p.id === productId);
 

@@ -9,7 +9,8 @@ import { AssetTypesPage } from "@/features/catalog/asset-types-page";
 import { ProductsPage } from "@/features/products/products-page";
 import { ProductPage, type ProductTab } from "@/features/products/product-page";
 import { PartiesPage } from "@/features/parties/parties-page";
-import { NewPartyPage, PartyPage } from "@/features/parties/party-page";
+import { PartyPage, type PartyTab } from "@/features/parties/party-page";
+import { NewPartyPage } from "@/features/parties/new-party-page";
 import { OrgUnitsPage } from "@/features/admin/org-units-page";
 import { AuditPage } from "@/features/audit/audit-page";
 import type { AuditSearch } from "@/features/audit/api";
@@ -25,7 +26,7 @@ import { ContractPage, type ContractTab } from "@/features/contracts/contract-pa
 import { DraftPage } from "@/features/contracts/draft-page";
 import { PaymentsPage } from "@/features/billing/payments-page";
 import type { PaymentSort, PaymentState, PaymentsSearch } from "@/features/billing/api";
-import type { ApplicationStatus, ContractStatus } from "@/api/types";
+import type { ApplicationStatus, ComplianceStatus, ContractStatus, PartyRoleKind } from "@/api/types";
 import type { PartiesFilter, PartySort } from "@/features/parties/api";
 import type { ApplicationSort, ApplicationsFilter } from "@/features/applications/api";
 
@@ -156,14 +157,19 @@ const templatesRoute = createRoute({
 });
 
 const partySorts: PartySort[] = ["name", "unp", "kind"];
+const partyRoles: PartyRoleKind[] = ["Client", "Partner", "Employee"];
+const complianceStatuses: ComplianceStatus[] = ["NotChecked", "Approved", "ManualReview", "Rejected"];
+const partyTabs: PartyTab[] = ["overview", "deals", "details", "history"];
 
 const partiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/parties",
     validateSearch: (s: Record<string, unknown>): PartiesFilter => ({
-        q: text(s.q),
+        role: partyRoles.includes(s.role as PartyRoleKind) ? (s.role as PartyRoleKind) : undefined,
         kind: text(s.kind),
-        role: text(s.role),
+        compliance: complianceStatuses.includes(s.compliance as ComplianceStatus) ? (s.compliance as ComplianceStatus) : undefined,
+        unit: id(s.unit),
+        overdue: s.overdue === true || s.overdue === "true" ? true : undefined,
         sort: partySorts.includes(s.sort as PartySort) ? (s.sort as PartySort) : undefined,
         desc: s.desc === true || s.desc === "true" ? true : undefined,
         page: page(s.page),
@@ -181,7 +187,11 @@ const newPartyRoute = createRoute({
 const partyRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/parties/$partyId",
-    validateSearch: (s: Record<string, unknown>): { asOf?: string; edit?: boolean } => ({ asOf: text(s.asOf), edit: s.edit === true || s.edit === "true" ? true : undefined }),
+    validateSearch: (s: Record<string, unknown>): { tab?: PartyTab; asOf?: string; edit?: boolean } => ({
+        tab: partyTabs.includes(s.tab as PartyTab) && s.tab !== "overview" ? (s.tab as PartyTab) : undefined,
+        asOf: text(s.asOf),
+        edit: s.edit === true || s.edit === "true" ? true : undefined,
+    }),
     component: function PartyRoute() {
         const { partyId } = partyRoute.useParams();
         return <PartyPage partyId={Number(partyId)} />;
@@ -210,6 +220,7 @@ const applicationsRoute = createRoute({
 const newApplicationRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/applications/new",
+    validateSearch: (s: Record<string, unknown>): { client?: number } => ({ client: id(s.client) }),
     component: NewApplicationPage,
 });
 

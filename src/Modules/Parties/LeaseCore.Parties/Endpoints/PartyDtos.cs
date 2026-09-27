@@ -54,8 +54,30 @@ public sealed record PartyDto(
         p.Roles, p.Contacts, p.Addresses, p.BankAccounts, p.Compliance, p.OwnerUnitId);
 }
 
+/// <param name="HeadName">The organization's head, for the register's second line.</param>
+/// <param name="Contracts">Contracts of the client that have an account, as the caller sees them.</param>
+/// <param name="OverdueContracts">Of them, with an overdue amount.</param>
 public sealed record PartyListItem(
-    long Id, PartyKind Kind, string DisplayName, string? Unp, IReadOnlyList<PartyRole> Roles, [property: Sensitive] ComplianceStatus Compliance, long OwnerUnitId);
+    long Id,
+    PartyKind Kind,
+    string DisplayName,
+    string? Unp,
+    IReadOnlyList<PartyRole> Roles,
+    [property: Sensitive] ComplianceStatus Compliance,
+    long OwnerUnitId,
+    string? HeadName,
+    int Contracts,
+    int OverdueContracts);
+
+/// <summary>The register's filters (SRC-1). <see cref="Search"/> is kept for the API; the page finds a party by Ctrl+K.</summary>
+/// <param name="UnitId">The unit with its subunits.</param>
+/// <param name="Overdue">Only clients with an overdue contract.</param>
+public sealed record PartyFilter(string? Search, PartyRoleKind? Role, PartyKind[]? Kind, ComplianceStatus? Compliance, long? UnitId, bool? Overdue);
+
+/// <summary>The register's role tabs: how many parties each would show with the other filters.</summary>
+public sealed record PartyRoleCounts(int All, int Clients, int Partners, int Employees);
+
+public sealed record PartyPage(IReadOnlyList<PartyListItem> Items, int Total, int Page, int PageSize, PartyRoleCounts Counts);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
@@ -91,7 +113,9 @@ public sealed class SavePartyRequestValidator : AbstractValidator<SavePartyReque
 
 public sealed record CheckDuplicateRequest(string? Unp, string? DocumentType, string? DocumentNumber);
 
-public sealed record DuplicateCheckResult(bool Exists, string? ServingUnitName);
+/// <param name="PartyId">The existing party, only when the caller sees it (ORG-7): otherwise just the serving unit.</param>
+public sealed record DuplicateCheckResult(
+    bool Exists, string? ServingUnitName, long? PartyId, string? DisplayName, IReadOnlyList<PartyRole>? Roles);
 
 /// <summary>One stored version of a party and what changed in it compared with the previous one.</summary>
 public sealed record PartyVersionDto(

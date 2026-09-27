@@ -1,3 +1,5 @@
+using LeaseCore.SharedKernel.Scoping;
+
 namespace LeaseCore.Billing.Contracts;
 
 /// <summary>
@@ -12,3 +14,16 @@ public sealed record AccountSummaries(IReadOnlyList<AccountSummary> Accounts);
 /// <param name="OverdueSince">The due date of the oldest overdue charge.</param>
 /// <param name="AsOf">The last day the ledger was replayed through; <c>null</c> before the first run.</param>
 public sealed record AccountSummary(long ContractId, string Currency, decimal Overdue, DateOnly? OverdueSince, decimal Advance, DateOnly? AsOf);
+
+/// <summary>
+/// PER-1 (redesign, вне ТЗ): contract accounts per client as <paramref name="Viewer"/> sees them (ORG-4): for the
+/// party register's «Договоры» column and its «Есть просрочка» filter. <paramref name="ClientIds"/> <c>null</c> means
+/// every visible client; <paramref name="OverdueOnly"/> keeps only clients with an overdue amount.
+/// </summary>
+public sealed record GetClientAccountStats(IReadOnlyList<long>? ClientIds, bool OverdueOnly, Viewer Viewer);
+
+public sealed record ClientAccountStats(IReadOnlyList<ClientAccountStat> Clients);
+
+/// <param name="Contracts">Contracts of the client that have an account (signed ones).</param>
+/// <param name="OverdueContracts">Of them, with an overdue amount at the last ledger run.</param>
+public sealed record ClientAccountStat(long ClientId, int Contracts, int OverdueContracts);
