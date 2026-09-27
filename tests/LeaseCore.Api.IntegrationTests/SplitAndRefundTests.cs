@@ -78,6 +78,8 @@ public sealed class SplitAndRefundTests(ApiFixture api)
         Assert.Contains("Акт сверки взаимных расчётов", text, StringComparison.Ordinal);
         Assert.Contains($"по договору лизинга № {second.Number}", text, StringComparison.Ordinal);
         Assert.Contains("переплата", text, StringComparison.Ordinal);
+        var pdf = await accountant.GetByteArrayAsync($"/api/billing/contracts/{second.Id}/reconciliation.pdf?from={second.SignedOn:yyyy-MM-dd}&to={today:yyyy-MM-dd}", TestContext.Current.CancellationToken);
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf, 0, 4));
     }
 
     /// <summary>What falls due by the payment date: the advance and the commission, or nothing when signed on a day off.</summary>

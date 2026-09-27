@@ -2,6 +2,7 @@ using System.Security.Claims;
 using LeaseCore.Contracts.Persistence;
 using LeaseCore.Contracts.Printing;
 using LeaseCore.Infrastructure.Files;
+using LeaseCore.Infrastructure.Pdf;
 using LeaseCore.Infrastructure.Security;
 using LeaseCore.Products.Contracts;
 using LeaseCore.SharedKernel.Security;
@@ -63,6 +64,31 @@ internal static class ContractDocumentEndpoints
                 }
 
                 return TypedResults.Stream(await storage.OpenAsync(document.StorageKey, ct), FileKinds.ContentType(FileKind.Docx), document.FileName);
+            })
+            .RequireAuthorization(Policies.Workspace);
+
+        // DOC-4: the same document as PDF, converted from the stored docx on request; the docx stays the original.
+        group.MapGet("/{documentId:long}/pdf", async Task<Results<FileContentHttpResult, NotFound>> (
+                long id, long documentId, ContractsDbContext db, IFileStorage storage, IPdfConverter pdf, HttpContext http, CancellationToken ct) =>
+            {
+                if (!await db.Contracts.AnyAsync(c => c.Id == id, ct))
+                {
+                    return TypedResults.NotFound();
+                }
+
+                var document = await db.PrintedDocuments.AsNoTracking().SingleOrDefaultAsync(d => d.Id == documentId && d.ContractId == id, ct);
+                if (document is null || (Caller(http).IsPartner && !document.VisibleToPartner))
+                {
+                    return TypedResults.NotFound();
+                }
+
+                using var docx = new MemoryStream();
+                await using (var stored = await storage.OpenAsync(document.StorageKey, ct))
+                {
+                    await stored.CopyToAsync(docx, ct);
+                }
+
+                return TypedResults.File(await pdf.ConvertDocxAsync(docx.ToArray(), document.FileName, ct), "application/pdf", Path.ChangeExtension(document.FileName, ".pdf"));
             })
             .RequireAuthorization(Policies.Workspace);
     }

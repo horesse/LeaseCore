@@ -3,6 +3,7 @@ using LeaseCore.Billing.Domain;
 using LeaseCore.Billing.Ledger;
 using LeaseCore.Billing.Persistence;
 using LeaseCore.Documents;
+using LeaseCore.Infrastructure.Pdf;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Builder;
@@ -44,6 +45,20 @@ internal static class ReconciliationEndpoints
                     DocxReport.Render(Report(view)),
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                     FileName(view));
+            })
+            .RequireAuthorization(Policies.Staff);
+
+        // DOC-4: the act as PDF.
+        billing.MapGet("/reconciliation.pdf", async Task<Results<FileContentHttpResult, NotFound>> (
+                long contractId, DateOnly from, DateOnly to, BillingDbContext db, IConfiguration configuration, IPdfConverter pdf, CancellationToken ct) =>
+            {
+                if (await BuildAsync(db, configuration, contractId, from, to, ct) is not { } view)
+                {
+                    return TypedResults.NotFound();
+                }
+
+                var bytes = await pdf.ConvertDocxAsync(DocxReport.Render(Report(view)), FileName(view), ct);
+                return TypedResults.File(bytes, "application/pdf", FileName(view, "pdf"));
             })
             .RequireAuthorization(Policies.Staff);
     }

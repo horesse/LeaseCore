@@ -9,10 +9,12 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { EMPTY, formatDate, formatMoment } from "@/lib/format";
 import { useContractDocuments, usePrintDocument, type PrintedDocument } from "./api";
 
-const save = (contractId: number, d: PrintedDocument) =>
-    download(`/api/contracts/${contractId}/documents/${d.id}/file`, d.fileName).catch((error: unknown) =>
-        toast.error(error instanceof ApiError ? error.summary : "Не удалось скачать файл."),
-    );
+// DOC-4: the PDF is converted from the stored docx on request.
+const save = (contractId: number, d: PrintedDocument, format: "docx" | "pdf" = "docx") =>
+    download(
+        `/api/contracts/${contractId}/documents/${d.id}/${format === "pdf" ? "pdf" : "file"}`,
+        format === "pdf" ? d.fileName.replace(/\.docx$/i, "") + ".pdf" : d.fileName,
+    ).catch((error: unknown) => toast.error(error instanceof ApiError ? error.summary : "Не удалось скачать файл."));
 
 /** DOC-3: the contract's «Документы» tab (design «E3: печать docx»): what can be printed now and what was printed. */
 export function ContractDocuments({ contractId }: { contractId: number }) {
@@ -90,7 +92,10 @@ export function ContractDocuments({ contractId }: { contractId: number }) {
                                     <TableCell>{d.printedByName ?? EMPTY}</TableCell>
                                     <TableCell className="text-right">
                                         <Button variant="ghost" size="sm" onClick={() => void save(contractId, d)}>
-                                            Скачать
+                                            DOCX
+                                        </Button>
+                                        <Button variant="ghost" size="sm" onClick={() => void save(contractId, d, "pdf")}>
+                                            PDF
                                         </Button>
                                     </TableCell>
                                 </TableRow>

@@ -47,6 +47,11 @@ var keycloak = builder.AddKeycloak("keycloak", 8080)
         "/opt/keycloak/providers/leasecore-keycloak-theme.jar",
         isReadOnly: true);
 
+// DOC-4: docx → PDF with LibreOffice behind Gotenberg's HTTP API; stateless, no volume.
+var gotenberg = builder.AddContainer("gotenberg", "gotenberg/gotenberg", "8")
+    .WithHttpEndpoint(targetPort: 3000, name: "http")
+    .WithHttpHealthCheck("/health", endpointName: "http");
+
 var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WithReference(database)
     .WithReference(redis)
@@ -55,11 +60,13 @@ var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WithEnvironment("Storage__ServiceUrl", rustfs.GetEndpoint("s3"))
     .WithEnvironment("Storage__AccessKey", rustfsAccessKey)
     .WithEnvironment("Storage__SecretKey", rustfsSecretKey)
+    .WithEnvironment("ConnectionStrings__gotenberg", gotenberg.GetEndpoint("http"))
     .WaitFor(database)
     .WaitFor(redis)
     .WaitFor(elasticsearch)
     .WaitFor(keycloak)
-    .WaitFor(rustfs);
+    .WaitFor(rustfs)
+    .WaitFor(gotenberg);
 
 // Day 13 demo data: started by hand with the ▶ button in the dashboard, fills an empty stand through the API as the
 // scenario users would. A stand that already has the demo product is left as it is.

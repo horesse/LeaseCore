@@ -62,7 +62,13 @@ public sealed class DocumentTemplatesTests(ApiFixture api)
             .Read<PrintedDocumentDto>();
         var file = await manager.GetByteArrayAsync($"/api/contracts/{contract.Id}/documents/{printed.Id}/file", TestContext.Current.CancellationToken);
         var text = TestDocx.Text(file);
+        var pdf = await manager.GetAsync($"/api/contracts/{contract.Id}/documents/{printed.Id}/pdf", TestContext.Current.CancellationToken);
+        var pdfBytes = await pdf.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
 
+        // DOC-4: the same document as PDF.
+        Assert.Equal("application/pdf", pdf.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdfBytes, 0, 4));
+        Assert.EndsWith(".pdf", pdf.Content.Headers.ContentDisposition?.FileNameStar ?? pdf.Content.Headers.ContentDisposition?.FileName, StringComparison.Ordinal);
         Assert.Equal(template.Id, documents.Available.Single(d => d.Type == DocumentType.Contract).Template!.Id);
         Assert.Contains(documents.Available, d => d.Type == DocumentType.SupplementaryAgreement && d.Reason != null);
         Assert.Contains($"Договор {contract.Number}", text, StringComparison.Ordinal);

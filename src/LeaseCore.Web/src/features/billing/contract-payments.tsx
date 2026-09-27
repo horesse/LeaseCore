@@ -740,7 +740,7 @@ function ReconciliationDialog({ open, account, onClose }: { open: boolean; accou
     const act = useReconciliation(account.contractId, open ? from : null, to);
     const [busy, setBusy] = React.useState(false);
     const balance = (v: number) => (v > 0 ? `долг клиента ${formatMoney(v)}` : v < 0 ? `переплата ${formatMoney(-v)}` : "0,00");
-    const save = async (format: "docx") => {
+    const save = async (format: "docx" | "pdf") => {
         if (!from || !to || !act.data) return;
         setBusy(true);
         try {
@@ -819,8 +819,11 @@ function ReconciliationDialog({ open, account, onClose }: { open: boolean; accou
                     <Button variant="outline" onClick={onClose}>
                         Закрыть
                     </Button>
-                    <Button pending={busy} disabled={!act.data} onClick={() => void save("docx")}>
+                    <Button variant="outline" disabled={!act.data || busy} onClick={() => void save("docx")}>
                         Скачать DOCX
+                    </Button>
+                    <Button pending={busy} disabled={!act.data} onClick={() => void save("pdf")}>
+                        Скачать PDF
                     </Button>
                 </DialogFooter>
             </DialogContent>
