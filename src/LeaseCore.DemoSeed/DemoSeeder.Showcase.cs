@@ -350,8 +350,15 @@ public sealed partial class DemoSeeder
 
         var rav4 = Item(car, 95_000, dealer.Id, new JsonObject
         {
-            ["vin"] = "JTMW43FV10D123456", ["year"] = today.Year - 1, ["used"] = false, ["car_brand"] = "toyota", ["car_model"] = "toyota_rav4",
-            ["fuel"] = "petrol", ["engine_volume"] = 2.0m, ["power_hp"] = 175, ["car_options"] = new JsonArray("navigation", "heated_seats"),
+            ["vin"] = "JTMW43FV10D123456",
+            ["year"] = today.Year - 1,
+            ["used"] = false,
+            ["car_brand"] = "toyota",
+            ["car_model"] = "toyota_rav4",
+            ["fuel"] = "petrol",
+            ["engine_volume"] = 2.0m,
+            ["power_hp"] = 175,
+            ["car_options"] = new JsonArray("navigation", "heated_seats"),
         });
         var application = await ApproveAsync(minsk, productId, Application(petrova.Id, [rav4], "BYN", 48, 20, ScheduleType.Annuity), ct);
         var contract = await ConcludeAsync(minsk, application, ct);
@@ -360,16 +367,30 @@ public sealed partial class DemoSeeder
 
         var kodiaq = Item(car, 32_000, dealer.Id, new JsonObject
         {
-            ["vin"] = "TMBJJ7NS5M8012345", ["year"] = today.Year - 5, ["used"] = true, ["mileage"] = 85_000, ["car_brand"] = "skoda",
-            ["car_model"] = "skoda_kodiaq", ["fuel"] = "diesel", ["engine_volume"] = 2.0m, ["power_hp"] = 150,
+            ["vin"] = "TMBJJ7NS5M8012345",
+            ["year"] = today.Year - 5,
+            ["used"] = true,
+            ["mileage"] = 85_000,
+            ["car_brand"] = "skoda",
+            ["car_model"] = "skoda_kodiaq",
+            ["fuel"] = "diesel",
+            ["engine_volume"] = 2.0m,
+            ["power_hp"] = 150,
         });
         await CreateAsync(minsk, productId, Application(kuznetsov.Id, [kodiaq], "EUR", 36, 25, ScheduleType.Annuity), submit: true, ct);
 
         // Saved as a draft: the check shows the rules it breaks (mileage, currency for an individual).
         var id4 = Item(car, 28_000, dealer.Id, new JsonObject
         {
-            ["vin"] = "WVGZZZE2ZNP054321", ["year"] = today.Year - 4, ["used"] = true, ["mileage"] = 180_000, ["car_brand"] = "volkswagen",
-            ["car_model"] = "vw_id4", ["fuel"] = "electric", ["battery_kwh"] = 52m, ["power_hp"] = 204,
+            ["vin"] = "WVGZZZE2ZNP054321",
+            ["year"] = today.Year - 4,
+            ["used"] = true,
+            ["mileage"] = 180_000,
+            ["car_brand"] = "volkswagen",
+            ["car_model"] = "vw_id4",
+            ["fuel"] = "electric",
+            ["battery_kwh"] = 52m,
+            ["power_hp"] = 204,
         });
         await CreateAsync(minsk, productId, Application(smirnov.Id, [id4], "EUR", 36, 20, ScheduleType.Annuity), submit: false, ct);
     }
@@ -386,13 +407,25 @@ public sealed partial class DemoSeeder
 
         var maz = Item(truck, 78_000, dealer.Id, new JsonObject
         {
-            ["vin"] = "Y3M5440B0R0001234", ["year"] = today.Year - 3, ["used"] = false, ["truck_brand"] = "maz", ["payload"] = 20m, ["axles"] = 2,
+            ["vin"] = "Y3M5440B0R0001234",
+            ["year"] = today.Year - 3,
+            ["used"] = false,
+            ["truck_brand"] = "maz",
+            ["payload"] = 20m,
+            ["axles"] = 2,
             ["refrigerator"] = false,
         });
         var volvo = Item(truck, 110_000, dealer.Id, new JsonObject
         {
-            ["vin"] = "YV2RT40A5PB765432", ["year"] = today.Year - 4, ["used"] = true, ["mileage"] = 240_000, ["truck_brand"] = "volvo",
-            ["payload"] = 18m, ["axles"] = 3, ["refrigerator"] = true, ["fridge_temp"] = -18,
+            ["vin"] = "YV2RT40A5PB765432",
+            ["year"] = today.Year - 4,
+            ["used"] = true,
+            ["mileage"] = 240_000,
+            ["truck_brand"] = "volvo",
+            ["payload"] = 18m,
+            ["axles"] = 3,
+            ["refrigerator"] = true,
+            ["fridge_temp"] = -18,
         });
         var application = await ApproveAsync(minsk, productId, Application(logistics.Id, [maz, volvo], "EUR", 48, 20, ScheduleType.Seasonal), ct);
         var contract = await ConcludeAsync(minsk, application, ct);
@@ -414,7 +447,10 @@ public sealed partial class DemoSeeder
 
         var ultrasound = Item(equipment, 240_000, medSupplier.Id, new JsonObject
         {
-            ["equipment_class"] = "medical", ["manufacturer"] = "Mindray", ["serial_number"] = "DC70-0012", ["used"] = false,
+            ["equipment_class"] = "medical",
+            ["manufacturer"] = "Mindray",
+            ["serial_number"] = "DC70-0012",
+            ["used"] = false,
             ["manufactured"] = Date(today.AddMonths(-6)),
         });
         var application = await ApproveAsync(gomel, productId,
@@ -425,15 +461,22 @@ public sealed partial class DemoSeeder
 
         var press = Item(equipment, 180_000, null, new JsonObject
         {
-            ["equipment_class"] = "printing", ["manufacturer"] = "Heidelberg", ["serial_number"] = "SM52-4471", ["used"] = true,
-            ["operating_hours"] = 12_000, ["manufactured"] = Date(today.AddYears(-4)),
+            ["equipment_class"] = "printing",
+            ["manufacturer"] = "Heidelberg",
+            ["serial_number"] = "SM52-4471",
+            ["used"] = true,
+            ["operating_hours"] = 12_000,
+            ["manufactured"] = Date(today.AddYears(-4)),
         });
         await ApproveAsync(minsk, productId, Application(print.Id, [press], "BYN", 48, 25, ScheduleType.Annuity,
             [new(ParticipantRole.Agent, AgentPartnerId)], new JsonObject { ["region"] = "minsk", ["staff_count"] = 28 }), ct);
 
         var dental = Item(equipment, 45_000, medSupplier.Id, new JsonObject
         {
-            ["equipment_class"] = "medical", ["manufacturer"] = "Sirona", ["serial_number"] = "C8-2291", ["used"] = false,
+            ["equipment_class"] = "medical",
+            ["manufacturer"] = "Sirona",
+            ["serial_number"] = "C8-2291",
+            ["used"] = false,
             ["manufactured"] = Date(today.AddMonths(-2)),
         });
         await CreateAsync(gomel, productId, Application(lebedev.Id, [dental], "BYN", 24, 10, ScheduleType.Annuity, extra: new JsonObject { ["region"] = "gomel" }),
