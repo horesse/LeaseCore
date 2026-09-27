@@ -127,3 +127,14 @@ public sealed record ContractSettings(
 public sealed record FormSectionRule(ApplicationSection Section, bool Required);
 
 public sealed record ExtraFieldRule(string Code, bool Required);
+
+/// <summary>
+/// FRM-10: query (Wolverine mediator) for the products whose formulas read a dictionary with <c>lookup()</c>. The
+/// dictionary's «Где используется» and the check before deleting it are built from it (вне ТЗ).
+/// </summary>
+public sealed record GetDictionaryLookups(string DictionaryCode);
+
+public sealed record DictionaryLookups(IReadOnlyList<DictionaryLookupUse> Products);
+
+/// <param name="Versions">Numbers of the product's versions, drafts included, whose formulas read the dictionary.</param>
+public sealed record DictionaryLookupUse(long ProductId, string Code, string Name, IReadOnlyList<int> Versions);

@@ -78,3 +78,16 @@ public sealed record GetAllCharacteristics;
 public sealed record GetAssetSchemaVersions(IReadOnlyList<long> SchemaVersionIds);
 
 public sealed record AssetSchemaVersions(IReadOnlyList<AssetSchemaInfo> Schemas);
+
+/// <summary>
+/// Query (Wolverine mediator): the characteristics that take their values from a dictionary, archived ones included.
+/// The dictionary's «Где используется» and the check before deleting it are built from it (вне ТЗ).
+/// </summary>
+public sealed record GetDictionaryCharacteristics(string DictionaryCode);
+
+public sealed record DictionaryCharacteristics(IReadOnlyList<DictionaryCharacteristicUse> Characteristics);
+
+/// <param name="IsInUse">A published schema version includes the characteristic, so documents may hold its values.</param>
+/// <param name="AssetTypes">Names of the asset types whose schema versions include the characteristic.</param>
+public sealed record DictionaryCharacteristicUse(
+    long Id, string Code, string Name, bool IsArchived, bool IsInUse, IReadOnlyList<string> AssetTypes);

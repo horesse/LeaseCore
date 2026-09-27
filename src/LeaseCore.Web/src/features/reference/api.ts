@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { del, get, post, put } from "@/api/client";
-import type { Dictionary, DictionaryEntry, ExchangeRate } from "@/api/types";
+import type { Dictionary, DictionaryEntry, DictionaryUsage, ExchangeRate } from "@/api/types";
 
 export const dictionariesQuery = { queryKey: ["dictionaries"], queryFn: () => get<Dictionary[]>("/api/dictionaries") };
 
@@ -22,6 +22,38 @@ export function useCreateDictionary() {
         mutationFn: (body: { code: string; name: string; isHierarchical: boolean }) => post<Dictionary>("/api/dictionaries", body),
         onSuccess: () => client.invalidateQueries({ queryKey: ["dictionaries"] }),
     });
+}
+
+export function useDictionaryUsage(code: string | undefined, enabled = true) {
+    return useQuery({
+        queryKey: ["dictionaries", code, "usage"],
+        queryFn: () => get<DictionaryUsage>(`/api/dictionaries/${encodeURIComponent(code!)}/usage`),
+        enabled: !!code && enabled,
+    });
+}
+
+/** Renaming, archiving and deleting a user dictionary (вне ТЗ). */
+export function useDictionaryMutations(code: string) {
+    const client = useQueryClient();
+    const invalidate = () => client.invalidateQueries({ queryKey: ["dictionaries"] });
+    const base = `/api/dictionaries/${encodeURIComponent(code)}`;
+    return {
+        update: useMutation({
+            mutationFn: (body: { name: string; description: string | null }) => put<Dictionary>(base, body),
+            onSuccess: invalidate,
+        }),
+        archive: useMutation({
+            mutationFn: (archived: boolean) => post<Dictionary>(`${base}/${archived ? "archive" : "restore"}`, {}),
+            onSuccess: invalidate,
+        }),
+        remove: useMutation({
+            mutationFn: () => del<void>(base),
+            onSuccess: () => {
+                client.removeQueries({ queryKey: ["dictionaries", code] });
+                return client.invalidateQueries({ queryKey: ["dictionaries"], exact: true });
+            },
+        }),
+    };
 }
 
 export interface CreateEntry {

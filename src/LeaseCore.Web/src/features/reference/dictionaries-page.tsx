@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Lock, MoreHorizontal } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronDown, ChevronRight, Clock, Lock, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Dictionary, DictionaryEntry } from "@/api/types";
 import { ApiError } from "@/api/client";
@@ -8,12 +8,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { DateInput } from "@/components/common/date-input";
@@ -25,7 +26,7 @@ import { SearchInput } from "@/components/common/search-input";
 import { EMPTY, formatDate, formatNumber, today } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { isActiveOn, useCreateDictionary, useDictionaries, useEntries, useEntryMutations } from "./api";
+import { isActiveOn, useCreateDictionary, useDictionaries, useDictionaryMutations, useDictionaryUsage, useEntries, useEntryMutations } from "./api";
 
 interface DictionarySearch {
     q?: string;
@@ -69,7 +70,11 @@ function DictionaryList({ dictionaries, loading, selected, q }: { dictionaries?:
     const { has } = useSession();
     const [creating, setCreating] = React.useState(false);
     const term = (q ?? "").trim().toLowerCase();
-    const visible = (dictionaries ?? []).filter((d) => !term || d.name.toLowerCase().includes(term) || d.code.toLowerCase().includes(term));
+    const matching = (dictionaries ?? []).filter((d) => !term || d.name.toLowerCase().includes(term) || d.code.toLowerCase().includes(term));
+    const visible = matching.filter((d) => !d.isArchived);
+    const archived = matching.filter((d) => d.isArchived);
+    const [showArchive, setShowArchive] = React.useState(false);
+    const archiveOpen = showArchive || archived.some((d) => d.code === selected);
 
     const item = (d: Dictionary) => (
         <Link
@@ -118,6 +123,23 @@ function DictionaryList({ dictionaries, loading, selected, q }: { dictionaries?:
                     {visible.every((d) => d.isSystem) && <p className="px-2 py-1 text-[13px] text-muted-foreground">Пока нет</p>}
                     <div className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">Системные</div>
                     {visible.filter((d) => d.isSystem).map(item)}
+                    {archived.length > 0 && (
+                        <>
+                            <button
+                                type="button"
+                                aria-expanded={archiveOpen}
+                                onClick={() => setShowArchive(!archiveOpen)}
+                                className="mt-2 flex items-center justify-between rounded-md px-2 py-1.5 text-left text-[13px] text-muted-foreground hover:bg-zinc-100"
+                            >
+                                <span>Архив</span>
+                                <span className="tabular flex items-center gap-1">
+                                    {archived.length}
+                                    {archiveOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                                </span>
+                            </button>
+                            {archiveOpen && archived.map(item)}
+                        </>
+                    )}
                 </div>
             )}
             <CreateDictionarySheet open={creating} onOpenChange={setCreating} />
@@ -207,13 +229,21 @@ function DictionaryEntries({ dictionary, search }: { dictionary: Dictionary; sea
                     <div className="flex items-center gap-2.5">
                         <h1 className="text-[22px] font-semibold tracking-tight">{dictionary.name}</h1>
                         <Badge variant="code">{dictionary.code}</Badge>
+                        {dictionary.isArchived && <Badge variant="secondary">В архиве</Badge>}
                     </div>
+                    {dictionary.description && <p className="text-sm text-zinc-700">{dictionary.description}</p>}
                     <p className="text-[13px] text-muted-foreground">
                         {dictionary.isSystem ? "Системный справочник" : "Пользовательский справочник"} · значения с периодом действия
                         {dictionary.isHierarchical && " · иерархический"}
+                        {dictionary.isArchived && " · не предлагается для новых характеристик"}
                     </p>
                 </div>
-                {canEdit && <Button onClick={() => setEditing("new")}>Добавить значение</Button>}
+                {canEdit && (
+                    <div className="flex gap-2">
+                        <Button onClick={() => setEditing("new")}>Добавить значение</Button>
+                        {!dictionary.isSystem && <DictionaryActions dictionary={dictionary} />}
+                    </div>
+                )}
             </div>
 
             <div className="flex items-center gap-2">
@@ -468,6 +498,328 @@ function CloseEntryDialog({ code, entry, onClose }: { code: string; entry: Dicti
                         Закрыть значение
                     </Button>
                 </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** The ⋯ menu of a user dictionary: rename, where it is used, archive, delete (mockup «Справочники: переименование, архив, удаление», вне ТЗ). */
+function DictionaryActions({ dictionary }: { dictionary: Dictionary }) {
+    const usage = useDictionaryUsage(dictionary.code);
+    const { archive } = useDictionaryMutations(dictionary.code);
+    const [properties, setProperties] = React.useState<"name" | "usage" | null>(null);
+    const [deleting, setDeleting] = React.useState(false);
+    const uses = usage.data ? usage.data.characteristics.length + usage.data.products.length : null;
+
+    const setArchived = (archived: boolean) =>
+        archive.mutate(archived, {
+            onSuccess: () => toast.success(archived ? `Справочник «${dictionary.name}» перенесён в архив` : `Справочник «${dictionary.name}» возвращён из архива`),
+            onError: (e) => toast.error(e.message),
+        });
+
+    return (
+        <>
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="icon" className="size-9" aria-label="Действия со справочником">
+                        <MoreHorizontal />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-[280px]">
+                    <DropdownMenuItem onSelect={() => setProperties("name")}>
+                        <Pencil />
+                        Переименовать
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setProperties("usage")}>
+                        <Clock />
+                        Где используется
+                        {uses !== null && <span className="tabular ml-auto text-xs text-muted-foreground">{uses}</span>}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    {dictionary.isArchived ? (
+                        <DropdownMenuItem onSelect={() => setArchived(false)}>
+                            <ArchiveRestore />
+                            Вернуть из архива
+                        </DropdownMenuItem>
+                    ) : (
+                        <DropdownMenuItem onSelect={() => setArchived(true)}>
+                            <Archive />
+                            Перенести в архив
+                        </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem disabled={!usage.data?.canDelete} onSelect={() => setDeleting(true)} className="flex-col items-start gap-0.5">
+                        <span className="flex items-center gap-2">
+                            <Trash2 />
+                            Удалить
+                        </span>
+                        {usage.data && !usage.data.canDelete && (
+                            <span className="pl-6 text-xs leading-snug text-muted-foreground">
+                                Нельзя: справочник используется. Уберите его из характеристик и формул или перенесите в архив
+                            </span>
+                        )}
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+            <DictionarySheet
+                dictionary={dictionary}
+                open={properties !== null}
+                focusUsage={properties === "usage"}
+                onClose={() => setProperties(null)}
+                onDelete={() => (setProperties(null), setDeleting(true))}
+            />
+            <DeleteDictionaryDialog dictionary={dictionary} entryCount={usage.data?.entryCount ?? 0} open={deleting} onClose={() => setDeleting(false)} />
+        </>
+    );
+}
+
+function DictionarySheet({
+    dictionary,
+    open,
+    focusUsage,
+    onClose,
+    onDelete,
+}: {
+    dictionary: Dictionary;
+    open: boolean;
+    focusUsage: boolean;
+    onClose: () => void;
+    onDelete: () => void;
+}) {
+    const usage = useDictionaryUsage(dictionary.code, open);
+    const { update, archive } = useDictionaryMutations(dictionary.code);
+    const [form, setForm] = React.useState({ name: dictionary.name, description: dictionary.description ?? "" });
+    const usageRef = React.useRef<HTMLHeadingElement>(null);
+    const errors = update.error instanceof ApiError ? update.error.fieldErrors : {};
+    const renamed = form.name.trim() !== dictionary.name;
+    const changed = Number(renamed) + Number(form.description.trim() !== (dictionary.description ?? ""));
+
+    React.useEffect(() => {
+        if (open) {
+            setForm({ name: dictionary.name, description: dictionary.description ?? "" });
+            update.reset();
+        }
+    }, [open]);
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        update.mutate(
+            { name: form.name, description: form.description.trim() || null },
+            { onSuccess: (d) => (toast.success(`Справочник «${d.name}» сохранён`), onClose()) },
+        );
+    };
+
+    const data = usage.data;
+    return (
+        <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
+            <SheetContent
+                aria-describedby={undefined}
+                onOpenAutoFocus={(e) => {
+                    if (focusUsage) {
+                        e.preventDefault();
+                        usageRef.current?.scrollIntoView();
+                    }
+                }}
+            >
+                <form onSubmit={submit} className="flex h-full flex-col">
+                    <SheetHeader>
+                        <div className="text-xs text-muted-foreground">Свойства справочника</div>
+                        <SheetTitle>{dictionary.name}</SheetTitle>
+                    </SheetHeader>
+                    <SheetBody>
+                        <ErrorBanner error={update.error instanceof ApiError && update.error.status === 400 ? null : update.error} />
+                        <Field
+                            label="Название"
+                            htmlFor="dict-rename"
+                            error={errors.name}
+                            hint={renamed ? `Было: «${dictionary.name}». Новое название сразу увидят в формах и фильтрах; подписанные договоры не изменятся` : undefined}
+                        >
+                            <Input id="dict-rename" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus={!focusUsage} />
+                        </Field>
+                        <Field label="Код" hint="Код не меняется: по нему справочник связан с характеристиками и формулами">
+                            <div className="flex h-9 items-center gap-2 rounded-md border bg-zinc-50 px-3 font-mono text-sm text-zinc-600">
+                                <Lock className="size-3.5 text-zinc-400" aria-hidden="true" />
+                                {dictionary.code}
+                            </div>
+                        </Field>
+                        <Field
+                            label={
+                                <>
+                                    Описание <span className="font-normal text-muted-foreground">необязательно</span>
+                                </>
+                            }
+                            htmlFor="dict-description"
+                            error={errors.description}
+                        >
+                            <Textarea id="dict-description" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+                        </Field>
+                        <div className="flex items-center justify-between rounded-md border px-3.5 py-3 text-[13px]">
+                            <span>
+                                <span className="text-sm font-medium">Иерархия значений</span>
+                                <br />
+                                <span className="text-muted-foreground">Задаётся при создании справочника</span>
+                            </span>
+                            <span className={dictionary.isHierarchical ? "" : "text-zinc-400"}>{dictionary.isHierarchical ? "Да" : "Нет"}</span>
+                        </div>
+
+                        <div className="flex flex-col gap-2">
+                            <h3 ref={usageRef} className="text-sm font-semibold">
+                                Где используется
+                            </h3>
+                            {usage.error ? (
+                                <ErrorBanner error={usage.error} />
+                            ) : !data ? (
+                                <Skeleton className="h-10" />
+                            ) : data.characteristics.length + data.products.length === 0 ? (
+                                <p className="text-[13px] text-muted-foreground">Нигде: ни в характеристиках, ни в формулах продуктов.</p>
+                            ) : (
+                                <div className="divide-y rounded-md border text-[13px]">
+                                    {data.characteristics.map((c) => (
+                                        <Link
+                                            key={`c${c.id}`}
+                                            to="/catalog/characteristics"
+                                            search={{ q: c.code, archived: c.isArchived || undefined }}
+                                            className="flex justify-between gap-3 px-3 py-2.5 hover:bg-zinc-50"
+                                        >
+                                            <span>
+                                                Характеристика «{c.name}»{c.isArchived && <span className="text-muted-foreground"> · в архиве</span>}
+                                            </span>
+                                            <span className="text-right text-muted-foreground">
+                                                {c.assetTypes.length > 0 ? `виды: ${c.assetTypes.join(", ")}` : "не входит в виды имущества"}
+                                            </span>
+                                        </Link>
+                                    ))}
+                                    {data.products.map((p) => (
+                                        <Link
+                                            key={`p${p.productId}`}
+                                            to="/catalog/products/$productId"
+                                            params={{ productId: String(p.productId) }}
+                                            className="flex justify-between gap-3 px-3 py-2.5 hover:bg-zinc-50"
+                                        >
+                                            <span>Формулы продукта «{p.name}»</span>
+                                            <span className="text-muted-foreground">
+                                                {p.versions.length > 1 ? "версии" : "версия"} {p.versions.join(", ")}
+                                            </span>
+                                        </Link>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="flex flex-col gap-2.5 rounded-md border border-red-200 p-3.5">
+                            <div className="flex items-center justify-between gap-3">
+                                <span className="text-[13px]">
+                                    <b className="text-sm font-medium">{dictionary.isArchived ? "Вернуть из архива" : "Перенести в архив"}</b>
+                                    <br />
+                                    <span className="text-muted-foreground">
+                                        {dictionary.isArchived
+                                            ? "Справочник снова можно выбрать для новых характеристик"
+                                            : "Справочник пропадёт из выбора для новых характеристик. Значения в документах останутся"}
+                                    </span>
+                                </span>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    pending={archive.isPending}
+                                    onClick={() =>
+                                        archive.mutate(!dictionary.isArchived, {
+                                            onSuccess: (d) => toast.success(d.isArchived ? "Справочник перенесён в архив" : "Справочник возвращён из архива"),
+                                        })
+                                    }
+                                >
+                                    {dictionary.isArchived ? "Вернуть" : "В архив"}
+                                </Button>
+                            </div>
+                            <div className="h-px bg-zinc-100" />
+                            <div className="flex items-center justify-between gap-3">
+                                <span className="text-[13px]">
+                                    <b className="text-sm font-medium">Удалить справочник</b>
+                                    <br />
+                                    <span className="text-muted-foreground">
+                                        {data?.canDelete ? "Нигде не используется: можно удалить вместе со значениями" : "Недоступно: справочник используется (см. выше)"}
+                                    </span>
+                                </span>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                                    disabled={!data?.canDelete}
+                                    onClick={onDelete}
+                                >
+                                    Удалить
+                                </Button>
+                            </div>
+                        </div>
+                    </SheetBody>
+                    <SheetFooter>
+                        {changed > 0 && <span className="mr-auto text-[13px] text-muted-foreground">Изменено: {changed === 1 ? "1 поле" : `${changed} поля`}</span>}
+                        <Button variant="outline" onClick={onClose}>
+                            Отмена
+                        </Button>
+                        <Button type="submit" pending={update.isPending} disabled={changed === 0}>
+                            Сохранить
+                        </Button>
+                    </SheetFooter>
+                </form>
+            </SheetContent>
+        </Sheet>
+    );
+}
+
+/** Deleting cannot be undone, so the code is typed to confirm it. */
+function DeleteDictionaryDialog({ dictionary, entryCount, open, onClose }: { dictionary: Dictionary; entryCount: number; open: boolean; onClose: () => void }) {
+    const navigate = useNavigate();
+    const { remove } = useDictionaryMutations(dictionary.code);
+    const [typed, setTyped] = React.useState("");
+    const confirmed = typed.trim() === dictionary.code;
+
+    React.useEffect(() => {
+        setTyped("");
+        remove.reset();
+    }, [open]);
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!confirmed) return;
+        remove.mutate(undefined, {
+            onSuccess: () => {
+                toast.success(`Справочник «${dictionary.name}» удалён`);
+                onClose();
+                void navigate({ to: "/reference/dictionaries" });
+            },
+        });
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+            <DialogContent role="alertdialog">
+                <form onSubmit={submit} className="flex flex-col gap-4">
+                    <DialogHeader>
+                        <DialogTitle>Удалить справочник «{dictionary.name}»?</DialogTitle>
+                        <DialogDescription>
+                            Он нигде не используется: ни в характеристиках, ни в формулах продуктов. Вместе с ним удалятся значения ({entryCount}). Восстановить
+                            справочник будет нельзя.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <ErrorBanner error={remove.error} />
+                    <Field
+                        label={
+                            <span className="font-normal text-zinc-700">
+                                Чтобы подтвердить, введите код <b className="font-mono font-medium">{dictionary.code}</b>
+                            </span>
+                        }
+                        htmlFor="dict-confirm"
+                    >
+                        <Input id="dict-confirm" className="font-mono" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus />
+                    </Field>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={onClose}>
+                            Отмена
+                        </Button>
+                        <Button type="submit" variant="destructive" disabled={!confirmed} pending={remove.isPending}>
+                            Удалить справочник
+                        </Button>
+                    </DialogFooter>
+                </form>
             </DialogContent>
         </Dialog>
     );

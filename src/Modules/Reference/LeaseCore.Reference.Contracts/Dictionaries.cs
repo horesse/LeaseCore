@@ -7,7 +7,8 @@ namespace LeaseCore.Reference.Contracts;
 public sealed record GetActiveDictionaryEntries(string DictionaryCode, DateOnly Date);
 
 /// <param name="DictionaryExists">False when no dictionary has <see cref="GetActiveDictionaryEntries.DictionaryCode"/>.</param>
-public sealed record ActiveDictionaryEntries(bool DictionaryExists, IReadOnlyList<DictionaryEntryRef> Entries);
+/// <param name="IsArchived">The dictionary is archived: its entries still validate documents, but new characteristics do not take it.</param>
+public sealed record ActiveDictionaryEntries(bool DictionaryExists, IReadOnlyList<DictionaryEntryRef> Entries, bool IsArchived = false);
 
 /// <param name="ParentCode">The parent entry's code in a hierarchical dictionary (CHR-6 марка → модель).</param>
 public sealed record DictionaryEntryRef(string Code, string Name, string? ParentCode = null);

@@ -30,6 +30,7 @@ public sealed class ReferenceDbContext(DbContextOptions<ReferenceDbContext> opti
             b.Property(d => d.Id).UseIdentityByDefaultColumn();
             b.Property(d => d.Code).HasMaxLength(64);
             b.Property(d => d.Name).HasMaxLength(200);
+            b.Property(d => d.Description).HasMaxLength(1000);
             b.HasIndex(d => d.Code).IsUnique();
         });
 

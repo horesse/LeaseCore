@@ -372,11 +372,13 @@ export function CharacteristicSheet({
                                             onChange={(e) => setForm({ ...form, dictionaryCode: e.target.value || null })}
                                         >
                                             <option value="">Выберите справочник</option>
-                                            {(dictionaries.data ?? []).map((d) => (
-                                                <option key={d.code} value={d.code}>
-                                                    {d.name} ({d.code})
-                                                </option>
-                                            ))}
+                                            {(dictionaries.data ?? [])
+                                                .filter((d) => !d.isArchived || d.code === existing?.dictionaryCode)
+                                                .map((d) => (
+                                                    <option key={d.code} value={d.code}>
+                                                        {d.name} ({d.code}){d.isArchived && ", в архиве"}
+                                                    </option>
+                                                ))}
                                         </NativeSelect>
                                     </Field>
                                 </div>
