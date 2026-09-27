@@ -1,8 +1,8 @@
 import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { AlertCircle, Lock } from "lucide-react";
+import { AlertCircle, Download, Lock, Paperclip } from "lucide-react";
 import { toast } from "sonner";
-import { ApiError } from "@/api/client";
+import { ApiError, download } from "@/api/client";
 import type { Contract, ContractChange, ContractStatus, EvaluatedFormula, ItemSnapshot, PartyCard, RevisionKind } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -238,7 +238,22 @@ function TermsTab({ contract }: { contract: Contract }) {
                 <Section title="Документы заявления">
                     <ul className="flex flex-col gap-1 text-[13px]">
                         {snapshot.files.map((f) => (
-                            <li key={f.fileId}>{f.name}</li>
+                            <li key={f.fileId} className="flex items-center gap-2">
+                                <Paperclip className="size-3.5 text-muted-foreground" aria-hidden />
+                                <button
+                                    type="button"
+                                    className="hover:underline"
+                                    aria-label={`Скачать ${f.name}`}
+                                    onClick={() =>
+                                        void download(`/api/applications/${contract.applicationId}/files/${f.fileId}`, f.name).catch((e: unknown) =>
+                                            toast.error(e instanceof ApiError ? e.summary : "Не удалось скачать файл"),
+                                        )
+                                    }
+                                >
+                                    {f.name}
+                                </button>
+                                <Download className="size-3.5 text-muted-foreground" aria-hidden />
+                            </li>
                         ))}
                     </ul>
                 </Section>

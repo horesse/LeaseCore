@@ -119,6 +119,11 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         await Expect(page.GetByTestId("contract-status")).ToHaveTextAsync("Подписан");
         await Expect(page.GetByTestId("schedule-total-principal")).ToHaveTextAsync("119 000,00");
 
+        // Документы заявления скачиваются прямо из условий договора (вне ТЗ).
+        await page.GetByRole(AriaRole.Button, new() { Name = "Условия" }).ClickAsync();
+        var attachment = await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Скачать Анкета.pdf" }).ClickAsync());
+        Assert.Equal(Pdf, await File.ReadAllBytesAsync(await attachment.PathAsync(), TestContext.Current.CancellationToken));
+
         // Заявление получает статус «Договор заключён» и ссылку на договор (через outbox).
         var number = await page.GetByTestId("contract-number").TextContentAsync();
         var deadline = DateTime.UtcNow.AddSeconds(20);
