@@ -14,6 +14,7 @@ import { DateInput } from "@/components/common/date-input";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
+import { NumberInput } from "@/components/common/number-input";
 import { Pagination, paginate } from "@/components/common/pagination";
 import { formatDate, formatMoment, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -240,6 +241,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
     const { has } = useSession();
     const history = account.knownOn !== null;
     const [reversing, setReversing] = React.useState<PaymentView | null>(null);
+    const [refunding, setRefunding] = React.useState(false);
     const [page, setPage] = React.useState(1);
     const date = balance.date;
     const payments = account.payments.filter((p) => p.valueDate <= date);
@@ -324,6 +326,22 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                         </div>
                     ))}
                 </div>
+                {has(Roles.Accountant) && !history && on === null && balance.advance > 0 && (
+                    <Button variant="outline" size="sm" className="self-start" onClick={() => setRefunding(true)}>
+                        Вернуть переплату
+                    </Button>
+                )}
+                {account.refunds.length > 0 && (
+                    <div className="flex flex-col gap-1 text-[13px]" data-testid="refunds">
+                        {account.refunds.map((r) => (
+                            <span key={r.id} className="text-muted-foreground">
+                                Возврат переплаты {formatDate(r.date)}: <span className="tabular text-foreground">{formatMoney(r.amount)} {account.currency}</span>
+                                {account.currency !== "BYN" && ` (${formatMoney(r.bynAmount)} BYN)`} · {r.reason}
+                                {r.createdByName ? ` · ${r.createdByName}` : ""}
+                            </span>
+                        ))}
+                    </div>
+                )}
                 {balance.debt > balance.overdue && balance.debt > 0 && (
                     <p className="text-[13px] text-muted-foreground" data-testid="balance-debt">
                         Всего к оплате на эту дату, с пенями: {formatMoney(balance.debt)} {account.currency}
@@ -340,7 +358,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                     {payments.map((p) => {
                         const allocations = p.allocations.filter((a) => a.date <= date);
                         const lines = allocationLines(allocations, charges, paidAfter, account.penaltyRatePerDay);
-                        const advance = p.reversedAt || p.contractAmount === null ? 0 : cents(p.contractAmount - allocations.reduce((s, a) => s + a.amount, 0));
+                        const advance = p.reversedAt || p.contractAmount === null ? 0 : cents(p.contractAmount - p.refunded - allocations.reduce((s, a) => s + a.amount, 0));
                         const kind = paymentKind(p, allocations);
                         return (
                             <div key={p.id} className="overflow-hidden rounded-lg border" data-testid="account-payment">
@@ -357,6 +375,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                                     <Badge className={kind.tone} data-testid="payment-kind">
                                         {kind.label}
                                     </Badge>
+                                    {p.source === "Split" && <span className="text-xs text-muted-foreground">часть платежа, разделённого по договорам</span>}
                                     <span className="ml-auto" />
                                     {has(Roles.Accountant) && !p.reversedAt && !history && (
                                         <DropdownMenu>
@@ -389,6 +408,14 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                                                     <td className="tabular pr-4 pl-2 text-right font-medium">{formatMoney(l.amount)}</td>
                                                 </tr>
                                             ))}
+                                            {p.refunded > 0 && (
+                                                <tr className="h-9 border-b border-zinc-100" data-testid="allocation-line">
+                                                    <td className="w-5 pl-4 text-zinc-400">↳</td>
+                                                    <td className="px-2">Возвращено клиенту</td>
+                                                    <td className="px-2 text-xs text-muted-foreground">переплата</td>
+                                                    <td className="tabular pr-4 pl-2 text-right font-medium">{formatMoney(p.refunded)}</td>
+                                                </tr>
+                                            )}
                                             {advance > 0 && (
                                                 <tr className="h-9 border-b border-zinc-100" data-testid="allocation-line">
                                                     <td className="w-5 pl-4 text-zinc-400">↳</td>
@@ -444,6 +471,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
             </div>
             {account.fxDifferences.length > 0 && <FxDifferences lines={account.fxDifferences} currency={account.currency} />}
             <ReverseDialog payment={reversing} onClose={() => setReversing(null)} />
+            <RefundDialog open={refunding} account={account} onClose={() => setRefunding(false)} />
         </div>
     );
 }
@@ -642,5 +670,59 @@ function FxDifferences({ lines, currency }: { lines: FxDifference[]; currency: s
             </Table>
             <Pagination total={lines.length} page={page} onPage={setPage} />
         </section>
+    );
+}
+
+/** PAY-10: the overpayment on the account returned to the client today; no more than lies on the account. */
+function RefundDialog({ open, account, onClose }: { open: boolean; account: AccountView; onClose: () => void }) {
+    const { refund } = usePaymentMutations();
+    const [amount, setAmount] = React.useState<number | null>(account.balance.advance);
+    const [reason, setReason] = React.useState("");
+    const errors = refund.error instanceof ApiError ? refund.error.fieldErrors : {};
+
+    React.useEffect(() => {
+        if (open) {
+            setAmount(account.balance.advance);
+            setReason("");
+            refund.reset();
+        }
+    }, [open]);
+
+    return (
+        <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Вернуть переплату</DialogTitle>
+                    <DialogDescription>
+                        На лицевом счёте {formatMoney(account.balance.advance)} {account.currency}. Возврат оформляется сегодняшней датой и берётся из последних платежей.
+                    </DialogDescription>
+                </DialogHeader>
+                <ErrorBanner error={refund.error instanceof ApiError && [400, 422].includes(refund.error.status) ? null : refund.error} />
+                <Field label={`Сумма, ${account.currency}`} htmlFor="refund-amount" error={errors.amount}>
+                    <NumberInput id="refund-amount" value={amount} onValueChange={setAmount} />
+                </Field>
+                <Field label="Основание" htmlFor="refund-reason" error={errors.reason}>
+                    <Textarea id="refund-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Заявление клиента о возврате" />
+                </Field>
+                <DialogFooter>
+                    <Button variant="outline" onClick={onClose}>
+                        Отмена
+                    </Button>
+                    <Button
+                        disabled={amount === null || amount <= 0}
+                        pending={refund.isPending}
+                        onClick={() =>
+                            amount !== null &&
+                            refund.mutate(
+                                { contractId: account.contractId, amount, reason },
+                                { onSuccess: () => (toast.success(`Возврат ${formatMoney(amount)} ${account.currency} оформлен`), onClose()) },
+                            )
+                        }
+                    >
+                        Вернуть
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     );
 }

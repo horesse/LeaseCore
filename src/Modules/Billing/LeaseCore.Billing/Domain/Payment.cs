@@ -8,6 +8,9 @@ public enum PaymentSource
 {
     Manual = 1,
     Statement,
+
+    /// <summary>PAY-10: a part of a payment split between contracts of one client.</summary>
+    Split,
 }
 
 /// <summary>PAY-2: how the payment found its contract.</summary>
@@ -43,6 +46,9 @@ public enum PaymentState
 
     /// <summary>PAY-7: reversed; its allocations are reversed too.</summary>
     Reversed,
+
+    /// <summary>PAY-10: split between contracts of one client; its parts are payments of their own.</summary>
+    Split,
 }
 
 /// <summary>
@@ -83,6 +89,12 @@ public sealed class Payment : IUnitScoped
     public string? DocumentNumber { get; private set; }
 
     public long? AccountId { get; private set; }
+
+    /// <summary>PAY-10: the payment this one is a part of.</summary>
+    public long? ParentId { get; private set; }
+
+    /// <summary>PAY-10: returned to the client from the advance, in the contract currency.</summary>
+    public decimal Refunded { get; private set; }
 
     public long? ContractId { get; private set; }
 
@@ -133,6 +145,12 @@ public sealed class Payment : IUnitScoped
 
     public bool IsReversed => ReversedAt is not null;
 
+    /// <summary>What the payment brings to the account, in the contract currency: less what was refunded (PAY-10).</summary>
+    public decimal? NetContractAmount => ContractAmount - Refunded;
+
+    /// <summary>What is left of it on the account as an advance.</summary>
+    public decimal Unallocated => IsReversed || NetContractAmount is not { } net ? 0 : net - Allocated;
+
     /// <summary>Contract currency units per payment currency unit, as applied.</summary>
     public decimal? Rate => PaymentRate / ContractRate;
 
@@ -174,6 +192,82 @@ public sealed class Payment : IUnitScoped
             OwnerUnitId = ownerUnitId,
             OwnerUnitPath = ownerUnitPath,
         };
+    }
+
+    /// <summary>
+    /// PAY-10: splits a payment not yet bound between contracts of one client. It stays in the register as «Разделён»;
+    /// each part is a payment of its own with the same date, payer and purpose, bound to its contract.
+    /// </summary>
+    public IReadOnlyList<Payment> Split(IReadOnlyList<(Account Account, decimal Amount)> parts, string? by, string? byName, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(parts);
+        EnsureNotReversed();
+        if (State != PaymentState.Unmatched)
+        {
+            throw new ConflictException(State == PaymentState.Split
+                ? "Платёж уже разделён."
+                : $"Платёж привязан к договору {ContractNumber}: чтобы разделить его, сначала сторнируйте.");
+        }
+
+        if (parts.Count < 2 || parts.Select(p => p.Account.Id).Distinct().Count() != parts.Count)
+        {
+            throw new DomainException("Разделите платёж хотя бы на два разных договора.");
+        }
+
+        if (parts.Select(p => p.Account.ClientId).Distinct().Count() != 1)
+        {
+            throw new DomainException("Один платёж делится только между договорами одного клиента.");
+        }
+
+        if (parts.Any(p => p.Amount <= 0 || p.Amount != decimal.Round(p.Amount, 2)))
+        {
+            throw new DomainException("Сумма каждой части больше нуля, с точностью до копейки.");
+        }
+
+        if (parts.Sum(p => p.Amount) is var sum && sum != Amount)
+        {
+            throw new DomainException($"Сумма частей {sum:0.00} {Currency} не равна платежу {Amount:0.00} {Currency}.");
+        }
+
+        State = PaymentState.Split;
+        return parts.Select(p =>
+            {
+                var part = new Payment
+                {
+                    Source = PaymentSource.Split,
+                    StatementFile = StatementFile,
+                    ValueDate = ValueDate,
+                    Amount = p.Amount,
+                    Currency = Currency,
+                    PayerName = PayerName,
+                    PayerUnp = PayerUnp,
+                    Purpose = Purpose,
+                    DocumentNumber = DocumentNumber,
+                    ParentId = Id,
+                    State = PaymentState.Unmatched,
+                    CreatedAt = now,
+                    CreatedBy = by,
+                    CreatedByName = byName,
+                    OwnerUnitId = OwnerUnitId,
+                    OwnerUnitPath = OwnerUnitPath,
+                };
+                part.Bind(p.Account, PaymentMatch.Manual, null);
+                return part;
+            })
+            .ToList();
+    }
+
+    /// <summary>PAY-10: returns <paramref name="amount"/> of what lies unallocated on the account to the client.</summary>
+    public void Refund(decimal amount)
+    {
+        EnsureNotReversed();
+        if (amount <= 0 || amount > Unallocated)
+        {
+            throw new InvalidOperationException($"A refund of {amount} exceeds what is unallocated of payment {Id}.");
+        }
+
+        Refunded += amount;
+        Allocate(Allocated, State == PaymentState.Allocated);
     }
 
     /// <summary>PAY-2: binds the payment to a contract account; it moves to the account's unit.</summary>
@@ -232,7 +326,7 @@ public sealed class Payment : IUnitScoped
     /// <summary>The ledger's result for the payment.</summary>
     public void Allocate(decimal allocated, bool closesEveryCharge)
     {
-        if (IsReversed || ContractAmount is not { } total)
+        if (IsReversed || NetContractAmount is not { } total)
         {
             return;
         }
@@ -245,6 +339,16 @@ public sealed class Payment : IUnitScoped
     public void Reverse(string reason, string? byName, DateTimeOffset now)
     {
         EnsureNotReversed();
+        if (State == PaymentState.Split)
+        {
+            throw new ConflictException("Платёж разделён между договорами: сторнируйте его части.");
+        }
+
+        if (Refunded > 0)
+        {
+            throw new ConflictException($"С платежа уже возвращено {Refunded:0.00} {ContractCurrency}: сторно невозможно.");
+        }
+
         if (string.IsNullOrWhiteSpace(reason))
         {
             throw new DomainException("Укажите причину сторно.");

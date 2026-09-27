@@ -18,6 +18,8 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options,
 
     public DbSet<LedgerReplay> Replays => Set<LedgerReplay>();
 
+    public DbSet<Refund> Refunds => Set<Refund>();
+
     /// <summary>
     /// Locks the account's row until the transaction ends, so two replays of one ledger (a payment and the penalty job)
     /// never interleave. Call it inside a transaction.
@@ -89,8 +91,13 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options,
             b.HasIndex(p => p.State);
             b.HasIndex(p => p.OwnerUnitPath).HasMethod("gist");
             b.HasOne<Account>().WithMany().HasForeignKey(p => p.AccountId).OnDelete(DeleteBehavior.Restrict);
+            b.Property(p => p.Refunded).HasPrecision(18, 2);
+            b.HasIndex(p => p.ParentId);
+            b.HasOne<Payment>().WithMany().HasForeignKey(p => p.ParentId).OnDelete(DeleteBehavior.Restrict);
             b.Ignore(p => p.IsReversed);
             b.Ignore(p => p.Rate);
+            b.Ignore(p => p.NetContractAmount);
+            b.Ignore(p => p.Unallocated);
         });
 
         modelBuilder.Entity<Allocation>(b =>
@@ -110,6 +117,18 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options,
             b.HasOne<Charge>().WithMany().HasForeignKey(a => a.ChargeId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Allocation>().WithOne().HasForeignKey<Allocation>(a => a.Reverses).OnDelete(DeleteBehavior.Restrict);
             b.Ignore(a => a.IsReversal);
+        });
+
+        modelBuilder.Entity<Refund>(b =>
+        {
+            b.Property(r => r.Id).UseIdentityByDefaultColumn();
+            b.Property(r => r.Amount).HasPrecision(18, 2);
+            b.Property(r => r.BynAmount).HasPrecision(18, 2);
+            b.Property(r => r.Reason).HasMaxLength(500);
+            b.Property(r => r.CreatedBy).HasMaxLength(100);
+            b.Property(r => r.CreatedByName).HasMaxLength(200);
+            b.HasIndex(r => r.AccountId);
+            b.HasOne<Account>().WithMany().HasForeignKey(r => r.AccountId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<LedgerReplay>(b =>

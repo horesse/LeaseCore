@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { ApiError, get, post, upload } from "@/api/client";
 import { PAGE_SIZE } from "@/components/common/pagination";
 
-export type PaymentState = "Unmatched" | "AwaitingRate" | "Allocated" | "Partial" | "Advance" | "Reversed";
+export type PaymentState = "Unmatched" | "AwaitingRate" | "Allocated" | "Partial" | "Advance" | "Reversed" | "Split";
 export type PaymentMatch = "ContractNumber" | "PayerUnp" | "Manual";
 export type ChargeKind = "Advance" | "Lease" | "Buyout" | "Commission" | "Penalty";
 export type ChargeState = "Paid" | "Future" | "Due" | "Overdue";
@@ -15,6 +15,7 @@ export const paymentStateLabels: Record<PaymentState, string> = {
     Partial: "Частично",
     Advance: "С авансом",
     Reversed: "Сторнирован",
+    Split: "Разделён",
 };
 
 export const matchLabels: Record<PaymentMatch, string> = {
@@ -141,6 +142,9 @@ export interface PaymentView {
     reversalReason: string | null;
     allocations: AllocationView[];
     reversals: number;
+    /** PAY-10: returned to the client, in the contract currency. */
+    refunded: number;
+    source: "Manual" | "Statement" | "Split";
 }
 
 export interface AccountView {
@@ -161,6 +165,18 @@ export interface AccountView {
     replays: ReplayView[];
     /** PAY-9: FX differences in BYN, one line per allocation paid after its charge fell due. */
     fxDifferences: FxDifference[];
+    /** PAY-10: overpayments returned to the client. */
+    refunds: RefundView[];
+}
+
+export interface RefundView {
+    id: number;
+    date: string;
+    amount: number;
+    bynAmount: number;
+    reason: string;
+    createdAt: string;
+    createdByName: string | null;
 }
 
 export interface FxDifference {
@@ -317,6 +333,15 @@ export function usePaymentMutations() {
         bind: useMutation({
             mutationFn: ({ id, contractId, targetChargeId }: { id: number; contractId: number; targetChargeId?: number | null }) =>
                 post<PaymentRow>(`/api/payments/${id}/bind`, { contractId, targetChargeId: targetChargeId ?? null }),
+            onSuccess: invalidate,
+        }),
+        split: useMutation({
+            mutationFn: ({ id, parts }: { id: number; parts: { contractId: number; amount: number }[] }) => post<PaymentRow[]>(`/api/payments/${id}/split`, { parts }),
+            onSuccess: invalidate,
+        }),
+        refund: useMutation({
+            mutationFn: ({ contractId, amount, reason }: { contractId: number; amount: number; reason: string }) =>
+                post<RefundView>(`/api/billing/contracts/${contractId}/refunds`, { amount, reason }),
             onSuccess: invalidate,
         }),
         reverse: useMutation({

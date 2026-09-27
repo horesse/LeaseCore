@@ -175,6 +175,11 @@ internal static class BillingEndpoints
                 Row(await intake.AssignAsync(id, request.ContractId, request.TargetChargeId, ct)))
             .RequireAuthorization(Policies.Accountant);
 
+        // PAY-10: one payment between several contracts of one client.
+        payments.MapPost("/{id:long}/split", async (long id, SplitPaymentRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct) =>
+                (await intake.SplitAsync(id, request.Parts ?? [], Author(user), ct)).Select(Row).ToList())
+            .RequireAuthorization(Policies.Accountant);
+
         payments.MapPost("/{id:long}/reverse", async (long id, ReversePaymentRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct) =>
                 Row(await intake.ReverseAsync(id, request.Reason, Author(user), ct)))
             .RequireAuthorization(Policies.Accountant);
@@ -197,6 +202,14 @@ internal static class BillingEndpoints
                     .ToListAsync(ct);
             })
             .RequireAuthorization(Policies.Staff);
+
+        // PAY-10: an overpayment returned to the client from the account's advance.
+        billing.MapPost("/contracts/{contractId:long}/refunds", async (long contractId, RefundRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var refund = await intake.RefundAsync(contractId, request.Amount, request.Reason ?? "", Author(user), ct);
+                return TypedResults.Ok(ToView(refund));
+            })
+            .RequireAuthorization(Policies.Accountant);
 
         // PAY-8: the account of a contract on a date; 404 when the contract is not visible or has no account yet.
         // PAY-6, E6: with «known», the account on the date as the ledger stood at the end of that day: the rows recorded
@@ -221,6 +234,8 @@ internal static class BillingEndpoints
             })
             .RequireAuthorization(Policies.Staff);
     }
+
+    internal static RefundView ToView(Refund r) => new(r.Id, r.Date, r.Amount, r.BynAmount, r.Reason, r.CreatedAt, r.CreatedByName);
 
     private static PaymentRow Row(Payment p) => new(
         p.Id, p.ValueDate, p.PayerName, p.PayerUnp, p.Purpose, p.Amount, p.Currency, p.ContractId, p.ContractNumber, p.MatchedBy, p.State, p.ContractAmount,
@@ -261,12 +276,16 @@ internal static class AccountViews
             .Where(r => r.CreatedAt < cutoff)
             .ToList();
         var live = payments.Where(p => !p.Reversed && p.Payment.ContractAmount is not null).Select(p => p.Payment).ToList();
+        var refunds = (await db.Refunds.AsNoTracking().Where(r => r.AccountId == account.Id).OrderBy(r => r.Id).ToListAsync(ct)).Where(r => r.CreatedAt < cutoff).ToList();
 
+        // PAY-10: a refund is money going back: it counts against what was paid from its date.
         var balance = BalanceCalculator.On(
             date,
             charges.Select(c => new BalanceCharge(c.Id, c.Kind, c.DueDate, c.Amount)).ToList(),
             allocations.Select(a => new BalanceAllocation(a.Date, a.ChargeId, a.Amount)).ToList(),
-            live.Select(p => new BalancePayment(p.ValueDate, p.ContractAmount!.Value, p.BynAmount ?? 0)).ToList());
+            live.Select(p => new BalancePayment(p.ValueDate, p.ContractAmount!.Value, p.BynAmount ?? 0))
+                .Concat(refunds.Select(r => new BalancePayment(r.Date, -r.Amount, -r.BynAmount)))
+                .ToList());
 
         ExchangeRateDto? rate = null;
         try
@@ -334,13 +353,15 @@ internal static class AccountViews
                     var (state, allocated) = knownBefore is null ? (p.State, p.Allocated) : StateThen(p, x.Reversed, lines, onDate);
                     return new PaymentView(
                         p.Id, p.ValueDate, p.Amount, p.Currency, p.PayerName, p.Purpose, p.MatchedBy, state, p.ContractAmount, p.PaymentRate, p.ContractRate, p.Rate,
-                        p.RateDate, p.BynAmount, allocated, x.Reversed || p.ContractAmount is null ? 0 : p.ContractAmount.Value - allocated,
+                        p.RateDate, p.BynAmount, allocated, x.Reversed || p.NetContractAmount is null ? 0 : p.NetContractAmount.Value - allocated,
                         x.Reversed ? p.ReversedAt : null, x.Reversed ? p.ReversedByName : null, x.Reversed ? p.ReversalReason : null,
                         lines.Select(a => new AllocationView(
                                 a.Id, a.Date, a.ChargeId, chargeById[a.ChargeId].Kind, chargeById[a.ChargeId].Number, chargeById[a.ChargeId].DueDate, a.Amount,
                                 a.PaymentAmount, a.FromAdvance))
                             .ToList(),
-                        reversals[p.Id].Count());
+                        reversals[p.Id].Count(),
+                        p.Refunded,
+                        p.Source);
                 })
                 .ToList(),
             stored
@@ -350,7 +371,8 @@ internal static class AccountViews
                     c.Id, c.Kind, c.Number, c.DueDate, c.Amount, c.CancelledAt!.Value, revisionAt.GetValueOrDefault(c.CancelledAt!.Value)))
                 .ToList(),
             replays.Select(ReplayView.Of).ToList(),
-            FxDifferences.Compute(account.Currency, fxAllocations, d => fxRates.GetValueOrDefault(d)));
+            FxDifferences.Compute(account.Currency, fxAllocations, d => fxRates.GetValueOrDefault(d)),
+            refunds.Select(BillingEndpoints.ToView).ToList());
     }
 
     /// <summary>What the register said of a payment before <c>knownBefore</c>: from the allocations recorded by then.</summary>
@@ -361,7 +383,7 @@ internal static class AccountViews
             return (PaymentState.Reversed, payment.Allocated);
         }
 
-        if (payment.ContractAmount is not { } total)
+        if (payment.NetContractAmount is not { } total)
         {
             return (payment.State, 0);
         }
