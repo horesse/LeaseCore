@@ -108,7 +108,10 @@ public sealed class ReferenceDataTests(ApiFixture api)
                 services.GetRequiredService<IOptions<NbrbOptions>>(),
                 NullLogger<NbrbRateImporter>.Instance);
 
-            Assert.Equal(2, await importer.ImportAsync(date, TestContext.Current.CancellationToken));
+            Assert.Equal(new NbrbImport(2, 0, 0), await importer.ImportAsync(date, TestContext.Current.CancellationToken));
+
+            // Pressing «Загрузить» again finds nothing new.
+            Assert.Equal(new NbrbImport(0, 0, 2), await importer.ImportAsync(date, TestContext.Current.CancellationToken));
         }
 
         using var admin = await api.CreateClientAsync("hq.admin");
