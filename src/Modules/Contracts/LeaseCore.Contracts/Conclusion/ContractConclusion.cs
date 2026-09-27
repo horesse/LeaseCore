@@ -12,6 +12,7 @@ using LeaseCore.Products.Contracts;
 using LeaseCore.Reference.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
@@ -31,7 +32,7 @@ public sealed record ConclusionPreview(string NumberPattern, string? ClientName,
 /// <see cref="ContractConcluded"/> into the outbox, which marks the application «договор заключён», and
 /// <see cref="RevisionSigned"/>, from which Billing opens the contract account (PAY-1).
 /// </summary>
-public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, IDbContextOutbox<ContractsDbContext> outbox)
+public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, IDbContextOutbox<ContractsDbContext> outbox, ILogger<ContractConclusion> logger)
 {
     public async Task<ConclusionPreview> PreviewAsync(long applicationId, DateOnly signedOn, DateOnly today, CancellationToken ct)
     {
@@ -109,6 +110,7 @@ public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, IDbCont
             await outbox.PublishAsync(new ContractConcluded(contract.Id, number, application.Id, revision.Id, signedOn, now, actor.Subject, actor.Name));
             await outbox.PublishAsync(new RevisionSigned(contract.Id, revision.Id));
             await outbox.SaveChangesAndFlushMessagesAsync(ct);
+            ContractsLog.Concluded(logger, number, contract.Id, signedOn, application.Id);
             return contract;
         }
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ix_contracts_application_id" })

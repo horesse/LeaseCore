@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace LeaseCore.Catalog.Endpoints;
 
@@ -164,7 +165,7 @@ internal static class AssetTypeEndpoints
             .Validate<SaveDraftRequest>()
             .RequireAuthorization(Policies.ReferenceAdmin);
 
-        group.MapPost("/{id:long}/draft/publish", async (long id, CatalogDbContext db, TimeProvider clock, CancellationToken ct) =>
+        group.MapPost("/{id:long}/draft/publish", async (long id, CatalogDbContext db, TimeProvider clock, ILogger<AssetSchemaVersion> logger, CancellationToken ct) =>
             {
                 var type = await db.AssetTypes.SingleOrDefaultAsync(t => t.Id == id, ct) ?? throw new NotFoundException($"Вид {id} не найден.");
                 var draft = await FindDraftAsync(db, id, ct);
@@ -183,6 +184,7 @@ internal static class AssetTypeEndpoints
                 var definitions = await LoadDefinitionsAsync(db, draft.Items.Concat(inherited).Select(i => i.CharacteristicId), ct);
                 draft.Publish(inherited, definitions, clock.GetUtcNow());
                 await db.SaveChangesAsync(ct);
+                CatalogLog.SchemaPublished(logger, type.Code, type.Id, draft.Number);
                 return (await ToDtosAsync([draft], db, ct))[0];
             })
             .RequireAuthorization(Policies.ReferenceAdmin);

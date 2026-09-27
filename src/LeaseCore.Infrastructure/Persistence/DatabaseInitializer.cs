@@ -12,7 +12,8 @@ public interface IModuleDatabase
 {
     string Name { get; }
 
-    Task MigrateAsync(IServiceProvider services, CancellationToken cancellationToken);
+    /// <summary>Applies pending migrations; returns their names, empty when the schema is up to date.</summary>
+    Task<IReadOnlyList<string>> MigrateAsync(IServiceProvider services, CancellationToken cancellationToken);
 
     /// <summary>ORG-11: moves every record of the unit <paramref name="from"/> and below under <paramref name="to"/>; returns how many.</summary>
     Task<int> MoveUnitAsync(string from, string to, CancellationToken cancellationToken);
@@ -29,15 +30,23 @@ internal sealed class ModuleDatabase<TContext>(IServiceScopeFactory scopes) : IM
         return await Scoping.UnitPaths.RewriteAsync(scope.ServiceProvider.GetRequiredService<TContext>(), from, to, cancellationToken);
     }
 
-    public async Task MigrateAsync(IServiceProvider services, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<string>> MigrateAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
         var database = services.GetRequiredService<TContext>().Database;
 
         // Stub modules have no migrations yet; nothing to create for them.
-        if (database.GetMigrations().Any())
+        if (!database.GetMigrations().Any())
+        {
+            return [];
+        }
+
+        var pending = (await database.GetPendingMigrationsAsync(cancellationToken)).ToList();
+        if (pending.Count > 0)
         {
             await database.MigrateAsync(cancellationToken);
         }
+
+        return pending;
     }
 }
 
@@ -53,7 +62,7 @@ public interface IModuleSeeder
 /// Applies module migrations and runs seeders before the app starts serving requests.
 /// Controlled by <c>Database:Migrate</c> and <c>Database:Seed</c> (both on by default).
 /// </summary>
-internal sealed class DatabaseInitializer(
+internal sealed partial class DatabaseInitializer(
     IServiceProvider services,
     IEnumerable<IModuleDatabase> databases,
     IConfiguration configuration,
@@ -67,8 +76,11 @@ internal sealed class DatabaseInitializer(
         {
             foreach (var database in databases)
             {
-                logger.LogInformation("Migrating {Database}", database.Name);
-                await database.MigrateAsync(scope.ServiceProvider, cancellationToken);
+                var applied = await database.MigrateAsync(scope.ServiceProvider, cancellationToken);
+                if (applied.Count > 0)
+                {
+                    Migrated(logger, database.Name, applied.Count, string.Join(", ", applied));
+                }
             }
         }
 
@@ -82,6 +94,9 @@ internal sealed class DatabaseInitializer(
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Database}: {Count} migrations applied: {Migrations}")]
+    private static partial void Migrated(ILogger logger, string database, int count, string migrations);
 }
 
 public static class DatabaseInitializerRegistration

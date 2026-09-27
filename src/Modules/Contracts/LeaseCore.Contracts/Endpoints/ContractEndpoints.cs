@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Wolverine.EntityFrameworkCore;
 
@@ -153,7 +154,7 @@ internal static class ContractEndpoints
         RouteGroupBuilder group, string action, Action<Contract, ContractActionRequest, Actor, DateTimeOffset, DateOnly> change) =>
         group.MapPost($"/{{id:long}}/{action}", async Task<Results<Ok<ContractDto>, NotFound>> (
                 long id, ContractActionRequest? request, HttpRequest http, IDbContextOutbox<ContractsDbContext> outbox, TimeProvider clock,
-                CancellationToken ct) =>
+                ILogger<Contract> logger, CancellationToken ct) =>
             {
                 var db = outbox.DbContext;
                 var contract = await db.Contracts.SingleOrDefaultAsync(c => c.Id == id, ct);
@@ -167,11 +168,13 @@ internal static class ContractEndpoints
                     contract.EnsureVersion(expected);
                 }
 
+                var from = contract.Status;
                 change(contract, request ?? new ContractActionRequest(null, null), Author(http.HttpContext.User), clock.GetUtcNow(), Today(clock));
 
                 // SRC-1: the register follows the status through the outbox.
                 await outbox.PublishAsync(new ContractChanged(contract.Id));
                 await outbox.SaveChangesAndFlushMessagesAsync(ct);
+                ContractsLog.StatusChanged(logger, contract.Number, contract.Id, from.ToString(), contract.Status.ToString());
                 return TypedResults.Ok(await ToDtoAsync(db, contract, http.HttpContext.Response, ct));
             })
             .RequireAuthorization(Policies.DealManager);

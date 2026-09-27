@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace LeaseCore.Products.Endpoints;
 
@@ -254,7 +255,8 @@ internal static class ProductEndpoints
             .RequireAuthorization(Policies.ProductOwner);
 
         group.MapPost("/{id:long}/draft/publish", async (
-                long id, PublishProductRequest request, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct) =>
+                long id, PublishProductRequest request, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, ILogger<ProductVersion> logger,
+                CancellationToken ct) =>
             {
                 var draft = await FindDraftAsync(db, id, ct);
                 var references = await loader.LoadAsync(draft, request.ValidFrom, ct);
@@ -267,16 +269,18 @@ internal static class ProductEndpoints
                 var published = await db.Versions.Where(v => v.ProductId == id && v.Status == ProductVersionStatus.Published).ToListAsync(ct);
                 draft.Publish(request.ValidFrom, request.ValidTo, published, clock.GetUtcNow());
                 await db.SaveChangesAsync(ct);
+                ProductsLog.Published(logger, id, draft.Number, request.ValidFrom, request.ValidTo);
                 return ToDto(draft, problems);
             })
             .RequireAuthorization(Policies.ProductOwner);
 
-        group.MapPost("/{id:long}/versions/{number:int}/archive", async (long id, int number, ProductsDbContext db, CancellationToken ct) =>
+        group.MapPost("/{id:long}/versions/{number:int}/archive", async (long id, int number, ProductsDbContext db, ILogger<ProductVersion> logger, CancellationToken ct) =>
             {
                 var version = await db.Versions.SingleOrDefaultAsync(v => v.ProductId == id && v.Number == number, ct)
                     ?? throw new NotFoundException($"Версия {number} не найдена.");
                 version.Archive();
                 await db.SaveChangesAsync(ct);
+                ProductsLog.Archived(logger, id, number);
                 return ToDto(version, new Dictionary<string, string[]>());
             })
             .RequireAuthorization(Policies.ProductOwner);

@@ -175,6 +175,7 @@ internal static class ApplicationEndpoints
                     Author(user), clock.GetUtcNow(), scope.PartnerId);
                 db.Applications.Add(application);
                 await db.SaveChangesAsync(ct);
+                OriginationLog.Created(logger, application.Number, application.Id, application.ProductId, application.ProductVersionNumber);
 
                 if (request.Document is { } document)
                 {
@@ -531,8 +532,15 @@ internal static class ApplicationEndpoints
             application.EnsureVersion(expected);
         }
 
+        var from = application.Status;
         await change(application, Author(http.HttpContext.User), clock.GetUtcNow());
         await (save ?? (token => db.SaveChangesAsync(token)))(ct);
+        if (application.Status != from)
+        {
+            var logger = http.HttpContext.RequestServices.GetRequiredService<ILogger<Application>>();
+            OriginationLog.StatusChanged(logger, application.Number, application.Id, from.ToString(), application.Status.ToString());
+        }
+
         return TypedResults.Ok(await ToDtoAsync(db, application, http.HttpContext.Response, ct));
     }
 

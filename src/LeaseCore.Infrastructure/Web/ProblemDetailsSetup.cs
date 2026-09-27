@@ -8,13 +8,16 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace LeaseCore.Infrastructure.Web;
 
 /// <summary>Maps domain errors to RFC 7807 responses with a readable message, never a bare 500.</summary>
-public sealed class DomainExceptionHandler(IProblemDetailsService problemDetails) : IExceptionHandler
+public sealed class DomainExceptionHandler(IProblemDetailsService problemDetails, ILoggerFactory loggers) : IExceptionHandler
 {
+    private readonly ILogger _security = loggers.CreateLogger(SecurityLog.Category);
+
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
         var (status, title) = exception switch
@@ -37,6 +40,12 @@ public sealed class DomainExceptionHandler(IProblemDetailsService problemDetails
         if (status == 0)
         {
             return false;
+        }
+
+        // A handled domain error is an answer, not a failure: only a refused access is worth a line (security).
+        if (exception is ForbiddenException)
+        {
+            SecurityLog.Denied(_security, httpContext, exception.Message);
         }
 
         httpContext.Response.StatusCode = status;

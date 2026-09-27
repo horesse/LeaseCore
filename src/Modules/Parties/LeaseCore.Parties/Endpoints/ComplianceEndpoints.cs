@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Wolverine.EntityFrameworkCore;
 
 namespace LeaseCore.Parties.Endpoints;
@@ -44,7 +45,7 @@ internal static class ComplianceEndpoints
         // The decision, the party's status and the event are one transaction: the event leaves the outbox only if both are saved.
         group.MapPost("/", async Task<Results<Ok<ComplianceDto>, NotFound>> (
                 long id, DecideComplianceRequest request, IDbContextOutbox<PartiesDbContext> outbox, HttpContext http, TimeProvider clock,
-                CancellationToken ct) =>
+                ILogger<Party> logger, CancellationToken ct) =>
             {
                 var db = outbox.DbContext;
                 var party = await db.Parties.SingleOrDefaultAsync(p => p.Id == id, ct);
@@ -62,6 +63,7 @@ internal static class ComplianceEndpoints
                 db.ComplianceDecisions.Add(decision);
                 await outbox.PublishAsync(new ClientComplianceChanged(party.Id, (ClientComplianceStatus)decision.Status, decision.DecidedAt));
                 await outbox.SaveChangesAndFlushMessagesAsync(ct);
+                PartiesLog.ComplianceDecided(logger, party.Id, decision.Status.ToString());
                 return TypedResults.Ok(await ToDtoAsync(db, party, ct));
             })
             .RequireAuthorization(Policies.Compliance);

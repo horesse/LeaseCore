@@ -7,6 +7,7 @@ using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Scoping;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Wolverine.EntityFrameworkCore;
 
 namespace LeaseCore.Billing.Payments;
@@ -35,7 +36,8 @@ public sealed record ManualPayment(
 /// the outbox.
 /// </summary>
 [SystemHandler("Statement import: a payment is matched against every contract account of the tenant, whatever unit the accountant is in.")]
-public sealed partial class PaymentIntake(IDbContextOutbox<BillingDbContext> outbox, ContractLedger ledger, UnitScope scope, TimeProvider clock)
+public sealed partial class PaymentIntake(
+    IDbContextOutbox<BillingDbContext> outbox, ContractLedger ledger, UnitScope scope, TimeProvider clock, ILogger<PaymentIntake> logger)
 {
     public async Task<StatementImport> ImportAsync(string fileName, string text, Actor actor, CancellationToken ct)
     {
@@ -77,6 +79,7 @@ public sealed partial class PaymentIntake(IDbContextOutbox<BillingDbContext> out
 
         await SaveAsync(accounts.Values, today, now, new ReplayReason(ReplayCause.Payment), ct);
         var matched = payments.Count(p => p.AccountId is not null);
+        BillingLog.StatementImported(logger, fileName, payments.Count, parsed.Lines.Count - payments.Count, matched, payments.Count - matched);
         return new StatementImport(fileName, payments.Count, parsed.Lines.Count - payments.Count, matched, payments.Count - matched);
     }
 
@@ -106,6 +109,7 @@ public sealed partial class PaymentIntake(IDbContextOutbox<BillingDbContext> out
         }
 
         await SaveAsync(account is null ? [] : [account], today, now, new ReplayReason(ReplayCause.Payment, PaymentId: payment.Id), ct);
+        BillingLog.Entered(logger, payment.Id, payment.Amount, payment.Currency, payment.ValueDate, account?.ContractNumber ?? "unidentified");
         return payment;
     }
 
@@ -118,6 +122,7 @@ public sealed partial class PaymentIntake(IDbContextOutbox<BillingDbContext> out
         var account = await VisibleAccountAsync(db, contractId, ct);
         payment.Bind(account, PaymentMatch.Manual, await TargetAsync(db, account, targetChargeId, ct));
         await SaveAsync([account], Today(), clock.GetUtcNow(), new ReplayReason(ReplayCause.Payment, PaymentId: payment.Id), ct);
+        BillingLog.Assigned(logger, payment.Id, account.ContractNumber);
         return payment;
     }
 
@@ -131,6 +136,7 @@ public sealed partial class PaymentIntake(IDbContextOutbox<BillingDbContext> out
         payment.Reverse(reason, actor.Name, now);
         var account = payment.AccountId is { } accountId ? await db.Accounts.IgnoreQueryFilters().SingleAsync(a => a.Id == accountId, ct) : null;
         await SaveAsync(account is null ? [] : [account], Today(), now, new ReplayReason(ReplayCause.PaymentReversal, PaymentId: payment.Id), ct);
+        BillingLog.Reversed(logger, payment.Id);
         return payment;
     }
 
@@ -156,6 +162,7 @@ public sealed partial class PaymentIntake(IDbContextOutbox<BillingDbContext> out
         var split = payment.Split(accounts, actor.Subject, actor.Name, clock.GetUtcNow());
         db.Payments.AddRange(split);
         await SaveAsync(accounts.Select(a => a.Account), Today(), clock.GetUtcNow(), new ReplayReason(ReplayCause.Payment, PaymentId: payment.Id), ct);
+        BillingLog.Split(logger, payment.Id, string.Join(", ", accounts.Select(a => a.Account.ContractNumber)));
         return split;
     }
 
@@ -214,6 +221,7 @@ public sealed partial class PaymentIntake(IDbContextOutbox<BillingDbContext> out
         var refund = Refund.Create(account.Id, today, amount, byn, reason, actor.Subject, actor.Name, now);
         db.Refunds.Add(refund);
         await SaveAsync([account], today, now, new ReplayReason(ReplayCause.Payment), ct);
+        BillingLog.Refunded(logger, amount, account.Currency, account.ContractNumber);
         return refund;
     }
 
@@ -236,7 +244,7 @@ public sealed partial class PaymentIntake(IDbContextOutbox<BillingDbContext> out
 
         if (payment.PayerUnp is { } unp)
         {
-            var byUnp = await db.Accounts.IgnoreQueryFilters().Where(a => a.ClientUnp == unp).Take(2).ToListAsync(ct);
+            var byUnp = await db.Accounts.IgnoreQueryFilters().Where(a => a.ClientUnp == unp).OrderBy(a => a.Id).Take(2).ToListAsync(ct);
             if (byUnp.Count == 1)
             {
                 return (byUnp[0], PaymentMatch.PayerUnp);

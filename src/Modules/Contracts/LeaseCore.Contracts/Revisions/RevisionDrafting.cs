@@ -12,6 +12,7 @@ using LeaseCore.Reference.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Masking;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
@@ -68,7 +69,7 @@ public sealed record DraftState(Contract Contract, Revision Base, RevisionDraft 
 /// tells Billing (<see cref="RevisionSigned"/>) and the register (<see cref="ContractChanged"/>) through the outbox.
 /// Parties, schemas and dictionary names are read with the caller's visibility, on the signing date.
 /// </summary>
-public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox, IMessageBus bus, UnitScope scope)
+public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox, IMessageBus bus, UnitScope scope, ILogger<RevisionDrafting> logger)
 {
     private static readonly Dictionary<string, string> RoleNames = new(StringComparer.Ordinal)
     {
@@ -221,6 +222,7 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
         await outbox.PublishAsync(new RevisionSigned(contract.Id, revision.Id));
         await outbox.PublishAsync(new ContractChanged(contract.Id));
         await outbox.SaveChangesAndFlushMessagesAsync(ct);
+        ContractsLog.RevisionSigned(logger, contract.Number, contract.Id, revision.Number, revision.Kind.ToString(), revision.EffectiveFrom);
         return contract;
     }
 

@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Testcontainers.Keycloak;
 using Testcontainers.PostgreSql;
 
@@ -82,6 +83,9 @@ public sealed class ApiFixture : IAsyncLifetime
     /// </summary>
     public TestClock Clock { get; } = new();
 
+    /// <summary>What the API wrote to the security log (<c>LeaseCore.Security</c>).</summary>
+    public LogSink SecurityLog { get; } = new("LeaseCore.Security");
+
     public WebApplicationFactory<Program> Factory => _factory ?? throw new InvalidOperationException("Fixture is not initialized.");
 
     public async ValueTask InitializeAsync()
@@ -100,7 +104,7 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("ConnectionStrings__gotenberg", $"http://{_gotenberg.Hostname}:{_gotenberg.GetMappedPublicPort(3000)}");
         Environment.SetEnvironmentVariable("ConnectionStrings__elasticsearch", $"http://{_elasticsearch.Hostname}:{_elasticsearch.GetMappedPublicPort(9200)}");
 
-        _factory = new LeaseCoreFactory(Clock);
+        _factory = new LeaseCoreFactory(Clock, SecurityLog);
         _factory.UseKestrel(_webPort);
         _factory.StartServer();
     }
@@ -184,10 +188,10 @@ public sealed class ApiFixture : IAsyncLifetime
             : throw new InvalidOperationException($"The SPA is not built: {root}/index.html is missing. Build src/LeaseCore.Web first.");
     }
 
-    private sealed class LeaseCoreFactory(TestClock clock) : WebApplicationFactory<Program>
+    private sealed class LeaseCoreFactory(TestClock clock, LogSink log) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-            builder.ConfigureTestServices(services =>
+            builder.ConfigureLogging(logging => logging.AddProvider(log)).ConfigureTestServices(services =>
             {
                 services.AddSingleton<TimeProvider>(clock);
 
