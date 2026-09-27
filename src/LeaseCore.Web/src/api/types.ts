@@ -360,8 +360,22 @@ export interface PartyListItem {
     displayName: string;
     unp: string | null;
     roles: PartyRole[];
+    /** ORG-9: «***» without pii.read. */
     compliance: ComplianceStatus;
     ownerUnitId: number;
+    /** The organization's head, for the register's second line. */
+    headName: string | null;
+    /** Signed contracts of the client (those with an account), as the viewer sees them. */
+    contracts: number;
+    overdueContracts: number;
+}
+
+/** The register's role tabs: how many parties each would show with the other filters. */
+export interface PartyRoleCounts {
+    all: number;
+    clients: number;
+    partners: number;
+    employees: number;
 }
 
 export interface Paged<T> {

@@ -11,28 +11,34 @@ namespace LeaseCore.Parties;
 [SystemHandler("Duplicate check must see parties of every unit; it returns only the owning unit's name.")]
 internal sealed class DuplicateCheck(PartiesDbContext db)
 {
-    public async Task<string?> FindServingUnitAsync(string? unp, string? documentType, string? documentNumber, long? exceptPartyId, CancellationToken ct)
+    public async Task<string?> FindServingUnitAsync(string? unp, string? documentType, string? documentNumber, long? exceptPartyId, CancellationToken ct) =>
+        (await FindAsync(unp, documentType, documentNumber, exceptPartyId, ct))?.UnitName;
+
+    /// <summary>The existing party's id and the name of the unit serving it; the caller decides what it may show.</summary>
+    public async Task<(long PartyId, string UnitName)?> FindAsync(
+        string? unp, string? documentType, string? documentNumber, long? exceptPartyId, CancellationToken ct)
     {
         var query = db.Parties.IgnoreQueryFilters().Where(p => p.Id != exceptPartyId);
 
-        long? unitId = null;
-        if (!string.IsNullOrWhiteSpace(unp))
-        {
-            var normalized = unp.Trim().ToUpperInvariant();
-            unitId = await query.Where(p => p.Unp == normalized).Select(p => (long?)p.OwnerUnitId).FirstOrDefaultAsync(ct);
-        }
+        var found = !string.IsNullOrWhiteSpace(unp)
+            ? await query.Where(p => p.Unp == unp.Trim().ToUpperInvariant()).Select(p => new { p.Id, p.OwnerUnitId }).FirstOrDefaultAsync(ct)
+            : null;
 
-        if (unitId is null && !string.IsNullOrWhiteSpace(documentType) && !string.IsNullOrWhiteSpace(documentNumber))
+        if (found is null && !string.IsNullOrWhiteSpace(documentType) && !string.IsNullOrWhiteSpace(documentNumber))
         {
             var number = documentNumber.Trim().ToUpperInvariant();
-            unitId = await query
+            found = await query
                 .Where(p => p.Person!.DocumentType == documentType && p.Person.DocumentNumber == number)
-                .Select(p => (long?)p.OwnerUnitId)
+                .Select(p => new { p.Id, p.OwnerUnitId })
                 .FirstOrDefaultAsync(ct);
         }
 
-        return unitId is null
-            ? null
-            : await db.OrgUnits.Where(u => u.Id == unitId).Select(u => u.Name).SingleAsync(ct);
+        if (found is null)
+        {
+            return null;
+        }
+
+        var name = await db.OrgUnits.Where(u => u.Id == found.OwnerUnitId).Select(u => u.Name).SingleAsync(ct);
+        return (found.Id, name);
     }
 }

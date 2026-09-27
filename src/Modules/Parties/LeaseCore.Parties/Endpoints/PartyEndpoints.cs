@@ -1,16 +1,20 @@
 using Hindsight;
+using LeaseCore.Billing.Contracts;
 using LeaseCore.Documents;
 using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.Infrastructure.Security;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.SharedKernel.Errors;
+using LeaseCore.SharedKernel.Masking;
 using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Wolverine;
 
 namespace LeaseCore.Parties.Endpoints;
 
@@ -57,57 +61,91 @@ internal static class PartyEndpoints
         .Column("Вид", p => p.Kind, k => KindLabels.GetValueOrDefault(k, k.ToString()), width: 10)
         .Column("УНП", p => p.Unp, width: 12)
         .Column("Роли", p => p.Roles, r => string.Join(", ", r.Select(x => RoleLabels.GetValueOrDefault(x.Kind, x.Kind.ToString()))), width: 24)
-        .Column("Комплаенс", p => p.Compliance, c => ComplianceLabels.GetValueOrDefault(c, c.ToString()), width: 18);
+        .Column("Комплаенс", p => p.Compliance, c => ComplianceLabels.GetValueOrDefault(c, c.ToString()), width: 18)
+        .Column("Договоры", p => p.Contracts, XlsxFormat.Integer, 10)
+        .Column("С просрочкой", p => p.OverdueContracts, XlsxFormat.Integer, 12);
 
-    /// <summary>SRC-1: the register's filters and order, shared by the page and the export.</summary>
-    private static async Task<List<Party>> ListAsync(
-        PartiesDbContext db, string? search, PartyRoleKind? role, PartyKind? kind, string? sort, bool? desc, CancellationToken ct)
+    /// <summary>
+    /// SRC-1: the register's filters and order, shared by the page and the export. The role counts (the register's
+    /// tabs) are taken with every filter but the role.
+    /// </summary>
+    private static async Task<(List<Party> Rows, PartyRoleCounts Counts)> ListAsync(
+        PartiesDbContext db, IMessageBus bus, UnitScope scope, PartyFilter filter, string? sort, bool? desc, CancellationToken ct)
     {
         var query = db.Parties.AsNoTracking();
-        if (kind is not null)
+        if (filter.Kind is { Length: > 0 } kinds)
         {
-            query = query.Where(p => p.Kind == kind);
+            query = query.Where(p => kinds.Contains(p.Kind));
         }
 
-        if (!string.IsNullOrWhiteSpace(search))
+        if (!string.IsNullOrWhiteSpace(filter.Search))
         {
-            var term = search.Trim();
+            var term = filter.Search.Trim();
             query = query.Where(p => EF.Functions.ILike(p.DisplayName, $"%{term}%") || p.Unp == term.ToUpperInvariant());
+        }
+
+        if (filter.Compliance is { } compliance)
+        {
+            query = query.Where(p => p.Compliance == compliance);
+        }
+
+        // The unit with its subunits, as visibility itself works (ORG-4).
+        if (filter.UnitId is { } unitId)
+        {
+            var path = await db.OrgUnits.Where(u => u.Id == unitId).Select(u => (LTree?)u.Path).SingleOrDefaultAsync(ct);
+            query = path is { } unitPath ? query.Where(p => p.OwnerUnitPath.IsDescendantOf(unitPath)) : query.Where(p => false);
+        }
+
+        if (filter.Overdue == true)
+        {
+            var overdue = await bus.InvokeAsync<ClientAccountStats>(new GetClientAccountStats(null, OverdueOnly: true, scope.RequireViewer()), ct);
+            var ids = overdue.Clients.Select(c => c.ClientId).ToList();
+            query = query.Where(p => ids.Contains(p.Id));
         }
 
         // Roles are a small jsonb list; filtering them in memory keeps the query simple for day 2.
         var rows = await Sort(query, sort, desc ?? false).ToListAsync(ct);
-        return role is null ? rows : rows.Where(p => p.HasRole(role.Value)).ToList();
+        var counts = new PartyRoleCounts(
+            rows.Count,
+            rows.Count(p => p.HasRole(PartyRoleKind.Client)),
+            rows.Count(p => p.HasRole(PartyRoleKind.Partner)),
+            rows.Count(p => p.HasRole(PartyRoleKind.Employee)));
+        return (filter.Role is { } role ? rows.Where(p => p.HasRole(role)).ToList() : rows, counts);
     }
+
+    private static PartyListItem ToListItem(Party p, ClientAccountStat? stat) => new(
+        p.Id, p.Kind, p.DisplayName, p.Unp, p.Roles, p.Compliance, p.OwnerUnitId, p.Organization?.HeadName, stat?.Contracts ?? 0,
+        stat?.OverdueContracts ?? 0);
 
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/parties").WithTags("Parties");
 
         group.MapGet("/", async (
-                PartiesDbContext db, string? search, PartyRoleKind? role, PartyKind? kind, string? sort, bool? desc, int? page, int? pageSize,
-                CancellationToken ct) =>
+                PartiesDbContext db, IMessageBus bus, UnitScope scope, [AsParameters] PartyFilter filter, string? sort, bool? desc, int? page,
+                int? pageSize, CancellationToken ct) =>
             {
                 var size = Math.Clamp(pageSize ?? 20, 1, 200);
                 var number = Math.Max(page ?? 1, 1);
 
-                var rows = await ListAsync(db, search, role, kind, sort, desc, ct);
-                var items = rows.Skip((number - 1) * size).Take(size)
-                    .Select(p => new PartyListItem(p.Id, p.Kind, p.DisplayName, p.Unp, p.Roles, p.Compliance, p.OwnerUnitId))
-                    .ToList();
-                return new PagedResult<PartyListItem>(items, rows.Count, number, size);
+                var (rows, counts) = await ListAsync(db, bus, scope, filter, sort, desc, ct);
+                var pageRows = rows.Skip((number - 1) * size).Take(size).ToList();
+                var stats = await StatsAsync(bus, scope, pageRows, ct);
+                var items = pageRows.Select(p => ToListItem(p, stats.GetValueOrDefault(p.Id))).ToList();
+                return new PartyPage(items, rows.Count, number, size, counts);
             })
             .RequireAuthorization(Policies.Workspace);
 
         // SRC-4: the register with the same filters and order, as xlsx.
         group.MapGet("/export", async (
-                PartiesDbContext db, string? search, PartyRoleKind? role, PartyKind? kind, string? sort, bool? desc, HttpContext http, TimeProvider clock,
-                CancellationToken ct) =>
+                PartiesDbContext db, IMessageBus bus, UnitScope scope, [AsParameters] PartyFilter filter, string? sort, bool? desc, HttpContext http,
+                TimeProvider clock, CancellationToken ct) =>
             {
-                var rows = (await ListAsync(db, search, role, kind, sort, desc, ct))
-                    .Take(XlsxExport<PartyListItem>.MaxRows)
-                    .Select(p => new PartyListItem(p.Id, p.Kind, p.DisplayName, p.Unp, p.Roles, p.Compliance, p.OwnerUnitId));
-                return Export.File(http, "Лица", rows, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
+                var (rows, _) = await ListAsync(db, bus, scope, filter, sort, desc, ct);
+                var exported = rows.Take(XlsxExport<PartyListItem>.MaxRows).ToList();
+                var stats = await StatsAsync(bus, scope, exported, ct);
+                return Export.File(
+                    http, "Лица", exported.Select(p => ToListItem(p, stats.GetValueOrDefault(p.Id))), DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
             })
             .RequireAuthorization(Policies.Workspace);
 
@@ -128,7 +166,7 @@ internal static class PartyEndpoints
             .RequireAuthorization(Policies.Workspace);
 
         group.MapGet("/{id:long}/history", async Task<Results<Ok<List<PartyVersionDto>>, NotFound>> (
-                long id, PartiesDbContext db, CancellationToken ct) =>
+                long id, PartiesDbContext db, HttpContext http, CancellationToken ct) =>
             {
                 if (!await db.Parties.AnyAsync(p => p.Id == id, ct))
                 {
@@ -151,7 +189,7 @@ internal static class PartyEndpoints
                         i == 0
                             ? []
                             : db.Diff(versions[i - 1], version)
-                                .Select(c => new PartyChangeDto(c.Path, c.OldValue, c.NewValue))
+                                .Select(c => MaskChange(new PartyChangeDto(c.Path, c.OldValue, c.NewValue), http))
                                 .ToList()))
                     .Reverse()
                     .ToList();
@@ -217,12 +255,59 @@ internal static class PartyEndpoints
             .Validate<SavePartyRequest>()
             .RequireAuthorization(Policies.DealManager, Policies.PiiRead);
 
-        group.MapPost("/check-duplicate", async (CheckDuplicateRequest request, DuplicateCheck duplicates, CancellationToken ct) =>
+        // PER-5, ORG-7: the answer names only the serving unit; the party itself only when the caller already sees it.
+        group.MapPost("/check-duplicate", async (CheckDuplicateRequest request, DuplicateCheck duplicates, PartiesDbContext db, CancellationToken ct) =>
             {
-                var unit = await duplicates.FindServingUnitAsync(request.Unp, request.DocumentType, request.DocumentNumber, null, ct);
-                return new DuplicateCheckResult(unit is not null, unit);
+                var found = await duplicates.FindAsync(request.Unp, request.DocumentType, request.DocumentNumber, null, ct);
+                if (found is null)
+                {
+                    return new DuplicateCheckResult(false, null, null, null, null);
+                }
+
+                var visible = await db.Parties.AsNoTracking().Where(p => p.Id == found.Value.PartyId).SingleOrDefaultAsync(ct);
+                return new DuplicateCheckResult(true, found.Value.UnitName, visible?.Id, visible?.DisplayName, visible?.Roles);
             })
             .RequireAuthorization(Policies.Origination);
+    }
+
+    /// <summary>
+    /// ORG-9: the scalar sensitive fields of a party as diff paths. Lists (contacts, addresses, accounts) are records
+    /// with <see cref="SensitiveAttribute"/> fields of their own and are masked when serialized.
+    /// </summary>
+    private static readonly Dictionary<string, MaskMode> SensitivePaths = new(StringComparer.Ordinal)
+    {
+        ["Person.BirthDate"] = MaskMode.Full,
+        ["Person.DocumentNumber"] = MaskMode.Partial,
+        ["Compliance"] = MaskMode.Full,
+    };
+
+    private static PartyChangeDto MaskChange(PartyChangeDto change, HttpContext http)
+    {
+        if (!SensitivePaths.TryGetValue(change.Path, out var mode) || SensitiveDataMasking.CanReadSensitive(http))
+        {
+            return change;
+        }
+
+        static object? Hide(object? value, MaskMode mode) => value switch
+        {
+            null => null,
+            string text => Mask.Apply(text, mode),
+            _ => Mask.Hidden,
+        };
+        return change with { OldValue = Hide(change.OldValue, mode), NewValue = Hide(change.NewValue, mode) };
+    }
+
+    /// <summary>The «Договоры» column: contract accounts of the clients among <paramref name="parties"/>.</summary>
+    private static async Task<Dictionary<long, ClientAccountStat>> StatsAsync(IMessageBus bus, UnitScope scope, List<Party> parties, CancellationToken ct)
+    {
+        var clients = parties.Where(p => p.HasRole(PartyRoleKind.Client)).Select(p => p.Id).ToList();
+        if (clients.Count == 0)
+        {
+            return [];
+        }
+
+        var stats = await bus.InvokeAsync<ClientAccountStats>(new GetClientAccountStats(clients, OverdueOnly: false, scope.RequireViewer()), ct);
+        return stats.Clients.ToDictionary(c => c.ClientId);
     }
 
     private static void Apply(Party party, SavePartyRequest request)
