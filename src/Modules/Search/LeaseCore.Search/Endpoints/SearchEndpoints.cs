@@ -16,13 +16,13 @@ namespace LeaseCore.Search.Endpoints;
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
-/// <summary>A row of the contract register. <see cref="Overdue"/> is the account's (SRC-1); a partner never gets it (E7).</summary>
+/// <summary>A row of the contract register. <see cref="Overdue"/> is the account's (SRC-1); a partner never gets it (E7). <see cref="Compliance"/> is a status code, so a partial mask would still read it: it is hidden whole.</summary>
 public sealed record ContractHit(
     long Id,
     string Number,
     DateOnly SignedOn,
     string Status,
-    [property: Sensitive] string Compliance,
+    [property: Sensitive(MaskMode.Full)] string Compliance,
     long ProductId,
     string ProductName,
     long ClientId,
