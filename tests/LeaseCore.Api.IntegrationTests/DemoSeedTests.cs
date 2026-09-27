@@ -1,6 +1,7 @@
 using System.Net;
 using LeaseCore.DemoSeed;
 using LeaseCore.Infrastructure.Auditing;
+using LeaseCore.Products.Endpoints;
 using ContractPage = LeaseCore.Contracts.Endpoints.PagedResult<LeaseCore.Contracts.Endpoints.ContractListItem>;
 
 namespace LeaseCore.Api.IntegrationTests;
@@ -30,5 +31,28 @@ public sealed class DemoSeedTests(ApiFixture api)
         Assert.Contains("Гомельагро", Assert.Single(theirs.Items).ClientName, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await partner.GetAsync($"/api/contracts/{alfa.Id}", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Contains(history, e => e.Entity == "contracts.Contract" && e.UserName == "Менеджер Минск-1");
+    }
+
+    [Fact]
+    public async Task Demo_seed_adds_the_formula_products_with_versions_and_a_contract_each()
+    {
+        await new DemoSeeder(user => api.CreateClientAsync(user), api.Clock.Today, TextWriter.Null).RunAsync(TestContext.Current.CancellationToken);
+
+        using var admin = await api.CreateClientAsync("hq.admin");
+        using var minsk = await api.CreateClientAsync("minsk1.manager");
+        using var gomel = await api.CreateClientAsync("gomel1.manager");
+        var products = await admin.GetJson<List<ProductDto>>("/api/products");
+        var auto = products.Single(p => p.Code == DemoSeeder.AutoProductCode);
+        var versions = await admin.GetJson<List<ProductVersionDto>>($"/api/products/{auto.Id}/versions");
+        var cars = await minsk.GetJson<ContractPage>("/api/contracts?number=AUTO-");
+        var trucks = await minsk.GetJson<ContractPage>("/api/contracts?number=TRK-");
+        var equipment = await gomel.GetJson<ContractPage>("/api/contracts?number=EQ-");
+
+        Assert.All(DemoSeeder.ProductCodes, code => Assert.Contains(products, p => p.Code == code));
+        Assert.Equal(2, auto.ActiveVersion);
+        Assert.Equal(3, versions.Count);
+        Assert.Contains("Петрова", Assert.Single(cars.Items).ClientName, StringComparison.Ordinal);
+        Assert.Contains("Транзит Логистик", Assert.Single(trucks.Items).ClientName, StringComparison.Ordinal);
+        Assert.Contains("Медтехника Гомель", Assert.Single(equipment.Items).ClientName, StringComparison.Ordinal);
     }
 }
