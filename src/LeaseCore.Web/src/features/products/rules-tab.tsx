@@ -112,8 +112,9 @@ function RuleEditor({
     const condition = React.useRef<FormulaEditorHandle>(null);
     const constraint = React.useRef<FormulaEditorHandle>(null);
     return (
-        <fieldset disabled={readOnly} className="flex flex-col gap-4">
-            <div className="grid grid-cols-[1fr_200px] gap-4">
+        <div className="flex flex-col gap-4">
+            {/* Only the inputs are disabled on a published version: the formulas stay switchable between names and code. */}
+            <fieldset disabled={readOnly} className="grid grid-cols-[1fr_200px] gap-4">
                 <div className="flex flex-col gap-2">
                     <Label htmlFor="rule-name">Название</Label>
                     <Input id="rule-name" value={rule.name} onChange={(e) => onChange({ ...rule, name: e.target.value })} />
@@ -124,7 +125,7 @@ function RuleEditor({
                     <Input id="rule-code" className="font-mono" value={rule.code} onChange={(e) => onChange({ ...rule, code: e.target.value })} />
                     {error("code") && <p className="text-xs text-destructive">{error("code")!.join(" ")}</p>}
                 </div>
-            </div>
+            </fieldset>
             <FormulaEditor
                 ref={condition}
                 id="rule-condition"
@@ -155,11 +156,11 @@ function RuleEditor({
                 selected={selection}
                 onSelect={setSelection}
             />
-            <div className="flex flex-col gap-2">
+            <fieldset disabled={readOnly} className="flex flex-col gap-2">
                 <Label htmlFor="rule-message">Текст ошибки для менеджера</Label>
                 <Input id="rule-message" value={rule.message} onChange={(e) => onChange({ ...rule, message: e.target.value })} />
                 {error("message") && <p className="text-xs text-destructive">{error("message")!.join(" ")}</p>}
-            </div>
+            </fieldset>
             <div className="grid grid-cols-2 gap-4">
                 <VariableDetails catalog={catalog} selection={selection} />
                 <VariableList
@@ -178,7 +179,7 @@ function RuleEditor({
                     </Button>
                 </div>
             )}
-        </fieldset>
+        </div>
     );
 }
 

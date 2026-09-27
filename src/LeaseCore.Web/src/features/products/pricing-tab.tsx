@@ -168,61 +168,64 @@ function PriceEditor({
     const valueChanged = !!before && before.value !== pricing.value;
 
     return (
-        <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-4">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-                <div className="flex flex-col gap-0.5">
-                    <h2 className="text-[17px] font-semibold">{label}</h2>
-                    <span className="text-[13px] text-muted-foreground">{note}</span>
+        <div className="flex min-w-0 flex-col gap-4">
+            {/* Only the inputs are disabled on a published version: the formula stays switchable between names and code. */}
+            <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-4">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div className="flex flex-col gap-0.5">
+                        <h2 className="text-[17px] font-semibold">{label}</h2>
+                        <span className="text-[13px] text-muted-foreground">{note}</span>
+                    </div>
+                    <div role="radiogroup" aria-label={`${label}: способ задания`} className="flex gap-0.5 rounded-lg bg-zinc-100 p-1">
+                        {(Object.keys(pricingKindLabels) as PricingKind[]).map((kind) => (
+                            <button
+                                key={kind}
+                                type="button"
+                                role="radio"
+                                aria-checked={pricing.kind === kind}
+                                onClick={() =>
+                                    onChange({
+                                        ...pricing,
+                                        kind,
+                                        expression: kind === "Formula" ? (pricing.expression ?? "") : null,
+                                        indexCode: kind === "IndexMargin" ? (pricing.indexCode ?? "") : null,
+                                    })
+                                }
+                                className={cn("h-7 rounded-md px-3 text-[13px]", pricing.kind === kind ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}
+                            >
+                                {pricingKindLabels[kind]}
+                            </button>
+                        ))}
+                    </div>
                 </div>
-                <div role="radiogroup" aria-label={`${label}: способ задания`} className="flex gap-0.5 rounded-lg bg-zinc-100 p-1">
-                    {(Object.keys(pricingKindLabels) as PricingKind[]).map((kind) => (
-                        <button
-                            key={kind}
-                            type="button"
-                            role="radio"
-                            aria-checked={pricing.kind === kind}
-                            onClick={() =>
-                                onChange({
-                                    ...pricing,
-                                    kind,
-                                    expression: kind === "Formula" ? (pricing.expression ?? "") : null,
-                                    indexCode: kind === "IndexMargin" ? (pricing.indexCode ?? "") : null,
-                                })
-                            }
-                            className={cn("h-7 rounded-md px-3 text-[13px]", pricing.kind === kind ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}
-                        >
-                            {pricingKindLabels[kind]}
-                        </button>
-                    ))}
-                </div>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-                {pricing.kind === "IndexMargin" && (
-                    <>
-                        <IndexSelect label={label} value={pricing.indexCode ?? ""} onChange={(indexCode) => onChange({ ...pricing, indexCode })} />
-                        <span className="text-sm text-muted-foreground">+ маржа</span>
-                    </>
-                )}
-                {pricing.kind === "Formula" && (
-                    <Label htmlFor={`${priceKey}-value`} className="mr-1">
-                        {baseLabel}
-                    </Label>
-                )}
-                <NumberInput
-                    id={`${priceKey}-value`}
-                    aria-label={pricing.kind === "Formula" ? `${label}: базовое значение` : label}
-                    className={cn("w-[120px]", valueChanged && "border-amber-500 bg-amber-50")}
-                    value={pricing.value}
-                    onValueChange={(v) => onChange({ ...pricing, value: v ?? 0 })}
-                />
-                <span className="text-sm text-muted-foreground">{unit}</span>
-                {changed(before, pricing) && before && (
-                    <span className="text-xs text-amber-800">
-                        в версии {previous!.number}: {before.kind === pricing.kind ? formatNumber(before.value) : pricingKindLabels[before.kind].toLowerCase()}
-                    </span>
-                )}
-            </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    {pricing.kind === "IndexMargin" && (
+                        <>
+                            <IndexSelect label={label} value={pricing.indexCode ?? ""} onChange={(indexCode) => onChange({ ...pricing, indexCode })} />
+                            <span className="text-sm text-muted-foreground">+ маржа</span>
+                        </>
+                    )}
+                    {pricing.kind === "Formula" && (
+                        <Label htmlFor={`${priceKey}-value`} className="mr-1">
+                            {baseLabel}
+                        </Label>
+                    )}
+                    <NumberInput
+                        id={`${priceKey}-value`}
+                        aria-label={pricing.kind === "Formula" ? `${label}: базовое значение` : label}
+                        className={cn("w-[120px]", valueChanged && "border-amber-500 bg-amber-50")}
+                        value={pricing.value}
+                        onValueChange={(v) => onChange({ ...pricing, value: v ?? 0 })}
+                    />
+                    <span className="text-sm text-muted-foreground">{unit}</span>
+                    {changed(before, pricing) && before && (
+                        <span className="text-xs text-amber-800">
+                            в версии {previous!.number}: {before.kind === pricing.kind ? formatNumber(before.value) : pricingKindLabels[before.kind].toLowerCase()}
+                        </span>
+                    )}
+                </div>
+            </fieldset>
             {pricing.kind === "Formula" && (
                 <p className="-mt-2 text-xs text-muted-foreground">
                     В формуле это переменная «{baseLabel}»: меняя её, вы меняете {priceKey === "rate" ? "ставку" : priceKey === "advance" ? "аванс" : "комиссию"} без правки формулы.
@@ -253,7 +256,7 @@ function PriceEditor({
                     <PriceSample priceKey={priceKey} version={version} previous={previous} terms={terms} catalog={catalog} />
                 </>
             )}
-        </fieldset>
+        </div>
     );
 }
 
