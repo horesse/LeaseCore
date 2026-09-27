@@ -14,7 +14,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LeaseCore.Products.Endpoints;
 
-public sealed record ProductDto(long Id, string Code, string Name, int? ActiveVersion, long? ActiveVersionId, bool HasDraft);
+/// <param name="ActiveFrom">Start of the active version's period.</param>
+/// <param name="DraftVersion">Number of the draft, if the product has one.</param>
+/// <param name="Terms">Terms of the active version, else of the latest one, for the register (вне ТЗ): what the product finances, to whom, on what terms.</param>
+public sealed record ProductDto(
+    long Id,
+    string Code,
+    string Name,
+    int? ActiveVersion,
+    long? ActiveVersionId,
+    bool HasDraft,
+    DateOnly? ActiveFrom = null,
+    int? DraftVersion = null,
+    ProductTerms? Terms = null);
 
 public sealed record FormulaDto(string Path, string Code, string Name, string Expression, FormulaType ResultType, string Scope);
 
@@ -86,9 +98,11 @@ internal static class ProductEndpoints
                 var versions = await db.Versions.AsNoTracking().ToListAsync(ct);
                 return products.Select(p =>
                 {
-                    var active = versions.SingleOrDefault(v => v.ProductId == p.Id && v.IsActiveOn(today));
-                    var hasDraft = versions.Any(v => v.ProductId == p.Id && v.Status == ProductVersionStatus.Draft);
-                    return new ProductDto(p.Id, p.Code, p.Name, active?.Number, active?.Id, hasDraft);
+                    var own = versions.Where(v => v.ProductId == p.Id).ToList();
+                    var active = own.SingleOrDefault(v => v.IsActiveOn(today));
+                    var draft = own.SingleOrDefault(v => v.Status == ProductVersionStatus.Draft);
+                    var shown = active ?? own.MaxBy(v => v.Number);
+                    return new ProductDto(p.Id, p.Code, p.Name, active?.Number, active?.Id, draft is not null, active?.ValidFrom, draft?.Number, shown?.Terms);
                 });
             })
             .RequireAuthorization(Policies.Workspace);
@@ -205,6 +219,17 @@ internal static class ProductEndpoints
                 db.Versions.Add(draft);
                 await db.SaveChangesAsync(ct);
                 return TypedResults.Created($"/api/products/{id}/versions/{draft.Number}", await WithProblemsAsync(draft, loader, clock, ct));
+            })
+            .RequireAuthorization(Policies.ProductOwner);
+
+        // вне ТЗ: a draft nobody wants is deleted; published versions are closed by the next one or archived instead.
+        group.MapDelete("/{id:long}/draft", async (long id, ProductsDbContext db, CancellationToken ct) =>
+            {
+                var draft = await FindDraftAsync(db, id, ct);
+                draft.EnsureDeletable();
+                db.Versions.Remove(draft);
+                await db.SaveChangesAsync(ct);
+                return TypedResults.NoContent();
             })
             .RequireAuthorization(Policies.ProductOwner);
 

@@ -34,6 +34,21 @@ public sealed class ProductCheckTests
     }
 
     [Fact]
+    public void Variables_say_where_their_values_come_from()
+    {
+        var variables = ProductVariables.Describe([Machinery], [Region]);
+
+        var age = Assert.Single(variables, v => v.Name == "item.chr.age");
+        var region = Assert.Single(variables, v => v.Name == "app.chr.region");
+        Assert.Equal(VariableGroup.Item, age.Group);
+        Assert.StartsWith("Заявление › Предметы › «", age.Source, StringComparison.Ordinal);
+        Assert.Contains($"«{Machinery.Name}»", age.Source, StringComparison.Ordinal);
+        Assert.Equal(VariableGroup.Application, region.Group);
+        Assert.Equal("База ставки", Assert.Single(variables, v => v.Name == "product.baseRate").Label);
+        Assert.Equal(variables.Count, variables.Select(v => v.Name).Distinct().Count());
+    }
+
+    [Fact]
     public void Invalid_formulas_are_reported_by_path()
     {
         var terms = AgroTerms() with { Rate = new Pricing(PricingKind.Formula, 12, Expression: "[product.baseRate] + sqrt(4)") };
