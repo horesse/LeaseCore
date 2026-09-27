@@ -1,53 +1,145 @@
 import * as React from "react";
 import type { ProductVersion } from "@/api/types";
+import { Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { EMPTY, formatDate, formatMoment } from "@/lib/format";
+import { EMPTY, formatDate, formatMoment, today } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { useVersionDiff } from "./api";
 import { previousDay } from "./product-page";
 
-const statusBadge = {
-    Draft: <Badge variant="draft">черновик</Badge>,
-    Published: <Badge variant="success">опубликована</Badge>,
-    Archived: <Badge variant="secondary">в архиве</Badge>,
-} as const;
+/** What a version is today: the status a manager reads in the table. */
+function statusBadge(v: ProductVersion, activeVersionId: number | null) {
+    if (v.status === "Draft") return <Badge variant="draft">черновик</Badge>;
+    if (v.status === "Archived") return <Badge variant="secondary">в архиве</Badge>;
+    if (v.id === activeVersionId) return <Badge variant="success">действует</Badge>;
+    if (v.validFrom && v.validFrom > today()) return <Badge variant="warning">вступит в силу</Badge>;
+    return <Badge variant="outline">закрыта</Badge>;
+}
 
-/** PRD-3 version history: periods are shown inclusive, the last day in force is the day before «valid_to». */
-export function VersionsTab({ productId, versions, onOpen }: { productId: number; versions: ProductVersion[]; onOpen: (number: number) => void }) {
+/**
+ * PRD-3 version history (вне ТЗ: redesign): a timeline of periods, the table with what can be done with each version,
+ * and the field-by-field comparison. Periods are shown inclusive, the last day in force is the day before «valid_to».
+ */
+export function VersionsTab({
+    productId,
+    versions,
+    activeVersionId,
+    canEdit,
+    onOpen,
+    onDeleteDraft,
+    onNewDraft,
+}: {
+    productId: number;
+    versions: ProductVersion[];
+    activeVersionId: number | null;
+    canEdit: boolean;
+    onOpen: (number: number) => void;
+    onDeleteDraft: () => void;
+    onNewDraft: () => void;
+}) {
     const sorted = [...versions].sort((a, b) => b.number - a.number);
+    const hasDraft = sorted.some((v) => v.status === "Draft");
     return (
         <div className="flex flex-col gap-6">
-            <VersionsTable sorted={sorted} onOpen={onOpen} />
+            <Timeline versions={sorted} activeVersionId={activeVersionId} onOpen={onOpen} />
+            <VersionsTable sorted={sorted} activeVersionId={activeVersionId} canEdit={canEdit} onOpen={onOpen} onDeleteDraft={onDeleteDraft} />
+            {canEdit && !hasDraft && (
+                <div>
+                    <Button variant="outline" size="sm" onClick={onNewDraft}>
+                        <Plus className="size-3.5" />
+                        Новая версия
+                    </Button>
+                </div>
+            )}
             {sorted.length > 1 && <VersionDiff productId={productId} versions={sorted} />}
         </div>
     );
 }
 
-function VersionsTable({ sorted, onOpen }: { sorted: ProductVersion[]; onOpen: (number: number) => void }) {
+/** Published versions left to right as periods; the draft trails them as a dashed box. */
+function Timeline({ versions, activeVersionId, onOpen }: { versions: ProductVersion[]; activeVersionId: number | null; onOpen: (number: number) => void }) {
+    const ordered = [...versions].filter((v) => v.status !== "Archived").sort((a, b) => a.number - b.number);
+    if (ordered.length === 0) return null;
+    return (
+        <section aria-label="Периоды действия" className="flex flex-col gap-2">
+            <h2 className="text-[15px] font-semibold">Периоды действия</h2>
+            <div className="flex gap-1">
+                {ordered.map((v) => (
+                    <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => onOpen(v.number)}
+                        className={cn(
+                            "flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-md border px-3 py-2 text-left text-xs hover:brightness-95",
+                            v.status === "Draft"
+                                ? "border-dashed border-amber-400 bg-amber-50/60"
+                                : v.id === activeVersionId
+                                  ? "border-green-300 bg-green-50"
+                                  : "bg-zinc-50",
+                        )}
+                    >
+                        <span className="text-[13px] font-medium">Версия {v.number}</span>
+                        <span className="tabular truncate text-muted-foreground">
+                            {v.status === "Draft"
+                                ? "черновик, ещё не действует"
+                                : `${formatDate(v.validFrom)} — ${v.validTo ? formatDate(previousDay(v.validTo)) : "бессрочно"}`}
+                        </span>
+                    </button>
+                ))}
+            </div>
+        </section>
+    );
+}
+
+function VersionsTable({
+    sorted,
+    activeVersionId,
+    canEdit,
+    onOpen,
+    onDeleteDraft,
+}: {
+    sorted: ProductVersion[];
+    activeVersionId: number | null;
+    canEdit: boolean;
+    onOpen: (number: number) => void;
+    onDeleteDraft: () => void;
+}) {
     return (
         <Table data-testid="versions-table">
             <TableHeader>
                 <TableRow>
                     <TableHead className="w-24">Версия</TableHead>
                     <TableHead className="w-36">Статус</TableHead>
-                    <TableHead className="w-36">Действует с</TableHead>
-                    <TableHead className="w-36">Действует по</TableHead>
+                    <TableHead className="w-32">Действует с</TableHead>
+                    <TableHead className="w-32">Действует по</TableHead>
                     <TableHead>Опубликована</TableHead>
+                    <TableHead className="w-64 text-right">Действия</TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
                 {sorted.map((v) => (
-                    <TableRow key={v.id} className="cursor-pointer" onClick={() => onOpen(v.number)}>
-                        <TableCell className="font-medium">
-                            <button type="button" className="hover:underline" onClick={() => onOpen(v.number)}>
-                                Версия {v.number}
-                            </button>
-                        </TableCell>
-                        <TableCell>{statusBadge[v.status]}</TableCell>
+                    <TableRow key={v.id}>
+                        <TableCell className="font-medium">Версия {v.number}</TableCell>
+                        <TableCell>{statusBadge(v, activeVersionId)}</TableCell>
                         <TableCell className="tabular">{v.validFrom ? formatDate(v.validFrom) : EMPTY}</TableCell>
                         <TableCell className="tabular">{v.validTo ? formatDate(previousDay(v.validTo)) : v.validFrom ? "бессрочно" : EMPTY}</TableCell>
                         <TableCell className="tabular">{v.publishedAt ? formatMoment(v.publishedAt) : EMPTY}</TableCell>
+                        <TableCell className="text-right">
+                            <div className="flex justify-end gap-1.5">
+                                <Button variant="ghost" size="sm" aria-label={`Открыть версию ${v.number}`} onClick={() => onOpen(v.number)}>
+                                    Открыть
+                                </Button>
+                                {canEdit && v.status === "Draft" && (
+                                    <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={onDeleteDraft}>
+                                        <Trash2 className="size-3.5" />
+                                        Удалить черновик
+                                    </Button>
+                                )}
+                            </div>
+                        </TableCell>
                     </TableRow>
                 ))}
             </TableBody>
@@ -86,7 +178,8 @@ const labels: Record<string, string> = {
     "terms.contractNumberMask": "Маска номера договора",
 };
 
-function label(path: string): string {
+/** A diff path in words: «Ставка: формула», «Правило «Пробег»: условие». */
+export function pathLabel(path: string): string {
     if (labels[path]) return labels[path];
     const rule = /^rules\[(.+?)\]\.(\w+)$/.exec(path);
     if (rule) return `Правило «${rule[1]}»: ${{ name: "название", condition: "условие", constraint: "ограничение", message: "текст ошибки", code: "код" }[rule[2]] ?? rule[2]}`;
@@ -94,7 +187,8 @@ function label(path: string): string {
     return path;
 }
 
-function show(json: string | null): string {
+/** A JSON value from the diff as text. */
+export function showValue(json: string | null): string {
     if (json === null) return "—";
     try {
         const value: unknown = JSON.parse(json);
@@ -144,12 +238,12 @@ function VersionDiff({ productId, versions }: { productId: number; versions: Pro
                             <TableRow key={c.path}>
                                 <TableCell>
                                     <div className="flex flex-col">
-                                        <span>{label(c.path)}</span>
+                                        <span>{pathLabel(c.path)}</span>
                                         <span className="font-mono text-[11px] text-muted-foreground">{c.path}</span>
                                     </div>
                                 </TableCell>
-                                <TableCell className="break-all font-mono text-xs text-red-700">{show(c.before)}</TableCell>
-                                <TableCell className="break-all font-mono text-xs text-green-700">{show(c.after)}</TableCell>
+                                <TableCell className="break-all font-mono text-xs text-red-700">{showValue(c.before)}</TableCell>
+                                <TableCell className="break-all font-mono text-xs text-green-700">{showValue(c.after)}</TableCell>
                             </TableRow>
                         ))}
                         {diff.data?.length === 0 && (

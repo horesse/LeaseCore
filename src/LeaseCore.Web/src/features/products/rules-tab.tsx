@@ -2,19 +2,17 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { post } from "@/api/client";
-import type { EligibilityRule, LookupTable, SandboxResult, Variable } from "@/api/types";
+import type { EligibilityRule, SandboxResult, Variable, VariableCatalog } from "@/api/types";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { DateInput } from "@/components/common/date-input";
 import { EmptyState } from "@/components/common/empty-state";
 import { FormulaInputs } from "@/components/common/formula-trace";
-import { NumberInput } from "@/components/common/number-input";
 import { cn } from "@/lib/utils";
 import { useDebounced } from "@/lib/use-debounced";
 import { useVariables, variablesOf } from "./api";
+import { FormulaEditor, VariableDetails, VariableList, useEntryNames, type FormulaEditorHandle, type Selection } from "./formula-view";
+import { VariableInput } from "./variable-input";
 import type { EditorProps } from "./product-page";
 
 const newRule = (index: number): EligibilityRule => ({ code: `rule_${index}`, name: "", condition: "", constraint: "", message: "" });
@@ -75,9 +73,7 @@ export function RulesTab({ version, value, onChange, readOnly, problems }: Edito
                     index={selected}
                     readOnly={readOnly}
                     problems={problems}
-                    variables={variables.data?.variables ?? []}
-                    functions={variables.data?.functions ?? []}
-                    tables={variables.data?.tables ?? []}
+                    catalog={variables.data}
                     onChange={(r) => setRules(rules.map((x, i) => (i === selected ? r : x)))}
                     onRemove={() => {
                         setRules(rules.filter((_, i) => i !== selected));
@@ -98,9 +94,7 @@ function RuleEditor({
     index,
     readOnly,
     problems,
-    variables,
-    functions,
-    tables,
+    catalog,
     onChange,
     onRemove,
 }: {
@@ -108,13 +102,15 @@ function RuleEditor({
     index: number;
     readOnly: boolean;
     problems: Record<string, string[]>;
-    variables: Variable[];
-    functions: string[];
-    tables: LookupTable[];
+    catalog?: VariableCatalog;
     onChange: (rule: EligibilityRule) => void;
     onRemove: () => void;
 }) {
     const error = (field: string) => problems[`rules[${index}].${field}`];
+    const [selection, setSelection] = React.useState<Selection | null>(null);
+    const [target, setTarget] = React.useState<"condition" | "constraint">("constraint");
+    const condition = React.useRef<FormulaEditorHandle>(null);
+    const constraint = React.useRef<FormulaEditorHandle>(null);
     return (
         <fieldset disabled={readOnly} className="flex flex-col gap-4">
             <div className="grid grid-cols-[1fr_200px] gap-4">
@@ -129,47 +125,51 @@ function RuleEditor({
                     {error("code") && <p className="text-xs text-destructive">{error("code")!.join(" ")}</p>}
                 </div>
             </div>
-            <FormulaInput
+            <FormulaEditor
+                ref={condition}
                 id="rule-condition"
-                label="Если"
-                note="(условие, Boolean; пусто: всегда)"
+                label="Если (условие; пусто: правило действует всегда)"
                 value={rule.condition ?? ""}
-                onChange={(condition) => onChange({ ...rule, condition })}
-                variables={variables}
+                onChange={(value) => {
+                    setTarget("condition");
+                    onChange({ ...rule, condition: value });
+                }}
+                catalog={catalog}
+                readOnly={readOnly}
                 error={error("condition")}
+                selected={selection}
+                onSelect={setSelection}
             />
-            <FormulaInput
+            <FormulaEditor
+                ref={constraint}
                 id="rule-constraint"
-                label="То должно выполняться"
-                note="(ограничение, Boolean)"
+                label="То должно выполняться (ограничение)"
                 value={rule.constraint}
-                onChange={(constraint) => onChange({ ...rule, constraint })}
-                variables={variables}
+                onChange={(value) => {
+                    setTarget("constraint");
+                    onChange({ ...rule, constraint: value });
+                }}
+                catalog={catalog}
+                readOnly={readOnly}
                 error={error("constraint")}
+                selected={selection}
+                onSelect={setSelection}
             />
             <div className="flex flex-col gap-2">
                 <Label htmlFor="rule-message">Текст ошибки для менеджера</Label>
                 <Input id="rule-message" value={rule.message} onChange={(e) => onChange({ ...rule, message: e.target.value })} />
                 {error("message") && <p className="text-xs text-destructive">{error("message")!.join(" ")}</p>}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                Функции:
-                {functions.map((f) => (
-                    <span key={f} className="rounded border px-1.5 py-0.5 font-mono text-zinc-700">
-                        {f}
-                    </span>
-                ))}
+            <div className="grid grid-cols-2 gap-4">
+                <VariableDetails catalog={catalog} selection={selection} />
+                <VariableList
+                    className="max-h-72"
+                    catalog={catalog}
+                    selected={selection}
+                    onSelect={setSelection}
+                    onInsert={readOnly ? undefined : (text) => (target === "condition" ? condition : constraint).current?.insert(text)}
+                />
             </div>
-            {tables.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" aria-label="Таблицы НСИ">
-                    Таблицы НСИ:
-                    {tables.map((t) => (
-                        <span key={t.code} title={`${t.name}. Ключи: ${t.keys.join(", ") || "нет"}`} className="rounded border px-1.5 py-0.5 font-mono text-zinc-700">
-                            lookup('{t.code}', …)
-                        </span>
-                    ))}
-                </div>
-            )}
             {!readOnly && (
                 <div>
                     <Button variant="ghost" size="sm" className="text-destructive" onClick={onRemove}>
@@ -179,112 +179,6 @@ function RuleEditor({
                 </div>
             )}
         </fieldset>
-    );
-}
-
-/** A formula field that suggests variables after «[» (↑↓ choose, Enter insert, Esc close). */
-function FormulaInput({
-    id,
-    label,
-    note,
-    value,
-    onChange,
-    variables,
-    error,
-}: {
-    id: string;
-    label: string;
-    note: string;
-    value: string;
-    onChange: (value: string) => void;
-    variables: Variable[];
-    error?: string[];
-}) {
-    const ref = React.useRef<HTMLTextAreaElement>(null);
-    const [open, setOpen] = React.useState(false);
-    const [active, setActive] = React.useState(0);
-    const [caret, setCaret] = React.useState(0);
-
-    const before = value.slice(0, caret);
-    const start = before.lastIndexOf("[");
-    const token = start >= 0 && !before.slice(start).includes("]") ? before.slice(start + 1) : null;
-    const suggestions = token === null ? [] : variables.filter((v) => v.name.toLowerCase().includes(token.toLowerCase())).slice(0, 8);
-    const showList = open && token !== null && suggestions.length > 0;
-
-    const insert = (variable: Variable) => {
-        const after = value.slice(caret);
-        const rest = after.startsWith("]") ? after.slice(1) : after;
-        const next = `${value.slice(0, start)}[${variable.name}]${rest}`;
-        onChange(next);
-        setOpen(false);
-        const position = start + variable.name.length + 2;
-        requestAnimationFrame(() => {
-            ref.current?.focus();
-            ref.current?.setSelectionRange(position, position);
-            setCaret(position);
-        });
-    };
-
-    return (
-        <div className="relative flex flex-col gap-2">
-            <Label htmlFor={id}>
-                {label} <span className="font-normal text-muted-foreground">{note}</span>
-            </Label>
-            <Textarea
-                ref={ref}
-                id={id}
-                rows={2}
-                className="font-mono text-[13px]"
-                value={value}
-                aria-invalid={!!error}
-                onChange={(e) => {
-                    onChange(e.target.value);
-                    setCaret(e.target.selectionStart);
-                    setOpen(true);
-                    setActive(0);
-                }}
-                onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-                onBlur={() => setTimeout(() => setOpen(false), 150)}
-                onKeyDown={(e) => {
-                    if (!showList) return;
-                    if (e.key === "ArrowDown") {
-                        e.preventDefault();
-                        setActive((active + 1) % suggestions.length);
-                    } else if (e.key === "ArrowUp") {
-                        e.preventDefault();
-                        setActive((active - 1 + suggestions.length) % suggestions.length);
-                    } else if (e.key === "Enter" || e.key === "Tab") {
-                        e.preventDefault();
-                        insert(suggestions[active]);
-                    } else if (e.key === "Escape") {
-                        setOpen(false);
-                    }
-                }}
-            />
-            {showList && (
-                <div role="listbox" aria-label="Переменные" className="absolute top-full z-10 mt-1 w-[440px] rounded-lg border bg-popover p-1 shadow-md">
-                    {suggestions.map((v, i) => (
-                        <div
-                            key={v.name}
-                            role="option"
-                            aria-selected={i === active}
-                            onMouseDown={(e) => {
-                                e.preventDefault();
-                                insert(v);
-                            }}
-                            className={cn("flex h-8 cursor-pointer items-center justify-between rounded-md px-2 text-[13px]", i === active && "bg-zinc-100")}
-                        >
-                            <span className="font-mono">[{v.name}]</span>
-                            <span className="truncate pl-3 text-xs text-muted-foreground">
-                                {v.description} · {v.type}
-                            </span>
-                        </div>
-                    ))}
-                    <div className="border-t px-2 pt-1.5 pb-0.5 text-[11px] text-muted-foreground">↑↓ выбрать · Enter вставить · Esc закрыть</div>
-                </div>
-            )}
-            {error && <p className="text-xs text-destructive">{error.join(" ")}</p>}
-        </div>
     );
 }
 
@@ -301,6 +195,7 @@ function useFormula(versionId: number, expression: string | null | undefined, va
 function Sandbox({ versionId, rule, variables }: { versionId: number; rule?: EligibilityRule; variables: Variable[] }) {
     const used = [...new Set([...variablesOf(rule?.condition), ...variablesOf(rule?.constraint)])];
     const [values, setValues] = React.useState<Record<string, unknown>>({});
+    const entries = useEntryNames(used.map((u) => variables.find((v) => v.name === u)?.dictionaryCode));
     const input = useDebounced({ condition: rule?.condition ?? "", constraint: rule?.constraint ?? "", values: Object.fromEntries(used.map((u) => [u, values[u] ?? null])) });
     const condition = useFormula(versionId, input.condition, input.values);
     const constraint = useFormula(versionId, input.constraint, input.values);
@@ -348,24 +243,19 @@ function Sandbox({ versionId, rule, variables }: { versionId: number; rule?: Eli
             {used.map((name) => {
                 const variable = variables.find((v) => v.name === name);
                 const id = `sandbox-${name}`;
-                const label = `[${name}]${variable ? ` · ${variable.description}` : ""}`;
                 return (
                     <div key={name} className="flex flex-col gap-1.5">
-                        <Label htmlFor={id} className="font-mono text-xs font-normal">
-                            {label}
+                        <Label htmlFor={id} className="flex flex-col items-start gap-0.5 text-xs font-normal">
+                            <span className="font-medium text-zinc-800">{variable?.label ?? name}</span>
+                            <span className="font-mono text-[11px] text-muted-foreground">[{name}]</span>
                         </Label>
-                        {variable?.type === "Boolean" ? (
-                            <label className="flex items-center gap-2 text-sm">
-                                <Checkbox id={id} checked={values[name] === true} onCheckedChange={(v) => setValues({ ...values, [name]: v === true })} />
-                                да
-                            </label>
-                        ) : variable?.type === "Date" ? (
-                            <DateInput id={id} value={(values[name] as string) ?? null} onValueChange={(v) => setValues({ ...values, [name]: v })} />
-                        ) : variable?.type === "String" ? (
-                            <Input id={id} value={(values[name] as string) ?? ""} onChange={(e) => setValues({ ...values, [name]: e.target.value || null })} />
-                        ) : (
-                            <NumberInput id={id} value={(values[name] as number) ?? null} onValueChange={(v) => setValues({ ...values, [name]: v })} />
-                        )}
+                        <VariableInput
+                            id={id}
+                            variable={variable}
+                            value={values[name]}
+                            onChange={(v) => setValues({ ...values, [name]: v })}
+                            entries={variable?.dictionaryCode ? entries[variable.dictionaryCode] : undefined}
+                        />
                         {!variable && variables.length > 0 && <span className="text-xs text-destructive">Такой переменной нет в каталоге этой версии</span>}
                     </div>
                 );

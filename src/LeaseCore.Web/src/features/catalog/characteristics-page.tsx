@@ -18,6 +18,7 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
 import { NumberInput } from "@/components/common/number-input";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
+import { PropertyTabs } from "./property-tabs";
 import { Pagination, paginate } from "@/components/common/pagination";
 import { SearchInput } from "@/components/common/search-input";
 import { Roles, useSession } from "@/lib/session";
@@ -54,7 +55,8 @@ export function CharacteristicsPage() {
 
     return (
         <>
-            <Breadcrumbs items={[{ label: "Каталог" }, { label: "Характеристики" }]} />
+            <Breadcrumbs items={[{ label: "Каталог" }, { label: "Имущество", to: "/catalog/asset-types" }, { label: "Библиотека характеристик" }]} />
+            <PropertyTabs />
             <PageTitle title="Характеристики">{canEdit && <Button onClick={() => setEditing("new")}>Новая характеристика</Button>}</PageTitle>
             <div className="flex flex-col gap-3 px-6 pb-6">
                 <div className="flex items-center gap-2">

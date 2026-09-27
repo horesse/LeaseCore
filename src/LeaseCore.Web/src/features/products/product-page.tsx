@@ -1,11 +1,12 @@
 import * as React from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { CheckCircle2, CircleAlert } from "lucide-react";
+import { CheckCircle2, CircleAlert, Copy, MoreHorizontal, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import type { ProductVersion } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DateInput } from "@/components/common/date-input";
@@ -17,13 +18,15 @@ import { Breadcrumbs } from "@/components/common/page";
 import { formatDate, today } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { useProductMutations, useProductVersion, useProductVersions, useProducts, type SaveDraft } from "./api";
-import { ParamsTab } from "./params-tab";
+import { useProductMutations, useProductVersion, useProductVersions, useProducts, useVersionDiff, type SaveDraft } from "./api";
+import { AssetsTab } from "./assets-tab";
 import { FormTab } from "./form-tab";
+import { PassportTab } from "./passport-tab";
+import { PricingTab } from "./pricing-tab";
 import { RulesTab } from "./rules-tab";
-import { VersionsTab } from "./versions-tab";
+import { pathLabel, VersionsTab } from "./versions-tab";
 
-export type ProductTab = "params" | "form" | "rules" | "versions";
+export type ProductTab = "passport" | "assets" | "pricing" | "rules" | "form" | "versions";
 
 interface ProductSearch {
     tab?: ProductTab;
@@ -41,7 +44,10 @@ export interface EditorProps {
     problems: Record<string, string[]>;
 }
 
-/** PRD-1 … PRD-4: a product version on its own page (mockups «E2: параметры», «форма», «правила», «публикация»). */
+/**
+ * PRD-1 … PRD-4: a product version on its own page (вне ТЗ: redesign «Продукт · новый дизайн»). The passport says
+ * what the version is in words; the tabs edit what the product finances, its price and terms, rules and form.
+ */
 export function ProductPage({ productId }: { productId: number }) {
     const search = useSearch({ from: "/catalog/products/$productId" }) as ProductSearch;
     const navigate = useNavigate();
@@ -53,17 +59,19 @@ export function ProductPage({ productId }: { productId: number }) {
 
     const list = versions.data ?? [];
     const draft = list.find((v) => v.status === "Draft");
+    const active = list.find((v) => v.id === product?.activeVersionId);
     const latest = [...list].sort((a, b) => b.number - a.number)[0];
-    const number = search.v ?? draft?.number ?? latest?.number;
+    const number = search.v ?? draft?.number ?? active?.number ?? latest?.number;
     const version = useProductVersion(productId, number);
     const previous = list
         .filter((v) => v.status !== "Draft" && number !== undefined && v.number < number)
         .sort((a, b) => b.number - a.number)[0];
 
-    const { newDraft, save, publish } = useProductMutations(productId);
+    const { newDraft, save, publish, deleteDraft } = useProductMutations(productId);
     const [value, setValue] = React.useState<SaveDraft | null>(null);
     const [publishing, setPublishing] = React.useState(false);
     const [copying, setCopying] = React.useState(false);
+    const [deleting, setDeleting] = React.useState(false);
 
     React.useEffect(() => {
         if (version.data) setValue({ terms: version.data.terms, form: version.data.form, rules: version.data.rules });
@@ -74,8 +82,9 @@ export function ProductPage({ productId }: { productId: number }) {
     const dirty = !!version.data && !!value && JSON.stringify(value) !== JSON.stringify({ terms: version.data.terms, form: version.data.form, rules: version.data.rules });
     const problems = version.data?.problems ?? {};
     const problemCount = Object.values(problems).flat().length;
-    const tab = search.tab ?? "params";
+    const tab = search.tab ?? "passport";
     const setSearch = (patch: Partial<ProductSearch>) => void navigate({ to: ".", search: ((s: ProductSearch) => ({ ...s, ...patch })) as never, replace: true });
+    const openTab = (t: ProductTab) => setSearch({ tab: t === "passport" ? undefined : t });
 
     const saveDraft = async () => {
         if (!value) return;
@@ -84,6 +93,14 @@ export function ProductPage({ productId }: { productId: number }) {
         if (count === 0) toast.success("Черновик сохранён");
         else toast.warning(`Черновик сохранён. До публикации исправьте ошибки: ${count}`);
     };
+
+    const createDraft = () =>
+        newDraft.mutate(undefined, {
+            onSuccess: (v) => {
+                toast.success(v.number > 1 ? `Создан черновик версии ${v.number} из версии ${v.number - 1}` : `Создан черновик версии ${v.number}`);
+                setSearch({ v: v.number });
+            },
+        });
 
     if (products.isLoading || versions.isLoading) {
         return <Skeleton className="m-6 h-10 w-80" />;
@@ -99,69 +116,81 @@ export function ProductPage({ productId }: { productId: number }) {
     }
 
     const tabs: { id: ProductTab; label: string; count?: number }[] = [
-        { id: "params", label: "Параметры" },
-        { id: "form", label: "Форма заявления" },
+        { id: "passport", label: "Паспорт" },
+        { id: "assets", label: "Имущество", count: value?.terms.assetTypeIds.length },
+        { id: "pricing", label: "Цена и условия" },
         { id: "rules", label: "Правила допустимости", count: value?.rules.length },
-        { id: "versions", label: "Версии" },
+        { id: "form", label: "Форма заявления" },
+        { id: "versions", label: "Версии", count: list.length },
     ];
 
     return (
         <div className="flex min-h-full flex-col">
             <Breadcrumbs items={[{ label: "Каталог" }, { label: "Продукты", to: "/catalog/products" }, { label: product.name }]} />
             <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-4">
-                <div className="flex flex-col gap-2">
+                <div className="flex min-w-0 flex-col gap-2.5">
                     <div className="flex items-center gap-2.5">
                         <h1 className="text-[22px] font-semibold tracking-tight">{product.name}</h1>
                         <Badge variant="code">{product.code}</Badge>
                     </div>
-                    <div className="flex flex-wrap gap-1.5" aria-label="Версии продукта">
-                        {[...list]
-                            .sort((a, b) => a.number - b.number)
-                            .map((v) => (
-                                <button
-                                    key={v.id}
-                                    type="button"
-                                    onClick={() => setSearch({ v: v.number })}
-                                    aria-pressed={v.number === number}
-                                    className={cn(
-                                        "flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs",
-                                        v.number === number ? "border-zinc-900 bg-zinc-100 font-medium" : "text-zinc-600 hover:bg-zinc-50",
-                                    )}
-                                >
-                                    <span
-                                        className={cn("size-1.5 rounded-full", v.status === "Draft" ? "bg-amber-500" : v.status === "Published" ? "bg-green-600" : "bg-zinc-400")}
-                                        aria-hidden
-                                    />
-                                    {versionLabel(v)}
-                                </button>
-                            ))}
-                    </div>
+                    {list.length > 0 && (
+                        <div role="radiogroup" aria-label="Версия продукта" className="flex w-fit flex-wrap gap-1 rounded-lg bg-zinc-100 p-1">
+                            {[...list]
+                                .sort((a, b) => a.number - b.number)
+                                .map((v) => (
+                                    <button
+                                        key={v.id}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={v.number === number}
+                                        aria-label={versionLabel(v)}
+                                        onClick={() => setSearch({ v: v.number })}
+                                        className={cn(
+                                            "flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px]",
+                                            v.number === number ? "bg-background shadow-sm" : "text-zinc-600 hover:text-foreground",
+                                        )}
+                                    >
+                                        <span className={cn("size-1.5 rounded-full", statusDot(v, product.activeVersionId))} aria-hidden />
+                                        <span className="font-medium">Версия {v.number}</span>
+                                        <span className="text-muted-foreground">{versionNote(v, product.activeVersionId)}</span>
+                                    </button>
+                                ))}
+                        </div>
+                    )}
                 </div>
                 {canEdit && (
-                    <div className="flex gap-2">
-                        <Button variant="outline" onClick={() => setCopying(true)}>
-                            Копировать
-                        </Button>
+                    <div className="flex shrink-0 gap-2">
                         {isDraft ? (
                             <Button onClick={() => setPublishing(true)}>Опубликовать версию {number}</Button>
                         ) : (
                             !draft && (
-                                <Button
-                                    variant="outline"
-                                    pending={newDraft.isPending}
-                                    onClick={() =>
-                                        newDraft.mutate(undefined, {
-                                            onSuccess: (v) => {
-                                                toast.success(`Создан черновик версии ${v.number} из версии ${v.number - 1}`);
-                                                setSearch({ v: v.number });
-                                            },
-                                        })
-                                    }
-                                >
+                                <Button variant="outline" pending={newDraft.isPending} onClick={createDraft}>
                                     Новая версия
                                 </Button>
                             )
                         )}
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="outline" size="icon" className="size-9" aria-label="Ещё действия с продуктом">
+                                    <MoreHorizontal />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuItem onSelect={() => setCopying(true)}>
+                                    <Copy />
+                                    Копировать в новый продукт
+                                </DropdownMenuItem>
+                                {draft && (
+                                    <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem className="text-destructive" onSelect={() => setDeleting(true)}>
+                                            <Trash2 className="text-destructive!" />
+                                            Удалить черновик версии {draft.number}
+                                        </DropdownMenuItem>
+                                    </>
+                                )}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     </div>
                 )}
             </div>
@@ -173,7 +202,7 @@ export function ProductPage({ productId }: { productId: number }) {
                         type="button"
                         role="tab"
                         aria-selected={tab === t.id}
-                        onClick={() => setSearch({ tab: t.id === "params" ? undefined : t.id })}
+                        onClick={() => openTab(t.id)}
                         className={cn(
                             "-mb-px flex items-center gap-1.5 border-b-2 border-transparent px-2.5 pb-2.5 text-sm text-muted-foreground hover:text-foreground",
                             tab === t.id && "border-foreground font-medium text-foreground",
@@ -187,27 +216,50 @@ export function ProductPage({ productId }: { productId: number }) {
 
             <div className="flex grow flex-col gap-4 px-6 py-5">
                 <ErrorBanner error={newDraft.error ?? save.error} />
-                {isDraft && problemCount > 0 && !dirty && <ProblemsBanner problems={problems} />}
-                {!isDraft && version.data && (
-                    <p className="text-[13px] text-muted-foreground">
-                        Версия {version.data.number} опубликована и не меняется.{canEdit && !draft && " Для правок создайте новую версию."}
-                        {draft && ` Правки идут в черновике версии ${draft.number}.`}
-                    </p>
-                )}
-                {version.isLoading || !value || !version.data ? (
+                {list.length === 0 ? (
+                    <EmptyState title="У продукта нет версий">{canEdit && <span>Создайте новую версию: она откроется черновиком.</span>}</EmptyState>
+                ) : version.isLoading || !value || !version.data ? (
                     <Skeleton className="h-60" />
                 ) : tab === "versions" ? (
-                    <VersionsTab productId={productId} versions={list} onOpen={(n) => setSearch({ v: n, tab: undefined })} />
+                    <VersionsTab
+                        productId={productId}
+                        versions={list}
+                        activeVersionId={product.activeVersionId}
+                        canEdit={canEdit}
+                        onOpen={(n) => setSearch({ v: n, tab: undefined })}
+                        onDeleteDraft={() => setDeleting(true)}
+                        onNewDraft={createDraft}
+                    />
                 ) : (
-                    (() => {
-                        const props: EditorProps = { version: version.data, previous, value, onChange: setValue, readOnly, problems };
-                        return tab === "form" ? <FormTab {...props} /> : tab === "rules" ? <RulesTab {...props} /> : <ParamsTab {...props} />;
-                    })()
+                    <>
+                        {isDraft && problemCount > 0 && !dirty && <ProblemsBanner problems={problems} />}
+                        {!isDraft && (
+                            <p className="text-[13px] text-muted-foreground">
+                                Версия {version.data.number} опубликована и не меняется.{canEdit && !draft && " Для правок создайте новую версию."}
+                                {draft && ` Правки идут в черновике версии ${draft.number}.`}
+                            </p>
+                        )}
+                        {(() => {
+                            const props: EditorProps = { version: version.data, previous, value, onChange: setValue, readOnly, problems };
+                            switch (tab) {
+                                case "assets":
+                                    return <AssetsTab {...props} />;
+                                case "pricing":
+                                    return <PricingTab {...props} />;
+                                case "rules":
+                                    return <RulesTab {...props} />;
+                                case "form":
+                                    return <FormTab {...props} />;
+                                default:
+                                    return <PassportTab {...props} productCode={product.code} activeVersionId={product.activeVersionId} dirty={dirty} onOpen={openTab} />;
+                            }
+                        })()}
+                    </>
                 )}
             </div>
 
             {!readOnly && dirty && (
-                <div className="sticky bottom-0 flex items-center gap-2 border-t bg-background px-6 py-3.5">
+                <div className="sticky bottom-0 z-10 flex items-center gap-2 border-t bg-background px-6 py-3.5">
                     <span className="size-2 rounded-full bg-amber-500" aria-hidden />
                     <span className="text-[13px] text-muted-foreground">
                         Есть несохранённые изменения{previous ? ` · сравнение с версией ${previous.number}` : ""}
@@ -226,6 +278,25 @@ export function ProductPage({ productId }: { productId: number }) {
             )}
 
             <CopyDialog productId={productId} productName={product.name} number={number} open={copying} onOpenChange={setCopying} />
+
+            {draft && (
+                <DeleteDraftDialog
+                    open={deleting}
+                    onOpenChange={setDeleting}
+                    productId={productId}
+                    draft={draft}
+                    fallback={active ?? [...list].filter((v) => v.status !== "Draft").sort((a, b) => b.number - a.number)[0]}
+                    pending={deleteDraft.isPending}
+                    onDelete={async () => {
+                        await deleteDraft.mutateAsync();
+                        const rest = list.filter((v) => v.id !== draft.id);
+                        const next = active ?? [...rest].sort((a, b) => b.number - a.number)[0];
+                        toast.success(next ? `Черновик версии ${draft.number} удалён. Открыта версия ${next.number}` : `Черновик версии ${draft.number} удалён`);
+                        setDeleting(false);
+                        setSearch({ v: next?.number, tab: search.tab === "versions" ? "versions" : undefined });
+                    }}
+                />
+            )}
 
             {isDraft && version.data && value && (
                 <PublishDialog
@@ -248,6 +319,78 @@ export function ProductPage({ productId }: { productId: number }) {
                 />
             )}
         </div>
+    );
+}
+
+/** Colour of a version's status dot: draft amber, in force green, the rest grey. */
+function statusDot(v: ProductVersion, activeVersionId: number | null): string {
+    if (v.status === "Draft") return "bg-amber-500";
+    if (v.id === activeVersionId) return "bg-green-600";
+    if (v.status === "Published" && !v.validTo) return "bg-sky-600";
+    return "bg-zinc-400";
+}
+
+/** What a version is today, in two or three words. */
+export function versionNote(v: ProductVersion, activeVersionId: number | null): string {
+    if (v.status === "Draft") return "черновик";
+    if (v.status === "Archived") return "в архиве";
+    if (v.id === activeVersionId) return `действует с ${formatDate(v.validFrom)}`;
+    if (v.validFrom && v.validFrom > today()) return `с ${formatDate(v.validFrom)}`;
+    return v.validTo ? `закрыта ${formatDate(previousDay(v.validTo))}` : `с ${formatDate(v.validFrom)}`;
+}
+
+/** Deleting a draft asks once, says what is lost and what stays (вне ТЗ). */
+function DeleteDraftDialog({
+    open,
+    onOpenChange,
+    productId,
+    draft,
+    fallback,
+    pending,
+    onDelete,
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    productId: number;
+    draft: ProductVersion;
+    fallback?: ProductVersion;
+    pending: boolean;
+    onDelete: () => Promise<void>;
+}) {
+    const diff = useVersionDiff(productId, fallback?.number, open ? draft.number : undefined);
+    const [error, setError] = React.useState<unknown>(null);
+    React.useEffect(() => {
+        if (open) setError(null);
+    }, [open]);
+    const changes = diff.data?.length;
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent role="alertdialog">
+                <DialogHeader>
+                    <DialogTitle>Удалить черновик версии {draft.number}?</DialogTitle>
+                    <DialogDescription>
+                        {fallback
+                            ? changes === undefined
+                                ? `Пропадут правки черновика относительно версии ${fallback.number}.`
+                                : changes === 0
+                                  ? `Черновик не отличается от версии ${fallback.number}.`
+                                  : `Пропадут изменения черновика относительно версии ${fallback.number}: ${changes}.`
+                            : "Пропадут параметры, форма и правила черновика."}{" "}
+                        Опубликованные версии, заявления и договоры не затрагиваются.
+                    </DialogDescription>
+                </DialogHeader>
+                <ErrorBanner error={error} />
+                <p className="text-[13px] text-muted-foreground">Отменить удаление нельзя. Понадобится черновик — создайте новую версию из действующей.</p>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Отмена
+                    </Button>
+                    <Button variant="destructive" pending={pending} onClick={() => void onDelete().catch(setError)}>
+                        Удалить черновик
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     );
 }
 
@@ -275,7 +418,7 @@ function ProblemsBanner({ problems }: { problems: Record<string, string[]> }) {
             <ul className="list-disc pl-6">
                 {entries.map(([path, messages]) => (
                     <li key={path}>
-                        <span className="font-mono text-xs text-orange-700">{path}</span> {messages.join(" ")}
+                        <span className="font-medium">{pathLabel(path)}:</span> {messages.join(" ")}
                     </li>
                 ))}
             </ul>

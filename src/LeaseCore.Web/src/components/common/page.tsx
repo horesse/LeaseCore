@@ -42,9 +42,15 @@ export function PageTitle({ title, children, className }: { title: React.ReactNo
 }
 
 /** Horizontal tabs as links (each tab has its own address). */
-export function TabLinks({ items }: { items: { label: React.ReactNode; to: string; params?: Record<string, string>; exact?: boolean }[] }) {
+export function TabLinks({
+    items,
+    label = "Разделы",
+}: {
+    items: { label: React.ReactNode; to: string; params?: Record<string, string>; exact?: boolean }[];
+    label?: string;
+}) {
     return (
-        <nav className="flex gap-1 border-b px-6" aria-label="Разделы">
+        <nav className="flex gap-1 border-b px-6" aria-label={label}>
             {items.map((item) => (
                 <Link
                     key={item.to}

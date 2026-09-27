@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { get, post, put } from "@/api/client";
+import { del, get, post, put } from "@/api/client";
 import type {
     ApplicationForm,
+    ApplicationTermsInput,
     EligibilityRule,
     FormSchema,
     FormulaType,
     Product,
     ProductTerms,
+    ProductTermsEvaluation,
     ProductVersion,
     SandboxResult,
     VariableCatalog,
@@ -71,6 +73,7 @@ export function useProductMutations(productId?: number) {
             mutationFn: (body: { validFrom: string; validTo: string | null }) => post<ProductVersion>(`/api/products/${productId}/draft/publish`, body),
             onSuccess: invalidate,
         }),
+        deleteDraft: useMutation({ mutationFn: () => del<void>(`/api/products/${productId}/draft`), onSuccess: invalidate }),
         archive: useMutation({ mutationFn: (number: number) => post<ProductVersion>(`/api/products/${productId}/versions/${number}/archive`), onSuccess: invalidate }),
     };
 }
@@ -91,9 +94,20 @@ export function useSandbox(versionId: number | undefined) {
     });
 }
 
+/** FRM-6: the terms a version gives a sample application («Проверка на примере»). */
+export function useEvaluation(versionId: number | undefined, terms: ApplicationTermsInput | null) {
+    return useQuery({
+        queryKey: ["product-versions", versionId, "evaluate", terms],
+        queryFn: () => post<ProductTermsEvaluation>(`/api/product-versions/${versionId}/evaluate`, terms),
+        enabled: versionId !== undefined && terms !== null,
+        staleTime: 60_000,
+        placeholderData: (previous) => previous,
+    });
+}
+
 export const clientTypeLabels = { Individual: "Физлицо", Entrepreneur: "ИП", Organization: "Юрлицо" } as const;
 export const scheduleTypeLabels = { Annuity: "Аннуитетный", Differentiated: "Дифференцированный", Seasonal: "Сезонный" } as const;
-export const pricingKindLabels = { Fixed: "Фикс", IndexMargin: "Индекс + маржа", Formula: "Формула" } as const;
+export const pricingKindLabels = { Fixed: "Фиксированная", IndexMargin: "Индекс + маржа", Formula: "Формула" } as const;
 export const allocationLabels = { PenaltiesOverdueCurrent: "Пени → просроченные → текущие", ByPurpose: "По назначению платежа" } as const;
 export const sectionLabels = {
     Client: "Клиент",

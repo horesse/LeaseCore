@@ -64,6 +64,7 @@ public sealed class E1NewAssetTypeScenario(ApiFixture api, Browser browser)
         await owner.Locator("#product-name").FillAsync($"Проверка вида {suffix}");
         await owner.Locator("#product-code").FillAsync($"check_{suffix}");
         await owner.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Создать", Exact = true }).ClickAsync();
+        await owner.GetByRole(AriaRole.Tab, new() { Name = "Имущество" }).ClickAsync();
         var assetTypes = owner.GetByLabel("Добавить вид имущества");
         await Expect(assetTypes.Locator("option", new() { HasText = $"Спецтехника {suffix}" })).ToHaveCountAsync(1);
     }

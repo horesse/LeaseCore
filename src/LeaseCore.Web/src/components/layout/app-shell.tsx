@@ -1,4 +1,4 @@
-import { Link, Navigate, Outlet } from "@tanstack/react-router";
+import { Link, Navigate, Outlet, useRouterState } from "@tanstack/react-router";
 import { useAuth } from "react-oidc-context";
 import { ChevronsUpDown, LogOut } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -15,6 +15,8 @@ interface NavItem {
     role?: string;
     /** ORG-8, ORG-10: the few sections a partner works in. */
     partner?: boolean;
+    /** Other pages the item stays highlighted on: one item for a section with tabs. */
+    also?: string[];
 }
 
 // Work sections (contracts, payments) appear with their days; what a role cannot use is not shown.
@@ -31,9 +33,8 @@ const navigation: { title: string; items: NavItem[] }[] = [
     {
         title: "Каталог",
         items: [
-            { label: "Виды имущества", to: "/catalog/asset-types" },
-            { label: "Характеристики", to: "/catalog/characteristics" },
             { label: "Продукты", to: "/catalog/products" },
+            { label: "Имущество", to: "/catalog/asset-types", also: ["/catalog/characteristics"] },
             { label: "Шаблоны документов", to: "/catalog/templates", role: Roles.ProductOwner },
         ],
     },
@@ -117,6 +118,7 @@ function UserMenu() {
 
 export function AppShell() {
     const { isStaff, isPartner, has, isLoading, error } = useSession();
+    const pathname = useRouterState({ select: (s) => s.location.pathname });
     const sections = navigation
         .map((group) => ({ ...group, items: group.items.filter((i) => (isStaff || (isPartner && i.partner)) && (!i.role || has(i.role))) }))
         .filter((group) => group.items.length > 0);
@@ -136,7 +138,8 @@ export function AppShell() {
                                 <Link
                                     key={item.to}
                                     to={item.to}
-                                    className="block rounded-md px-2 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 data-[status=active]:bg-zinc-200 data-[status=active]:font-medium data-[status=active]:text-foreground"
+                                    data-also={item.also?.some((p) => pathname.startsWith(p)) ? "active" : undefined}
+                                    className="block rounded-md px-2 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 data-[status=active]:bg-zinc-200 data-[status=active]:font-medium data-[status=active]:text-foreground data-[also=active]:bg-zinc-200 data-[also=active]:font-medium data-[also=active]:text-foreground"
                                 >
                                     {item.label}
                                 </Link>
