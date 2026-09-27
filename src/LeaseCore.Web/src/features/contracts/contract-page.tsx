@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { AlertCircle, Download, Lock, Paperclip } from "lucide-react";
+import { AlertCircle, Download, FileText, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, download } from "@/api/client";
 import type { Contract, ContractChange, ContractStatus, EvaluatedFormula, ItemSnapshot, PartyCard, RevisionKind } from "@/api/types";
@@ -26,12 +26,14 @@ import { AuditTable } from "@/features/audit/audit-table";
 import { useContractAudit } from "@/features/audit/api";
 import { ContractStatusBadge } from "./contracts-page";
 import { contractStatusLabels, useContract, useContractAction, useContractChanges, type ContractAction } from "./api";
+import { OverviewTab } from "./contract-overview";
 import { RevisionTimeline } from "./revision-timeline";
 import { agreementKinds, useContractAsOf, useDraftMutations } from "./revisions-api";
 
-export type ContractTab = "terms" | "schedule" | "payments" | "revisions" | "documents" | "history";
+export type ContractTab = "overview" | "terms" | "schedule" | "payments" | "revisions" | "documents" | "history";
 
 const tabs: { key: ContractTab; label: string }[] = [
+    { key: "overview", label: "Обзор" },
     { key: "terms", label: "Условия" },
     { key: "schedule", label: "График" },
     { key: "payments", label: "Платежи" },
@@ -69,14 +71,17 @@ function ContractView({ contract }: { contract: Contract }) {
     const navigate = useNavigate();
     const { isStaff, isPartner } = useSession();
     const visibleTabs = tabs.filter((t) => t.key !== "payments" || (isStaff && !isPartner));
-    const tab = visibleTabs.some((t) => t.key === search.tab) ? search.tab! : "terms";
+    const tab = visibleTabs.some((t) => t.key === search.tab) ? search.tab! : "overview";
     const { snapshot } = contract;
 
     return (
         <div className="flex min-h-full flex-col">
             <Breadcrumbs items={[{ label: "Договоры", to: "/contracts" }, { label: contract.number }]} />
-            <div className="flex items-start justify-between gap-4 px-8 pt-5">
-                <div className="flex flex-col gap-1.5">
+            <div className="flex items-start gap-4 px-8 pt-5">
+                <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-[10px] bg-indigo-50 text-indigo-800">
+                    <FileText className="size-[22px]" strokeWidth={1.8} />
+                </span>
+                <div className="flex grow flex-col gap-1.5">
                     <div className="flex items-center gap-2.5">
                         <h1 className="text-[22px] font-semibold tracking-tight">
                             Договор <span className="font-mono text-xl" data-testid="contract-number">{contract.number}</span>
@@ -84,11 +89,23 @@ function ContractView({ contract }: { contract: Contract }) {
                         <ContractStatusBadge status={contract.status} />
                         <ComplianceBadge status={contract.compliance} />
                     </div>
-                    <div className="text-[13px] text-muted-foreground">
-                        {contract.clientName} · {contract.productName}, версия {contract.productVersionNumber} · {contract.currency} · подписан {formatDate(contract.signedOn)} · из заявления{" "}
-                        <Link to="/applications/$applicationId" params={{ applicationId: String(contract.applicationId) }} className="font-mono underline">
-                            {contract.applicationNumber}
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+                        <Link to="/parties/$partyId" params={{ partyId: String(contract.clientId) }} className="font-medium text-foreground hover:underline">
+                            {contract.clientName}
                         </Link>
+                        <span>
+                            {contract.productName}, версия {contract.productVersionNumber}
+                        </span>
+                        <span>
+                            {contract.currency} · {contract.termMonths} мес.
+                        </span>
+                        <span>подписан {formatDate(contract.signedOn)}</span>
+                        <span>
+                            из заявления{" "}
+                            <Link to="/applications/$applicationId" params={{ applicationId: String(contract.applicationId) }} className="font-mono text-foreground underline">
+                                {contract.applicationNumber}
+                            </Link>
+                        </span>
                     </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
@@ -102,7 +119,7 @@ function ContractView({ contract }: { contract: Contract }) {
                         key={t.key}
                         type="button"
                         aria-current={t.key === tab ? "page" : undefined}
-                        onClick={() => void navigate({ to: ".", search: { tab: t.key === "terms" ? undefined : t.key } as never, replace: true })}
+                        onClick={() => void navigate({ to: ".", search: { tab: t.key === "overview" ? undefined : t.key } as never, replace: true })}
                         className={cn(
                             "-mb-px h-9 border-b-2 px-3 text-sm",
                             t.key === tab ? "border-foreground font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
@@ -113,6 +130,7 @@ function ContractView({ contract }: { contract: Contract }) {
                 ))}
             </nav>
             <div className="px-8 py-5">
+                {tab === "overview" && <OverviewTab contract={contract} withAccount={isStaff && !isPartner} today={today()} />}
                 {tab === "terms" && <TermsTab contract={contract} />}
                 {tab === "schedule" && (
                     <section aria-label="График платежей" className="flex flex-col gap-4">
@@ -142,7 +160,7 @@ function TermsTab({ contract }: { contract: Contract }) {
     const columns = [...new Map(snapshot.items.flatMap((i) => i.characteristics).map((c) => [c.code, c.name])).entries()];
 
     return (
-        <div className="flex max-w-[1100px] flex-col gap-4">
+        <div className="flex flex-col gap-4">
             <div className="flex items-center gap-3 rounded-lg border bg-zinc-50 px-4 py-3 text-[13px] text-zinc-700">
                 <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="grow" data-testid="snapshot-note">
@@ -157,122 +175,158 @@ function TermsTab({ contract }: { contract: Contract }) {
             {showChanges && <ErrorBanner error={changes.error} />}
             {showChanges && changes.data?.length === 0 && <p className="text-[13px] text-muted-foreground">С подписания в источниках ничего не изменилось.</p>}
 
-            <Section title="Стороны">
-                <Facts>
-                    <PartyFact label="Лизингополучатель" card={snapshot.client} change={change("client")} />
-                    {snapshot.suppliers.map((s) => (
-                        <PartyFact key={s.party.id} label="Поставщик" card={s} change={change(`party:${s.party.id}`)} />
-                    ))}
-                    {snapshot.participants.map((p) => (
-                        <PartyFact key={`${p.role}-${p.card.party.id}`} label={p.roleName} card={p.card} change={change(`party:${p.card.party.id}`)} />
-                    ))}
-                </Facts>
-            </Section>
-
-            <Section title="Предметы лизинга">
-                <Table aria-label="Предметы лизинга">
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Предмет</TableHead>
-                            {columns.map(([code, name]) => (
-                                <TableHead key={code}>{name}</TableHead>
-                            ))}
-                            <TableHead className="text-right">Стоимость, {snapshot.terms.currency}</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {snapshot.items.map((item) => (
-                            <TableRow key={item.index}>
-                                <TableCell className="align-top">
-                                    {item.assetTypeName} {snapshot.items.length > 1 ? item.index + 1 : ""}
-                                </TableCell>
-                                {columns.map(([code]) => (
-                                    <TableCell key={code} className="align-top">
-                                        <CharacteristicCell item={item} code={code} change={change} />
-                                    </TableCell>
-                                ))}
-                                <TableCell className="tabular text-right align-top">{formatMoney(item.cost)}</TableCell>
-                            </TableRow>
+            <div className="grid grid-cols-2 items-start gap-4">
+                <Section n={1} title="Стороны">
+                    <Facts>
+                        <PartyFact label="Лизингополучатель" card={snapshot.client} change={change("client")} />
+                        {snapshot.suppliers.map((s) => (
+                            <PartyFact key={s.party.id} label="Поставщик" card={s} change={change(`party:${s.party.id}`)} />
                         ))}
-                    </TableBody>
-                </Table>
-            </Section>
-
-            <Section title="Условия продукта">
-                <Facts>
-                    <Fact label="Продукт">
-                        {snapshot.product.name}, версия {snapshot.product.versionNumber}
-                        <Now change={change("product")} prefix="Сейчас действует" />
-                    </Fact>
-                    <Fact label="Валюта и срок">
-                        {snapshot.terms.currency} · {snapshot.terms.termMonths} мес. · {scheduleTypeLabels[snapshot.terms.scheduleType].toLowerCase()} · день платежа {snapshot.terms.paymentDay}
-                    </Fact>
-                    <Fact label="Аванс">
-                        {formatNumber(snapshot.terms.advancePercent)} % · финансирование {formatMoney(snapshot.financed)} {snapshot.terms.currency}
-                    </Fact>
-                    <Fact label="Ставка, % годовых">
-                        <Formulas items={snapshot.items} pick={(i) => i.rate} />
-                    </Fact>
-                    <Fact label="Мин. аванс, % · формула и результат на дату подписания">
-                        <Formulas items={snapshot.items} pick={(i) => i.minAdvance} />
-                    </Fact>
-                    <Fact label="Комиссия">
-                        <Formulas items={snapshot.items} pick={(i) => i.commission} />
-                    </Fact>
-                    <Fact label="НДС и выкуп">
-                        НДС {formatNumber(snapshot.terms.vatPercent)} % · выкупная стоимость {formatNumber(snapshot.terms.buyoutPercent)} %
-                    </Fact>
-                    <Fact label="Разнесение платежей">
-                        {allocationLabels[snapshot.terms.allocationStrategy]} · курс НБ РБ {snapshot.terms.exchangeRateMarkupPercent >= 0 ? "+" : ""}
-                        {formatNumber(snapshot.terms.exchangeRateMarkupPercent)} % · пеня {formatNumber(snapshot.terms.penaltyRatePerDay)} % в день
-                    </Fact>
-                    {snapshot.terms.agentFee != null && (
-                        <Fact label="Вознаграждение агента">
-                            {formatNumber(snapshot.terms.agentFeePercent ?? 0)} % · {formatMoney(snapshot.terms.agentFee)} {snapshot.terms.currency}
-                        </Fact>
-                    )}
-                </Facts>
-            </Section>
-
-            {snapshot.files.length > 0 && (
-                <Section title="Документы заявления">
-                    <ul className="flex flex-col gap-1 text-[13px]">
-                        {snapshot.files.map((f) => (
-                            <li key={f.fileId} className="flex items-center gap-2">
-                                <Paperclip className="size-3.5 text-muted-foreground" aria-hidden />
-                                <button
-                                    type="button"
-                                    className="hover:underline"
-                                    aria-label={`Скачать ${f.name}`}
-                                    onClick={() =>
-                                        void download(`/api/applications/${contract.applicationId}/files/${f.fileId}`, f.name).catch((e: unknown) =>
-                                            toast.error(e instanceof ApiError ? e.summary : "Не удалось скачать файл"),
-                                        )
-                                    }
-                                >
-                                    {f.name}
-                                </button>
-                                <Download className="size-3.5 text-muted-foreground" aria-hidden />
-                            </li>
+                        {snapshot.participants.map((p) => (
+                            <PartyFact key={`${p.role}-${p.card.party.id}`} label={p.roleName} card={p.card} change={change(`party:${p.card.party.id}`)} />
                         ))}
-                    </ul>
+                    </Facts>
                 </Section>
-            )}
+
+                <Section n={2} title="Деньги">
+                    <Facts>
+                        <Fact label="Валюта и срок">
+                            {snapshot.terms.currency} · {snapshot.terms.termMonths} мес.
+                        </Fact>
+                        <Fact label="Аванс">
+                            {formatNumber(snapshot.terms.advancePercent)} % · финансирование {formatMoney(snapshot.financed)} {snapshot.terms.currency}
+                        </Fact>
+                        <Fact label="Ставка, % годовых">
+                            <Formulas items={snapshot.items} pick={(i) => i.rate} />
+                        </Fact>
+                        <Fact label="Мин. аванс, % на дату подписания">
+                            <Formulas items={snapshot.items} pick={(i) => i.minAdvance} />
+                        </Fact>
+                        <Fact label="Комиссия">
+                            <Formulas items={snapshot.items} pick={(i) => i.commission} />
+                        </Fact>
+                        {snapshot.terms.agentFee != null && (
+                            <Fact label="Вознаграждение агента">
+                                {formatNumber(snapshot.terms.agentFeePercent ?? 0)} % · {formatMoney(snapshot.terms.agentFee)} {snapshot.terms.currency}
+                            </Fact>
+                        )}
+                    </Facts>
+                </Section>
+
+                <Section n={3} title="График и выкуп">
+                    <Facts>
+                        <Fact label="Тип графика">
+                            {scheduleTypeLabels[snapshot.terms.scheduleType]} · день платежа {snapshot.terms.paymentDay}
+                        </Fact>
+                        <Fact label="Начало графика">{formatDate(snapshot.terms.scheduleStart)}</Fact>
+                        <Fact label="НДС">{formatNumber(snapshot.terms.vatPercent)} %</Fact>
+                        <Fact label="Выкупная стоимость">{formatNumber(snapshot.terms.buyoutPercent)} %</Fact>
+                    </Facts>
+                </Section>
+
+                <Section n={4} title="Разнесение и продукт">
+                    <Facts>
+                        <Fact label="Очерёдность">{allocationLabels[snapshot.terms.allocationStrategy]}</Fact>
+                        <Fact label="Курс">
+                            НБ РБ {snapshot.terms.exchangeRateMarkupPercent >= 0 ? "+" : ""}
+                            {formatNumber(snapshot.terms.exchangeRateMarkupPercent)} %
+                        </Fact>
+                        <Fact label="Пеня">{formatNumber(snapshot.terms.penaltyRatePerDay)} % в день</Fact>
+                        <Fact label="Продукт">
+                            {snapshot.product.name}, версия {snapshot.product.versionNumber}
+                            <Now change={change("product")} prefix="Сейчас действует" />
+                        </Fact>
+                    </Facts>
+                </Section>
+
+                <Section n={5} title="Предметы лизинга" className="col-span-2">
+                    <Table aria-label="Предметы лизинга">
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Предмет</TableHead>
+                                {columns.map(([code, name]) => (
+                                    <TableHead key={code}>{name}</TableHead>
+                                ))}
+                                <TableHead className="text-right">Стоимость, {snapshot.terms.currency}</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {snapshot.items.map((item) => (
+                                <TableRow key={item.index}>
+                                    <TableCell className="align-top">
+                                        {item.assetTypeName} {snapshot.items.length > 1 ? item.index + 1 : ""}
+                                    </TableCell>
+                                    {columns.map(([code]) => (
+                                        <TableCell key={code} className="align-top">
+                                            <CharacteristicCell item={item} code={code} change={change} />
+                                        </TableCell>
+                                    ))}
+                                    <TableCell className="tabular text-right align-top">{formatMoney(item.cost)}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </Section>
+
+                {snapshot.files.length > 0 && (
+                    <Section n={6} title="Документы заявления" note="как были при подписании" className="col-span-2">
+                        <ul className="grid grid-cols-3 gap-2.5 text-[13px]">
+                            {snapshot.files.map((f) => {
+                                const kind = f.name.split(".").pop()?.toUpperCase() ?? "";
+                                return (
+                                    <li key={f.fileId}>
+                                        <button
+                                            type="button"
+                                            className="flex w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left hover:bg-zinc-50"
+                                            aria-label={`Скачать ${f.name}`}
+                                            onClick={() =>
+                                                void download(`/api/applications/${contract.applicationId}/files/${f.fileId}`, f.name).catch((e: unknown) =>
+                                                    toast.error(e instanceof ApiError ? e.summary : "Не удалось скачать файл"),
+                                                )
+                                            }
+                                        >
+                                            <span
+                                                aria-hidden
+                                                className={cn(
+                                                    "flex size-8 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold",
+                                                    kind === "PDF" ? "bg-red-100 text-red-800" : kind === "XLSX" ? "bg-green-100 text-green-800" : kind === "DOCX" ? "bg-blue-100 text-blue-800" : "bg-zinc-100 text-zinc-700",
+                                                )}
+                                            >
+                                                {kind}
+                                            </span>
+                                            <span className="min-w-0 grow truncate font-medium">{f.name}</span>
+                                            <Download className="size-4 shrink-0 text-zinc-500" aria-hidden />
+                                        </button>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </Section>
+                )}
+            </div>
         </div>
     );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ n, title, note, className, children }: { n?: number; title: string; note?: string; className?: string; children: React.ReactNode }) {
     return (
-        <section aria-label={title} className="flex flex-col gap-3 rounded-xl border p-5">
-            <h2 className="text-[15px] font-semibold">{title}</h2>
+        <section aria-label={title} className={cn("flex min-w-0 flex-col gap-3 rounded-xl border p-5", className)}>
+            <div className="flex items-center gap-2.5">
+                {n !== undefined && (
+                    <span aria-hidden className="flex size-7 items-center justify-center rounded-[7px] bg-zinc-100 text-[13px] font-semibold text-zinc-700">
+                        {n}
+                    </span>
+                )}
+                <h2 className="text-[15px] font-semibold">{title}</h2>
+                {note && <span className="text-[13px] text-muted-foreground">{note}</span>}
+            </div>
             {children}
         </section>
     );
 }
 
 function Facts({ children }: { children: React.ReactNode }) {
-    return <dl className="grid grid-cols-[260px_1fr] gap-x-6 gap-y-3 text-sm">{children}</dl>;
+    return <dl className="grid grid-cols-[170px_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[13px]">{children}</dl>;
 }
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
