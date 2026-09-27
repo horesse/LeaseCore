@@ -81,6 +81,12 @@ public sealed partial class E2ProductVersionsScenario(ApiFixture api, Browser br
         // Версия 1 с сегодняшнего дня.
         await PublishAsync(page, 1, today);
 
+        // На опубликованной версии формула только для чтения, но переключается между названиями и кодом.
+        await page.GetByRole(AriaRole.Radio, new() { Name = "Названия", Exact = true }).First.ClickAsync();
+        await Expect(page.Locator("#rule-condition")).ToHaveCountAsync(0);
+        await page.GetByRole(AriaRole.Radio, new() { Name = "Код", Exact = true }).First.ClickAsync();
+        await Expect(page.Locator("#rule-condition")).ToHaveValueAsync($"[item.chr.{age}] > 5");
+
         // Версия 2 со ставкой 12,5% через 30 дней.
         await page.GetByRole(AriaRole.Button, new() { Name = "Новая версия" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Опубликовать версию 2" })).ToBeVisibleAsync();
