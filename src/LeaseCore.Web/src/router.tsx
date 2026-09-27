@@ -26,9 +26,9 @@ import { ContractPage, type ContractTab } from "@/features/contracts/contract-pa
 import { DraftPage } from "@/features/contracts/draft-page";
 import { PaymentsPage } from "@/features/billing/payments-page";
 import type { PaymentSort, PaymentState, PaymentsSearch } from "@/features/billing/api";
-import type { ApplicationStatus, ComplianceStatus, ContractStatus, PartyRoleKind } from "@/api/types";
+import type { ComplianceStatus, ContractStatus, PartyRoleKind } from "@/api/types";
 import type { PartiesFilter, PartySort } from "@/features/parties/api";
-import type { ApplicationSort, ApplicationsFilter } from "@/features/applications/api";
+import { applicationStages, type ApplicationSort, type ApplicationStage, type ApplicationsFilter } from "@/features/applications/api";
 
 const text = (value: unknown) => (typeof value === "string" && value.length > 0 ? value : undefined);
 const page = (value: unknown) => (Number(value) > 1 ? Math.floor(Number(value)) : undefined);
@@ -198,8 +198,6 @@ const partyRoute = createRoute({
     },
 });
 
-const applicationStatuses: ApplicationStatus[] = ["Draft", "UnderReview", "Approved", "Rejected", "Contracted", "Withdrawn"];
-
 const applicationSorts: ApplicationSort[] = ["number", "date", "client", "product", "cost", "status"];
 
 const applicationsRoute = createRoute({
@@ -209,7 +207,7 @@ const applicationsRoute = createRoute({
         number: text(s.number),
         client: text(s.client),
         product: id(s.product),
-        status: applicationStatuses.includes(s.status as ApplicationStatus) ? (s.status as ApplicationStatus) : undefined,
+        stage: applicationStages.includes(s.stage as ApplicationStage) ? (s.stage as ApplicationStage) : undefined,
         sort: applicationSorts.includes(s.sort as ApplicationSort) ? (s.sort as ApplicationSort) : undefined,
         asc: s.asc === true || s.asc === "true" ? true : undefined,
         page: page(s.page),
@@ -272,7 +270,7 @@ const contractsRoute = createRoute({
     component: ContractsPage,
 });
 
-const contractTabs: ContractTab[] = ["schedule", "payments", "revisions", "documents", "history"];
+const contractTabs: ContractTab[] = ["terms", "schedule", "payments", "revisions", "documents", "history"];
 
 const contractRoute = createRoute({
     getParentRoute: () => rootRoute,

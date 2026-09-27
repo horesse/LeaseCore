@@ -99,12 +99,13 @@ public sealed class E7VisibilityScenario(ApiFixture api, Browser browser)
 
         // The agent: its application and contract; the client's document masked; no payments tab, even by URL.
         await agent.GotoAsync("/applications");
+        await agent.GetByRole(AriaRole.Tab, new() { Name = "Договор заключён" }).ClickAsync();
         await Expect(agent.GetByRole(AriaRole.Row).Filter(new() { HasText = lastName })).ToContainTextAsync("Договор заключён");
         await ExpectRegisterAsync(agent, setup.ProductId, sees: [agentContract], doesNotSee: [gomelContract]);
         await agent.GotoAsync($"/contracts/{agentContract.Id}?tab=payments");
         await Expect(agent.GetByTestId("contract-number")).ToHaveTextAsync(agentContract.Number);
         var tabs = agent.GetByRole(AriaRole.Navigation, new() { Name = "Разделы договора" });
-        await Expect(tabs.GetByRole(AriaRole.Button, new() { Name = "Условия" })).ToHaveAttributeAsync("aria-current", "page");
+        await Expect(tabs.GetByRole(AriaRole.Button, new() { Name = "Обзор" })).ToHaveAttributeAsync("aria-current", "page");
         await Expect(tabs.GetByRole(AriaRole.Button, new() { Name = "Платежи" })).ToHaveCountAsync(0);
         await agent.GotoAsync($"/parties/{clientId}");
         var masked = $"{document[..2]} *****{document[^2..]}";

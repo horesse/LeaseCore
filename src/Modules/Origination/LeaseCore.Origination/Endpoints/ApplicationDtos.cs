@@ -8,6 +8,9 @@ namespace LeaseCore.Origination.Endpoints;
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
+/// <summary>The register's stage cards (вне ТЗ): visible applications in one status.</summary>
+public sealed record ApplicationStageCount(ApplicationStatus Status, int Count);
+
 public sealed record ApplicationListItem(
     long Id,
     string Number,

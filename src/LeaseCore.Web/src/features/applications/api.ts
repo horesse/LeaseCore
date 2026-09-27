@@ -21,11 +21,19 @@ export const fileLimits = { maxFileMb: 20, maxFiles: 20, maxTotalMb: 100, accept
 
 export type ApplicationSort = "number" | "date" | "client" | "product" | "cost" | "status";
 
+/**
+ * The register's stage cards (вне ТЗ). No stage means the applications without a contract yet
+ * (draft, under review, approved); "closed" is rejected and withdrawn together.
+ */
+export type ApplicationStage = "all" | "closed" | "Draft" | "UnderReview" | "Approved" | "Contracted";
+
+export const applicationStages: ApplicationStage[] = ["all", "closed", "Draft", "UnderReview", "Approved", "Contracted"];
+
 export interface ApplicationsFilter {
     number?: string;
     client?: string;
     product?: number;
-    status?: ApplicationStatus;
+    stage?: ApplicationStage;
     /** SRC-1: newest first when not given. */
     sort?: ApplicationSort;
     asc?: boolean;
@@ -37,7 +45,9 @@ function applicationParams(filter: ApplicationsFilter) {
     if (filter.number) params.set("number", filter.number);
     if (filter.client) params.set("client", filter.client);
     if (filter.product) params.set("productId", String(filter.product));
-    if (filter.status) params.set("status", filter.status);
+    if (filter.stage === undefined) params.set("stage", "open");
+    else if (filter.stage === "closed") params.set("stage", "closed");
+    else if (filter.stage !== "all") params.set("status", filter.stage);
     if (filter.sort) params.set("sort", filter.sort);
     if (filter.asc) params.set("desc", "false");
     return params;
@@ -51,6 +61,19 @@ export function useApplications(filter: ApplicationsFilter) {
     return useQuery({
         queryKey: ["applications", "list", params.toString()],
         queryFn: () => get<Paged<ApplicationListItem>>(`/api/applications?${params}`),
+        placeholderData: keepPreviousData,
+    });
+}
+
+/** How many visible applications each status holds under the register's other filters. */
+export function useApplicationStages(filter: ApplicationsFilter) {
+    const params = new URLSearchParams();
+    if (filter.number) params.set("number", filter.number);
+    if (filter.client) params.set("client", filter.client);
+    if (filter.product) params.set("productId", String(filter.product));
+    return useQuery({
+        queryKey: ["applications", "stages", params.toString()],
+        queryFn: () => get<{ status: ApplicationStatus; count: number }[]>(`/api/applications/stages?${params}`),
         placeholderData: keepPreviousData,
     });
 }

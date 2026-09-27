@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Download, Paperclip, X } from "lucide-react";
+import { AlertCircle, ArrowRight, Check, CircleCheck, Download, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, download } from "@/api/client";
 import type { Application, ApplicationDocument, ApplicationFile, FormSchema, FormSchemaSection, ItemTerms, ParticipantRole, PartyKind, SchedulePreview } from "@/api/types";
@@ -250,14 +250,33 @@ function ApplicationEditor({ application }: { application: Application }) {
                 <Stepper application={application} />
             </div>
 
+            <NextStep
+                application={application}
+                openErrors={check.data?.errors ?? null}
+                describe={(path) => (schema.data ? describePath(path, schema.data, value).label : path)}
+                onFirst={(path) => schema.data && focusTarget(describePath(path, schema.data, value).target)}
+                complianceApproved={compliance.data?.status === "Approved"}
+                contract={contract.data?.items[0]}
+            />
+
             <div className="flex grow gap-7 px-8 py-5">
-                <nav aria-label="Разделы заявления" className="sticky top-4 flex w-[170px] shrink-0 flex-col gap-0.5 self-start text-[13px]">
+                <nav aria-label="Разделы заявления" className="sticky top-4 flex w-[190px] shrink-0 flex-col gap-0.5 self-start text-[13px]">
                     {sections.map((s) => {
-                        const count = errors ? countErrors(errors, s.key) : 0;
+                        const known = errors ?? check.data?.errors;
+                        const count = known ? countErrors(known, s.key) : 0;
                         return (
-                            <a key={s.key} href={`#section-${s.key}`} className="flex justify-between rounded-md px-2.5 py-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-foreground">
-                                {s.title}
-                                {count > 0 && <span className="text-red-700">{count}</span>}
+                            <a key={s.key} href={`#section-${s.key}`} className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-foreground">
+                                <span
+                                    aria-hidden
+                                    className={cn(
+                                        "flex size-[18px] shrink-0 items-center justify-center rounded-full text-[11px] font-semibold",
+                                        !known ? "border border-zinc-200" : count > 0 ? "bg-red-100 text-red-700" : "bg-green-100 text-green-800",
+                                    )}
+                                >
+                                    {known && (count > 0 ? "!" : <Check className="size-3" strokeWidth={3} />)}
+                                </span>
+                                <span className="grow">{s.title}</span>
+                                {count > 0 && <span className="text-xs text-red-700">{count}</span>}
                             </a>
                         );
                     })}
@@ -315,6 +334,7 @@ function ApplicationEditor({ application }: { application: Application }) {
 
                 <aside className="flex w-[280px] shrink-0 flex-col gap-3 self-start">
                     <Estimate
+                        preview={preview?.data ?? null}
                         value={value}
                         terms={check.data?.terms ?? null}
                         agentFeePercent={check.data?.agentFeePercent ?? 0}
@@ -429,30 +449,37 @@ function Stepper({ application }: { application: Application }) {
         );
     }
     const current = steps.findIndex((s) => s.status === application.status);
+    const reached = (status: Application["status"]) => [...application.history].reverse().find((h) => h.status === status)?.at;
     return (
-        <ol aria-label="Статус заявления" className="flex items-center gap-2 text-xs text-muted-foreground">
-            {steps.map((s, i) => (
-                <React.Fragment key={s.status}>
-                    {i > 0 && <li aria-hidden className="h-px w-5 bg-zinc-300" />}
-                    <li className={cn("flex items-center gap-1.5", i <= current && "font-medium text-foreground")} aria-current={i === current ? "step" : undefined}>
-                        <span
-                            className={cn(
-                                "flex size-5 items-center justify-center rounded-full border border-zinc-300 text-[11px]",
-                                i <= current && "border-zinc-900 bg-zinc-900 text-zinc-50",
-                            )}
-                        >
-                            {i + 1}
-                        </span>
-                        {s.label}
-                    </li>
-                </React.Fragment>
-            ))}
+        <ol aria-label="Статус заявления" className="flex items-start text-xs text-muted-foreground">
+            {steps.map((s, i) => {
+                const at = i <= current ? reached(s.status) : undefined;
+                return (
+                    <React.Fragment key={s.status}>
+                        {i > 0 && <li aria-hidden className={cn("mt-3 h-px w-6", i <= current ? "bg-zinc-900" : "bg-zinc-300")} />}
+                        <li className={cn("flex w-[92px] flex-col items-center gap-1 text-center", i === current && "font-medium text-foreground")} aria-current={i === current ? "step" : undefined}>
+                            <span
+                                className={cn(
+                                    "flex size-[26px] items-center justify-center rounded-full border-[1.5px] border-zinc-200 bg-background text-xs font-semibold text-zinc-400",
+                                    i < current && "border-zinc-900 text-zinc-900",
+                                    i === current && "border-zinc-900 bg-zinc-900 text-zinc-50",
+                                )}
+                            >
+                                {i < current ? <Check className="size-3.5" strokeWidth={3} /> : i + 1}
+                            </span>
+                            {s.label}
+                            <span className="tabular text-[11px] font-normal text-zinc-400">{at ? formatDate(at.slice(0, 10)) : "\u00a0"}</span>
+                        </li>
+                    </React.Fragment>
+                );
+            })}
         </ol>
     );
 }
 
 /** The summary beside the form: sums from the entered values, the rate from the product (FRM-6). Nothing is saved. */
 function Estimate({
+    preview,
     value,
     terms,
     agentFeePercent,
@@ -460,6 +487,7 @@ function Estimate({
     calculating,
     onShowSchedule,
 }: {
+    preview: SchedulePreview | null;
     value: FormValue;
     terms: ItemTerms[] | null;
     agentFeePercent: number;
@@ -482,19 +510,46 @@ function Estimate({
             <span className="tabular text-right">{text}</span>
         </div>
     );
+    const payments = (preview?.schedule.lines ?? []).filter((l) => l.kind !== "Advance");
+    const monthly = payments.length ? Math.round((payments.reduce((sum, l) => sum + l.total, 0) / payments.length) * 100) / 100 : null;
+    const peak = Math.max(...payments.map((l) => l.total), 0);
     return (
         <section aria-label="Предварительный расчёт" className="flex flex-col gap-2.5 rounded-lg border p-4 text-[13px]">
-            <h2 className="text-sm font-semibold">Предварительный расчёт{currency ? `, ${currency}` : ""}</h2>
-            {row("Стоимость", cost > 0 ? formatMoney(cost) : EMPTY)}
-            {row("Аванс", advance === null || cost === 0 ? EMPTY : formatMoney(advance))}
-            {row("Финансирование", advance === null || cost === 0 ? EMPTY : formatMoney(cost - advance))}
-            {row("Ставка по продукту", rates.length === 0 ? EMPTY : rates.map((r) => `${formatNumber(r)} %`).join(", "))}
-            {minAdvance > 0 && row("Минимальный аванс", `${formatNumber(minAdvance)} %`)}
-            {agentFeePercent > 0 &&
-                hasAgent &&
-                advance !== null &&
-                cost > 0 &&
-                row(`Агенту, ${formatNumber(agentFeePercent)} %`, formatMoney(Math.round((cost - advance) * agentFeePercent) / 100))}
+            <div className="flex items-baseline justify-between">
+                <h2 className="text-sm font-semibold">Сделка в цифрах</h2>
+                <span className="text-xs text-muted-foreground">{currency}</span>
+            </div>
+            <div className="flex flex-col gap-0.5">
+                <span className="text-xs text-muted-foreground">{monthly !== null ? "Платёж в месяц, в среднем" : "Финансирование"}</span>
+                <span className="tabular text-[26px] leading-tight font-semibold tracking-tight" data-testid="estimate-headline">
+                    {monthly !== null ? `≈ ${formatMoney(monthly)}` : advance === null || cost === 0 ? EMPTY : formatMoney(cost - advance)}
+                </span>
+            </div>
+            {payments.length > 0 && (
+                <div role="img" aria-label="Платежи по месяцам" className="flex h-12 items-end gap-px">
+                    {payments.slice(0, 36).map((l) => (
+                        <span
+                            key={l.number}
+                            className={cn("grow rounded-t-[2px]", l.total > monthly! * 1.15 ? "bg-indigo-500" : "bg-indigo-200")}
+                            style={{ height: `${Math.max(8, (l.total / peak) * 100)}%` }}
+                            title={`${formatDate(l.date)}: ${formatMoney(l.total)}`}
+                        />
+                    ))}
+                </div>
+            )}
+            <div className="mt-1 flex flex-col gap-2 border-t pt-3">
+                {row("Стоимость", cost > 0 ? formatMoney(cost) : EMPTY)}
+                {row("Аванс", advance === null || cost === 0 ? EMPTY : formatMoney(advance))}
+                {row("Финансирование", advance === null || cost === 0 ? EMPTY : formatMoney(cost - advance))}
+                {row("Ставка по продукту", rates.length === 0 ? EMPTY : rates.map((r) => `${formatNumber(r)} %`).join(", "))}
+                {minAdvance > 0 && row("Минимальный аванс", `${formatNumber(minAdvance)} %`)}
+                {agentFeePercent > 0 &&
+                    hasAgent &&
+                    advance !== null &&
+                    cost > 0 &&
+                    row(`Агенту, ${formatNumber(agentFeePercent)} %`, formatMoney(Math.round((cost - advance) * agentFeePercent) / 100))}
+                {preview && row("Проценты за срок", formatMoney(preview.schedule.totals.income))}
+            </div>
             <Trace terms={terms} />
             <Button variant="outline" size="sm" className="mt-1" disabled={calculating} onClick={onShowSchedule}>
                 {calculating ? "Считаю…" : "Показать график"}
@@ -587,13 +642,16 @@ function History({ application }: { application: Application }) {
             <h2 className="text-sm font-semibold">История</h2>
             <ol className="flex flex-col gap-2.5" data-testid="application-history">
                 {[...application.history].reverse().map((h, i) => (
-                    <li key={i} className="flex flex-col gap-0.5">
-                        <span className="font-medium">{statusLabels[h.status]}</span>
-                        <span className="text-xs text-muted-foreground">
-                            {formatMoment(h.at)}
-                            {h.byName ? ` · ${h.byName}` : ""}
-                        </span>
-                        {h.comment && <span className="text-xs text-zinc-700">«{h.comment}»</span>}
+                    <li key={i} className="flex gap-2.5">
+                        <span aria-hidden className={cn("mt-1.5 size-[7px] shrink-0 rounded-full", i === 0 ? "bg-zinc-900" : "bg-zinc-300")} />
+                        <div className="flex flex-col gap-0.5">
+                            <span className="font-medium">{statusLabels[h.status]}</span>
+                            <span className="text-xs text-muted-foreground">
+                                {formatMoment(h.at)}
+                                {h.byName ? ` · ${h.byName}` : ""}
+                            </span>
+                            {h.comment && <span className="text-xs text-zinc-700">«{h.comment}»</span>}
+                        </div>
                     </li>
                 ))}
             </ol>
@@ -804,4 +862,93 @@ function describePath(path: string, schema: FormSchema, value: FormValue): { lab
     }
 
     return { label: title(path), target: `section-${path}` };
+}
+
+/** The one thing the application waits for now (вне ТЗ): who acts and what is missing, above the form. */
+function NextStep({
+    application,
+    openErrors,
+    describe,
+    onFirst,
+    complianceApproved,
+    contract,
+}: {
+    application: Application;
+    openErrors: Errors | null;
+    describe: (path: string) => string;
+    onFirst: (path: string) => void;
+    complianceApproved: boolean;
+    contract?: { id: number; number: string };
+}) {
+    const tones = {
+        todo: "border-amber-200 bg-amber-50 text-amber-950 [&_[data-icon]]:bg-amber-100 [&_[data-icon]]:text-amber-700",
+        next: "border-indigo-200 bg-indigo-50 text-indigo-950 [&_[data-icon]]:bg-indigo-100 [&_[data-icon]]:text-indigo-700",
+        done: "border-green-200 bg-green-50 text-green-950 [&_[data-icon]]:bg-green-100 [&_[data-icon]]:text-green-700",
+        closed: "border-zinc-200 bg-zinc-50 text-zinc-800 [&_[data-icon]]:bg-zinc-100 [&_[data-icon]]:text-zinc-500",
+    };
+    const open = openErrors ? Object.entries(openErrors).flatMap(([path, messages]) => messages.map((m) => ({ path, message: m }))) : [];
+    let tone: keyof typeof tones;
+    let title: string;
+    let text: React.ReactNode;
+    let first: string | null = null;
+    switch (application.status) {
+        case "Draft":
+            tone = open.length ? "todo" : "next";
+            title = "Следующий шаг: передать на рассмотрение";
+            text = open.length
+                ? `Осталось исправить ${pluralErrors(open.length)}: ${open
+                      .slice(0, 2)
+                      .map((e) => `${describe(e.path)}: ${e.message.replace(/\.$/, "")}`)
+                      .join("; ")}${open.length > 2 ? "; …" : ""}`
+                : openErrors
+                  ? "Проверка продукта пройдена, заявление можно передавать."
+                  : "Заполните разделы и передайте заявление на рассмотрение.";
+            first = open[0]?.path ?? null;
+            break;
+        case "UnderReview":
+            tone = "next";
+            title = "Ждёт решения по заявлению";
+            text = complianceApproved ? "Комплаенс клиента одобрен. Заявление можно одобрить или отклонить." : "Параллельно нужна комплаенс-проверка клиента: без неё договор не заключить.";
+            break;
+        case "Approved":
+            tone = complianceApproved ? "next" : "todo";
+            title = "Следующий шаг: заключить договор";
+            text = complianceApproved ? "Заявление одобрено, комплаенс клиента пройден." : "Сначала нужен одобренный комплаенс клиента.";
+            break;
+        case "Contracted":
+            tone = "done";
+            title = "Договор заключён";
+            text = contract ? (
+                <>
+                    Дальше работа идёт в договоре{" "}
+                    <Link to="/contracts/$contractId" params={{ contractId: String(contract.id) }} className="font-mono underline">
+                        {contract.number}
+                    </Link>
+                    .
+                </>
+            ) : (
+                "Дальше работа идёт в договоре."
+            );
+            break;
+        default:
+            tone = "closed";
+            title = application.status === "Rejected" ? "Заявление отклонено" : "Заявление отозвано";
+            text = "Договором оно уже не станет. Для новой сделки создайте новое заявление.";
+    }
+    return (
+        <section aria-label="Следующий шаг" data-testid="next-step" className={cn("mx-8 mt-4 flex items-center gap-3.5 rounded-[10px] border px-4 py-3", tones[tone])}>
+            <span data-icon aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-lg">
+                {tone === "done" ? <CircleCheck className="size-[18px]" /> : <ArrowRight className="size-[18px]" />}
+            </span>
+            <div className="flex grow flex-col gap-0.5">
+                <span className="text-sm font-semibold">{title}</span>
+                <span className="text-[13px] opacity-85">{text}</span>
+            </div>
+            {first && (
+                <Button variant="outline" size="sm" className="bg-background" onClick={() => onFirst(first)}>
+                    Перейти к первому
+                </Button>
+            )}
+        </section>
+    );
 }
