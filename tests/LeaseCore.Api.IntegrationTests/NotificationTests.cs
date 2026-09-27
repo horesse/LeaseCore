@@ -40,7 +40,9 @@ public sealed class NotificationTests(ApiFixture api)
 
         Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
         Assert.True(after.Items.Single(n => n.Id == notification.Id).Read);
-        Assert.Equal(mine.Unread - 1, after.Unread);
+        // Tests run in parallel: an application submitted meanwhile adds an unread notification of its own.
+        var arrived = after.Items.Count(n => !n.Read && mine.Items.All(m => m.Id != n.Id));
+        Assert.Equal(mine.Unread - 1 + arrived, after.Unread);
     }
 
     internal static Task<NotificationsPage> ListAsync(HttpClient client) => client.GetJson<NotificationsPage>("/api/notifications");
