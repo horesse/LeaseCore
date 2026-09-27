@@ -14,7 +14,7 @@ namespace LeaseCore.Origination.Handlers;
 [SystemHandler("An outbox event has no caller: the application is found by id whatever unit owns it.")]
 public static class ContractConcludedHandler
 {
-    public static async Task Handle(ContractConcluded message, OriginationDbContext db, ILogger<ContractConcluded> logger, CancellationToken ct)
+    public static async Task Handle(ContractConcluded message, OriginationDbContext db, ILogger<Application> logger, CancellationToken ct)
     {
         var application = await db.Applications.IgnoreQueryFilters().SingleOrDefaultAsync(a => a.Id == message.ApplicationId, ct);
         if (application is null || application.Status == ApplicationStatus.Contracted)
@@ -32,5 +32,6 @@ public static class ContractConcludedHandler
 
         application.MarkContracted(new Actor(message.By, message.ByName), $"Договор {message.Number}", message.ConcludedAt);
         await db.SaveChangesAsync(ct);
+        OriginationLog.StatusChanged(logger, application.Number, application.Id, nameof(ApplicationStatus.Approved), application.Status.ToString());
     }
 }

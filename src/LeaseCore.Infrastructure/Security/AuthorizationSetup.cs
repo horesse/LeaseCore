@@ -20,6 +20,7 @@ public static class AuthorizationSetup
             .AddPolicy(Policies.Compliance, p => p.RequireRole(Roles.ComplianceOfficer))
             .AddPolicy(Policies.Accountant, p => p.RequireRole(Roles.Accountant))
             .AddPolicy(Policies.PiiRead, p => p.RequireRole(Roles.PiiRead));
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, SecurityLoggingResultHandler>();
 
         return services;
     }

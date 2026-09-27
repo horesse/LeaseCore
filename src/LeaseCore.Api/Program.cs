@@ -29,6 +29,17 @@ builder.AddNotifications();
 builder.AddModules();
 builder.AddApiReference();
 
+// Wolverine logs a failed handler as an error under the message type's name and rethrows the exception: to the caller
+// of a mediator query, which expects it (no rate yet is a 404, a bad characteristic a 422), or to the error policy,
+// which logs the retry and the dead letter queue under "Wolverine". Whoever gets the exception logs it once, so these
+// lines only doubled it as an error. Message types live in the modules' Contracts and in Infrastructure; nothing else
+// logs under their names (docs/logging.md).
+foreach (var messages in Modules.Assemblies.Select(a => $"{a.GetName().Name}.Contracts.")
+    .Append(typeof(Notify).FullName!).Append(typeof(UnitMoved).FullName!).Append(typeof(UnitMoveCompleted).FullName!))
+{
+    builder.Logging.AddFilter(messages, LogLevel.None);
+}
+
 builder.UseWolverine(opts =>
 {
     var connectionString = builder.Configuration.GetConnectionString(ModuleDbContextRegistration.ConnectionName)

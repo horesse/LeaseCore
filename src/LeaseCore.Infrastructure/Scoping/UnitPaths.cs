@@ -62,20 +62,19 @@ public static class UnitPaths
 /// <summary>ORG-11: the background half of a move: every module database, the audit journal and the notifications.</summary>
 public static partial class UnitMovedHandler
 {
-    public static async Task<UnitMoveCompleted> HandleAsync(UnitMoved message, IEnumerable<IModuleDatabase> databases, ILogger<UnitMoved> logger, CancellationToken ct)
+    public static async Task<UnitMoveCompleted> HandleAsync(UnitMoved message, IEnumerable<IModuleDatabase> databases, ILoggerFactory loggers, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(message);
         var total = 0;
         foreach (var database in databases)
         {
-            var rows = await database.MoveUnitAsync(message.From, message.To, ct);
-            Moved(logger, database.Name, rows, message.From, message.To);
-            total += rows;
+            total += await database.MoveUnitAsync(message.From, message.To, ct);
         }
 
+        Moved(loggers.CreateLogger(typeof(UnitPaths)), message.From, message.To, total);
         return new UnitMoveCompleted(message.From, message.To, total);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "{Database}: {Rows} records moved from {From} to {To}")]
-    private static partial void Moved(ILogger logger, string database, int rows, string from, string to);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Unit {From} moved to {To}: {Rows} records rewritten")]
+    private static partial void Moved(ILogger logger, string from, string to, int rows);
 }

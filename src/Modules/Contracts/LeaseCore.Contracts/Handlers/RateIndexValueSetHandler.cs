@@ -23,7 +23,7 @@ namespace LeaseCore.Contracts.Handlers;
 public static class RateIndexValueSetHandler
 {
     public static async Task<OutgoingMessages> Handle(
-        RateIndexValueSet message, ContractsDbContext db, IMessageBus bus, TimeProvider clock, ILogger<RateIndexValueSet> logger, CancellationToken ct)
+        RateIndexValueSet message, ContractsDbContext db, IMessageBus bus, TimeProvider clock, ILogger<Contract> logger, CancellationToken ct)
     {
         var messages = new OutgoingMessages();
         var marker = $"[index.{message.IndexCode}]";
