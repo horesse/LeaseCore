@@ -4,6 +4,7 @@ using LeaseCore.Informing.Letters;
 using LeaseCore.Informing.Mail;
 using LeaseCore.Informing.Persistence;
 using LeaseCore.Informing.Planning;
+using LeaseCore.Informing.Seeding;
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.Infrastructure.Pdf;
 using LeaseCore.Infrastructure.Persistence;
@@ -37,6 +38,7 @@ public static class InformingModule
         builder.Services.AddSingleton<InformingJob>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<InformingJob>());
         builder.Services.AddWolverineExtension<InformingQueue>();
+        builder.Services.AddScoped<IModuleSeeder, InformingSeeder>();
         return builder;
     }
 
