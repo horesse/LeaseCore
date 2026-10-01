@@ -4,10 +4,12 @@ using LeaseCore.Billing.Endpoints;
 using LeaseCore.Billing.Ledger;
 using LeaseCore.Billing.Payments;
 using LeaseCore.Billing.Persistence;
+using LeaseCore.Infrastructure.Jobs;
 using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Pdf;
 using LeaseCore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -26,11 +28,16 @@ public static class BillingModule
             .Event<AccountChanged>(e => e.ContractId)
             .Event<PaymentReceived>(e => e.ContractId)
             .Event<AccountWentOverdue>(e => e.ContractId));
-        builder.Services.Configure<LedgerJobOptions>(builder.Configuration.GetSection(LedgerJobOptions.Section));
         builder.Services.AddScoped<ContractLedger>();
         builder.Services.AddScoped<PaymentIntake>();
         builder.AddPdfConverter();
-        builder.Services.AddHostedService<LedgerJob>();
+        builder.Services.AddSingleton<LedgerJob>();
+        var ledger = builder.Configuration.GetSection(LedgerJobOptions.Section).Get<LedgerJobOptions>() ?? new LedgerJobOptions();
+        if (ledger.Enabled)
+        {
+            builder.AddRecurringJob<RunLedgerJob>("billing-ledger", ledger.Cron);
+        }
+
         builder.Services.AddValidatorsFromAssemblyContaining<ManualPaymentValidator>(includeInternalTypes: true);
         return builder;
     }

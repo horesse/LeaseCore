@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/LeaseCore.Api/LeaseCore.Api.csproj" />
     <Project Path="src/LeaseCore.AppHost/LeaseCore.AppHost.csproj" />
+    <Project Path="src/LeaseCore.CritterWatch/LeaseCore.CritterWatch.csproj" />
     <Project Path="src/LeaseCore.DemoSeed/LeaseCore.DemoSeed.csproj" />
     <Project Path="src/LeaseCore.Documents/LeaseCore.Documents.csproj" />
     <Project Path="src/LeaseCore.Formulas/LeaseCore.Formulas.csproj" />

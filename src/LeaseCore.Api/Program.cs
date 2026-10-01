@@ -6,6 +6,7 @@ using LeaseCore.Catalog;
 using LeaseCore.Contracts;
 using LeaseCore.Informing;
 using LeaseCore.Infrastructure.Auditing;
+using LeaseCore.Infrastructure.Jobs;
 using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Notifications;
 using LeaseCore.Infrastructure.Persistence;
@@ -47,18 +48,23 @@ foreach (var messages in Modules.Assemblies.Select(a => $"{a.GetName().Name}.Con
 var kafka = KafkaSettings.From(builder.Configuration);
 var topics = builder.IntegrationTopics();
 
+// Background jobs are cron schedules of Wolverine messages (docs/jobs.md); every module declared its own in AddXModule.
+var jobs = builder.RecurringJobs();
+
 builder.UseWolverine(opts =>
 {
     var connectionString = builder.Configuration.GetConnectionString(ModuleDbContextRegistration.ConnectionName)
         ?? throw new InvalidOperationException($"Connection string '{ModuleDbContextRegistration.ConnectionName}' is not configured.");
 
     // Durable inbox/outbox: an event leaves with the module's transaction and is saved on arrival before Kafka's offset moves on.
-    opts.PersistMessagesWithPostgresql(connectionString, "wolverine");
+    var store = opts.PersistMessagesWithPostgresql(connectionString, "wolverine");
     opts.UseEntityFrameworkCoreTransactions();
     opts.Policies.AutoApplyTransactions();
     opts.Policies.UseDurableLocalQueues();
     opts.AutoBuildMessageStorageOnStartup = AutoCreate.CreateOrUpdate;
     opts.UseLeaseCoreKafka(kafka, topics);
+    opts.UseLeaseCoreJobs(jobs, builder.Configuration);
+    opts.UseCritterWatchWhenEnabled(store, builder.Configuration);
 
     // Creates what Wolverine's resources need before the listeners start: the declared Kafka topics with their
     // specification (no AutoProvision on the transport; a topic that exists is left as it is) and the message store.

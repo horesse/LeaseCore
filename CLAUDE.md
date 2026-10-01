@@ -16,6 +16,7 @@ LeaseCore — back-office лизинговой компании, который 
 - Модуль ссылается только на `*.Contracts` других модулей, `LeaseCore.SharedKernel` и `LeaseCore.Infrastructure`.
 - У модуля своя схема PostgreSQL и свой `DbContext` (`AddModuleDbContext`). Внешних ключей между схемами нет.
 - Синхронные вызовы идут через Wolverine mediator. Интеграционные события (`IIntegrationEvent`) только через Kafka с outbox и inbox в PostgreSQL, каждый модуль сам объявляет свои топики и ключи в `AddXModule` (`AddIntegrationTopic`), база в `LeaseCore.Infrastructure/Messaging`, детали в `docs/kafka.md`. Топики создаёт API при старте (`AddResourceSetupOnStartup` со спецификацией из объявления), без `AutoProvision`.
+- Фоновые задачи только как cron-расписания Wolverine: модуль объявляет джобу в `AddXModule` (`AddRecurringJob<TMessage>`), работу делает `*Handler` сообщения, `BackgroundService` с таймером не пишем. Смотрим и запускаем в CritterWatch, детали в `docs/jobs.md`.
 - Состав модулей задаёт только `src/LeaseCore.Api/Modules.cs`.
 - Границы проверяет `tests/LeaseCore.ArchitectureTests`. Правило не ослабляй, чтобы тест позеленел.
 
@@ -35,13 +36,13 @@ LeaseCore — back-office лизинговой компании, который 
 ```bash
 dotnet build LeaseCore.slnx                                # сборка, предупреждения = ошибки
 dotnet test LeaseCore.slnx                                 # юнит, архтесты, интеграционные (нужен Docker)
-dotnet run --project src/LeaseCore.AppHost                 # всё окружение + дашборд Aspire
+dotnet run --project src/LeaseCore.AppHost                 # всё окружение + дашборд Aspire и консоль CritterWatch
 ```
 
 Интеграционные тесты поднимают PostgreSQL 17, Kafka и Keycloak с realm из `deploy/keycloak` через Testcontainers.
 
 ## Стек
 
-.NET 10, Minimal API, Wolverine, EF Core 10 и Npgsql, PostgreSQL 17 (`ltree`, `jsonb`), Kafka (KRaft, 3 брокера), Redis (HybridCache), Elasticsearch 8, RustFS (S3), Keycloak, NCalc (`LeaseCore.Formulas`), DocumentFormat.OpenXml, Hindsight (история лиц и НСИ, https://github.com/horesse/hindsight-efcore).
+.NET 10, Minimal API, Wolverine, EF Core 10 и Npgsql, PostgreSQL 17 (`ltree`, `jsonb`), Kafka (KRaft, 3 брокера), Redis (HybridCache), Elasticsearch 8, RustFS (S3), Keycloak, NCalc (`LeaseCore.Formulas`), DocumentFormat.OpenXml, Hindsight (история лиц и НСИ, https://github.com/horesse/hindsight-efcore), CritterWatch (консоль Wolverine).
 Фронтенд (с дня 5): React, TypeScript, Vite, TanStack Query и Router, shadcn/ui.
 Тесты: xunit.v3, Testcontainers, CsCheck, Playwright.

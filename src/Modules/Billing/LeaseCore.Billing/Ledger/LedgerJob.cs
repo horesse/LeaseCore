@@ -4,9 +4,7 @@ using LeaseCore.Billing.Persistence;
 using LeaseCore.SharedKernel.Scoping;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Wolverine.EntityFrameworkCore;
 
 namespace LeaseCore.Billing.Ledger;
@@ -17,41 +15,28 @@ public sealed class LedgerJobOptions
 
     public bool Enabled { get; set; } = true;
 
-    /// <summary>How often the ledgers are brought up to today; penalties are daily, so any interval under a day will do.</summary>
-    public TimeSpan Interval { get; set; } = TimeSpan.FromHours(1);
+    /// <summary>When the ledgers are brought up to today (cron, docs/jobs.md); penalties are daily, so anything more often than daily will do.</summary>
+    public string Cron { get; set; } = "0 * * * *";
+}
+
+/// <summary>Starts <see cref="LedgerJob"/>: sent by the schedule <c>billing-ledger</c>, or by hand from CritterWatch.</summary>
+public sealed record RunLedgerJob;
+
+public static class RunLedgerJobHandler
+{
+    public static Task Handle(RunLedgerJob _, LedgerJob job, TimeProvider clock, CancellationToken ct) =>
+        job.RunAsync(DateOnly.FromDateTime(clock.GetLocalNow().Date), ct);
 }
 
 /// <summary>
-/// PAY-5: the background task that accrues penalties. On start and then every <see cref="LedgerJobOptions.Interval"/>
-/// it replays every account through today, one transaction per account. Idempotent by date: a day already accrued is
+/// PAY-5: the background job that accrues penalties. On every <see cref="LedgerJobOptions.Cron"/> occurrence
+/// (<see cref="RunLedgerJob"/>) it replays every account through today, one transaction per account. Idempotent by date: a day already accrued is
 /// not accrued again (the replay yields the same penalty, and one live penalty per day is a unique index), so a missed
 /// or repeated run changes nothing. It also converts payments that waited for a rate (PAY-3).
 /// </summary>
 [SystemHandler("The penalty job has no caller: it replays every contract account of the tenant.")]
-internal sealed class LedgerJob(IServiceScopeFactory scopes, IOptions<LedgerJobOptions> options, TimeProvider clock, ILogger<LedgerJob> logger)
-    : BackgroundService
+public sealed class LedgerJob(IServiceScopeFactory scopes, TimeProvider clock, ILogger<LedgerJob> logger)
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (!options.Value.Enabled)
-        {
-            return;
-        }
-
-        do
-        {
-            try
-            {
-                await RunAsync(DateOnly.FromDateTime(clock.GetLocalNow().Date), stoppingToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
-            {
-                logger.LogWarning(ex, "The ledger job failed; it runs again on the next tick");
-            }
-        }
-        while (await WaitAsync(stoppingToken));
-    }
-
     /// <summary>Replays every account through <paramref name="today"/>; returns how many changed.</summary>
     public async Task<int> RunAsync(DateOnly today, CancellationToken ct)
     {
@@ -102,18 +87,5 @@ internal sealed class LedgerJob(IServiceScopeFactory scopes, IOptions<LedgerJobO
         }
 
         return changed;
-    }
-
-    private async Task<bool> WaitAsync(CancellationToken ct)
-    {
-        try
-        {
-            await Task.Delay(options.Value.Interval, clock, ct);
-            return true;
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
     }
 }

@@ -1,4 +1,5 @@
 using FluentValidation;
+using LeaseCore.Infrastructure.Jobs;
 using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Reference.Calendar;
@@ -9,6 +10,7 @@ using LeaseCore.Reference.Persistence;
 using LeaseCore.Reference.Rates;
 using LeaseCore.Reference.Seeding;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -31,7 +33,13 @@ public static class ReferenceModule
         builder.Services.AddScoped<ExchangeRateService>();
         builder.Services.AddHttpClient<NbrbRateImporter>((sp, http) =>
             http.BaseAddress = sp.GetRequiredService<IOptions<NbrbOptions>>().Value.BaseAddress);
-        builder.Services.AddHostedService<NbrbImportScheduler>();
+        builder.Services.AddSingleton<NbrbImportJob>();
+        var nbrb = builder.Configuration.GetSection(NbrbOptions.Section).Get<NbrbOptions>() ?? new NbrbOptions();
+        if (nbrb.Enabled)
+        {
+            builder.AddRecurringJob<ImportNbrbRates>("reference-nbrb-rates", nbrb.Cron);
+        }
+
         builder.Services.AddScoped<IModuleSeeder, SystemDictionariesSeeder>();
         builder.Services.AddScoped<IModuleSeeder, CalendarSeeder>();
         builder.Services.AddScoped<IModuleSeeder, RateIndexSeeder>();

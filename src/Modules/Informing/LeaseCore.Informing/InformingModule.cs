@@ -6,9 +6,11 @@ using LeaseCore.Informing.Persistence;
 using LeaseCore.Informing.Planning;
 using LeaseCore.Informing.Seeding;
 using LeaseCore.Infrastructure.Files;
+using LeaseCore.Infrastructure.Jobs;
 using LeaseCore.Infrastructure.Pdf;
 using LeaseCore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Wolverine;
@@ -29,14 +31,18 @@ public static class InformingModule
         builder.AddModuleDbContext<InformingDbContext>(Schema);
         builder.AddFileStorage();
         builder.AddPdfConverter();
-        builder.Services.Configure<InformingJobOptions>(builder.Configuration.GetSection(InformingJobOptions.Section));
         builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection(SmtpOptions.Section));
         builder.Services.AddSingleton<IMailSender, MailKitSender>();
         builder.Services.AddScoped<LetterAttachments>();
         builder.Services.AddSingleton<LetterPlanner>();
         builder.Services.AddSingleton<LetterDispatcher>();
         builder.Services.AddSingleton<InformingJob>();
-        builder.Services.AddHostedService(sp => sp.GetRequiredService<InformingJob>());
+        var job = builder.Configuration.GetSection(InformingJobOptions.Section).Get<InformingJobOptions>() ?? new InformingJobOptions();
+        if (job.Enabled)
+        {
+            builder.AddRecurringJob<RunInformingJob>("informing-letters", job.Cron);
+        }
+
         builder.Services.AddWolverineExtension<InformingQueue>();
         builder.Services.AddScoped<IModuleSeeder, InformingSeeder>();
         return builder;

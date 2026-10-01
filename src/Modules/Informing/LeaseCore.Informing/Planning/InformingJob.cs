@@ -4,9 +4,7 @@ using LeaseCore.Infrastructure.Files;
 using LeaseCore.SharedKernel.Scoping;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace LeaseCore.Informing.Planning;
 
@@ -16,41 +14,27 @@ public sealed class InformingJobOptions
 
     public bool Enabled { get; set; } = true;
 
-    /// <summary>How often dated letters are planned and due letters sent; a batch goes at most this late.</summary>
-    public TimeSpan Interval { get; set; } = TimeSpan.FromMinutes(1);
+    /// <summary>When dated letters are planned and due letters sent (cron, docs/jobs.md); a batch goes at most one step late.</summary>
+    public string Cron { get; set; } = "* * * * *";
+}
+
+/// <summary>Starts <see cref="InformingJob"/>: sent by the schedule <c>informing-letters</c>, or by hand from CritterWatch.</summary>
+public sealed record RunInformingJob;
+
+public static class RunInformingJobHandler
+{
+    public static Task Handle(RunInformingJob _, InformingJob job, CancellationToken ct) => job.RunAsync(ct);
 }
 
 /// <summary>
-/// The background task of informing: every <see cref="InformingJobOptions.Interval"/> it queues the dated letters of
+/// The background job of informing: on every <see cref="InformingJobOptions.Cron"/> occurrence (<see cref="RunInformingJob"/>) it queues the dated letters of
 /// today (<see cref="LetterPlanner"/>), sends what is due (<see cref="LetterDispatcher"/>, the batches included) and
 /// removes from the journal the letters older than the retention of the settings.
 /// </summary>
 [SystemHandler("The informing job has no caller: it plans, sends and purges letters of every contract.")]
 public sealed class InformingJob(
-    LetterPlanner planner, LetterDispatcher dispatcher, IServiceScopeFactory scopes, IOptions<InformingJobOptions> options, TimeProvider clock, ILogger<InformingJob> logger)
-    : BackgroundService
+    LetterPlanner planner, LetterDispatcher dispatcher, IServiceScopeFactory scopes, TimeProvider clock, ILogger<InformingJob> logger)
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (!options.Value.Enabled)
-        {
-            return;
-        }
-
-        do
-        {
-            try
-            {
-                await RunAsync(stoppingToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
-            {
-                logger.LogWarning(ex, "The informing job failed; it runs again on the next tick");
-            }
-        }
-        while (await WaitAsync(stoppingToken));
-    }
-
     /// <summary>One tick: plan, send, purge.</summary>
     public async Task RunAsync(CancellationToken ct)
     {
@@ -80,18 +64,5 @@ public sealed class InformingJob(
         db.Letters.RemoveRange(old);
         await db.SaveChangesAsync(ct);
         InformingLog.Purged(logger, old.Count, settings.RetentionMonths);
-    }
-
-    private async Task<bool> WaitAsync(CancellationToken ct)
-    {
-        try
-        {
-            await Task.Delay(options.Value.Interval, clock, ct);
-            return true;
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
     }
 }
