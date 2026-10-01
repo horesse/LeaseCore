@@ -13,6 +13,9 @@ public sealed class ProductsDbContext(DbContextOptions<ProductsDbContext> option
 
     public DbSet<ProductVersion> Versions => Set<ProductVersion>();
 
+    /// <summary>PRD-8: what a product changes in the payment methods of the units; none when it changes nothing.</summary>
+    public DbSet<ProductPaymentSettings> PaymentSettings => Set<ProductPaymentSettings>();
+
     /// <summary>DOC-1: print templates with their product, document type and period.</summary>
     public DbSet<DocumentTemplate> DocumentTemplates => Set<DocumentTemplate>();
 
@@ -24,6 +27,18 @@ public sealed class ProductsDbContext(DbContextOptions<ProductsDbContext> option
             b.Property(p => p.Code).HasMaxLength(64);
             b.HasIndex(p => p.Code).IsUnique();
             b.Property(p => p.Name).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<ProductPaymentSettings>(b =>
+        {
+            b.ToTable("product_payment_settings");
+            b.HasKey(s => s.ProductId);
+            b.Property(s => s.ProductId).ValueGeneratedNever();
+            b.Property(s => s.DisabledUses).HasJsonbConversion();
+            b.Property(s => s.Extras).HasJsonbConversion();
+            b.Property(s => s.ForeignCurrency).HasConversion<string>().HasMaxLength(30);
+            b.Ignore(s => s.Rules);
+            b.HasOne<Product>().WithOne().HasForeignKey<ProductPaymentSettings>(s => s.ProductId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ProductVersion>(b =>

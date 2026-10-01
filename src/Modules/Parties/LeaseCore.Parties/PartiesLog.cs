@@ -16,4 +16,7 @@ internal static partial class PartiesLog
 
     [LoggerMessage(EventId = 2004, Level = LogLevel.Information, Message = "Org unit {UnitId}: changed, active until {ValidTo}")]
     public static partial void OrgUnitChanged(ILogger logger, long unitId, DateOnly? validTo);
+
+    [LoggerMessage(EventId = 2005, Level = LogLevel.Information, Message = "Org unit {UnitId}: own payment methods {Count}, 0 means inherited")]
+    public static partial void UnitPaymentChanged(ILogger logger, long unitId, int count);
 }

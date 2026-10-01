@@ -10,4 +10,7 @@ internal static partial class ProductsLog
 
     [LoggerMessage(EventId = 6002, Level = LogLevel.Information, Message = "Product {ProductId}: version {Version} archived")]
     public static partial void Archived(ILogger logger, long productId, int version);
+
+    [LoggerMessage(EventId = 6003, Level = LogLevel.Information, Message = "Product {ProductId}: payment methods changed, {Disabled} uses off, {Extras} own, foreign currency {ForeignCurrency}")]
+    public static partial void PaymentChanged(ILogger logger, long productId, int disabled, int extras, string foreignCurrency);
 }

@@ -10,6 +10,8 @@ import { EMPTY, formatDate, formatMoment, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAccount, type AccountView } from "@/features/billing/api";
 import { useContractDocuments } from "@/features/documents/api";
+import { useContractPayment } from "@/features/payments/api";
+import { HowToPay } from "@/features/payments/how-to-pay";
 
 /** A day as a number, for positions on the contract's path and «in N days». */
 const day = (iso: string) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) / 86_400_000;
@@ -196,6 +198,7 @@ function Overview({ contract, account, today }: { contract: Contract; account: A
                 </div>
 
                 <aside className="flex w-[340px] shrink-0 flex-col gap-3.5">
+                    <ContractHowToPay contractId={contract.id} />
                     <Documents contract={contract} />
                     <Events contract={contract} account={account} />
                 </aside>
@@ -269,6 +272,12 @@ const failed = (error: unknown) => toast.error(error instanceof ApiError ? error
 function FileBadge({ kind }: { kind: string }) {
     const tone = kind === "PDF" ? "bg-red-100 text-red-800" : kind === "XLSX" ? "bg-green-100 text-green-800" : kind === "DOCX" ? "bg-blue-100 text-blue-800" : "bg-zinc-100 text-zinc-700";
     return <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold", tone)}>{kind}</span>;
+}
+
+/** PRD-8: the methods of the contract's unit with what its product changes. */
+function ContractHowToPay({ contractId }: { contractId: number }) {
+    const payment = useContractPayment(contractId);
+    return payment.data ? <HowToPay payment={payment.data} /> : null;
 }
 
 /** The documents printed for the contract and those the application brought, each one click from download. */

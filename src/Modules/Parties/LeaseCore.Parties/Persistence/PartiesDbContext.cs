@@ -17,6 +17,9 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
     /// <summary>ORG-11: moves of units and their background jobs.</summary>
     public DbSet<UnitMove> UnitMoves => Set<UnitMove>();
 
+    /// <summary>ORG-16: units with payment methods of their own; the rest inherit them up the tree.</summary>
+    public DbSet<UnitPaymentSettings> UnitPaymentSettings => Set<UnitPaymentSettings>();
+
     public DbSet<Party> Parties => Set<Party>();
 
     public DbSet<Employee> Employees => Set<Employee>();
@@ -37,6 +40,18 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
             b.HasIndex(u => u.Path).HasMethod("gist");
             b.HasOne<OrgUnit>().WithMany().HasForeignKey(u => u.ParentId).OnDelete(DeleteBehavior.Restrict);
             b.Ignore(u => u.Depth);
+        });
+
+        modelBuilder.Entity<UnitPaymentSettings>(b =>
+        {
+            b.ToTable("unit_payment_settings");
+            b.HasKey(s => s.UnitId);
+            b.Property(s => s.UnitId).ValueGeneratedNever();
+            b.Property(s => s.Recipient).HasMaxLength(400);
+            b.Property(s => s.RecipientUnp).HasMaxLength(9);
+            b.Property(s => s.PurposeTemplate).HasMaxLength(300);
+            b.Property(s => s.Methods).HasJsonbConversion();
+            b.HasOne<OrgUnit>().WithOne().HasForeignKey<UnitPaymentSettings>(s => s.UnitId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<UnitMove>(b =>

@@ -568,6 +568,41 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     b.ToTable("unit_moves", "parties");
                 });
 
+            modelBuilder.Entity("LeaseCore.Parties.Domain.UnitPaymentSettings", b =>
+                {
+                    b.Property<long>("UnitId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("unit_id");
+
+                    b.Property<string>("Methods")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("methods");
+
+                    b.Property<string>("PurposeTemplate")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("purpose_template");
+
+                    b.Property<string>("Recipient")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("recipient");
+
+                    b.Property<string>("RecipientUnp")
+                        .IsRequired()
+                        .HasMaxLength(9)
+                        .HasColumnType("character varying(9)")
+                        .HasColumnName("recipient_unp");
+
+                    b.HasKey("UnitId")
+                        .HasName("pk_unit_payment_settings");
+
+                    b.ToTable("unit_payment_settings", "parties");
+                });
+
             modelBuilder.Entity("LeaseCore.Parties.Domain.ComplianceDecision", b =>
                 {
                     b.HasOne("LeaseCore.Parties.Domain.Party", null)
@@ -647,6 +682,16 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_org_units_org_units_parent_id");
+                });
+
+            modelBuilder.Entity("LeaseCore.Parties.Domain.UnitPaymentSettings", b =>
+                {
+                    b.HasOne("LeaseCore.Parties.Domain.OrgUnit", null)
+                        .WithOne()
+                        .HasForeignKey("LeaseCore.Parties.Domain.UnitPaymentSettings", "UnitId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_unit_payment_settings_org_units_unit_id");
                 });
 #pragma warning restore 612, 618
         }

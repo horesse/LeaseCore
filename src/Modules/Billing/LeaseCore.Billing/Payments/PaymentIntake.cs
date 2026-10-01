@@ -3,11 +3,14 @@ using LeaseCore.Billing.Contracts;
 using LeaseCore.Billing.Domain;
 using LeaseCore.Billing.Ledger;
 using LeaseCore.Billing.Persistence;
+using LeaseCore.Contracts.Contracts;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.SharedKernel.Errors;
+using LeaseCore.SharedKernel.Payments;
 using LeaseCore.SharedKernel.Scoping;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Wolverine;
 using Wolverine.EntityFrameworkCore;
 
 namespace LeaseCore.Billing.Payments;
@@ -37,7 +40,7 @@ public sealed record ManualPayment(
 /// </summary>
 [SystemHandler("Statement import: a payment is matched against every contract account of the tenant, whatever unit the accountant is in.")]
 public sealed partial class PaymentIntake(
-    IDbContextOutbox<BillingDbContext> outbox, ContractLedger ledger, UnitScope scope, TimeProvider clock, ILogger<PaymentIntake> logger)
+    IDbContextOutbox<BillingDbContext> outbox, ContractLedger ledger, UnitScope scope, IMessageBus bus, TimeProvider clock, ILogger<PaymentIntake> logger)
 {
     public async Task<StatementImport> ImportAsync(string fileName, string text, Actor actor, CancellationToken ct)
     {
@@ -71,7 +74,7 @@ public sealed partial class PaymentIntake(
         var accounts = new Dictionary<long, Account>();
         foreach (var payment in payments)
         {
-            if (await MatchAsync(db, payment, ct) is { } match && TryBind(payment, match.Account, match.How, null))
+            if (await MatchAsync(db, payment, ct) is { } match && await AutoBindAsync(payment, match.Account, match.How, ct))
             {
                 accounts.TryAdd(match.Account.Id, match.Account);
             }
@@ -103,7 +106,7 @@ public sealed partial class PaymentIntake(
             account = await VisibleAccountAsync(db, contractId, ct);
             payment.Bind(account, PaymentMatch.Manual, await TargetAsync(db, account, request.TargetChargeId, ct));
         }
-        else if (await MatchAsync(db, payment, ct) is { } match && TryBind(payment, match.Account, match.How, null))
+        else if (await MatchAsync(db, payment, ct) is { } match && await AutoBindAsync(payment, match.Account, match.How, ct))
         {
             account = match.Account;
         }
@@ -252,6 +255,22 @@ public sealed partial class PaymentIntake(
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// PRD-8: a payment found by the number or the UNP goes to the contract by itself unless it is in another currency
+    /// and the contract's product accepts the contract currency only; then it waits in the queue for an accountant.
+    /// </summary>
+    private async Task<bool> AutoBindAsync(Payment payment, Account account, PaymentMatch how, CancellationToken ct)
+    {
+        if (payment.Currency != account.Currency
+            && (await bus.InvokeAsync<ContractForeignCurrencyRule>(new GetContractForeignCurrencyRule(account.ContractId), ct)).Rule == ForeignCurrencyRule.ContractCurrencyOnly)
+        {
+            BillingLog.ForeignCurrencyNotAccepted(logger, payment.Id, payment.Currency, account.ContractNumber);
+            return false;
+        }
+
+        return TryBind(payment, account, how, null);
     }
 
     /// <summary>A payment older than the contract stays in the queue: it cannot be for it.</summary>

@@ -138,6 +138,34 @@ namespace LeaseCore.Products.Persistence.Migrations
                     b.ToTable("products", "products");
                 });
 
+            modelBuilder.Entity("LeaseCore.Products.Domain.ProductPaymentSettings", b =>
+                {
+                    b.Property<long>("ProductId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("product_id");
+
+                    b.Property<string>("DisabledUses")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("disabled_uses");
+
+                    b.Property<string>("Extras")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extras");
+
+                    b.Property<string>("ForeignCurrency")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("foreign_currency");
+
+                    b.HasKey("ProductId")
+                        .HasName("pk_product_payment_settings");
+
+                    b.ToTable("product_payment_settings", "products");
+                });
+
             modelBuilder.Entity("LeaseCore.Products.Domain.ProductVersion", b =>
                 {
                     b.Property<long>("Id")
@@ -210,6 +238,16 @@ namespace LeaseCore.Products.Persistence.Migrations
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_document_templates_products_product_id");
+                });
+
+            modelBuilder.Entity("LeaseCore.Products.Domain.ProductPaymentSettings", b =>
+                {
+                    b.HasOne("LeaseCore.Products.Domain.Product", null)
+                        .WithOne()
+                        .HasForeignKey("LeaseCore.Products.Domain.ProductPaymentSettings", "ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_product_payment_settings_products_product_id");
                 });
 
             modelBuilder.Entity("LeaseCore.Products.Domain.ProductVersion", b =>
