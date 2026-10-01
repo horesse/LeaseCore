@@ -1,6 +1,5 @@
 using LeaseCore.Search.Endpoints;
 using LeaseCore.Search.Index;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -15,11 +14,5 @@ public static class SearchModule
         builder.Services.AddScoped<ContractIndex>();
         builder.Services.AddHostedService<ContractIndexRebuild>();
         return builder;
-    }
-
-    public static IEndpointRouteBuilder MapSearchEndpoints(this IEndpointRouteBuilder app)
-    {
-        SearchEndpoints.Map(app);
-        return app;
     }
 }

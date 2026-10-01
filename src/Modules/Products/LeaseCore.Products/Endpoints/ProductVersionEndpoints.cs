@@ -9,11 +9,13 @@ using LeaseCore.Products.Persistence;
 using LeaseCore.Products.Queries;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Wolverine;
+using Wolverine.Attributes;
+using Wolverine.Http;
 
 namespace LeaseCore.Products.Endpoints;
 
@@ -42,53 +44,57 @@ public sealed record SandboxResult(IReadOnlyList<string> Errors, object? Value, 
 /// Endpoints on one product version by id, the id an application keeps (APP-1): the variable catalog (FRM-2),
 /// the formula sandbox (FRM-5), the form schema (PRD-5) and the evaluation of terms (FRM-6).
 /// </summary>
-internal static class ProductVersionEndpoints
+[Tags("Products")]
+[NonTransactional]
+public static class ProductVersionEndpoints
 {
-    public static void Map(IEndpointRouteBuilder app)
+    [WolverineGet("/api/product-versions/{versionId:long}")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<ProductVersionDto> Get(long versionId, ProductsDbContext db, CancellationToken ct) =>
+        ProductEndpoints.ToDto(await FindAsync(db, versionId, ct), new Dictionary<string, string[]>());
+
+    [WolverineGet("/api/product-versions/{versionId:long}/variables")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<VariableCatalogDto> Variables(
+        long versionId, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct)
     {
-        var group = app.MapGroup("/api/product-versions").WithTags("Products");
-
-        group.MapGet("/{versionId:long}", async (long versionId, ProductsDbContext db, CancellationToken ct) =>
-                ProductEndpoints.ToDto(await FindAsync(db, versionId, ct), new Dictionary<string, string[]>()))
-            .RequireAuthorization(Policies.Workspace);
-
-        group.MapGet("/{versionId:long}/variables", async (
-                long versionId, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct) =>
-            {
-                var references = await loader.LoadAsync(await FindAsync(db, versionId, ct), ProductEndpoints.Today(clock), ct, allTables: true);
-                var variables = ProductVariables.Describe(references.Schemas, references.ExtraFields);
-                return new VariableCatalogDto(
-                    variables.OrderBy(v => v.Name, StringComparer.Ordinal)
-                        .Select(v => new VariableDto(v.Name, v.Type, v.Description, v.Label, v.Group, v.Source, v.DictionaryCode)).ToList(),
-                    FormulaEngine.Functions,
-                    (references.Tables ?? []).OrderBy(t => t.Code, StringComparer.Ordinal)
-                        .Select(t => new LookupTableDto(t.Code, t.Name, t.Rows.Keys.Order(StringComparer.Ordinal).ToList(), t.Rows)).ToList());
-            })
-            .RequireAuthorization(Policies.Workspace);
-
-        group.MapPost("/{versionId:long}/sandbox", async (
-                long versionId, SandboxRequest request, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct) =>
-            {
-                var catalog = await CatalogAsync(await FindAsync(db, versionId, ct), loader, clock, ct);
-                return Sandbox(request, catalog);
-            })
-            .RequireAuthorization(Policies.ProductOwner);
-
-        group.MapGet("/{versionId:long}/form-schema", async (
-                long versionId, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct) =>
-            {
-                var version = await FindAsync(db, versionId, ct);
-                var product = await db.Products.AsNoTracking().SingleAsync(p => p.Id == version.ProductId, ct);
-                var references = await loader.LoadAsync(version, ProductEndpoints.Today(clock), ct);
-                return TypedResults.Json(FormSchemaBuilder.Build(product, version, references.Schemas, references.ExtraFields));
-            })
-            .RequireAuthorization(Policies.Workspace);
-
-        group.MapPost("/{versionId:long}/evaluate", (
-                long versionId, ApplicationTerms terms, ProductsDbContext db, ProductReferencesLoader loader, IMessageBus bus, CancellationToken ct) =>
-                ProductQueryHandler.Handle(new EvaluateProductTerms(versionId, terms), db, loader, bus, ct))
-            .RequireAuthorization(Policies.Workspace);
+        var references = await loader.LoadAsync(await FindAsync(db, versionId, ct), ProductEndpoints.Today(clock), ct, allTables: true);
+        var variables = ProductVariables.Describe(references.Schemas, references.ExtraFields);
+        return new VariableCatalogDto(
+            variables.OrderBy(v => v.Name, StringComparer.Ordinal)
+                .Select(v => new VariableDto(v.Name, v.Type, v.Description, v.Label, v.Group, v.Source, v.DictionaryCode)).ToList(),
+            FormulaEngine.Functions,
+            (references.Tables ?? []).OrderBy(t => t.Code, StringComparer.Ordinal)
+                .Select(t => new LookupTableDto(t.Code, t.Name, t.Rows.Keys.Order(StringComparer.Ordinal).ToList(), t.Rows)).ToList());
     }
+
+    [WolverinePost("/api/product-versions/{versionId:long}/sandbox")]
+    [Authorize(Policy = Policies.ProductOwner)]
+    public static async Task<SandboxResult> RunSandbox(
+        long versionId, SandboxRequest request, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var catalog = await CatalogAsync(await FindAsync(db, versionId, ct), loader, clock, ct);
+        return Sandbox(request, catalog);
+    }
+
+    [WolverineGet("/api/product-versions/{versionId:long}/form-schema")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<JsonHttpResult<System.Text.Json.Nodes.JsonObject>> FormSchema(
+        long versionId, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct)
+    {
+        var version = await FindAsync(db, versionId, ct);
+        var product = await db.Products.AsNoTracking().SingleAsync(p => p.Id == version.ProductId, ct);
+        var references = await loader.LoadAsync(version, ProductEndpoints.Today(clock), ct);
+        return TypedResults.Json(FormSchemaBuilder.Build(product, version, references.Schemas, references.ExtraFields));
+    }
+
+    [WolverinePost("/api/product-versions/{versionId:long}/evaluate")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static Task<ProductTermsEvaluation> Evaluate(
+        long versionId, ApplicationTerms terms, ProductsDbContext db, ProductReferencesLoader loader, IMessageBus bus,
+        CancellationToken ct) =>
+        ProductQueryHandler.Handle(new EvaluateProductTerms(versionId, terms), db, loader, bus, ct);
 
     /// <summary>FRM-5: checks the formula against the catalog, then runs it on the given values.</summary>
     internal static SandboxResult Sandbox(SandboxRequest request, VariableCatalog catalog)

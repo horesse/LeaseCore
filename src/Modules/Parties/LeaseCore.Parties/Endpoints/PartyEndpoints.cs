@@ -9,17 +9,20 @@ using LeaseCore.Parties.Persistence;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Masking;
 using LeaseCore.SharedKernel.Security;
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Wolverine;
+using Wolverine.Attributes;
+using Wolverine.Http;
 
 namespace LeaseCore.Parties.Endpoints;
 
 /// <summary>PER-1–5. Visibility (ORG-4) comes from the global filter: an invisible party is a 404.</summary>
-internal static class PartyEndpoints
+[Tags("Parties")]
+[NonTransactional]
+public static class PartyEndpoints
 {
     /// <summary>SRC-1: sorting by a register column; by name when none is given, ties by id.</summary>
     private static IQueryable<Party> Sort(IQueryable<Party> query, string? sort, bool descending)
@@ -123,157 +126,159 @@ internal static class PartyEndpoints
         p.Id, p.Kind, p.DisplayName, p.Unp, p.Roles, p.Compliance, p.OwnerUnitId, p.Organization?.HeadName, stat?.Contracts ?? 0,
         stat?.OverdueContracts ?? 0);
 
-    public static void Map(IEndpointRouteBuilder app)
+    [WolverineGet("/api/parties")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<PartyPage> List(
+        PartiesDbContext db, IMessageBus bus, UnitScope scope, [AsParameters] PartyFilter filter, string? sort, bool? desc, int? page,
+        int? pageSize, CancellationToken ct)
     {
-        var group = app.MapGroup("/api/parties").WithTags("Parties");
+        var size = Math.Clamp(pageSize ?? 20, 1, 200);
+        var number = Math.Max(page ?? 1, 1);
 
-        group.MapGet("/", async (
-                PartiesDbContext db, IMessageBus bus, UnitScope scope, [AsParameters] PartyFilter filter, string? sort, bool? desc, int? page,
-                int? pageSize, CancellationToken ct) =>
-            {
-                var size = Math.Clamp(pageSize ?? 20, 1, 200);
-                var number = Math.Max(page ?? 1, 1);
+        var (rows, counts) = await ListAsync(db, bus, scope, filter, sort, desc, ct);
+        var pageRows = rows.Skip((number - 1) * size).Take(size).ToList();
+        var stats = await StatsAsync(bus, scope, pageRows, ct);
+        var items = pageRows.Select(p => ToListItem(p, stats.GetValueOrDefault(p.Id))).ToList();
+        return new PartyPage(items, rows.Count, number, size, counts);
+    }
 
-                var (rows, counts) = await ListAsync(db, bus, scope, filter, sort, desc, ct);
-                var pageRows = rows.Skip((number - 1) * size).Take(size).ToList();
-                var stats = await StatsAsync(bus, scope, pageRows, ct);
-                var items = pageRows.Select(p => ToListItem(p, stats.GetValueOrDefault(p.Id))).ToList();
-                return new PartyPage(items, rows.Count, number, size, counts);
-            })
-            .RequireAuthorization(Policies.Workspace);
+    // SRC-4: the register with the same filters and order, as xlsx.
+    [WolverineGet("/api/parties/export")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<IResult> ExportXlsx(
+        PartiesDbContext db, IMessageBus bus, UnitScope scope, [AsParameters] PartyFilter filter, string? sort, bool? desc,
+        HttpContext http, TimeProvider clock, CancellationToken ct)
+    {
+        var (rows, _) = await ListAsync(db, bus, scope, filter, sort, desc, ct);
+        var exported = rows.Take(XlsxExport<PartyListItem>.MaxRows).ToList();
+        var stats = await StatsAsync(bus, scope, exported, ct);
+        return Export.File(
+            http, "Лица", exported.Select(p => ToListItem(p, stats.GetValueOrDefault(p.Id))), DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
+    }
 
-        // SRC-4: the register with the same filters and order, as xlsx.
-        group.MapGet("/export", async (
-                PartiesDbContext db, IMessageBus bus, UnitScope scope, [AsParameters] PartyFilter filter, string? sort, bool? desc, HttpContext http,
-                TimeProvider clock, CancellationToken ct) =>
-            {
-                var (rows, _) = await ListAsync(db, bus, scope, filter, sort, desc, ct);
-                var exported = rows.Take(XlsxExport<PartyListItem>.MaxRows).ToList();
-                var stats = await StatsAsync(bus, scope, exported, ct);
-                return Export.File(
-                    http, "Лица", exported.Select(p => ToListItem(p, stats.GetValueOrDefault(p.Id))), DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
-            })
-            .RequireAuthorization(Policies.Workspace);
+    [WolverineGet("/api/parties/{id:long}")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<Results<Ok<PartyDto>, NotFound>> Get(
+        long id, DateTimeOffset? asOf, PartiesDbContext db, CancellationToken ct)
+    {
+        // PER-4: the party as it was stored at a moment. Hindsight's AsOf does not apply global query
+        // filters, so visibility (ORG-4) is checked against the current record first, as for history.
+        if (!await db.Parties.AnyAsync(p => p.Id == id, ct))
+        {
+            return TypedResults.NotFound();
+        }
 
-        group.MapGet("/{id:long}", async Task<Results<Ok<PartyDto>, NotFound>> (
-                long id, DateTimeOffset? asOf, PartiesDbContext db, CancellationToken ct) =>
-            {
-                // PER-4: the party as it was stored at a moment. Hindsight's AsOf does not apply global query
-                // filters, so visibility (ORG-4) is checked against the current record first, as for history.
-                if (!await db.Parties.AnyAsync(p => p.Id == id, ct))
-                {
-                    return TypedResults.NotFound();
-                }
+        var source = asOf is { } at ? db.Parties.AsOf(at) : db.Parties.AsNoTracking();
+        var party = await source.SingleOrDefaultAsync(p => p.Id == id, ct);
+        return party is null ? TypedResults.NotFound() : TypedResults.Ok(PartyDto.From(party));
+    }
 
-                var source = asOf is { } at ? db.Parties.AsOf(at) : db.Parties.AsNoTracking();
-                var party = await source.SingleOrDefaultAsync(p => p.Id == id, ct);
-                return party is null ? TypedResults.NotFound() : TypedResults.Ok(PartyDto.From(party));
-            })
-            .RequireAuthorization(Policies.Workspace);
+    [WolverineGet("/api/parties/{id:long}/history")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<Results<Ok<List<PartyVersionDto>>, NotFound>> History(
+        long id, PartiesDbContext db, HttpContext http, CancellationToken ct)
+    {
+        if (!await db.Parties.AnyAsync(p => p.Id == id, ct))
+        {
+            return TypedResults.NotFound();
+        }
 
-        group.MapGet("/{id:long}/history", async Task<Results<Ok<List<PartyVersionDto>>, NotFound>> (
-                long id, PartiesDbContext db, HttpContext http, CancellationToken ct) =>
-            {
-                if (!await db.Parties.AnyAsync(p => p.Id == id, ct))
-                {
-                    return TypedResults.NotFound();
-                }
+        var versions = await db.History<Party>()
+            .Where(v => v.Entity.Id == id && v.Operation != VersionOperation.Delete)
+            .OrderBy(v => v.ValidFrom)
+            .ToListAsync(ct);
 
-                var versions = await db.History<Party>()
-                    .Where(v => v.Entity.Id == id && v.Operation != VersionOperation.Delete)
-                    .OrderBy(v => v.ValidFrom)
-                    .ToListAsync(ct);
+        // Hindsight Diff: the fields each edit changed; the first version is the creation itself.
+        var result = versions.Select((version, i) => new PartyVersionDto(
+                version.ValidFrom,
+                version.ValidTo,
+                version.Operation.ToString(),
+                version.ChangedBy,
+                version.ChangedByName,
+                version.Entity.DisplayName,
+                i == 0
+                    ? []
+                    : db.Diff(versions[i - 1], version)
+                        .Select(c => MaskChange(new PartyChangeDto(c.Path, c.OldValue, c.NewValue), http))
+                        .ToList()))
+            .Reverse()
+            .ToList();
+        return TypedResults.Ok(result);
+    }
 
-                // Hindsight Diff: the fields each edit changed; the first version is the creation itself.
-                var result = versions.Select((version, i) => new PartyVersionDto(
-                        version.ValidFrom,
-                        version.ValidTo,
-                        version.Operation.ToString(),
-                        version.ChangedBy,
-                        version.ChangedByName,
-                        version.Entity.DisplayName,
-                        i == 0
-                            ? []
-                            : db.Diff(versions[i - 1], version)
-                                .Select(c => MaskChange(new PartyChangeDto(c.Path, c.OldValue, c.NewValue), http))
-                                .ToList()))
-                    .Reverse()
-                    .ToList();
-                return TypedResults.Ok(result);
-            })
-            .RequireAuthorization(Policies.Staff);
+    [WolverinePost("/api/parties")]
+    [Authorize(Policy = Policies.Origination)]
+    public static async Task<Created<PartyDto>> Create(
+        SavePartyRequest request, PartiesDbContext db, DuplicateCheck duplicates, UnitScope scope, CancellationToken ct)
+    {
+        // ORG-8: an agent brings in clients only; the client goes to the agent's unit and the agent sees it.
+        scope.EnsureNotSupplierPartner();
+        if (scope.IsPartner && (request.Roles ?? []).Any(r => r.Kind != PartyRoleKind.Client))
+        {
+            throw new ForbiddenException("Партнёр заводит только клиентов.");
+        }
 
-        group.MapPost("/", async (
-                SavePartyRequest request, PartiesDbContext db, DuplicateCheck duplicates, UnitScope scope, CancellationToken ct) =>
-            {
-                // ORG-8: an agent brings in clients only; the client goes to the agent's unit and the agent sees it.
-                scope.EnsureNotSupplierPartner();
-                if (scope.IsPartner && (request.Roles ?? []).Any(r => r.Kind != PartyRoleKind.Client))
-                {
-                    throw new ForbiddenException("Партнёр заводит только клиентов.");
-                }
+        var (unitId, unitPath) = scope.RequireUnit();
+        await EnsureNoDuplicateAsync(duplicates, request, exceptPartyId: null, ct);
 
-                var (unitId, unitPath) = scope.RequireUnit();
-                await EnsureNoDuplicateAsync(duplicates, request, exceptPartyId: null, ct);
+        var party = request.Kind switch
+        {
+            PartyKind.Individual => Party.CreateIndividual(request.Person!.ToDomain(), unitId, unitPath),
+            PartyKind.Entrepreneur => Party.CreateEntrepreneur(request.Person!.ToDomain(), request.Unp!, unitId, unitPath),
+            _ => Party.CreateOrganization(request.Organization!.ToDomain(), request.Unp!, unitId, unitPath),
+        };
+        Apply(party, request);
+        if (scope.PartnerId is { } partnerId)
+        {
+            party.AssignRole(new PartyRole(PartyRoleKind.Client));
+            party.IntroduceBy(partnerId);
+        }
 
-                var party = request.Kind switch
-                {
-                    PartyKind.Individual => Party.CreateIndividual(request.Person!.ToDomain(), unitId, unitPath),
-                    PartyKind.Entrepreneur => Party.CreateEntrepreneur(request.Person!.ToDomain(), request.Unp!, unitId, unitPath),
-                    _ => Party.CreateOrganization(request.Organization!.ToDomain(), request.Unp!, unitId, unitPath),
-                };
-                Apply(party, request);
-                if (scope.PartnerId is { } partnerId)
-                {
-                    party.AssignRole(new PartyRole(PartyRoleKind.Client));
-                    party.IntroduceBy(partnerId);
-                }
+        db.Parties.Add(party);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Created($"/api/parties/{party.Id}", PartyDto.From(party));
+    }
 
-                db.Parties.Add(party);
-                await db.SaveChangesAsync(ct);
-                return TypedResults.Created($"/api/parties/{party.Id}", PartyDto.From(party));
-            })
-            .Validate<SavePartyRequest>()
-            .RequireAuthorization(Policies.Origination);
+    // ORG-9: a caller without pii.read sees the sensitive fields masked, so it could only send the masks back.
+    [WolverinePut("/api/parties/{id:long}")]
+    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.PiiRead)]
+    public static async Task<Results<Ok<PartyDto>, NotFound>> Update(
+        long id, SavePartyRequest request, PartiesDbContext db, DuplicateCheck duplicates, CancellationToken ct)
+    {
+        var party = await db.Parties.SingleOrDefaultAsync(p => p.Id == id, ct);
+        if (party is null)
+        {
+            return TypedResults.NotFound();
+        }
 
-        // ORG-9: a caller without pii.read sees the sensitive fields masked, so it could only send the masks back.
-        group.MapPut("/{id:long}", async Task<Results<Ok<PartyDto>, NotFound>> (
-                long id, SavePartyRequest request, PartiesDbContext db, DuplicateCheck duplicates, CancellationToken ct) =>
-            {
-                var party = await db.Parties.SingleOrDefaultAsync(p => p.Id == id, ct);
-                if (party is null)
-                {
-                    return TypedResults.NotFound();
-                }
+        if (party.Kind != request.Kind)
+        {
+            throw new DomainException("Тип лица (физлицо, ИП, юрлицо) изменить нельзя.");
+        }
 
-                if (party.Kind != request.Kind)
-                {
-                    throw new DomainException("Тип лица (физлицо, ИП, юрлицо) изменить нельзя.");
-                }
+        await EnsureNoDuplicateAsync(duplicates, request, exceptPartyId: id, ct);
+        party.UpdateDetails(request.Person?.ToDomain(), request.Organization?.ToDomain(), request.Unp);
+        Apply(party, request);
 
-                await EnsureNoDuplicateAsync(duplicates, request, exceptPartyId: id, ct);
-                party.UpdateDetails(request.Person?.ToDomain(), request.Organization?.ToDomain(), request.Unp);
-                Apply(party, request);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Ok(PartyDto.From(party));
+    }
 
-                await db.SaveChangesAsync(ct);
-                return TypedResults.Ok(PartyDto.From(party));
-            })
-            .Validate<SavePartyRequest>()
-            .RequireAuthorization(Policies.DealManager, Policies.PiiRead);
+    // PER-5, ORG-7: the answer names only the serving unit; the party itself only when the caller already sees it.
+    [WolverinePost("/api/parties/check-duplicate")]
+    [Authorize(Policy = Policies.Origination)]
+    public static async Task<DuplicateCheckResult> CheckDuplicate(
+        CheckDuplicateRequest request, DuplicateCheck duplicates, PartiesDbContext db, CancellationToken ct)
+    {
+        var found = await duplicates.FindAsync(request.Unp, request.DocumentType, request.DocumentNumber, null, ct);
+        if (found is null)
+        {
+            return new DuplicateCheckResult(false, null, null, null, null);
+        }
 
-        // PER-5, ORG-7: the answer names only the serving unit; the party itself only when the caller already sees it.
-        group.MapPost("/check-duplicate", async (CheckDuplicateRequest request, DuplicateCheck duplicates, PartiesDbContext db, CancellationToken ct) =>
-            {
-                var found = await duplicates.FindAsync(request.Unp, request.DocumentType, request.DocumentNumber, null, ct);
-                if (found is null)
-                {
-                    return new DuplicateCheckResult(false, null, null, null, null);
-                }
-
-                var visible = await db.Parties.AsNoTracking().Where(p => p.Id == found.Value.PartyId).SingleOrDefaultAsync(ct);
-                return new DuplicateCheckResult(true, found.Value.UnitName, visible?.Id, visible?.DisplayName, visible?.Roles);
-            })
-            .RequireAuthorization(Policies.Origination);
+        var visible = await db.Parties.AsNoTracking().Where(p => p.Id == found.Value.PartyId).SingleOrDefaultAsync(ct);
+        return new DuplicateCheckResult(true, found.Value.UnitName, visible?.Id, visible?.DisplayName, visible?.Roles);
     }
 
     /// <summary>

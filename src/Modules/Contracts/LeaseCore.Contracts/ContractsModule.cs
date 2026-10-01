@@ -8,7 +8,6 @@ using LeaseCore.Contracts.Revisions;
 using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Pdf;
 using LeaseCore.Infrastructure.Persistence;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -35,13 +34,5 @@ public static class ContractsModule
         builder.Services.AddScoped<RevisionDrafting>();
         builder.Services.AddScoped<ContractPaymentResolver>();
         return builder;
-    }
-
-    public static IEndpointRouteBuilder MapContractsEndpoints(this IEndpointRouteBuilder app)
-    {
-        ContractEndpoints.Map(app);
-        ContractDocumentEndpoints.Map(app);
-        RevisionEndpoints.Map(app);
-        return app;
     }
 }

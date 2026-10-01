@@ -10,12 +10,13 @@ using LeaseCore.Infrastructure.Web;
 using LeaseCore.Reference.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Wolverine;
+using Wolverine.Attributes;
+using Wolverine.Http;
 
 namespace LeaseCore.Billing.Endpoints;
 
@@ -36,7 +37,8 @@ public sealed class ManualPaymentValidator : AbstractValidator<ManualPayment>
 /// and the contract's account. Staff read (the unit filter applies, ORG-4); an accountant changes. A partner sees no
 /// payments at all (E7): every endpoint here is closed to it.
 /// </summary>
-internal static class BillingEndpoints
+[NonTransactional]
+public static class BillingEndpoints
 {
     /// <summary>A statement is small: 2 MB is some ten thousand lines.</summary>
     private const long MaxStatementBytes = 2 * 1024 * 1024;
@@ -150,145 +152,160 @@ internal static class BillingEndpoints
         p.Id, p.ValueDate, p.PayerName, p.PayerUnp, p.Purpose, p.Amount, p.Currency, p.ContractId, p.ContractNumber, p.MatchedBy, p.State,
         p.ContractAmount, p.ContractCurrency, p.Allocated, p.Source, p.StatementFile, p.CreatedAt, p.CreatedByName));
 
-    public static void Map(IEndpointRouteBuilder app)
+    [WolverineGet("/api/payments")]
+    [Authorize(Policy = Policies.Staff)]
+    [Tags("Payments")]
+    public static async Task<PaymentPage> List(
+        BillingDbContext db, PaymentState? state, bool? unmatched, DateOnly? from, DateOnly? to, string? currency, string? q,
+        long? contractId, string? sort, bool? desc, int? page, int? pageSize, CancellationToken ct)
     {
-        var payments = app.MapGroup("/api/payments").WithTags("Payments");
+        var size = Math.Clamp(pageSize ?? 50, 1, 200);
+        var current = Math.Max(page ?? 1, 1);
+        var query = Filter(db.Payments.AsNoTracking(), state, unmatched, from, to, currency, q, contractId);
+        var ordered = Order(query, sort, desc);
+        var total = await query.CountAsync(ct);
+        var queue = await db.Payments.CountAsync(p => p.State == PaymentState.Unmatched, ct);
+        var items = await ToRows(ordered.Skip((current - 1) * size).Take(size)).ToListAsync(ct);
+        return new PaymentPage(items, total, current, size, queue);
+    }
 
-        payments.MapGet("/", async (
-                BillingDbContext db, PaymentState? state, bool? unmatched, DateOnly? from, DateOnly? to, string? currency, string? q, long? contractId, string? sort,
-                bool? desc, int? page, int? pageSize, CancellationToken ct) =>
+    // SRC-4: the register with the same filters and order, as xlsx.
+    [WolverineGet("/api/payments/export")]
+    [Authorize(Policy = Policies.Staff)]
+    [Tags("Payments")]
+    public static async Task<IResult> Export(
+        BillingDbContext db, PaymentState? state, bool? unmatched, DateOnly? from, DateOnly? to, string? currency, string? q,
+        long? contractId, string? sort, bool? desc, HttpContext http, TimeProvider clock, CancellationToken ct)
+    {
+        var query = Order(Filter(db.Payments.AsNoTracking(), state, unmatched, from, to, currency, q, contractId), sort, desc);
+        var rows = await ToRows(query.Take(XlsxExport<PaymentRow>.MaxRows)).ToListAsync(ct);
+        return PaymentExport.File(http, "Платежи", rows, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
+    }
+
+    [WolverinePost("/api/payments")]
+    [Authorize(Policy = Policies.Accountant)]
+    [Tags("Payments")]
+    public static async Task<Created<PaymentRow>> Create(
+        ManualPayment request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var payment = await intake.EnterAsync(request, Author(user), ct);
+        return TypedResults.Created($"/api/payments/{payment.Id}", Row(payment));
+    }
+
+    // PAY-2: the bank statement in CSV; a file with an error is refused whole.
+    [WolverinePost("/api/payments/import")]
+    [Authorize(Policy = Policies.Accountant)]
+    [Tags("Payments")]
+    public static async Task<StatementImport> Import(HttpRequest http, PaymentIntake intake, CancellationToken ct)
+    {
+        if (!http.HasFormContentType)
+        {
+            throw new DomainException("Загрузите файл выписки CSV.");
+        }
+
+        var form = await http.ReadFormAsync(ct);
+        var file = form.Files.Count == 1 ? form.Files[0] : throw new DomainException("Загрузите один файл выписки CSV.");
+        if (file.Length == 0 || file.Length > MaxStatementBytes)
+        {
+            throw new DomainException($"Файл выписки должен быть непустым и не больше {MaxStatementBytes / 1024 / 1024} МБ.");
+        }
+
+        if (!file.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new DomainException("Выписка загружается в формате CSV.");
+        }
+
+        string text;
+        await using (var stream = file.OpenReadStream())
+        using (var reader = new StreamReader(stream, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true))
+        {
+            try
             {
-                var size = Math.Clamp(pageSize ?? 50, 1, 200);
-                var current = Math.Max(page ?? 1, 1);
-                var query = Filter(db.Payments.AsNoTracking(), state, unmatched, from, to, currency, q, contractId);
-                var ordered = Order(query, sort, desc);
-                var total = await query.CountAsync(ct);
-                var queue = await db.Payments.CountAsync(p => p.State == PaymentState.Unmatched, ct);
-                var items = await ToRows(ordered.Skip((current - 1) * size).Take(size)).ToListAsync(ct);
-                return new PaymentPage(items, total, current, size, queue);
-            })
-            .RequireAuthorization(Policies.Staff);
-
-        // SRC-4: the register with the same filters and order, as xlsx.
-        payments.MapGet("/export", async (
-                BillingDbContext db, PaymentState? state, bool? unmatched, DateOnly? from, DateOnly? to, string? currency, string? q, long? contractId, string? sort,
-                bool? desc, HttpContext http, TimeProvider clock, CancellationToken ct) =>
+                text = await reader.ReadToEndAsync(ct);
+            }
+            catch (DecoderFallbackException)
             {
-                var query = Order(Filter(db.Payments.AsNoTracking(), state, unmatched, from, to, currency, q, contractId), sort, desc);
-                var rows = await ToRows(query.Take(XlsxExport<PaymentRow>.MaxRows)).ToListAsync(ct);
-                return PaymentExport.File(http, "Платежи", rows, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
-            })
-            .RequireAuthorization(Policies.Staff);
+                throw new DomainException("Выписка должна быть в кодировке UTF-8.");
+            }
+        }
 
-        payments.MapPost("/", async (ManualPayment request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct) =>
-            {
-                var payment = await intake.EnterAsync(request, Author(user), ct);
-                return TypedResults.Created($"/api/payments/{payment.Id}", Row(payment));
-            })
-            .Validate<ManualPayment>()
-            .RequireAuthorization(Policies.Accountant);
+        return await intake.ImportAsync(Path.GetFileName(file.FileName), text, Author(http.HttpContext.User), ct);
+    }
 
-        // PAY-2: the bank statement in CSV; a file with an error is refused whole.
-        payments.MapPost("/import", async (HttpRequest http, PaymentIntake intake, CancellationToken ct) =>
-            {
-                if (!http.HasFormContentType)
-                {
-                    throw new DomainException("Загрузите файл выписки CSV.");
-                }
+    [WolverinePost("/api/payments/{id:long}/bind")]
+    [Authorize(Policy = Policies.Accountant)]
+    [Tags("Payments")]
+    public static async Task<PaymentRow> Bind(long id, BindPaymentRequest request, PaymentIntake intake, CancellationToken ct) =>
+        Row(await intake.AssignAsync(id, request.ContractId, request.TargetChargeId, ct));
 
-                var form = await http.ReadFormAsync(ct);
-                var file = form.Files.Count == 1 ? form.Files[0] : throw new DomainException("Загрузите один файл выписки CSV.");
-                if (file.Length == 0 || file.Length > MaxStatementBytes)
-                {
-                    throw new DomainException($"Файл выписки должен быть непустым и не больше {MaxStatementBytes / 1024 / 1024} МБ.");
-                }
+    // PAY-10: one payment between several contracts of one client.
+    [WolverinePost("/api/payments/{id:long}/split")]
+    [Authorize(Policy = Policies.Accountant)]
+    [Tags("Payments")]
+    public static async Task<List<PaymentRow>> Split(
+        long id, SplitPaymentRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct) =>
+        (await intake.SplitAsync(id, request.Parts ?? [], Author(user), ct)).Select(Row).ToList();
 
-                if (!file.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new DomainException("Выписка загружается в формате CSV.");
-                }
+    [WolverinePost("/api/payments/{id:long}/reverse")]
+    [Authorize(Policy = Policies.Accountant)]
+    [Tags("Payments")]
+    public static async Task<PaymentRow> Reverse(
+        long id, ReversePaymentRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct) =>
+        Row(await intake.ReverseAsync(id, request.Reason, Author(user), ct));
 
-                string text;
-                await using (var stream = file.OpenReadStream())
-                using (var reader = new StreamReader(stream, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true))
-                {
-                    try
-                    {
-                        text = await reader.ReadToEndAsync(ct);
-                    }
-                    catch (DecoderFallbackException)
-                    {
-                        throw new DomainException("Выписка должна быть в кодировке UTF-8.");
-                    }
-                }
+    // PAY-2: the contracts a payment can be bound to (ORG-4: the ones the accountant sees).
+    [WolverineGet("/api/billing/accounts")]
+    [Authorize(Policy = Policies.Staff)]
+    [Tags("Billing")]
+    public static async Task<List<AccountRef>> Accounts(string? q, BillingDbContext db, CancellationToken ct)
+    {
+        var query = db.Accounts.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var pattern = $"%{q.Trim()}%";
+            query = query.Where(a => EF.Functions.ILike(a.ContractNumber, pattern) || EF.Functions.ILike(a.ClientName, pattern)
+                || (a.ClientUnp != null && EF.Functions.ILike(a.ClientUnp, pattern)));
+        }
 
-                return await intake.ImportAsync(Path.GetFileName(file.FileName), text, Author(http.HttpContext.User), ct);
-            })
-            .RequireAuthorization(Policies.Accountant)
-            .DisableAntiforgery();
+        return await query.OrderByDescending(a => a.Id).Take(20)
+            .Select(a => new AccountRef(a.ContractId, a.ContractNumber, a.ClientName, a.ClientUnp, a.Currency))
+            .ToListAsync(ct);
+    }
 
-        payments.MapPost("/{id:long}/bind", async (long id, BindPaymentRequest request, PaymentIntake intake, CancellationToken ct) =>
-                Row(await intake.AssignAsync(id, request.ContractId, request.TargetChargeId, ct)))
-            .RequireAuthorization(Policies.Accountant);
+    // PAY-10: an overpayment returned to the client from the account's advance.
+    [WolverinePost("/api/billing/contracts/{contractId:long}/refunds")]
+    [Authorize(Policy = Policies.Accountant)]
+    [Tags("Billing")]
+    public static async Task<Ok<RefundView>> Refund(
+        long contractId, RefundRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var refund = await intake.RefundAsync(contractId, request.Amount, request.Reason ?? "", Author(user), ct);
+        return TypedResults.Ok(ToView(refund));
+    }
 
-        // PAY-10: one payment between several contracts of one client.
-        payments.MapPost("/{id:long}/split", async (long id, SplitPaymentRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct) =>
-                (await intake.SplitAsync(id, request.Parts ?? [], Author(user), ct)).Select(Row).ToList())
-            .RequireAuthorization(Policies.Accountant);
+    // PAY-8: the account of a contract on a date; 404 when the contract is not visible or has no account yet.
+    // PAY-6, E6: with «known», the account on the date as the ledger stood at the end of that day: the rows recorded
+    // later (a revision signed afterwards, its re-allocation, a payment entered late) are left out.
+    [WolverineGet("/api/billing/contracts/{contractId:long}")]
+    [Authorize(Policy = Policies.Staff)]
+    [Tags("Billing")]
+    public static async Task<Results<Ok<AccountView>, NotFound>> GetContract(
+        long contractId, DateOnly? on, DateOnly? known, BillingDbContext db, IMessageBus bus, TimeProvider clock, CancellationToken ct)
+    {
+        var account = await db.Accounts.AsNoTracking().SingleOrDefaultAsync(a => a.ContractId == contractId, ct);
+        if (account is null)
+        {
+            return TypedResults.NotFound();
+        }
 
-        payments.MapPost("/{id:long}/reverse", async (long id, ReversePaymentRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct) =>
-                Row(await intake.ReverseAsync(id, request.Reason, Author(user), ct)))
-            .RequireAuthorization(Policies.Accountant);
+        var date = on ?? DateOnly.FromDateTime(clock.GetLocalNow().Date);
+        var knownBefore = known is { } k ? EndOfDay(k, clock) : (DateTimeOffset?)null;
+        if (knownBefore is not null && account.OpenedAt >= knownBefore)
+        {
+            throw new DomainException($"На {known:dd.MM.yyyy} лицевого счёта договора {account.ContractNumber} ещё не было.");
+        }
 
-        var billing = app.MapGroup("/api/billing").WithTags("Billing");
-
-        // PAY-2: the contracts a payment can be bound to (ORG-4: the ones the accountant sees).
-        billing.MapGet("/accounts", async (string? q, BillingDbContext db, CancellationToken ct) =>
-            {
-                var query = db.Accounts.AsNoTracking();
-                if (!string.IsNullOrWhiteSpace(q))
-                {
-                    var pattern = $"%{q.Trim()}%";
-                    query = query.Where(a => EF.Functions.ILike(a.ContractNumber, pattern) || EF.Functions.ILike(a.ClientName, pattern)
-                        || (a.ClientUnp != null && EF.Functions.ILike(a.ClientUnp, pattern)));
-                }
-
-                return await query.OrderByDescending(a => a.Id).Take(20)
-                    .Select(a => new AccountRef(a.ContractId, a.ContractNumber, a.ClientName, a.ClientUnp, a.Currency))
-                    .ToListAsync(ct);
-            })
-            .RequireAuthorization(Policies.Staff);
-
-        // PAY-10: an overpayment returned to the client from the account's advance.
-        billing.MapPost("/contracts/{contractId:long}/refunds", async (long contractId, RefundRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct) =>
-            {
-                var refund = await intake.RefundAsync(contractId, request.Amount, request.Reason ?? "", Author(user), ct);
-                return TypedResults.Ok(ToView(refund));
-            })
-            .RequireAuthorization(Policies.Accountant);
-
-        // PAY-8: the account of a contract on a date; 404 when the contract is not visible or has no account yet.
-        // PAY-6, E6: with «known», the account on the date as the ledger stood at the end of that day: the rows recorded
-        // later (a revision signed afterwards, its re-allocation, a payment entered late) are left out.
-        billing.MapGet("/contracts/{contractId:long}", async Task<Results<Ok<AccountView>, NotFound>> (
-                long contractId, DateOnly? on, DateOnly? known, BillingDbContext db, IMessageBus bus, TimeProvider clock, CancellationToken ct) =>
-            {
-                var account = await db.Accounts.AsNoTracking().SingleOrDefaultAsync(a => a.ContractId == contractId, ct);
-                if (account is null)
-                {
-                    return TypedResults.NotFound();
-                }
-
-                var date = on ?? DateOnly.FromDateTime(clock.GetLocalNow().Date);
-                var knownBefore = known is { } k ? EndOfDay(k, clock) : (DateTimeOffset?)null;
-                if (knownBefore is not null && account.OpenedAt >= knownBefore)
-                {
-                    throw new DomainException($"На {known:dd.MM.yyyy} лицевого счёта договора {account.ContractNumber} ещё не было.");
-                }
-
-                return TypedResults.Ok(await AccountViews.BuildAsync(db, bus, account, date, known, knownBefore, ct));
-            })
-            .RequireAuthorization(Policies.Staff);
+        return TypedResults.Ok(await AccountViews.BuildAsync(db, bus, account, date, known, knownBefore, ct));
     }
 
     internal static RefundView ToView(Refund r) => new(r.Id, r.Date, r.Amount, r.BynAmount, r.Reason, r.CreatedAt, r.CreatedByName);
@@ -315,7 +332,8 @@ internal static class BillingEndpoints
 internal static class AccountViews
 {
     public static async Task<AccountView> BuildAsync(
-        BillingDbContext db, IMessageBus bus, Account account, DateOnly date, DateOnly? knownOn, DateTimeOffset? knownBefore, CancellationToken ct)
+        BillingDbContext db, IMessageBus bus, Account account, DateOnly date, DateOnly? knownOn, DateTimeOffset? knownBefore,
+        CancellationToken ct)
     {
         // Filtered after loading: an account holds a few hundred rows, and «now» needs no bound in SQL.
         var cutoff = knownBefore ?? DateTimeOffset.MaxValue;

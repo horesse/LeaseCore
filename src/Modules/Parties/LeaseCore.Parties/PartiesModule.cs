@@ -7,7 +7,6 @@ using LeaseCore.Parties.Contracts;
 using LeaseCore.Parties.Endpoints;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.Parties.Seeding;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -37,15 +36,5 @@ public static class PartiesModule
         builder.Services.AddScoped<IModuleSeeder, PartiesSeeder>();
         builder.Services.AddValidatorsFromAssemblyContaining<SavePartyRequestValidator>(includeInternalTypes: true);
         return builder;
-    }
-
-    public static IEndpointRouteBuilder MapPartiesEndpoints(this IEndpointRouteBuilder app)
-    {
-        OrgUnitEndpoints.Map(app);
-        UnitPaymentEndpoints.Map(app);
-        EmployeeEndpoints.Map(app);
-        PartyEndpoints.Map(app);
-        ComplianceEndpoints.Map(app);
-        return app;
     }
 }

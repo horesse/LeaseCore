@@ -5,12 +5,13 @@ using LeaseCore.Parties.Persistence;
 using LeaseCore.Parties.Queries;
 using LeaseCore.SharedKernel.Payments;
 using LeaseCore.SharedKernel.Security;
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Wolverine.Attributes;
+using Wolverine.Http;
 
 namespace LeaseCore.Parties.Endpoints;
 
@@ -41,65 +42,65 @@ public sealed class SaveUnitPaymentRequestValidator : AbstractValidator<SaveUnit
 /// ORG-16: the «Оплата» of a unit. Every employee reads it (the contract card shows how to pay); the reference data
 /// administrator sets own methods or returns the unit to those of its ancestor.
 /// </summary>
-internal static class UnitPaymentEndpoints
+[Tags("Org units")]
+[NonTransactional]
+public static class UnitPaymentEndpoints
 {
-    public static void Map(IEndpointRouteBuilder app)
+    [WolverineGet("/api/org-units/{id:long}/payment")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<Results<Ok<UnitPaymentDto>, NotFound>> Get(
+        long id, PartiesDbContext db, CancellationToken ct)
     {
-        var group = app.MapGroup("/api/org-units/{id:long}/payment").WithTags("Org units");
+        var unit = await db.OrgUnits.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id, ct);
+        return unit is null ? TypedResults.NotFound() : TypedResults.Ok(await ToDtoAsync(db, unit, ct));
+    }
 
-        group.MapGet("/", async Task<Results<Ok<UnitPaymentDto>, NotFound>> (long id, PartiesDbContext db, CancellationToken ct) =>
-            {
-                var unit = await db.OrgUnits.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id, ct);
-                return unit is null ? TypedResults.NotFound() : TypedResults.Ok(await ToDtoAsync(db, unit, ct));
-            })
-            .RequireAuthorization(Policies.Staff);
+    [WolverinePut("/api/org-units/{id:long}/payment")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<Results<Ok<UnitPaymentDto>, NotFound>> Save(
+        long id, SaveUnitPaymentRequest request, PartiesDbContext db, ILogger<UnitPaymentSettings> logger, CancellationToken ct)
+    {
+        var unit = await db.OrgUnits.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id, ct);
+        if (unit is null)
+        {
+            return TypedResults.NotFound();
+        }
 
-        group.MapPut("/", async Task<Results<Ok<UnitPaymentDto>, NotFound>> (
-                long id, SaveUnitPaymentRequest request, PartiesDbContext db, ILogger<UnitPaymentSettings> logger, CancellationToken ct) =>
-            {
-                var unit = await db.OrgUnits.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id, ct);
-                if (unit is null)
-                {
-                    return TypedResults.NotFound();
-                }
+        if (await db.UnitPaymentSettings.FindAsync([id], ct) is { } settings)
+        {
+            settings.Change(request.Recipient, request.RecipientUnp, request.PurposeTemplate, request.Methods);
+        }
+        else
+        {
+            settings = UnitPaymentSettings.Create(id, request.Recipient, request.RecipientUnp, request.PurposeTemplate, request.Methods);
+            db.UnitPaymentSettings.Add(settings);
+        }
 
-                if (await db.UnitPaymentSettings.FindAsync([id], ct) is { } settings)
-                {
-                    settings.Change(request.Recipient, request.RecipientUnp, request.PurposeTemplate, request.Methods);
-                }
-                else
-                {
-                    settings = UnitPaymentSettings.Create(id, request.Recipient, request.RecipientUnp, request.PurposeTemplate, request.Methods);
-                    db.UnitPaymentSettings.Add(settings);
-                }
+        await db.SaveChangesAsync(ct);
+        PartiesLog.UnitPaymentChanged(logger, id, settings.Methods.Count);
+        return TypedResults.Ok(await ToDtoAsync(db, unit, ct));
+    }
 
-                await db.SaveChangesAsync(ct);
-                PartiesLog.UnitPaymentChanged(logger, id, settings.Methods.Count);
-                return TypedResults.Ok(await ToDtoAsync(db, unit, ct));
-            })
-            .Validate<SaveUnitPaymentRequest>()
-            .RequireAuthorization(Policies.ReferenceAdmin);
+    // «Как у вышестоящего»: the own settings go, the ancestor's apply from now on.
+    [WolverineDelete("/api/org-units/{id:long}/payment")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<Results<Ok<UnitPaymentDto>, NotFound>> Reset(
+        long id, PartiesDbContext db, ILogger<UnitPaymentSettings> logger, CancellationToken ct)
+    {
+        var unit = await db.OrgUnits.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id, ct);
+        if (unit is null)
+        {
+            return TypedResults.NotFound();
+        }
 
-        // «Как у вышестоящего»: the own settings go, the ancestor's apply from now on.
-        group.MapDelete("/", async Task<Results<Ok<UnitPaymentDto>, NotFound>> (
-                long id, PartiesDbContext db, ILogger<UnitPaymentSettings> logger, CancellationToken ct) =>
-            {
-                var unit = await db.OrgUnits.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id, ct);
-                if (unit is null)
-                {
-                    return TypedResults.NotFound();
-                }
+        if (await db.UnitPaymentSettings.FindAsync([id], ct) is { } settings)
+        {
+            db.UnitPaymentSettings.Remove(settings);
+            await db.SaveChangesAsync(ct);
+            PartiesLog.UnitPaymentChanged(logger, id, 0);
+        }
 
-                if (await db.UnitPaymentSettings.FindAsync([id], ct) is { } settings)
-                {
-                    db.UnitPaymentSettings.Remove(settings);
-                    await db.SaveChangesAsync(ct);
-                    PartiesLog.UnitPaymentChanged(logger, id, 0);
-                }
-
-                return TypedResults.Ok(await ToDtoAsync(db, unit, ct));
-            })
-            .RequireAuthorization(Policies.ReferenceAdmin);
+        return TypedResults.Ok(await ToDtoAsync(db, unit, ct));
     }
 
     private static async Task<UnitPaymentDto> ToDtoAsync(PartiesDbContext db, OrgUnit unit, CancellationToken ct)

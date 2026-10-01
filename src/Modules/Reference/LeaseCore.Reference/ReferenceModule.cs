@@ -9,7 +9,6 @@ using LeaseCore.Reference.Indexes;
 using LeaseCore.Reference.Persistence;
 using LeaseCore.Reference.Rates;
 using LeaseCore.Reference.Seeding;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -45,14 +44,5 @@ public static class ReferenceModule
         builder.Services.AddScoped<IModuleSeeder, RateIndexSeeder>();
         builder.Services.AddValidatorsFromAssemblyContaining<CreateEntryRequestValidator>(includeInternalTypes: true);
         return builder;
-    }
-
-    public static IEndpointRouteBuilder MapReferenceEndpoints(this IEndpointRouteBuilder app)
-    {
-        DictionaryEndpoints.Map(app);
-        ExchangeRateEndpoints.Map(app);
-        CalendarEndpoints.Map(app);
-        RateIndexEndpoints.Map(app);
-        return app;
     }
 }

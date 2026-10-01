@@ -6,12 +6,13 @@ using LeaseCore.Products.Formulas;
 using LeaseCore.Products.Persistence;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Wolverine.Attributes;
+using Wolverine.Http;
 
 namespace LeaseCore.Products.Endpoints;
 
@@ -86,204 +87,217 @@ public sealed class SaveProductDraftRequestValidator : AbstractValidator<SavePro
 }
 
 /// <summary>PRD-1 products, PRD-2 form, PRD-3 rules, PRD-4 versions. Managed by the product owner.</summary>
-internal static class ProductEndpoints
+[Tags("Products")]
+[NonTransactional]
+public static class ProductEndpoints
 {
-    public static void Map(IEndpointRouteBuilder app)
+    [WolverineGet("/api/products")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<IEnumerable<ProductDto>> List(ProductsDbContext db, TimeProvider clock, CancellationToken ct)
     {
-        var group = app.MapGroup("/api/products").WithTags("Products");
+        var today = Today(clock);
+        var products = await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync(ct);
+        var versions = await db.Versions.AsNoTracking().ToListAsync(ct);
+        return products.Select(p =>
+        {
+            var own = versions.Where(v => v.ProductId == p.Id).ToList();
+            var active = own.SingleOrDefault(v => v.IsActiveOn(today));
+            var draft = own.SingleOrDefault(v => v.Status == ProductVersionStatus.Draft);
+            var shown = active ?? own.MaxBy(v => v.Number);
+            return new ProductDto(p.Id, p.Code, p.Name, active?.Number, active?.Id, draft is not null, active?.ValidFrom, draft?.Number, shown?.Terms);
+        });
+    }
 
-        group.MapGet("/", async (ProductsDbContext db, TimeProvider clock, CancellationToken ct) =>
-            {
-                var today = Today(clock);
-                var products = await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync(ct);
-                var versions = await db.Versions.AsNoTracking().ToListAsync(ct);
-                return products.Select(p =>
-                {
-                    var own = versions.Where(v => v.ProductId == p.Id).ToList();
-                    var active = own.SingleOrDefault(v => v.IsActiveOn(today));
-                    var draft = own.SingleOrDefault(v => v.Status == ProductVersionStatus.Draft);
-                    var shown = active ?? own.MaxBy(v => v.Number);
-                    return new ProductDto(p.Id, p.Code, p.Name, active?.Number, active?.Id, draft is not null, active?.ValidFrom, draft?.Number, shown?.Terms);
-                });
-            })
-            .RequireAuthorization(Policies.Workspace);
+    [WolverinePost("/api/products")]
+    [Authorize(Policy = Policies.ProductOwner)]
+    public static async Task<Created<ProductDto>> Create(CreateProductRequest request, ProductsDbContext db, CancellationToken ct)
+    {
+        var product = Product.Create(request.Code, request.Name);
+        if (await db.Products.AnyAsync(p => p.Code == product.Code, ct))
+        {
+            throw new ConflictException($"Продукт с кодом «{product.Code}» уже есть.");
+        }
 
-        group.MapPost("/", async (CreateProductRequest request, ProductsDbContext db, CancellationToken ct) =>
-            {
-                var product = Product.Create(request.Code, request.Name);
-                if (await db.Products.AnyAsync(p => p.Code == product.Code, ct))
-                {
-                    throw new ConflictException($"Продукт с кодом «{product.Code}» уже есть.");
-                }
+        // The product and its first draft are one unit of work; the draft needs the product's id.
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            db.Products.Add(product);
+            await db.SaveChangesAsync(ct);
+            db.Versions.Add(ProductVersion.Draft(product, 1, null));
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        });
 
-                // The product and its first draft are one unit of work; the draft needs the product's id.
-                var strategy = db.Database.CreateExecutionStrategy();
-                await strategy.ExecuteAsync(async () =>
-                {
-                    await using var transaction = await db.Database.BeginTransactionAsync(ct);
-                    db.Products.Add(product);
-                    await db.SaveChangesAsync(ct);
-                    db.Versions.Add(ProductVersion.Draft(product, 1, null));
-                    await db.SaveChangesAsync(ct);
-                    await transaction.CommitAsync(ct);
-                });
+        return TypedResults.Created($"/api/products/{product.Id}", new ProductDto(product.Id, product.Code, product.Name, null, null, true));
+    }
 
-                return TypedResults.Created($"/api/products/{product.Id}", new ProductDto(product.Id, product.Code, product.Name, null, null, true));
-            })
-            .Validate<CreateProductRequest>()
-            .RequireAuthorization(Policies.ProductOwner);
+    // PRD-6: a new product starts as a draft copy of a version of another one.
+    [WolverinePost("/api/products/{id:long}/copy")]
+    [Authorize(Policy = Policies.ProductOwner)]
+    public static async Task<Created<ProductDto>> Copy(
+        long id, CopyProductRequest request, ProductsDbContext db, CancellationToken ct)
+    {
+        var versions = await db.Versions.AsNoTracking().Where(v => v.ProductId == id).ToListAsync(ct);
+        var source = (request.FromVersion is { } number ? versions.SingleOrDefault(v => v.Number == number) : versions.MaxBy(v => v.Number))
+            ?? throw new NotFoundException($"Версия продукта {id} для копирования не найдена.");
+        var product = Product.Create(request.Code, request.Name);
+        if (await db.Products.AnyAsync(p => p.Code == product.Code, ct))
+        {
+            throw new ConflictException($"Продукт с кодом «{product.Code}» уже есть.");
+        }
 
-        // PRD-6: a new product starts as a draft copy of a version of another one.
-        group.MapPost("/{id:long}/copy", async (long id, CopyProductRequest request, ProductsDbContext db, CancellationToken ct) =>
-            {
-                var versions = await db.Versions.AsNoTracking().Where(v => v.ProductId == id).ToListAsync(ct);
-                var source = (request.FromVersion is { } number ? versions.SingleOrDefault(v => v.Number == number) : versions.MaxBy(v => v.Number))
-                    ?? throw new NotFoundException($"Версия продукта {id} для копирования не найдена.");
-                var product = Product.Create(request.Code, request.Name);
-                if (await db.Products.AnyAsync(p => p.Code == product.Code, ct))
-                {
-                    throw new ConflictException($"Продукт с кодом «{product.Code}» уже есть.");
-                }
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            db.Products.Add(product);
+            await db.SaveChangesAsync(ct);
+            db.Versions.Add(ProductVersion.Draft(product, 1, source));
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        });
 
-                var strategy = db.Database.CreateExecutionStrategy();
-                await strategy.ExecuteAsync(async () =>
-                {
-                    await using var transaction = await db.Database.BeginTransactionAsync(ct);
-                    db.Products.Add(product);
-                    await db.SaveChangesAsync(ct);
-                    db.Versions.Add(ProductVersion.Draft(product, 1, source));
-                    await db.SaveChangesAsync(ct);
-                    await transaction.CommitAsync(ct);
-                });
+        return TypedResults.Created($"/api/products/{product.Id}", new ProductDto(product.Id, product.Code, product.Name, null, null, true));
+    }
 
-                return TypedResults.Created($"/api/products/{product.Id}", new ProductDto(product.Id, product.Code, product.Name, null, null, true));
-            })
-            .RequireAuthorization(Policies.ProductOwner);
+    // PRD-6: what changed between two versions.
+    [WolverineGet("/api/products/{id:long}/diff")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<IReadOnlyList<VersionChange>> Diff(
+        long id, int from, int to, ProductsDbContext db, CancellationToken ct)
+    {
+        var versions = await db.Versions.AsNoTracking().Where(v => v.ProductId == id && (v.Number == from || v.Number == to)).ToListAsync(ct);
+        var before = versions.SingleOrDefault(v => v.Number == from) ?? throw new NotFoundException($"Версии {from} нет.");
+        var after = versions.SingleOrDefault(v => v.Number == to) ?? throw new NotFoundException($"Версии {to} нет.");
+        return ProductDiff.Compare(before, after);
+    }
 
-        // PRD-6: what changed between two versions.
-        group.MapGet("/{id:long}/diff", async (long id, int from, int to, ProductsDbContext db, CancellationToken ct) =>
-            {
-                var versions = await db.Versions.AsNoTracking().Where(v => v.ProductId == id && (v.Number == from || v.Number == to)).ToListAsync(ct);
-                var before = versions.SingleOrDefault(v => v.Number == from) ?? throw new NotFoundException($"Версии {from} нет.");
-                var after = versions.SingleOrDefault(v => v.Number == to) ?? throw new NotFoundException($"Версии {to} нет.");
-                return ProductDiff.Compare(before, after);
-            })
-            .RequireAuthorization(Policies.Workspace);
+    [WolverinePut("/api/products/{id:long}")]
+    [Authorize(Policy = Policies.ProductOwner)]
+    public static async Task<NoContent> Update(long id, RenameProductRequest request, ProductsDbContext db, CancellationToken ct)
+    {
+        var product = await FindProductAsync(db, id, ct);
+        product.Rename(request.Name);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.NoContent();
+    }
 
-        group.MapPut("/{id:long}", async (long id, RenameProductRequest request, ProductsDbContext db, CancellationToken ct) =>
-            {
-                var product = await FindProductAsync(db, id, ct);
-                product.Rename(request.Name);
-                await db.SaveChangesAsync(ct);
-                return TypedResults.NoContent();
-            })
-            .RequireAuthorization(Policies.ProductOwner);
+    [WolverineGet("/api/products/{id:long}/versions")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<IEnumerable<ProductVersionDto>> Versions(long id, ProductsDbContext db, CancellationToken ct)
+    {
+        var versions = await db.Versions.AsNoTracking().Where(v => v.ProductId == id).OrderBy(v => v.Number).ToListAsync(ct);
+        return versions.Select(v => ToDto(v, new Dictionary<string, string[]>()));
+    }
 
-        group.MapGet("/{id:long}/versions", async (long id, ProductsDbContext db, CancellationToken ct) =>
-            {
-                var versions = await db.Versions.AsNoTracking().Where(v => v.ProductId == id).OrderBy(v => v.Number).ToListAsync(ct);
-                return versions.Select(v => ToDto(v, new Dictionary<string, string[]>()));
-            })
-            .RequireAuthorization(Policies.Workspace);
+    [WolverineGet("/api/products/{id:long}/versions/{number:int}")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<Results<Ok<ProductVersionDto>, NotFound>> GetVersion(
+        long id, int number, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct)
+    {
+        var version = await db.Versions.AsNoTracking().SingleOrDefaultAsync(v => v.ProductId == id && v.Number == number, ct);
+        return version is null ? TypedResults.NotFound() : TypedResults.Ok(await WithProblemsAsync(version, loader, clock, ct));
+    }
 
-        group.MapGet("/{id:long}/versions/{number:int}", async Task<Results<Ok<ProductVersionDto>, NotFound>> (
-                long id, int number, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct) =>
-            {
-                var version = await db.Versions.AsNoTracking().SingleOrDefaultAsync(v => v.ProductId == id && v.Number == number, ct);
-                return version is null ? TypedResults.NotFound() : TypedResults.Ok(await WithProblemsAsync(version, loader, clock, ct));
-            })
-            .RequireAuthorization(Policies.Workspace);
+    // APP-1: the version an application created on the date is bound to.
+    [WolverineGet("/api/products/{id:long}/versions/active")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<Results<Ok<ProductVersionDto>, NotFound>> ActiveVersion(
+        long id, DateOnly? date, ProductsDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        var day = date ?? Today(clock);
+        var versions = await db.Versions.AsNoTracking().Where(v => v.ProductId == id).ToListAsync(ct);
+        var active = versions.SingleOrDefault(v => v.IsActiveOn(day));
+        return active is null ? TypedResults.NotFound() : TypedResults.Ok(ToDto(active, new Dictionary<string, string[]>()));
+    }
 
-        // APP-1: the version an application created on the date is bound to.
-        group.MapGet("/{id:long}/versions/active", async Task<Results<Ok<ProductVersionDto>, NotFound>> (
-                long id, DateOnly? date, ProductsDbContext db, TimeProvider clock, CancellationToken ct) =>
-            {
-                var day = date ?? Today(clock);
-                var versions = await db.Versions.AsNoTracking().Where(v => v.ProductId == id).ToListAsync(ct);
-                var active = versions.SingleOrDefault(v => v.IsActiveOn(day));
-                return active is null ? TypedResults.NotFound() : TypedResults.Ok(ToDto(active, new Dictionary<string, string[]>()));
-            })
-            .RequireAuthorization(Policies.Workspace);
+    // PRD-4: a new draft starts from the latest version.
+    [WolverinePost("/api/products/{id:long}/draft")]
+    [Authorize(Policy = Policies.ProductOwner)]
+    public static async Task<Created<ProductVersionDto>> OpenDraft(
+        long id, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct)
+    {
+        var product = await FindProductAsync(db, id, ct);
+        var versions = await db.Versions.Where(v => v.ProductId == id).ToListAsync(ct);
+        if (versions.Any(v => v.Status == ProductVersionStatus.Draft))
+        {
+            throw new ConflictException($"У продукта «{product.Name}» уже есть черновик.");
+        }
 
-        // PRD-4: a new draft starts from the latest version.
-        group.MapPost("/{id:long}/draft", async (long id, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct) =>
-            {
-                var product = await FindProductAsync(db, id, ct);
-                var versions = await db.Versions.Where(v => v.ProductId == id).ToListAsync(ct);
-                if (versions.Any(v => v.Status == ProductVersionStatus.Draft))
-                {
-                    throw new ConflictException($"У продукта «{product.Name}» уже есть черновик.");
-                }
+        var latest = versions.MaxBy(v => v.Number);
+        var draft = ProductVersion.Draft(product, (latest?.Number ?? 0) + 1, latest);
+        db.Versions.Add(draft);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Created($"/api/products/{id}/versions/{draft.Number}", await WithProblemsAsync(draft, loader, clock, ct));
+    }
 
-                var latest = versions.MaxBy(v => v.Number);
-                var draft = ProductVersion.Draft(product, (latest?.Number ?? 0) + 1, latest);
-                db.Versions.Add(draft);
-                await db.SaveChangesAsync(ct);
-                return TypedResults.Created($"/api/products/{id}/versions/{draft.Number}", await WithProblemsAsync(draft, loader, clock, ct));
-            })
-            .RequireAuthorization(Policies.ProductOwner);
+    // вне ТЗ: a draft nobody wants is deleted; published versions are closed by the next one or archived instead.
+    [WolverineDelete("/api/products/{id:long}/draft")]
+    [Authorize(Policy = Policies.ProductOwner)]
+    public static async Task<NoContent> DiscardDraft(long id, ProductsDbContext db, CancellationToken ct)
+    {
+        var draft = await FindDraftAsync(db, id, ct);
+        draft.EnsureDeletable();
+        db.Versions.Remove(draft);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.NoContent();
+    }
 
-        // вне ТЗ: a draft nobody wants is deleted; published versions are closed by the next one or archived instead.
-        group.MapDelete("/{id:long}/draft", async (long id, ProductsDbContext db, CancellationToken ct) =>
-            {
-                var draft = await FindDraftAsync(db, id, ct);
-                draft.EnsureDeletable();
-                db.Versions.Remove(draft);
-                await db.SaveChangesAsync(ct);
-                return TypedResults.NoContent();
-            })
-            .RequireAuthorization(Policies.ProductOwner);
+    // FRM-4: the draft is saved even with problems; the answer lists them and publishing refuses them.
+    [WolverinePut("/api/products/{id:long}/draft")]
+    [Authorize(Policy = Policies.ProductOwner)]
+    public static async Task<ProductVersionDto> SaveDraft(
+        long id, SaveProductDraftRequest request, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var draft = await FindDraftAsync(db, id, ct);
+        draft.Save(request.Terms, request.Form, request.Rules);
+        var references = await loader.LoadAsync(draft, Today(clock), ct);
 
-        // FRM-4: the draft is saved even with problems; the answer lists them and publishing refuses them.
-        group.MapPut("/{id:long}/draft", async (
-                long id, SaveProductDraftRequest request, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct) =>
-            {
-                var draft = await FindDraftAsync(db, id, ct);
-                draft.Save(request.Terms, request.Form, request.Rules);
-                var references = await loader.LoadAsync(draft, Today(clock), ct);
+        // The code of an additional field is the characteristic's code.
+        var codes = references.ExtraFields.ToDictionary(c => c.Id, c => c.Code);
+        draft.Save(draft.Terms, draft.Form with
+        {
+            ExtraFields = [.. draft.Form.ExtraFields.Select(f => f with { Code = codes.GetValueOrDefault(f.CharacteristicId, f.Code ?? string.Empty) })],
+        }, draft.Rules);
+        await db.SaveChangesAsync(ct);
+        return ToDto(draft, ProductCheck.Run(draft.Terms, draft.Form, draft.Rules, references));
+    }
 
-                // The code of an additional field is the characteristic's code.
-                var codes = references.ExtraFields.ToDictionary(c => c.Id, c => c.Code);
-                draft.Save(draft.Terms, draft.Form with
-                {
-                    ExtraFields = [.. draft.Form.ExtraFields.Select(f => f with { Code = codes.GetValueOrDefault(f.CharacteristicId, f.Code ?? string.Empty) })],
-                }, draft.Rules);
-                await db.SaveChangesAsync(ct);
-                return ToDto(draft, ProductCheck.Run(draft.Terms, draft.Form, draft.Rules, references));
-            })
-            .Validate<SaveProductDraftRequest>()
-            .RequireAuthorization(Policies.ProductOwner);
+    [WolverinePost("/api/products/{id:long}/draft/publish")]
+    [Authorize(Policy = Policies.ProductOwner)]
+    public static async Task<ProductVersionDto> PublishDraft(
+        long id, PublishProductRequest request, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock,
+        ILogger<ProductVersion> logger, CancellationToken ct)
+    {
+        var draft = await FindDraftAsync(db, id, ct);
+        var references = await loader.LoadAsync(draft, request.ValidFrom, ct);
+        var problems = ProductCheck.Run(draft.Terms, draft.Form, draft.Rules, references);
+        if (problems.Count > 0)
+        {
+            throw new DomainValidationException("Версию нельзя опубликовать: исправьте ошибки.", problems);
+        }
 
-        group.MapPost("/{id:long}/draft/publish", async (
-                long id, PublishProductRequest request, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, ILogger<ProductVersion> logger,
-                CancellationToken ct) =>
-            {
-                var draft = await FindDraftAsync(db, id, ct);
-                var references = await loader.LoadAsync(draft, request.ValidFrom, ct);
-                var problems = ProductCheck.Run(draft.Terms, draft.Form, draft.Rules, references);
-                if (problems.Count > 0)
-                {
-                    throw new DomainValidationException("Версию нельзя опубликовать: исправьте ошибки.", problems);
-                }
+        var published = await db.Versions.Where(v => v.ProductId == id && v.Status == ProductVersionStatus.Published).ToListAsync(ct);
+        draft.Publish(request.ValidFrom, request.ValidTo, published, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        ProductsLog.Published(logger, id, draft.Number, request.ValidFrom, request.ValidTo);
+        return ToDto(draft, problems);
+    }
 
-                var published = await db.Versions.Where(v => v.ProductId == id && v.Status == ProductVersionStatus.Published).ToListAsync(ct);
-                draft.Publish(request.ValidFrom, request.ValidTo, published, clock.GetUtcNow());
-                await db.SaveChangesAsync(ct);
-                ProductsLog.Published(logger, id, draft.Number, request.ValidFrom, request.ValidTo);
-                return ToDto(draft, problems);
-            })
-            .RequireAuthorization(Policies.ProductOwner);
-
-        group.MapPost("/{id:long}/versions/{number:int}/archive", async (long id, int number, ProductsDbContext db, ILogger<ProductVersion> logger, CancellationToken ct) =>
-            {
-                var version = await db.Versions.SingleOrDefaultAsync(v => v.ProductId == id && v.Number == number, ct)
-                    ?? throw new NotFoundException($"Версия {number} не найдена.");
-                version.Archive();
-                await db.SaveChangesAsync(ct);
-                ProductsLog.Archived(logger, id, number);
-                return ToDto(version, new Dictionary<string, string[]>());
-            })
-            .RequireAuthorization(Policies.ProductOwner);
+    [WolverinePost("/api/products/{id:long}/versions/{number:int}/archive")]
+    [Authorize(Policy = Policies.ProductOwner)]
+    public static async Task<ProductVersionDto> ArchiveVersion(
+        long id, int number, ProductsDbContext db, ILogger<ProductVersion> logger, CancellationToken ct)
+    {
+        var version = await db.Versions.SingleOrDefaultAsync(v => v.ProductId == id && v.Number == number, ct)
+            ?? throw new NotFoundException($"Версия {number} не найдена.");
+        version.Archive();
+        await db.SaveChangesAsync(ct);
+        ProductsLog.Archived(logger, id, number);
+        return ToDto(version, new Dictionary<string, string[]>());
     }
 
     internal static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(clock.GetLocalNow().Date);

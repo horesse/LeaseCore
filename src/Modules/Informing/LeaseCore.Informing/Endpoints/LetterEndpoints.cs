@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using System.Text.RegularExpressions;
 using LeaseCore.Informing.Contracts;
 using LeaseCore.Informing.Domain;
 using LeaseCore.Informing.Letters;
@@ -6,12 +8,12 @@ using LeaseCore.Informing.Persistence;
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
-using System.Security.Claims;
-using System.Text.RegularExpressions;
+using Wolverine.Attributes;
+using Wolverine.Http;
 
 namespace LeaseCore.Informing.Endpoints;
 
@@ -20,141 +22,151 @@ namespace LeaseCore.Informing.Endpoints;
 /// applies (ORG-4); the address is masked without <c>pii.read</c> (ORG-9). <see cref="Policies.Informing"/> resends and
 /// releases the batch; the settings live here too.
 /// </summary>
-internal static partial class LetterEndpoints
+[Tags("Informing")]
+[NonTransactional]
+public static partial class LetterEndpoints
 {
     public const int MaxPageSize = 200;
 
-    public static void Map(IEndpointRouteBuilder app)
+    [WolverineGet("/api/informing/letters")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<LetterPage> List(
+        InformingDbContext db, LetterStatus? status, long? subscriptionId, long? contractId, InformingEvent? @event, string? q, int? page,
+        int? size, CancellationToken ct)
     {
-        var group = app.MapGroup("/api/informing").WithTags("Informing");
+        var query = db.Letters.AsNoTracking();
+        if (subscriptionId is not null)
+        {
+            query = query.Where(l => l.SubscriptionId == subscriptionId);
+        }
 
-        group.MapGet("/letters", async (
-                InformingDbContext db, LetterStatus? status, long? subscriptionId, long? contractId, InformingEvent? @event, string? q, int? page, int? size,
-                CancellationToken ct) =>
-            {
-                var query = db.Letters.AsNoTracking();
-                if (subscriptionId is not null)
-                {
-                    query = query.Where(l => l.SubscriptionId == subscriptionId);
-                }
+        if (contractId is not null)
+        {
+            query = query.Where(l => l.ContractId == contractId);
+        }
 
-                if (contractId is not null)
-                {
-                    query = query.Where(l => l.ContractId == contractId);
-                }
+        if (@event is not null)
+        {
+            query = query.Where(l => l.Event == @event);
+        }
 
-                if (@event is not null)
-                {
-                    query = query.Where(l => l.Event == @event);
-                }
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var pattern = $"%{q.Trim()}%";
+            query = query.Where(l => EF.Functions.ILike(l.ContractNumber, pattern) || EF.Functions.ILike(l.ClientName, pattern)
+                || (l.Subject != null && EF.Functions.ILike(l.Subject, pattern)));
+        }
 
-                if (!string.IsNullOrWhiteSpace(q))
-                {
-                    var pattern = $"%{q.Trim()}%";
-                    query = query.Where(l => EF.Functions.ILike(l.ContractNumber, pattern) || EF.Functions.ILike(l.ClientName, pattern)
-                        || (l.Subject != null && EF.Functions.ILike(l.Subject, pattern)));
-                }
+        var counts = await query.GroupBy(l => l.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+        if (status is not null)
+        {
+            query = query.Where(l => l.Status == status);
+        }
 
-                var counts = await query.GroupBy(l => l.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
-                if (status is not null)
-                {
-                    query = query.Where(l => l.Status == status);
-                }
+        var take = Math.Clamp(size ?? 50, 1, MaxPageSize);
+        var skip = Math.Max(0, (page ?? 1) - 1) * take;
+        var total = await query.CountAsync(ct);
+        var rows = await query.OrderByDescending(l => l.SentAt ?? l.SendAt).ThenByDescending(l => l.Id).Skip(skip).Take(take).ToListAsync(ct);
+        return new LetterPage(
+            [.. rows.Select(l => new LetterRow(
+                l.Id, l.Status, l.Event, l.SubscriptionId, l.SubscriptionName, l.ContractId, l.ContractNumber, l.ClientName, l.Recipient, l.Subject, l.Mode,
+                l.Repeat, l.EventDate, l.SendAt, l.SentAt, l.Attempts, l.Reason, l.Files.Count, l.CreatedAt))],
+            total,
+            counts.ToDictionary(c => c.Key.ToString(), c => c.Count));
+    }
 
-                var take = Math.Clamp(size ?? 50, 1, MaxPageSize);
-                var skip = Math.Max(0, (page ?? 1) - 1) * take;
-                var total = await query.CountAsync(ct);
-                var rows = await query.OrderByDescending(l => l.SentAt ?? l.SendAt).ThenByDescending(l => l.Id).Skip(skip).Take(take).ToListAsync(ct);
-                return new LetterPage(
-                    [.. rows.Select(l => new LetterRow(
-                        l.Id, l.Status, l.Event, l.SubscriptionId, l.SubscriptionName, l.ContractId, l.ContractNumber, l.ClientName, l.Recipient, l.Subject, l.Mode,
-                        l.Repeat, l.EventDate, l.SendAt, l.SentAt, l.Attempts, l.Reason, l.Files.Count, l.CreatedAt))],
-                    total,
-                    counts.ToDictionary(c => c.Key.ToString(), c => c.Count));
-            })
-            .RequireAuthorization(Policies.Staff);
+    [WolverineGet("/api/informing/letters/{id:long}")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<LetterDto> Get(long id, InformingDbContext db, CancellationToken ct)
+    {
+        var l = await FindAsync(db, id, ct);
+        return new LetterDto(
+            l.Id, l.Status, l.Event, EventCatalog.Describe(l.Event), l.OccurrenceKey, l.SubscriptionId, l.SubscriptionName, l.ContractId, l.ContractNumber,
+            l.ClientId, l.ClientName, l.Recipient, l.Subject, l.Body, l.Mode, l.Repeat, l.EventDate, l.SendAt, l.ComposedAt, l.SentAt, l.Attempts,
+            l.NextAttemptAt, l.Reason, [.. l.Files.Select((f, i) => new LetterFileDto(i + 1, f.Name, f.Size, f.ContentType))], l.History, l.CreatedAt);
+    }
 
-        group.MapGet("/letters/{id:long}", async (long id, InformingDbContext db, CancellationToken ct) =>
-            {
-                var l = await FindAsync(db, id, ct);
-                return new LetterDto(
-                    l.Id, l.Status, l.Event, EventCatalog.Describe(l.Event), l.OccurrenceKey, l.SubscriptionId, l.SubscriptionName, l.ContractId, l.ContractNumber,
-                    l.ClientId, l.ClientName, l.Recipient, l.Subject, l.Body, l.Mode, l.Repeat, l.EventDate, l.SendAt, l.ComposedAt, l.SentAt, l.Attempts,
-                    l.NextAttemptAt, l.Reason, [.. l.Files.Select((f, i) => new LetterFileDto(i + 1, f.Name, f.Size, f.ContentType))], l.History, l.CreatedAt);
-            })
-            .RequireAuthorization(Policies.Staff);
+    [WolverineGet("/api/informing/letters/{id:long}/files/{index:int}")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<FileStreamHttpResult> DownloadFile(
+        long id, int index, InformingDbContext db, IFileStorage storage, CancellationToken ct)
+    {
+        var letter = await FindAsync(db, id, ct);
+        var file = index >= 1 && index <= letter.Files.Count ? letter.Files[index - 1] : throw new NotFoundException("Вложение не найдено.");
+        return TypedResults.Stream(await storage.OpenAsync(file.StorageKey, ct), file.ContentType, file.Name);
+    }
 
-        group.MapGet("/letters/{id:long}/files/{index:int}", async (long id, int index, InformingDbContext db, IFileStorage storage, CancellationToken ct) =>
-            {
-                var letter = await FindAsync(db, id, ct);
-                var file = index >= 1 && index <= letter.Files.Count ? letter.Files[index - 1] : throw new NotFoundException("Вложение не найдено.");
-                return TypedResults.Stream(await storage.OpenAsync(file.StorageKey, ct), file.ContentType, file.Name);
-            })
-            .RequireAuthorization(Policies.Staff);
+    [WolverinePost("/api/informing/letters/{id:long}/resend")]
+    [Authorize(Policy = Policies.Informing)]
+    public static async Task<NoContent> Resend(
+        long id, InformingDbContext db, LetterDispatcher dispatcher, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var letter = await db.Letters.SingleOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Письмо не найдено.");
+        letter.Resend(SubscriptionEndpoints.Author(user), clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        await dispatcher.DispatchAsync(ct);
+        return TypedResults.NoContent();
+    }
 
-        group.MapPost("/letters/{id:long}/resend", async (long id, InformingDbContext db, LetterDispatcher dispatcher, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
-            {
-                var letter = await db.Letters.SingleOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Письмо не найдено.");
-                letter.Resend(SubscriptionEndpoints.Author(user), clock.GetUtcNow());
-                await db.SaveChangesAsync(ct);
-                await dispatcher.DispatchAsync(ct);
-                return TypedResults.NoContent();
-            })
-            .RequireAuthorization(Policies.Informing);
+    [WolverinePost("/api/informing/queue/send")]
+    [Authorize(Policy = Policies.Informing)]
+    public static async Task<SendQueueDto> SendQueue(
+        InformingDbContext db, LetterDispatcher dispatcher, TimeProvider clock, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var waiting = await db.Letters.Where(l => l.Status == LetterStatus.Queued && l.SendAt > now && l.NextAttemptAt == null).ToListAsync(ct);
+        foreach (var letter in waiting)
+        {
+            letter.SendNow(now);
+        }
 
-        group.MapPost("/queue/send", async (InformingDbContext db, LetterDispatcher dispatcher, TimeProvider clock, CancellationToken ct) =>
-            {
-                var now = clock.GetUtcNow();
-                var waiting = await db.Letters.Where(l => l.Status == LetterStatus.Queued && l.SendAt > now && l.NextAttemptAt == null).ToListAsync(ct);
-                foreach (var letter in waiting)
-                {
-                    letter.SendNow(now);
-                }
+        await db.SaveChangesAsync(ct);
+        return new SendQueueDto(waiting.Count, await dispatcher.DispatchAsync(ct));
+    }
 
-                await db.SaveChangesAsync(ct);
-                return new SendQueueDto(waiting.Count, await dispatcher.DispatchAsync(ct));
-            })
-            .RequireAuthorization(Policies.Informing);
+    [WolverineGet("/api/informing/settings")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<SettingsDto> GetSettings(
+        InformingDbContext db, IMailSender mail, TimeProvider clock, CancellationToken ct) =>
+        ToDto(await LetterReader.SettingsAsync(db, clock, ct), mail);
 
-        group.MapGet("/settings", async (InformingDbContext db, IMailSender mail, TimeProvider clock, CancellationToken ct) =>
-                ToDto(await LetterReader.SettingsAsync(db, clock, ct), mail))
-            .RequireAuthorization(Policies.Staff);
+    [WolverinePut("/api/informing/settings")]
+    [Authorize(Policy = Policies.Informing)]
+    public static async Task<SettingsDto> SaveSettings(
+        SettingsRequest request, InformingDbContext db, IMailSender mail, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
+    {
+        Check(request);
+        var now = clock.GetUtcNow();
+        var settings = await db.Settings.SingleOrDefaultAsync(s => s.Id == InformingSettings.SingletonId, ct);
+        if (settings is null)
+        {
+            settings = InformingSettings.Default(now);
+            db.Settings.Add(settings);
+        }
 
-        group.MapPut("/settings", async (SettingsRequest request, InformingDbContext db, IMailSender mail, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
-            {
-                Check(request);
-                var now = clock.GetUtcNow();
-                var settings = await db.Settings.SingleOrDefaultAsync(s => s.Id == InformingSettings.SingletonId, ct);
-                if (settings is null)
-                {
-                    settings = InformingSettings.Default(now);
-                    db.Settings.Add(settings);
-                }
+        settings.Update(
+            new InformingSettingsDraft(
+                request.BatchTimes, request.TimeZone, request.SkipDaysOff, request.SenderName, request.SenderAddress, request.ReplyTo,
+                request.MaxAttempts, request.RetryMinutes, request.MaxAttachmentsMb, request.RetentionMonths),
+            SubscriptionEndpoints.Author(user),
+            now);
+        await db.SaveChangesAsync(ct);
+        return ToDto(settings, mail);
+    }
 
-                settings.Update(
-                    new InformingSettingsDraft(
-                        request.BatchTimes, request.TimeZone, request.SkipDaysOff, request.SenderName, request.SenderAddress, request.ReplyTo,
-                        request.MaxAttempts, request.RetryMinutes, request.MaxAttachmentsMb, request.RetentionMonths),
-                    SubscriptionEndpoints.Author(user),
-                    now);
-                await db.SaveChangesAsync(ct);
-                return ToDto(settings, mail);
-            })
-            .RequireAuthorization(Policies.Informing);
-
-        group.MapPost("/settings/smtp-check", async (IMailSender mail, CancellationToken ct) =>
-            {
-                try
-                {
-                    await mail.CheckAsync(ct);
-                    return new SmtpCheckDto(true, Server(mail), "Подключение установлено, сервер принимает письма.");
-                }
-                catch (Exception e) when (e is not OperationCanceledException)
-                {
-                    return new SmtpCheckDto(false, Server(mail), e.Message);
-                }
-            })
-            .RequireAuthorization(Policies.Informing);
+    [WolverinePost("/api/informing/settings/smtp-check")]
+    [Authorize(Policy = Policies.Informing)]
+    public static async Task<SmtpCheckDto> CheckSmtp(IMailSender mail, CancellationToken ct)
+    {
+        try
+        {
+            await mail.CheckAsync(ct);
+            return new SmtpCheckDto(true, Server(mail), "Подключение установлено, сервер принимает письма.");
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return new SmtpCheckDto(false, Server(mail), e.Message);
+        }
     }
 
     private static async Task<Letter> FindAsync(InformingDbContext db, long id, CancellationToken ct) =>

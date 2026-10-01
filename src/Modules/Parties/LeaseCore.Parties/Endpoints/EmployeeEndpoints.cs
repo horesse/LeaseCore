@@ -1,18 +1,19 @@
 using System.Text.RegularExpressions;
 using FluentValidation;
-using LeaseCore.Parties.Accounts;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Web;
+using LeaseCore.Parties.Accounts;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Wolverine.Attributes;
+using Wolverine.Http;
 
 namespace LeaseCore.Parties.Endpoints;
 
@@ -107,234 +108,240 @@ public sealed partial class NewAccountRequestValidator : AbstractValidator<NewAc
 }
 
 /// <summary>PER-2 employee role and ORG-2 transfers. Managed by the reference-data administrator.</summary>
-internal static class EmployeeEndpoints
+[Tags("Employees")]
+[NonTransactional]
+public static class EmployeeEndpoints
 {
-    public static void Map(IEndpointRouteBuilder app)
+    [WolverineGet("/api/employees")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<List<EmployeeDto>> List(PartiesDbContext db, CancellationToken ct) =>
+        await (from e in db.Employees.AsNoTracking()
+               join p in db.Parties on e.PartyId equals p.Id
+               orderby p.DisplayName
+               select new EmployeeDto(
+                   e.Id, e.PartyId, p.DisplayName, e.PersonnelNumber, e.AccountSubject, e.Position, e.UnitId,
+                   e.OwnerUnitPath.ToString(), e.HiredOn, e.DismissedOn))
+            .ToListAsync(ct);
+
+    // Any signed-in user reads their own card; accounts without an employee (the partner) get 404.
+    [WolverineGet("/api/employees/me")]
+    [Authorize(Policy = Policies.Authenticated)]
+    public static async Task<Results<Ok<CurrentEmployeeDto>, NotFound>> Me(
+        HttpContext http, PartiesDbContext db, CancellationToken ct)
     {
-        var group = app.MapGroup("/api/employees").WithTags("Employees");
+        var subject = http.User.FindFirst("sub")?.Value;
+        var card = subject is null
+            ? null
+            : await (from e in db.Employees.AsNoTracking()
+                     join p in db.Parties.AsNoTracking() on e.PartyId equals p.Id
+                     join u in db.OrgUnits.AsNoTracking() on e.UnitId equals u.Id
+                     where e.AccountSubject == subject
+                     select new { e.PersonnelNumber, e.Position, Unit = u.Name, p.DisplayName, p.Person })
+                .SingleOrDefaultAsync(ct);
 
-        group.MapGet("/", async (PartiesDbContext db, CancellationToken ct) =>
-                await (from e in db.Employees.AsNoTracking()
-                       join p in db.Parties on e.PartyId equals p.Id
-                       orderby p.DisplayName
-                       select new EmployeeDto(
-                           e.Id, e.PartyId, p.DisplayName, e.PersonnelNumber, e.AccountSubject, e.Position, e.UnitId,
-                           e.OwnerUnitPath.ToString(), e.HiredOn, e.DismissedOn))
-                    .ToListAsync(ct))
-            .RequireAuthorization(Policies.Staff);
+        return card is null
+            ? TypedResults.NotFound()
+            : TypedResults.Ok(new CurrentEmployeeDto(
+                card.PersonnelNumber, card.DisplayName, ShortName(card.Person, card.DisplayName), card.Position, card.Unit));
+    }
 
-        // Any signed-in user reads their own card; accounts without an employee (the partner) get 404.
-        group.MapGet("/me", async Task<Results<Ok<CurrentEmployeeDto>, NotFound>> (HttpContext http, PartiesDbContext db, CancellationToken ct) =>
+    [WolverineGet("/api/employees/{id:long}/assignments")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<Results<Ok<List<AssignmentDto>>, NotFound>> Assignments(
+        long id, PartiesDbContext db, CancellationToken ct)
+    {
+        var employee = await db.Employees.AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, ct);
+        return employee is null
+            ? TypedResults.NotFound()
+            : TypedResults.Ok(employee.Assignments.OrderBy(a => a.From)
+                .Select(a => new AssignmentDto(a.UnitId, a.UnitPath.ToString(), a.From, a.To)).ToList());
+    }
+
+    // Вне ТЗ: the administrator types a login and sees whose account it is before binding it.
+    [WolverineGet("/api/employees/accounts")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<Results<Ok<AccountDto>, NotFound>> Accounts(
+        string? login, string? subject, PartiesDbContext db, IAccountDirectory accounts, CancellationToken ct)
+    {
+        var account = !string.IsNullOrWhiteSpace(subject) ? await accounts.FindAsync(subject.Trim(), ct)
+            : !string.IsNullOrWhiteSpace(login) ? await accounts.FindByLoginAsync(login.Trim(), ct)
+            : throw new DomainException("Укажите логин или идентификатор учётной записи.");
+        if (account is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var bound = await (from e in db.Employees.AsNoTracking()
+                           join p in db.Parties.AsNoTracking() on e.PartyId equals p.Id
+                           where e.AccountSubject == account.Subject
+                           select new { e.Id, Name = e.PersonnelNumber + " – " + p.DisplayName })
+            .SingleOrDefaultAsync(ct);
+        var fullName = string.Join(' ', new[] { account.LastName, account.FirstName }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        return TypedResults.Ok(new AccountDto(
+            account.Subject, account.Login, fullName.Length == 0 ? null : fullName, account.Email, account.Enabled, bound?.Id, bound?.Name));
+    }
+
+    [WolverinePost("/api/employees")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<Created<HiredEmployeeDto>> Hire(
+        HireEmployeeRequest request, PartiesDbContext db, DuplicateCheck duplicates, IUserUnitDirectory directory,
+        IAccountDirectory accounts, ILogger<Employee> logger, CancellationToken ct)
+    {
+        var unit = await db.OrgUnits.FindAsync([request.UnitId], ct)
+            ?? throw new NotFoundException($"Подразделение {request.UnitId} не найдено.");
+        if (request.AccountSubject is { } subject)
+        {
+            await EnsureAccountAsync(subject.Trim(), null, db, accounts, ct);
+        }
+
+        var existingParty = request.PartyId is { } id
+            ? await db.Parties.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException($"Лицо {id} не найдено.")
+            : null;
+        if (existingParty is null
+            && await duplicates.FindServingUnitAsync(null, request.Person!.DocumentType, request.Person.DocumentNumber, null, ct) is { } servedBy)
+        {
+            throw new ConflictException(
+                $"Лицо с таким документом уже есть в подразделении «{servedBy}». Оформите приём на существующее лицо.");
+        }
+
+        var created = request.NewAccount is { } newAccount
+            ? await CreateAccountAsync(newAccount, existingParty?.Person ?? request.Person!.ToDomain(), accounts, logger, ct)
+            : null;
+        try
+        {
+            // The party and the employee commit together. A retrying execution strategy replays the
+            // whole block after a transient failure, so it starts from a clean change tracker.
+            var (hiredParty, hiredEmployee) = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
             {
-                var subject = http.User.FindFirst("sub")?.Value;
-                var card = subject is null
-                    ? null
-                    : await (from e in db.Employees.AsNoTracking()
-                             join p in db.Parties.AsNoTracking() on e.PartyId equals p.Id
-                             join u in db.OrgUnits.AsNoTracking() on e.UnitId equals u.Id
-                             where e.AccountSubject == subject
-                             select new { e.PersonnelNumber, e.Position, Unit = u.Name, p.DisplayName, p.Person })
-                        .SingleOrDefaultAsync(ct);
-
-                return card is null
-                    ? TypedResults.NotFound()
-                    : TypedResults.Ok(new CurrentEmployeeDto(
-                        card.PersonnelNumber, card.DisplayName, ShortName(card.Person, card.DisplayName), card.Position, card.Unit));
-            })
-            .RequireAuthorization(Policies.Authenticated);
-
-        group.MapGet("/{id:long}/assignments", async Task<Results<Ok<List<AssignmentDto>>, NotFound>> (
-                long id, PartiesDbContext db, CancellationToken ct) =>
-            {
-                var employee = await db.Employees.AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, ct);
-                return employee is null
-                    ? TypedResults.NotFound()
-                    : TypedResults.Ok(employee.Assignments.OrderBy(a => a.From)
-                        .Select(a => new AssignmentDto(a.UnitId, a.UnitPath.ToString(), a.From, a.To)).ToList());
-            })
-            .RequireAuthorization(Policies.Staff);
-
-        // Вне ТЗ: the administrator types a login and sees whose account it is before binding it.
-        group.MapGet("/accounts", async Task<Results<Ok<AccountDto>, NotFound>> (
-                string? login, string? subject, PartiesDbContext db, IAccountDirectory accounts, CancellationToken ct) =>
-            {
-                var account = !string.IsNullOrWhiteSpace(subject) ? await accounts.FindAsync(subject.Trim(), ct)
-                    : !string.IsNullOrWhiteSpace(login) ? await accounts.FindByLoginAsync(login.Trim(), ct)
-                    : throw new DomainException("Укажите логин или идентификатор учётной записи.");
-                if (account is null)
+                db.ChangeTracker.Clear();
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                Party party;
+                if (request.PartyId is { } partyId)
                 {
-                    return TypedResults.NotFound();
+                    // One person can hold several roles: a client or partner contact can also be hired.
+                    party = await db.Parties.SingleAsync(p => p.Id == partyId, ct);
                 }
-
-                var bound = await (from e in db.Employees.AsNoTracking()
-                                   join p in db.Parties.AsNoTracking() on e.PartyId equals p.Id
-                                   where e.AccountSubject == account.Subject
-                                   select new { e.Id, Name = e.PersonnelNumber + " – " + p.DisplayName })
-                    .SingleOrDefaultAsync(ct);
-                var fullName = string.Join(' ', new[] { account.LastName, account.FirstName }.Where(x => !string.IsNullOrWhiteSpace(x)));
-                return TypedResults.Ok(new AccountDto(
-                    account.Subject, account.Login, fullName.Length == 0 ? null : fullName, account.Email, account.Enabled, bound?.Id, bound?.Name));
-            })
-            .RequireAuthorization(Policies.ReferenceAdmin);
-
-        group.MapPost("/", async (
-                HireEmployeeRequest request, PartiesDbContext db, DuplicateCheck duplicates, IUserUnitDirectory directory, IAccountDirectory accounts,
-                ILogger<Employee> logger, CancellationToken ct) =>
-            {
-                var unit = await db.OrgUnits.FindAsync([request.UnitId], ct)
-                    ?? throw new NotFoundException($"Подразделение {request.UnitId} не найдено.");
-                if (request.AccountSubject is { } subject)
+                else
                 {
-                    await EnsureAccountAsync(subject.Trim(), null, db, accounts, ct);
-                }
-
-                var existingParty = request.PartyId is { } id
-                    ? await db.Parties.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException($"Лицо {id} не найдено.")
-                    : null;
-                if (existingParty is null
-                    && await duplicates.FindServingUnitAsync(null, request.Person!.DocumentType, request.Person.DocumentNumber, null, ct) is { } servedBy)
-                {
-                    throw new ConflictException(
-                        $"Лицо с таким документом уже есть в подразделении «{servedBy}». Оформите приём на существующее лицо.");
-                }
-
-                var created = request.NewAccount is { } newAccount
-                    ? await CreateAccountAsync(newAccount, existingParty?.Person ?? request.Person!.ToDomain(), accounts, logger, ct)
-                    : null;
-                try
-                {
-                    // The party and the employee commit together. A retrying execution strategy replays the
-                    // whole block after a transient failure, so it starts from a clean change tracker.
-                    var (hiredParty, hiredEmployee) = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-                    {
-                        db.ChangeTracker.Clear();
-                        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-                        Party party;
-                        if (request.PartyId is { } partyId)
-                        {
-                            // One person can hold several roles: a client or partner contact can also be hired.
-                            party = await db.Parties.SingleAsync(p => p.Id == partyId, ct);
-                        }
-                        else
-                        {
-                            party = Party.CreateIndividual(request.Person!.ToDomain(), unit.Id, unit.Path);
-                            db.Parties.Add(party);
-                            await db.SaveChangesAsync(ct);
-                        }
-
-                        var account = created?.Account.Subject ?? request.AccountSubject!.Trim();
-                        var employee = Employee.Hire(party, request.PersonnelNumber, account, request.Position, unit, request.From);
-                        db.Employees.Add(employee);
-                        await db.SaveChangesAsync(ct);
-                        await transaction.CommitAsync(ct);
-                        return (party, employee);
-                    });
-
-                    await directory.InvalidateAsync(hiredEmployee.AccountSubject, ct);
-                    return TypedResults.Created(
-                        $"/api/employees/{hiredEmployee.Id}",
-                        new HiredEmployeeDto(EmployeeDto.From(hiredEmployee, hiredParty.DisplayName), created?.TemporaryPassword));
-                }
-                catch when (created is not null)
-                {
-                    // The hire failed: the account made for it would be an orphan with a password nobody saw.
-                    await accounts.DeleteAsync(created.Account.Subject, CancellationToken.None);
-                    throw;
-                }
-            })
-            .Validate<HireEmployeeRequest>()
-            .RequireAuthorization(Policies.ReferenceAdmin);
-
-        // Вне ТЗ: a mistake made at hire is fixed here, not by dismissing and hiring again.
-        group.MapPut("/{id:long}", async Task<Results<Ok<HiredEmployeeDto>, NotFound>> (
-                long id, UpdateEmployeeRequest request, PartiesDbContext db, IUserUnitDirectory directory, IAccountDirectory accounts,
-                ILogger<Employee> logger, CancellationToken ct) =>
-            {
-                var employee = await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct);
-                if (employee is null)
-                {
-                    return TypedResults.NotFound();
-                }
-
-                var party = await db.Parties.SingleAsync(p => p.Id == employee.PartyId, ct);
-                var firstUnitId = request.UnitId ?? employee.Assignments.MinBy(a => a.From)!.UnitId;
-                var firstUnit = await db.OrgUnits.FindAsync([firstUnitId], ct)
-                    ?? throw new NotFoundException($"Подразделение {firstUnitId} не найдено.");
-                var previous = employee.AccountSubject;
-                var subject = request.AccountSubject?.Trim();
-                if (subject is not null && subject != previous)
-                {
-                    await EnsureAccountAsync(subject, employee.Id, db, accounts, ct);
-                }
-
-                var created = request.NewAccount is { } newAccount ? await CreateAccountAsync(newAccount, party.Person, accounts, logger, ct) : null;
-                try
-                {
-                    employee.Correct(request.PersonnelNumber, request.Position, created?.Account.Subject ?? subject!, request.HiredOn, firstUnit);
+                    party = Party.CreateIndividual(request.Person!.ToDomain(), unit.Id, unit.Path);
+                    db.Parties.Add(party);
                     await db.SaveChangesAsync(ct);
                 }
-                catch when (created is not null)
-                {
-                    await accounts.DeleteAsync(created.Account.Subject, CancellationToken.None);
-                    throw;
-                }
 
-                PartiesLog.EmployeeCorrected(logger, employee.Id);
-                await directory.InvalidateAsync(previous, ct);
-                await directory.InvalidateAsync(employee.AccountSubject, ct);
-                return TypedResults.Ok(new HiredEmployeeDto(EmployeeDto.From(employee, party.DisplayName), created?.TemporaryPassword));
-            })
-            .Validate<UpdateEmployeeRequest>()
-            .RequireAuthorization(Policies.ReferenceAdmin);
-
-        group.MapPost("/{id:long}/transfer", async Task<Results<Ok<EmployeeDto>, NotFound>> (
-                long id, TransferEmployeeRequest request, PartiesDbContext db, IUserUnitDirectory directory, TimeProvider clock, CancellationToken ct) =>
-            {
-                var employee = await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct);
-                if (employee is null)
-                {
-                    return TypedResults.NotFound();
-                }
-
-                if (request.Date > DateOnly.FromDateTime(clock.GetLocalNow().Date))
-                {
-                    throw new DomainException("Перевод будущей датой не поддерживается: оформите его в день перевода.");
-                }
-
-                var unit = await db.OrgUnits.FindAsync([request.UnitId], ct)
-                    ?? throw new NotFoundException($"Подразделение {request.UnitId} не найдено.");
-                var party = await db.Parties.SingleAsync(p => p.Id == employee.PartyId, ct);
-
-                employee.Transfer(unit, request.Date);
+                var account = created?.Account.Subject ?? request.AccountSubject!.Trim();
+                var employee = Employee.Hire(party, request.PersonnelNumber, account, request.Position, unit, request.From);
+                db.Employees.Add(employee);
                 await db.SaveChangesAsync(ct);
-                await directory.InvalidateAsync(employee.AccountSubject, ct);
+                await transaction.CommitAsync(ct);
+                return (party, employee);
+            });
 
-                return TypedResults.Ok(EmployeeDto.From(employee, party.DisplayName));
-            })
-            .RequireAuthorization(Policies.ReferenceAdmin);
+            await directory.InvalidateAsync(hiredEmployee.AccountSubject, ct);
+            return TypedResults.Created(
+                $"/api/employees/{hiredEmployee.Id}",
+                new HiredEmployeeDto(EmployeeDto.From(hiredEmployee, hiredParty.DisplayName), created?.TemporaryPassword));
+        }
+        catch when (created is not null)
+        {
+            // The hire failed: the account made for it would be an orphan with a password nobody saw.
+            await accounts.DeleteAsync(created.Account.Subject, CancellationToken.None);
+            throw;
+        }
+    }
 
-        group.MapPost("/{id:long}/dismiss", async Task<Results<Ok<EmployeeDto>, NotFound>> (
-                long id, DismissEmployeeRequest request, PartiesDbContext db, IUserUnitDirectory directory, TimeProvider clock, CancellationToken ct) =>
-            {
-                var employee = await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct);
-                if (employee is null)
-                {
-                    return TypedResults.NotFound();
-                }
+    // Вне ТЗ: a mistake made at hire is fixed here, not by dismissing and hiring again.
+    [WolverinePut("/api/employees/{id:long}")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<Results<Ok<HiredEmployeeDto>, NotFound>> Update(
+        long id, UpdateEmployeeRequest request, PartiesDbContext db, IUserUnitDirectory directory, IAccountDirectory accounts,
+        ILogger<Employee> logger, CancellationToken ct)
+    {
+        var employee = await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct);
+        if (employee is null)
+        {
+            return TypedResults.NotFound();
+        }
 
-                if (request.Date > DateOnly.FromDateTime(clock.GetLocalNow().Date))
-                {
-                    throw new DomainException("Увольнение будущей датой не поддерживается: оформите его в день увольнения.");
-                }
+        var party = await db.Parties.SingleAsync(p => p.Id == employee.PartyId, ct);
+        var firstUnitId = request.UnitId ?? employee.Assignments.MinBy(a => a.From)!.UnitId;
+        var firstUnit = await db.OrgUnits.FindAsync([firstUnitId], ct)
+            ?? throw new NotFoundException($"Подразделение {firstUnitId} не найдено.");
+        var previous = employee.AccountSubject;
+        var subject = request.AccountSubject?.Trim();
+        if (subject is not null && subject != previous)
+        {
+            await EnsureAccountAsync(subject, employee.Id, db, accounts, ct);
+        }
 
-                employee.Dismiss(request.Date);
-                await db.SaveChangesAsync(ct);
-                await directory.InvalidateAsync(employee.AccountSubject, ct);
+        var created = request.NewAccount is { } newAccount ? await CreateAccountAsync(newAccount, party.Person, accounts, logger, ct) : null;
+        try
+        {
+            employee.Correct(request.PersonnelNumber, request.Position, created?.Account.Subject ?? subject!, request.HiredOn, firstUnit);
+            await db.SaveChangesAsync(ct);
+        }
+        catch when (created is not null)
+        {
+            await accounts.DeleteAsync(created.Account.Subject, CancellationToken.None);
+            throw;
+        }
 
-                var party = await db.Parties.SingleAsync(p => p.Id == employee.PartyId, ct);
-                return TypedResults.Ok(EmployeeDto.From(employee, party.DisplayName));
-            })
-            .RequireAuthorization(Policies.ReferenceAdmin);
+        PartiesLog.EmployeeCorrected(logger, employee.Id);
+        await directory.InvalidateAsync(previous, ct);
+        await directory.InvalidateAsync(employee.AccountSubject, ct);
+        return TypedResults.Ok(new HiredEmployeeDto(EmployeeDto.From(employee, party.DisplayName), created?.TemporaryPassword));
+    }
+
+    [WolverinePost("/api/employees/{id:long}/transfer")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<Results<Ok<EmployeeDto>, NotFound>> Transfer(
+        long id, TransferEmployeeRequest request, PartiesDbContext db, IUserUnitDirectory directory, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var employee = await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct);
+        if (employee is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (request.Date > DateOnly.FromDateTime(clock.GetLocalNow().Date))
+        {
+            throw new DomainException("Перевод будущей датой не поддерживается: оформите его в день перевода.");
+        }
+
+        var unit = await db.OrgUnits.FindAsync([request.UnitId], ct)
+            ?? throw new NotFoundException($"Подразделение {request.UnitId} не найдено.");
+        var party = await db.Parties.SingleAsync(p => p.Id == employee.PartyId, ct);
+
+        employee.Transfer(unit, request.Date);
+        await db.SaveChangesAsync(ct);
+        await directory.InvalidateAsync(employee.AccountSubject, ct);
+
+        return TypedResults.Ok(EmployeeDto.From(employee, party.DisplayName));
+    }
+
+    [WolverinePost("/api/employees/{id:long}/dismiss")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<Results<Ok<EmployeeDto>, NotFound>> Dismiss(
+        long id, DismissEmployeeRequest request, PartiesDbContext db, IUserUnitDirectory directory, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var employee = await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct);
+        if (employee is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (request.Date > DateOnly.FromDateTime(clock.GetLocalNow().Date))
+        {
+            throw new DomainException("Увольнение будущей датой не поддерживается: оформите его в день увольнения.");
+        }
+
+        employee.Dismiss(request.Date);
+        await db.SaveChangesAsync(ct);
+        await directory.InvalidateAsync(employee.AccountSubject, ct);
+
+        var party = await db.Parties.SingleAsync(p => p.Id == employee.PartyId, ct);
+        return TypedResults.Ok(EmployeeDto.From(employee, party.DisplayName));
     }
 
     /// <summary>The account exists in Keycloak, is enabled and is not bound to another employee.</summary>

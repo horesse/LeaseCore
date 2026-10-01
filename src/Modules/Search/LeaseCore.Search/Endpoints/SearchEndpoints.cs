@@ -7,10 +7,11 @@ using LeaseCore.Search.Index;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Masking;
 using LeaseCore.SharedKernel.Security;
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Wolverine;
+using Wolverine.Attributes;
+using Wolverine.Http;
 
 namespace LeaseCore.Search.Endpoints;
 
@@ -54,73 +55,78 @@ public sealed record SearchableCharacteristic(
     string Code, string Name, CharacteristicKind Type, string? DictionaryCode, string? Unit, IReadOnlyList<FilterOperator> Operators);
 
 /// <summary>SRC-1 contract register, SRC-2 characteristic filters, SRC-3 full-text search. Every query is filtered by ORG-6.</summary>
-internal static class SearchEndpoints
+[Tags("Search")]
+[NonTransactional]
+public static class SearchEndpoints
 {
-    public static void Map(IEndpointRouteBuilder app)
+    [WolverinePost("/api/search/contracts")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<PagedResult<ContractHit>> SearchContracts(
+        ContractSearchRequest request, ContractIndex index, UnitScope scope, IMessageBus bus, CancellationToken ct)
     {
-        var group = app.MapGroup("/api/search").WithTags("Search");
+        // E7: a partner sees no payments, so neither the overdue amount nor an order or a filter by it.
+        if (scope.IsPartner && (request.Overdue == true || string.Equals(request.Sort, "overdue", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ForbiddenException("Просрочка по договорам партнёру недоступна.");
+        }
 
-        group.MapPost("/contracts", async (ContractSearchRequest request, ContractIndex index, UnitScope scope, IMessageBus bus, CancellationToken ct) =>
-            {
-                // E7: a partner sees no payments, so neither the overdue amount nor an order or a filter by it.
-                if (scope.IsPartner && (request.Overdue == true || string.Equals(request.Sort, "overdue", StringComparison.OrdinalIgnoreCase)))
-                {
-                    throw new ForbiddenException("Просрочка по договорам партнёру недоступна.");
-                }
-
-                var kinds = (await SearchableAsync(bus, ct)).ToDictionary(c => c.Code, c => c.Type, StringComparer.Ordinal);
-                var query = ContractQuery.Build(request, scope.RequireViewer(), kinds);
-                var (items, total) = await index.SearchAsync(query, ct);
-                var size = query["size"]!.GetValue<int>();
-                return new PagedResult<ContractHit>(items.Select(i => ContractHit.From(i, scope.IsPartner)).ToList(), total, Math.Max(request.Page, 1), size);
-            })
-            .RequireAuthorization(Policies.Workspace);
-
-        // SRC-4: the register with the same filters and order, as xlsx; the pages are read one after another.
-        group.MapPost("/contracts/export", async (
-                ContractSearchRequest request, ContractIndex index, UnitScope scope, IMessageBus bus, HttpContext http, TimeProvider clock, CancellationToken ct) =>
-            {
-                if (scope.IsPartner && (request.Overdue == true || string.Equals(request.Sort, "overdue", StringComparison.OrdinalIgnoreCase)))
-                {
-                    throw new ForbiddenException("Просрочка по договорам партнёру недоступна.");
-                }
-
-                var kinds = (await SearchableAsync(bus, ct)).ToDictionary(c => c.Code, c => c.Type, StringComparer.Ordinal);
-                var viewer = scope.RequireViewer();
-                var rows = new List<ContractHit>();
-                for (var page = 1; rows.Count < XlsxExport<ContractHit>.MaxRows; page++)
-                {
-                    var query = ContractQuery.Build(request with { Page = page, PageSize = ContractQuery.MaxPageSize }, viewer, kinds);
-                    var (items, total) = await index.SearchAsync(query, ct);
-                    rows.AddRange(items.Select(i => ContractHit.From(i, scope.IsPartner)));
-                    if (items.Count < ContractQuery.MaxPageSize || rows.Count >= total)
-                    {
-                        break;
-                    }
-                }
-
-                var export = scope.IsPartner ? PartnerExport : StaffExport;
-                return export.File(http, "Договоры", rows, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
-            })
-            .RequireAuthorization(Policies.Workspace);
-
-        // SRC-3: the Ctrl+K search over contracts.
-        group.MapGet("/", async (string? q, ContractIndex index, UnitScope scope, CancellationToken ct) =>
-            {
-                if (string.IsNullOrWhiteSpace(q))
-                {
-                    return (IReadOnlyList<ContractHit>)[];
-                }
-
-                var query = ContractQuery.Build(new ContractSearchRequest(Q: q, PageSize: 8), scope.RequireViewer(), new Dictionary<string, CharacteristicKind>());
-                var (items, _) = await index.SearchAsync(query, ct);
-                return items.Select(i => ContractHit.From(i, scope.IsPartner)).ToList();
-            })
-            .RequireAuthorization(Policies.Workspace);
-
-        group.MapGet("/characteristics", async (IMessageBus bus, CancellationToken ct) => await SearchableAsync(bus, ct))
-            .RequireAuthorization(Policies.Workspace);
+        var kinds = (await SearchableAsync(bus, ct)).ToDictionary(c => c.Code, c => c.Type, StringComparer.Ordinal);
+        var query = ContractQuery.Build(request, scope.RequireViewer(), kinds);
+        var (items, total) = await index.SearchAsync(query, ct);
+        var size = query["size"]!.GetValue<int>();
+        return new PagedResult<ContractHit>(items.Select(i => ContractHit.From(i, scope.IsPartner)).ToList(), total, Math.Max(request.Page, 1), size);
     }
+
+    // SRC-4: the register with the same filters and order, as xlsx; the pages are read one after another.
+    [WolverinePost("/api/search/contracts/export")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<IResult> ExportContracts(
+        ContractSearchRequest request, ContractIndex index, UnitScope scope, IMessageBus bus, HttpContext http, TimeProvider clock,
+        CancellationToken ct)
+    {
+        if (scope.IsPartner && (request.Overdue == true || string.Equals(request.Sort, "overdue", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ForbiddenException("Просрочка по договорам партнёру недоступна.");
+        }
+
+        var kinds = (await SearchableAsync(bus, ct)).ToDictionary(c => c.Code, c => c.Type, StringComparer.Ordinal);
+        var viewer = scope.RequireViewer();
+        var rows = new List<ContractHit>();
+        for (var page = 1; rows.Count < XlsxExport<ContractHit>.MaxRows; page++)
+        {
+            var query = ContractQuery.Build(request with { Page = page, PageSize = ContractQuery.MaxPageSize }, viewer, kinds);
+            var (items, total) = await index.SearchAsync(query, ct);
+            rows.AddRange(items.Select(i => ContractHit.From(i, scope.IsPartner)));
+            if (items.Count < ContractQuery.MaxPageSize || rows.Count >= total)
+            {
+                break;
+            }
+        }
+
+        var export = scope.IsPartner ? PartnerExport : StaffExport;
+        return export.File(http, "Договоры", rows, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
+    }
+
+    // SRC-3: the Ctrl+K search over contracts.
+    [WolverineGet("/api/search")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<IReadOnlyList<ContractHit>> Search(
+        string? q, ContractIndex index, UnitScope scope, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(q))
+        {
+            return (IReadOnlyList<ContractHit>)[];
+        }
+
+        var query = ContractQuery.Build(new ContractSearchRequest(Q: q, PageSize: 8), scope.RequireViewer(), new Dictionary<string, CharacteristicKind>());
+        var (items, _) = await index.SearchAsync(query, ct);
+        return items.Select(i => ContractHit.From(i, scope.IsPartner)).ToList();
+    }
+
+    [WolverineGet("/api/search/characteristics")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<IReadOnlyList<SearchableCharacteristic>> Characteristics(IMessageBus bus, CancellationToken ct) =>
+        await SearchableAsync(bus, ct);
 
     private static readonly Dictionary<string, string> StatusLabels = new(StringComparer.Ordinal)
     {
