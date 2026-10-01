@@ -171,6 +171,17 @@ internal static class SubscriptionEndpoints
                 return TypedResults.NoContent();
             })
             .RequireAuthorization(Policies.Informing);
+
+        // «Привязать существующую»: a subscription of other products starts writing about this one too.
+        group.MapPost("/products/{productId:long}/subscriptions/{id:long}/bind", async (
+                long productId, long id, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var subscription = await FindAsync(db, id, ct);
+                subscription.BindProduct(productId, Author(user), clock.GetUtcNow());
+                await SaveAsync(db, subscription, ct);
+                return TypedResults.NoContent();
+            })
+            .RequireAuthorization(Policies.Informing);
     }
 
     internal static string? Author(ClaimsPrincipal user) => user.FindFirst("name")?.Value ?? user.Identity?.Name;
