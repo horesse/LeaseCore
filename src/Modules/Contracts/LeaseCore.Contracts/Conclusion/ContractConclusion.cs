@@ -1,21 +1,18 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using LeaseCore.Catalog.Contracts;
 using LeaseCore.Contracts.Characteristics;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
-using LeaseCore.Contracts.Persistence;
+using LeaseCore.Infrastructure.EventSourcing;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Origination.Contracts;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.Products.Contracts;
 using LeaseCore.Reference.Contracts;
 using LeaseCore.SharedKernel.Errors;
-using Microsoft.EntityFrameworkCore;
+using Marten;
 using Microsoft.Extensions.Logging;
-using Npgsql;
 using Wolverine;
-using Wolverine.EntityFrameworkCore;
 
 namespace LeaseCore.Contracts.Conclusion;
 
@@ -27,12 +24,12 @@ public sealed record ConclusionPreview(string NumberPattern, string? ClientName,
 /// <summary>
 /// CTR-1: concludes a contract from an approved application. First everything is read from the other modules with the
 /// caller's visibility (ORG-4): the application, its product version, the parties, the schemas and dictionary names
-/// on the signing date; the product recomputes the formulas (FRM-8) and the schedule is built (SCH-1–3). Then one
-/// transaction takes the number (CTR-2), saves the contract with its first revision and puts
-/// <see cref="ContractConcluded"/> into the outbox, which marks the application «договор заключён», and
-/// <see cref="RevisionSigned"/>, from which Billing opens the contract account (PAY-1).
+/// on the signing date; the product recomputes the formulas (FRM-8) and the schedule is built (SCH-1–3). Then the
+/// contract's transaction takes the number (CTR-2) and starts the stream with the conclusion and the first revision;
+/// the caller cascades the messages: <see cref="ContractConcluded"/> marks the application «договор заключён» and
+/// moves the deal on, <see cref="RevisionSigned"/> opens the contract account in Billing (PAY-1).
 /// </summary>
-public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, IDbContextOutbox<ContractsDbContext> outbox, ILogger<ContractConclusion> logger)
+public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, ILogger<ContractConclusion> logger)
 {
     public async Task<ConclusionPreview> PreviewAsync(long applicationId, DateOnly signedOn, DateOnly today, CancellationToken ct)
     {
@@ -42,7 +39,8 @@ public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, IDbCont
         return new ConclusionPreview(pattern, client?.DisplayName, client?.Compliance, SnapshotBuilder.Check(application, client, signedOn, today));
     }
 
-    public async Task<Contract> ConcludeAsync(long applicationId, DateOnly signedOn, DateOnly today, Actor actor, DateTimeOffset now, CancellationToken ct)
+    public async Task<(Contract Contract, IReadOnlyList<object> Messages)> ConcludeAsync(
+        IDocumentSession session, long applicationId, DateOnly signedOn, DateOnly today, Actor actor, DateTimeOffset now, CancellationToken ct)
     {
         var (application, client) = await LoadApplicationAsync(applicationId, ct);
         if (SnapshotBuilder.Check(application, client, signedOn, today) is { Count: > 0 } problems)
@@ -83,40 +81,35 @@ public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, IDbCont
             foreach (var field in schemas.First(s => s.SchemaVersionId == item.SchemaVersionId).Fields.Where(f => f.Characteristic.IsUnique))
             {
                 if (item.Values[field.Characteristic.Code] is JsonValue value
-                    && (await UniqueCharacteristicsHandler.FindAsync(outbox.DbContext, field.Characteristic.Code, Text(value), null, ct)).Count > 0)
+                    && (await UniqueCharacteristicsHandler.FindAsync(session, field.Characteristic.Code, value, null, ct)).Count > 0)
                 {
-                    throw new ConflictException($"«{field.Characteristic.Name}» {Text(value)} уже есть в действующем договоре: договор по заявлению {application.Number} не заключить.");
+                    throw new ConflictException($"«{field.Characteristic.Name}» {UniqueCharacteristicsHandler.Text(value)} уже есть в действующем договоре: договор по заявлению {application.Number} не заключить.");
                 }
             }
         }
 
-        // ORG-3: the contract belongs to the unit of the application, not of whoever concludes it.
-        var db = outbox.DbContext;
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        try
-        {
-            var key = ContractNumberMask.CounterKey(product.Contract.NumberMask, product.ProductCode, signedOn);
-            var number = ContractNumberMask.Render(product.Contract.NumberMask, product.ProductCode, signedOn, await db.NextNumberAsync(key, ct));
-            var contract = Contract.Conclude(number, snapshot, signedOn, application.OwnerUnitId, new LTree(application.OwnerUnitPath), application.PartnerIds, actor, now);
-            db.Contracts.Add(contract);
-            await db.SaveChangesAsync(ct);
+        // ORG-3: the contract belongs to the unit of the application, not of whoever concludes it. The counter's row stays
+        // locked until the stream commits: conclusions under one key take numbers one after another, and a conclusion
+        // that rolls back gives its number back (CTR-2).
+        await session.BeginTransactionAsync(ct);
+        var key = ContractNumberMask.CounterKey(product.Contract.NumberMask, product.ProductCode, signedOn);
+        var number = ContractNumberMask.Render(product.Contract.NumberMask, product.ProductCode, signedOn, await NextNumberAsync(session, key, ct));
+        var id = await session.NextIdAsync(ContractsModule.ContractIds, ct);
+        var revisionId = await session.NextIdAsync(ContractsModule.RevisionIds, ct);
+        var concluded = Contract.Conclude(id, number, snapshot, signedOn, application.OwnerUnitId, application.OwnerUnitPath, application.PartnerIds, actor, now);
+        var initial = Contract.Initial(revisionId, snapshot, schedule, signedOn, actor, now);
+        session.Events.StartStream<Contract>(ModuleEventStore.StreamKey(id), concluded, initial);
+        ContractsLog.Concluded(logger, number, id, signedOn, application.Id);
 
-            var revision = Revision.Initial(contract, snapshot, schedule, signedOn, actor, now);
-            db.Revisions.Add(revision);
-            await db.SaveChangesAsync(ct);
-
-            // Persisted in this transaction and sent after it commits.
-            await outbox.PublishAsync(new ContractChanged(contract.Id));
-            await outbox.PublishAsync(new ContractConcluded(contract.Id, number, application.Id, revision.Id, signedOn, now, actor.Subject, actor.Name));
-            await outbox.PublishAsync(new RevisionSigned(contract.Id, revision.Id));
-            await outbox.SaveChangesAndFlushMessagesAsync(ct);
-            ContractsLog.Concluded(logger, number, contract.Id, signedOn, application.Id);
-            return contract;
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ix_contracts_application_id" })
-        {
-            throw new ConflictException($"По заявлению {application.Number} договор уже заключён.");
-        }
+        var first = schedule.Lines.Where(l => l.Total > 0).MinBy(l => l.Date);
+        return (Contract.Create(concluded).After(initial),
+        [
+            new ContractChanged(id),
+            new ContractConcluded(
+                id, number, application.Id, revisionId, signedOn, now, actor.Subject, actor.Name, snapshot.Client.Party.Id, snapshot.Terms.Currency,
+                schedule.Cost, first?.Date, first?.Total, application.OwnerUnitPath),
+            new RevisionSigned(id, revisionId),
+        ]);
     }
 
     private async Task<(ApplicationForContract Application, PartySnapshot? Client)> LoadApplicationAsync(long applicationId, CancellationToken ct)
@@ -133,5 +126,23 @@ public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, IDbCont
         return (application, client);
     }
 
-    private static string Text(JsonValue value) => value.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : value.ToJsonString();
+    /// <summary>
+    /// CTR-2: the next value of the counter under <paramref name="key"/>, inside the session's transaction. The upsert
+    /// locks the counter's row until the transaction ends, so there are no gaps.
+    /// </summary>
+    private static async Task<long> NextNumberAsync(IDocumentSession session, string key, CancellationToken ct)
+    {
+        var values = await session.QueryAsync<long>(
+            // Marten runs raw SQL as is only when it begins with select (or with … select).
+            $"""
+            with counter as (
+                insert into {ContractsModule.Schema}.{ContractsModule.NumberCounters} (key, last_value) values (?, 1)
+                on conflict (key) do update set last_value = {ContractsModule.NumberCounters}.last_value + 1
+                returning last_value)
+            select last_value from counter
+            """,
+            ct,
+            key);
+        return values.Single();
+    }
 }

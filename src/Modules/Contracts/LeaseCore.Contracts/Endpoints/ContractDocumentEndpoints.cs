@@ -1,17 +1,17 @@
 using System.Security.Claims;
-using LeaseCore.Contracts.Persistence;
 using LeaseCore.Contracts.Printing;
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.Infrastructure.Pdf;
+using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
 using LeaseCore.Products.Contracts;
 using LeaseCore.SharedKernel.Security;
+using Marten;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.EntityFrameworkCore;
-using Wolverine.Attributes;
 using Wolverine.Http;
+using Wolverine.Marten;
 
 namespace LeaseCore.Contracts.Endpoints;
 
@@ -23,45 +23,45 @@ public sealed record PrintDocumentRequest(DocumentType Type);
 /// a 404. A partner prints only templates approved for partners and sees only such documents (ORG-10).
 /// </summary>
 [Tags("Contracts")]
-[NonTransactional]
+[MartenStore(typeof(IContractsStore))]
 public static class ContractDocumentEndpoints
 {
     [WolverineGet("/api/contracts/{id:long}/documents")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<Ok<ContractDocumentsDto>, NotFound>> List(
-        long id, ContractsDbContext db, ContractPrinting printing, HttpContext http, CancellationToken ct)
+        long id, IQuerySession session, UnitScope scope, ContractPrinting printing, HttpContext http, CancellationToken ct)
     {
-        var contract = await db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
-        return contract is null ? TypedResults.NotFound() : TypedResults.Ok(await printing.ListAsync(contract, Caller(http), ct));
+        var contract = await ContractEndpoints.LoadVisibleAsync(session, scope, id, ct);
+        return contract is null ? TypedResults.NotFound() : TypedResults.Ok(await printing.ListAsync(session, contract, Caller(http), ct));
     }
 
     [WolverinePost("/api/contracts/{id:long}/documents")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<Created<PrintedDocumentDto>, NotFound>> Generate(
-        long id, PrintDocumentRequest request, ContractsDbContext db, ContractPrinting printing, HttpContext http, CancellationToken ct)
+        long id, PrintDocumentRequest request, IDocumentSession session, UnitScope scope, ContractPrinting printing, HttpContext http, CancellationToken ct)
     {
-        var contract = await db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
+        var contract = await ContractEndpoints.LoadVisibleAsync(session, scope, id, ct);
         if (contract is null)
         {
             return TypedResults.NotFound();
         }
 
-        var printed = await printing.PrintAsync(contract, request.Type, Caller(http), ct);
+        var printed = await printing.PrintAsync(session, contract, request.Type, Caller(http), ct);
         return TypedResults.Created($"/api/contracts/{id}/documents/{printed.Id}/file", PrintedDocumentDto.From(printed));
     }
 
     [WolverineGet("/api/contracts/{id:long}/documents/{documentId:long}/file")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<FileStreamHttpResult, NotFound>> DownloadFile(
-        long id, long documentId, ContractsDbContext db, IFileStorage storage, HttpContext http, CancellationToken ct)
+        long id, long documentId, IQuerySession session, UnitScope scope, IFileStorage storage, HttpContext http, CancellationToken ct)
     {
-        if (!await db.Contracts.AnyAsync(c => c.Id == id, ct))
+        if (await ContractEndpoints.LoadVisibleAsync(session, scope, id, ct) is null)
         {
             return TypedResults.NotFound();
         }
 
-        var document = await db.PrintedDocuments.AsNoTracking().SingleOrDefaultAsync(d => d.Id == documentId && d.ContractId == id, ct);
-        if (document is null || (Caller(http).IsPartner && !document.VisibleToPartner))
+        var document = await session.LoadAsync<PrintedDocument>(documentId, ct);
+        if (document is null || document.ContractId != id || (Caller(http).IsPartner && !document.VisibleToPartner))
         {
             return TypedResults.NotFound();
         }
@@ -73,15 +73,15 @@ public static class ContractDocumentEndpoints
     [WolverineGet("/api/contracts/{id:long}/documents/{documentId:long}/pdf")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<FileContentHttpResult, NotFound>> DownloadPdf(
-        long id, long documentId, ContractsDbContext db, IFileStorage storage, IPdfConverter pdf, HttpContext http, CancellationToken ct)
+        long id, long documentId, IQuerySession session, UnitScope scope, IFileStorage storage, IPdfConverter pdf, HttpContext http, CancellationToken ct)
     {
-        if (!await db.Contracts.AnyAsync(c => c.Id == id, ct))
+        if (await ContractEndpoints.LoadVisibleAsync(session, scope, id, ct) is null)
         {
             return TypedResults.NotFound();
         }
 
-        var document = await db.PrintedDocuments.AsNoTracking().SingleOrDefaultAsync(d => d.Id == documentId && d.ContractId == id, ct);
-        if (document is null || (Caller(http).IsPartner && !document.VisibleToPartner))
+        var document = await session.LoadAsync<PrintedDocument>(documentId, ct);
+        if (document is null || document.ContractId != id || (Caller(http).IsPartner && !document.VisibleToPartner))
         {
             return TypedResults.NotFound();
         }

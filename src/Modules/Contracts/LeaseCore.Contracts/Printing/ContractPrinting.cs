@@ -1,12 +1,13 @@
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
-using LeaseCore.Contracts.Persistence;
+using LeaseCore.Contracts.Domain.Events;
 using LeaseCore.Contracts.Revisions;
 using LeaseCore.Documents;
+using LeaseCore.Infrastructure.EventSourcing;
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.Products.Contracts;
 using LeaseCore.SharedKernel.Errors;
-using Microsoft.EntityFrameworkCore;
+using Marten;
 using Wolverine;
 
 namespace LeaseCore.Contracts.Printing;
@@ -36,7 +37,7 @@ public sealed record PrintingCaller(string? Subject, string? Name, bool CanReadS
 /// are checked against the catalog once more before printing, because a characteristic may have gone since the
 /// upload; the printed file is kept in the storage next to its record.
 /// </summary>
-public sealed class ContractPrinting(ContractsDbContext db, IMessageBus bus, IFileStorage storage, TimeProvider clock)
+public sealed class ContractPrinting(IMessageBus bus, IFileStorage storage, TimeProvider clock)
 {
     public static string Describe(DocumentType type) => type switch
     {
@@ -45,9 +46,11 @@ public sealed class ContractPrinting(ContractsDbContext db, IMessageBus bus, IFi
         _ => "График платежей",
     };
 
-    public async Task<ContractDocumentsDto> ListAsync(Contract contract, PrintingCaller caller, CancellationToken ct)
+    public async Task<ContractDocumentsDto> ListAsync(IQuerySession session, Contract contract, PrintingCaller caller, CancellationToken ct)
     {
-        var revisions = await db.Revisions.AsNoTracking().Where(r => r.ContractId == contract.Id).ToListAsync(ct);
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(contract);
+        var revisions = contract.Revisions;
         var available = new List<PrintableDocument>();
         foreach (var type in Enum.GetValues<DocumentType>())
         {
@@ -73,39 +76,56 @@ public sealed class ContractPrinting(ContractsDbContext db, IMessageBus bus, IFi
                 reason));
         }
 
-        var printed = await db.PrintedDocuments.AsNoTracking().Where(d => d.ContractId == contract.Id).OrderByDescending(d => d.Id).ToListAsync(ct);
+        var printed = await session.Query<PrintedDocument>().Where(d => d.ContractId == contract.Id).OrderByDescending(d => d.Id).ToListAsync(ct);
         return new ContractDocumentsDto(
             available,
             printed.Where(d => !caller.IsPartner || d.VisibleToPartner).Select(PrintedDocumentDto.From).ToList());
     }
 
-    public async Task<PrintedDocument> PrintAsync(Contract contract, DocumentType type, PrintingCaller caller, CancellationToken ct)
+    /// <summary>
+    /// DOC-3: renders the document, stores the file and appends <see cref="DocumentPrinted"/> to the contract's stream;
+    /// the file is stored first, and removed again when the event does not commit.
+    /// </summary>
+    public async Task<PrintedDocument> PrintAsync(IDocumentSession session, Contract contract, DocumentType type, PrintingCaller caller, CancellationToken ct)
     {
-        var (revision, template, fileName, bytes) = await RenderAsync(contract, type, caller.CanReadSensitive, caller.IsPartner, ct);
-        var printed = PrintedDocument.Create(
-            contract.Id, revision.Id, revision.Number, type, template, !caller.CanReadSensitive, fileName, bytes.Length, caller.Subject, caller.Name, clock.GetUtcNow());
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(contract);
+        var (revision, template, fileName, bytes) = await RenderAsync(session, contract, type, caller.CanReadSensitive, caller.IsPartner, ct);
+        var printed = new DocumentPrinted(
+            await session.NextIdAsync(ContractsModule.DocumentIds, ct), revision.Id, revision.Number, type, template.Id, template.Name, template.ForPartner,
+            !caller.CanReadSensitive, fileName, bytes.Length, PrintedDocument.StorageKeyFor(contract.Id), new Actor(caller.Subject, caller.Name), clock.GetUtcNow());
         using (var stream = new MemoryStream(bytes))
         {
             await storage.PutAsync(printed.StorageKey, stream, FileKinds.ContentType(FileKind.Docx), ct);
         }
 
-        db.PrintedDocuments.Add(printed);
-        await db.SaveChangesAsync(ct);
-        return printed;
+        try
+        {
+            session.Events.Append(contract.StreamKey, printed);
+            await session.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            await storage.DeleteAsync(printed.StorageKey, CancellationToken.None);
+            throw;
+        }
+
+        return PrintedDocument.From(contract.Id, printed);
     }
 
     /// <summary>Informing: the document a letter attaches, rendered as <see cref="PrintAsync"/> would, but kept nowhere.</summary>
-    public async Task<RenderedContractDocument> RenderForLetterAsync(Contract contract, DocumentType type, CancellationToken ct)
+    public async Task<RenderedContractDocument> RenderForLetterAsync(IQuerySession session, Contract contract, DocumentType type, CancellationToken ct)
     {
-        var (_, _, fileName, bytes) = await RenderAsync(contract, type, canReadSensitive: true, isPartner: false, ct);
+        var (_, _, fileName, bytes) = await RenderAsync(session, contract, type, canReadSensitive: true, isPartner: false, ct);
         return new RenderedContractDocument(fileName, bytes);
     }
 
     private async Task<(Revision Revision, DocumentTemplateRef Template, string FileName, byte[] Content)> RenderAsync(
-        Contract contract, DocumentType type, bool canReadSensitive, bool isPartner, CancellationToken ct)
+        IQuerySession session, Contract contract, DocumentType type, bool canReadSensitive, bool isPartner, CancellationToken ct)
     {
-        var revisions = await db.Revisions.AsNoTracking().Where(r => r.ContractId == contract.Id).ToListAsync(ct);
-        var revision = RevisionFor(type, revisions) ?? throw new DomainException("У договора нет допсоглашений: печатать нечего.");
+        var header = RevisionFor(type, contract.Revisions) ?? throw new DomainException("У договора нет допсоглашений: печатать нечего.");
+        var revision = await session.LoadAsync<Revision>(header.Id, ct)
+            ?? throw new InvalidOperationException($"Revision {header.Id} of contract {contract.Id} is missing.");
         var template = await TemplateAsync(contract, type, revision, ct)
             ?? throw new DomainException($"Для продукта «{contract.ProductName}» нет шаблона «{Describe(type)}» на {revision.SignedOn:dd.MM.yyyy}.");
         if (isPartner && !template.ForPartner)
@@ -138,14 +158,14 @@ public sealed class ContractPrinting(ContractsDbContext db, IMessageBus bus, IFi
     }
 
     /// <summary>The contract from its first revision, a supplementary agreement from the latest later one, the latest schedule (SCH-4: it keeps the lines before its effective date).</summary>
-    private static Revision? RevisionFor(DocumentType type, IReadOnlyList<Revision> revisions) => type switch
+    private static RevisionHeader? RevisionFor(DocumentType type, IReadOnlyList<RevisionHeader> revisions) => type switch
     {
         DocumentType.Contract => revisions.MinBy(r => r.Number),
         DocumentType.SupplementaryAgreement => revisions.Where(r => r.Kind != RevisionKind.Initial).MaxBy(r => r.Number),
         _ => revisions.Count == 0 ? null : RevisionTimeline.Latest(revisions),
     };
 
-    private async Task<DocumentTemplateRef?> TemplateAsync(Contract contract, DocumentType type, Revision revision, CancellationToken ct)
+    private async Task<DocumentTemplateRef?> TemplateAsync(Contract contract, DocumentType type, IRevisionDates revision, CancellationToken ct)
     {
         var templates = await bus.InvokeAsync<DocumentTemplates>(new GetDocumentTemplates(contract.ProductId, revision.SignedOn), ct);
         return templates.Templates.FirstOrDefault(t => t.Type == type);

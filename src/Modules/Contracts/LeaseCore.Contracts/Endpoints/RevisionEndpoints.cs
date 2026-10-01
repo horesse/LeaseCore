@@ -1,18 +1,18 @@
 using System.Globalization;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
-using LeaseCore.Contracts.Persistence;
 using LeaseCore.Contracts.Revisions;
 using LeaseCore.Infrastructure.Locks;
-using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
 using LeaseCore.SharedKernel.Security;
+using Marten;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.EntityFrameworkCore;
-using Wolverine.Attributes;
+using Wolverine;
 using Wolverine.Http;
+using Wolverine.Marten;
 
 namespace LeaseCore.Contracts.Endpoints;
 
@@ -51,26 +51,28 @@ public sealed record OpenDraftRequest(RevisionKind Kind);
 public sealed record RollbackDraftRequest(int Version);
 
 /// <summary>
-/// CTR-3–6: supplementary agreements and the contract on a date. The draft is read by staff and written by deal
-/// managers; the contract must be visible (ORG-4), otherwise 404. <c>If-Match</c> carries the draft version.
+/// CTR-3–6: supplementary agreements and the contract on a date, over the contract's stream (docs/marten.md). The draft
+/// is read by staff and written by deal managers; the contract must be visible (ORG-4), otherwise 404. <c>If-Match</c>
+/// carries the draft version.
 /// </summary>
 [Tags("Contracts")]
-[NonTransactional]
+[MartenStore(typeof(IContractsStore))]
 public static class RevisionEndpoints
 {
     // CTR-5: «the contract on D» and «the contract on D as we knew it on K».
     [WolverineGet("/api/contracts/{id:long}/as-of")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<Ok<ContractAsOfDto>, NotFound>> GetAsOf(
-        long id, DateOnly on, DateOnly? known, ContractsDbContext db, TimeProvider clock, HttpContext http, CancellationToken ct)
+        long id, DateOnly on, DateOnly? known, IQuerySession session, UnitScope scope, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
-        if (!await db.Contracts.AnyAsync(c => c.Id == id, ct))
+        var contract = await ContractEndpoints.LoadVisibleAsync(session, scope, id, ct);
+        if (contract is null)
         {
             return TypedResults.NotFound();
         }
 
-        var revisions = await db.Revisions.AsNoTracking().Where(r => r.ContractId == id).ToListAsync(ct);
-        var revision = RevisionTimeline.InForce(revisions, on, known is { } k ? EndOfDay(k, clock) : null);
+        var header = RevisionTimeline.InForce(contract.Revisions, on, known is { } k ? EndOfDay(k, clock) : null);
+        var revision = header is null ? null : await session.LoadAsync<Revision>(header.Id, ct);
         return TypedResults.Ok(revision is null
             ? new ContractAsOfDto(on, known, null, null, null)
             : new ContractAsOfDto(
@@ -85,14 +87,15 @@ public static class RevisionEndpoints
     [WolverineGet("/api/contracts/{id:long}/draft")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<Results<Ok<DraftDto>, NoContent, NotFound>> GetDraft(
-        long id, RevisionDrafting drafting, ContractsDbContext db, EditLocks locks, TimeProvider clock, HttpContext http, CancellationToken ct)
+        long id, IQuerySession session, UnitScope scope, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
-        if (!await db.Contracts.AnyAsync(c => c.Id == id, ct))
+        var contract = await ContractEndpoints.LoadVisibleAsync(session, scope, id, ct);
+        if (contract is null)
         {
             return TypedResults.NotFound();
         }
 
-        var state = await drafting.FindAsync(id, ct);
+        var state = await RevisionDrafting.FindAsync(session, contract, ct);
         return state is null ? TypedResults.NoContent() : TypedResults.Ok(ToDto(state, http, clock));
     }
 
@@ -100,9 +103,9 @@ public static class RevisionEndpoints
     [WolverineGet("/api/contracts/{id:long}/draft/diff")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<List<FieldChange>> GetDraftDiff(
-        long id, int from, int to, RevisionDrafting drafting, HttpContext http, CancellationToken ct)
+        long id, int from, int to, IQuerySession session, RevisionDrafting drafting, HttpContext http, CancellationToken ct)
     {
-        var state = await drafting.RequireAsync(id, ct);
+        var state = await drafting.RequireAsync(session, id, ct);
         DraftPayload Payload(int number) => number == 0
             ? state.BasePayload
             : state.Versions.SingleOrDefault(v => v.Number == number)?.Payload ?? throw new SharedKernel.Errors.NotFoundException($"Версии {number} у черновика нет.");
@@ -113,52 +116,57 @@ public static class RevisionEndpoints
     [WolverinePost("/api/contracts/{id:long}/draft")]
     [Authorize(Policy = Policies.DealManager)]
     public static async Task<Created<DraftDto>> OpenDraft(
-        long id, OpenDraftRequest request, RevisionDrafting drafting, TimeProvider clock, HttpContext http, CancellationToken ct)
+        long id, OpenDraftRequest request, IDocumentSession session, RevisionDrafting drafting, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
-        var state = await drafting.OpenAsync(id, request.Kind, ContractEndpoints.Author(http.User), clock.GetUtcNow(), ContractEndpoints.Today(clock), ct);
+        var state = await drafting.OpenAsync(session, id, request.Kind, ContractEndpoints.Author(http.User), clock.GetUtcNow(), ContractEndpoints.Today(clock), ct);
         return TypedResults.Created($"/api/contracts/{id}/draft", ToDto(state, http, clock));
     }
 
     [WolverinePut("/api/contracts/{id:long}/draft")]
     [Authorize(Policy = Policies.DealManager)]
     public static async Task<Ok<DraftDto>> SaveDraft(
-        long id, DraftInput input, RevisionDrafting drafting, ContractsDbContext db, EditLocks locks, TimeProvider clock, HttpContext http,
+        long id, DraftInput input, IDocumentSession session, RevisionDrafting drafting, EditLocks locks, TimeProvider clock, HttpContext http,
         CancellationToken ct)
     {
         await locks.EnsureNotLockedByOtherAsync(DraftLock(id), http.User.FindFirst("sub")?.Value, clock.GetUtcNow(), ct);
         var state = await drafting.SaveAsync(
-            id, input, ContractEndpoints.ExpectedVersion(http.Request), ContractEndpoints.Author(http.User), clock.GetUtcNow(), ContractEndpoints.Today(clock), ct);
+            session, id, input, ContractEndpoints.ExpectedVersion(http.Request), ContractEndpoints.Author(http.User), clock.GetUtcNow(),
+            ContractEndpoints.Today(clock), ct);
         return TypedResults.Ok(ToDto(state, http, clock));
     }
 
     [WolverinePost("/api/contracts/{id:long}/draft/rollback")]
     [Authorize(Policy = Policies.DealManager)]
     public static async Task<Ok<DraftDto>> RollbackDraft(
-        long id, RollbackDraftRequest request, RevisionDrafting drafting, ContractsDbContext db, EditLocks locks, TimeProvider clock, HttpContext http,
+        long id, RollbackDraftRequest request, IDocumentSession session, RevisionDrafting drafting, EditLocks locks, TimeProvider clock, HttpContext http,
         CancellationToken ct)
     {
         await locks.EnsureNotLockedByOtherAsync(DraftLock(id), http.User.FindFirst("sub")?.Value, clock.GetUtcNow(), ct);
         var state = await drafting.RollbackAsync(
-            id, request.Version, ContractEndpoints.ExpectedVersion(http.Request), ContractEndpoints.Author(http.User), clock.GetUtcNow(), ct);
+            session, id, request.Version, ContractEndpoints.ExpectedVersion(http.Request), ContractEndpoints.Author(http.User), clock.GetUtcNow(), ct);
         return TypedResults.Ok(ToDto(state, http, clock));
     }
 
+    // The revision, the register and Billing are one transaction: the messages leave the outbox with the events.
     [WolverinePost("/api/contracts/{id:long}/draft/sign")]
     [Authorize(Policy = Policies.DealManager)]
-    public static async Task<Ok<ContractDto>> SignDraft(
-        long id, RevisionDrafting drafting, ContractsDbContext db, EditLocks locks, TimeProvider clock, HttpContext http, CancellationToken ct)
+    public static async Task<(Ok<ContractDto>, OutgoingMessages)> SignDraft(
+        long id, IDocumentSession session, RevisionDrafting drafting, EditLocks locks, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
         await locks.EnsureNotLockedByOtherAsync(DraftLock(id), http.User.FindFirst("sub")?.Value, clock.GetUtcNow(), ct);
-        var contract = await drafting.SignAsync(
-            id, ContractEndpoints.ExpectedVersion(http.Request), ContractEndpoints.Author(http.User), clock.GetUtcNow(), ContractEndpoints.Today(clock), ct);
-        return TypedResults.Ok(await ContractEndpoints.ToDtoAsync(db, contract, http.Response, ct));
+        var (contract, messages) = await drafting.SignAsync(
+            session, id, ContractEndpoints.ExpectedVersion(http.Request), ContractEndpoints.Author(http.User), clock.GetUtcNow(), ContractEndpoints.Today(clock), ct);
+        var outgoing = new OutgoingMessages();
+        outgoing.AddRange(messages);
+        return (TypedResults.Ok(await ContractEndpoints.ToDtoAsync(session, contract, http.Response, ct)), outgoing);
     }
 
     [WolverineDelete("/api/contracts/{id:long}/draft")]
     [Authorize(Policy = Policies.DealManager)]
-    public static async Task<NoContent> DiscardDraft(long id, RevisionDrafting drafting, TimeProvider clock, CancellationToken ct)
+    public static async Task<NoContent> DiscardDraft(
+        long id, IDocumentSession session, RevisionDrafting drafting, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
-        await drafting.DiscardAsync(id, clock.GetUtcNow(), ct);
+        await drafting.DiscardAsync(session, id, ContractEndpoints.Author(http.User), clock.GetUtcNow(), ct);
         return TypedResults.NoContent();
     }
 
@@ -174,9 +182,9 @@ public static class RevisionEndpoints
     [WolverinePost("/api/contracts/{id:long}/draft/lock")]
     [Authorize(Policy = Policies.DealManager)]
     public static async Task<EditLockState> TakeDraftLock(
-        long id, bool? force, RevisionDrafting drafting, ContractsDbContext db, EditLocks locks, TimeProvider clock, HttpContext http, CancellationToken ct)
+        long id, bool? force, IQuerySession session, RevisionDrafting drafting, EditLocks locks, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
-        await drafting.RequireAsync(id, ct);
+        await drafting.RequireAsync(session, id, ct);
         var author = ContractEndpoints.Author(http.User);
         return await locks.AcquireAsync(DraftLock(id), author.Subject ?? "?", author.Name ?? "?", clock.GetUtcNow(), force == true, ct);
     }
@@ -198,7 +206,7 @@ public static class RevisionEndpoints
         var canRead = SensitiveDataMasking.CanReadSensitive(http);
         http.Response.Headers.ETag = $"\"{draft.LastVersion.ToString(CultureInfo.InvariantCulture)}\"";
         return new DraftDto(
-            draft.Id,
+            draft.DraftId,
             draft.Number,
             draft.Kind,
             RevisionKinds.Name(draft.Kind),
