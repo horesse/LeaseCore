@@ -78,8 +78,7 @@ public sealed class IntegrationTopicBuilder
 }
 
 /// <summary>
-/// Every topic the modules declared. The host reads it to route events, AppHost's <c>kafka-topics</c> job and the integration
-/// tests to create the topics, and an architecture test to check that no event is left without one.
+/// Every topic the modules declared. The host reads it to route events and to create the topics at start, and an architecture test to check that no event is left without one.
 /// </summary>
 public sealed class IntegrationTopicRegistry
 {

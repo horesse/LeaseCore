@@ -24,7 +24,7 @@ public sealed class NotificationTests(ApiFixture api)
         (await author.PostJson($"/api/applications/{created.Id}/submit", new StatusActionRequest(null))).EnsureSuccessStatusCode();
         var title = $"Заявление № {created.Number} на рассмотрении";
 
-        var mine = await Eventually.Async(() => ListAsync(region), p => p.Items.Any(n => n.Title == title));
+        var mine = await Eventually.Async(() => SettledAsync(region), p => p.Items.Any(n => n.Title == title));
         var notification = mine.Items.Single(n => n.Title == title);
 
         Assert.Equal((NotificationKind.ApplicationUnderReview, $"/applications/{created.Id}", false), (notification.Kind, notification.Link, notification.Read));
@@ -36,7 +36,7 @@ public sealed class NotificationTests(ApiFixture api)
         // Read by the region head only; somebody else's notification is not there to mark.
         var foreign = await gomel.PostAsync($"/api/notifications/{notification.Id}/read", null, TestContext.Current.CancellationToken);
         (await region.PostAsync($"/api/notifications/{notification.Id}/read", null, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
-        var after = await ListAsync(region);
+        var after = await SettledAsync(region);
 
         Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
         Assert.True(after.Items.Single(n => n.Id == notification.Id).Read);
@@ -46,6 +46,28 @@ public sealed class NotificationTests(ApiFixture api)
     }
 
     internal static Task<NotificationsPage> ListAsync(HttpClient client) => client.GetJson<NotificationsPage>("/api/notifications");
+
+    /// <summary>
+    /// The inbox counts the unread and lists the page in two queries, so a notification that arrives in between (tests run in
+    /// parallel and events arrive through Kafka after the request) is in one and not the other. Two reads that agree are a consistent page.
+    /// </summary>
+    private static async Task<NotificationsPage> SettledAsync(HttpClient client)
+    {
+        var page = await ListAsync(client);
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var again = await ListAsync(client);
+            if (again.Unread == page.Unread && again.Items.Select(n => (n.Id, n.Read)).SequenceEqual(page.Items.Select(n => (n.Id, n.Read))))
+            {
+                return again;
+            }
+
+            page = again;
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        return page;
+    }
 }
 
 /// <summary>CMN-4: the overdue notification needs the days to pass, so it runs with the clock scenarios.</summary>

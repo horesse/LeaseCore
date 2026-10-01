@@ -1,6 +1,5 @@
 using Confluent.Kafka;
 using LeaseCore.Infrastructure.Notifications;
-using Microsoft.Extensions.DependencyInjection;
 using Wolverine;
 using Wolverine.Configuration;
 using Wolverine.Kafka;
@@ -11,9 +10,10 @@ namespace LeaseCore.Infrastructure.Messaging;
 /// Wolverine on Kafka for the integration events of the topics the modules declare. Every setting that matters for
 /// delivery is stated here, none is left to a default:
 /// <list type="bullet">
-/// <item>No <c>AutoProvision</c>: Wolverine neither creates nor changes topics. They exist before the application starts
-/// (<see cref="KafkaTopicsProvisioner"/>: AppHost's <c>kafka-topics</c> job, an operator, the test fixture) and <see cref="KafkaTopicsCheck"/> stops the
-/// application when one is missing.</item>
+/// <item>Topics are created at start by Wolverine's resource setup (<c>AddResourceSetupOnStartup</c> in the host), not by
+/// <c>AutoProvision</c>, with an explicit specification from the module's declaration: partitions, replication factor
+/// (<see cref="KafkaSettings.ReplicationFactor"/>) and the topic settings of <see cref="IntegrationTopic.SettingsFor"/>.
+/// A topic that already exists is left as it is. The brokers never create a topic on their own.</item>
 /// <item>Producer: idempotent, <c>acks=all</c>. Together with the topic's <c>min.insync.replicas</c> a written event is on
 /// at least two brokers, and a retried send does not duplicate it. The send itself goes through the PostgreSQL outbox, so an
 /// event is published if and only if the module's transaction committed.</item>
@@ -70,14 +70,19 @@ public static class KafkaWiring
 
                 rule.ToKafkaTopic(topic.Name)
                     .UseDurableOutbox()
-                    .AddOutgoingRule(keys)
-                    .ExternallyOwned();
+                    .AddOutgoingRule(keys);
             });
 
+            var settingsForTopic = topic.SettingsFor(settings.ReplicationFactor);
             opts.ListenToKafkaTopic(topic.Name)
+                .Specification(spec =>
+                {
+                    spec.NumPartitions = settingsForTopic.Partitions;
+                    spec.ReplicationFactor = (short)settingsForTopic.ReplicationFactor;
+                    spec.Configs = settingsForTopic.Config.ToDictionary();
+                })
                 .ProcessConcurrentlyByKey(PartitionSlots.Five)
-                .UseDurableInbox()
-                .ExternallyOwned();
+                .UseDurableInbox();
         }
     }
 
@@ -93,10 +98,6 @@ public static class KafkaWiring
         }
     }
 
-    /// <summary>Registers <see cref="KafkaTopicsCheck"/>; call before <c>UseWolverine</c> so it runs before the listeners start.</summary>
-    public static IServiceCollection AddKafkaTopicsCheck(this IServiceCollection services, KafkaSettings settings) =>
-        services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(sp => new KafkaTopicsCheck(
-            settings, sp.GetRequiredService<IntegrationTopicRegistry>(), sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<KafkaTopicsCheck>>()));
 }
 
 /// <summary>Sets the Kafka message key of an outgoing event to the aggregate it is about, so the events of one aggregate share a partition and keep their order.</summary>

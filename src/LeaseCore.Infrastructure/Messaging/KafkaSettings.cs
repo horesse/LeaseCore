@@ -5,8 +5,8 @@ namespace LeaseCore.Infrastructure.Messaging;
 /// <summary>
 /// How the application reaches Kafka. <c>ConnectionStrings:kafka</c> is the bootstrap list (Aspire passes it; a real stand
 /// sets it by hand), everything else is under <c>Kafka</c>:
-/// <c>Kafka:ConsumerGroup</c>, <c>Kafka:ReplicationFactor</c> (replicas of every partition when topics are created, 3 by default;
-/// a single-broker stand sets 1) and <c>Kafka:Client:&lt;librdkafka setting&gt;</c> for security (<c>security.protocol</c>,
+/// <c>Kafka:ConsumerGroup</c>, <c>Kafka:ReplicationFactor</c> (replicas of every partition when the application creates a topic at start,
+/// 3 by default; a single-broker stand sets 1) and <c>Kafka:Client:&lt;librdkafka setting&gt;</c> for security (<c>security.protocol</c>,
 /// <c>sasl.mechanism</c>…), TLS and the like.
 /// </summary>
 public sealed record KafkaSettings(string BootstrapServers, string ConsumerGroup, int ReplicationFactor, IReadOnlyDictionary<string, string> Client)

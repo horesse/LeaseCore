@@ -5,8 +5,6 @@ using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using LeaseCore.Api.IntegrationTests;
-using LeaseCore.Infrastructure.Messaging;
-using Microsoft.Extensions.Logging.Abstractions;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -61,7 +59,7 @@ public sealed class ApiFixture : IAsyncLifetime
         .Build();
 
     // Integration events: one KRaft broker. Production runs three (AppHost); here the replication factor is 1 and the topics
-    // are created by the same provisioner from the same declarations as there. The host port is picked first: a broker advertises the address the client dials.
+    // are created by the API at start from the modules' declarations, as there. The host port is picked first: a broker advertises the address the client dials.
     private readonly int _kafkaPort = FreePort();
 
     private readonly IContainer _kafka;
@@ -120,7 +118,7 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), StartKafkaAsync());
+        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), _kafka.StartAsync());
 
         // Program reads configuration while building, so pass it through the environment.
         Environment.SetEnvironmentVariable("ConnectionStrings__leasecore", _postgres.GetConnectionString());
@@ -133,6 +131,7 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Storage__AccessKey", StorageAccessKey);
         Environment.SetEnvironmentVariable("Storage__SecretKey", StorageSecretKey);
         Environment.SetEnvironmentVariable("ConnectionStrings__kafka", KafkaBootstrapServers);
+        Environment.SetEnvironmentVariable("Kafka__ReplicationFactor", "1");
         Environment.SetEnvironmentVariable("ConnectionStrings__gotenberg", $"http://{_gotenberg.Hostname}:{_gotenberg.GetMappedPublicPort(3000)}");
         Environment.SetEnvironmentVariable("ConnectionStrings__elasticsearch", $"http://{_elasticsearch.Hostname}:{_elasticsearch.GetMappedPublicPort(9200)}");
 
@@ -191,14 +190,6 @@ public sealed class ApiFixture : IAsyncLifetime
         await _gotenberg.DisposeAsync();
         await _kafka.DisposeAsync();
         await _postgres.DisposeAsync();
-    }
-
-    /// <summary>Starts the broker and creates the topics the modules declared, as AppHost's <c>kafka-topics</c> job does: the application does not create them.</summary>
-    private async Task StartKafkaAsync()
-    {
-        await _kafka.StartAsync();
-        var settings = new KafkaSettings(KafkaBootstrapServers, "test", ReplicationFactor: 1, new Dictionary<string, string>());
-        await new KafkaTopicsProvisioner(settings, Modules.DeclaredTopics(), NullLogger<KafkaTopicsProvisioner>.Instance).EnsureAsync(CancellationToken.None);
     }
 
     private static int FreePort()

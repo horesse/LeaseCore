@@ -1,15 +1,19 @@
 using System.Globalization;
+using Confluent.Kafka;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 /// <summary>
 /// Kafka for the integration events: a KRaft cluster of three brokers (Apache Kafka, no ZooKeeper), every broker also a controller.
 /// With replication factor 3 and <c>min.insync.replicas=2</c> any one broker can be down without losing an event or stopping
-/// writes. Nothing creates topics implicitly: <c>auto.create.topics.enable</c> is off on the brokers and the application does
-/// not provision; the <c>kafka-topics</c> job (AppHost.cs) creates exactly the topics the modules declared and exits.
+/// writes. Brokers never create a topic on their own (<c>auto.create.topics.enable</c> is off): the API creates the topics
+/// the modules declared at start, with replication factor 3, so a broker counts as healthy only once all three are in the
+/// cluster, and the API waits for every one of them.
 /// </summary>
 internal static class KafkaCluster
 {
     public const int Brokers = 3;
 
-    /// <summary>Replicas of every partition: all brokers (<c>Kafka:ReplicationFactor</c> of the <c>kafka-topics</c> job).</summary>
+    /// <summary>Replicas of every partition: all brokers (<c>Kafka:ReplicationFactor</c> of the API).</summary>
     public const int ReplicationFactor = Brokers;
 
     private const string Image = "apache/kafka";
@@ -37,7 +41,10 @@ internal static class KafkaCluster
             var hostPort = FirstHostPort + id - 1;
             var listeners = string.Create(CultureInfo.InvariantCulture, $"INTERNAL://:{InternalPort},CONTROLLER://:{ControllerPort},EXTERNAL://:{hostPort}");
             var advertised = string.Create(CultureInfo.InvariantCulture, $"INTERNAL://kafka-{id}:{InternalPort},EXTERNAL://localhost:{hostPort}");
+            var healthCheck = $"kafka-{id}-in-cluster";
+            builder.Services.AddHealthChecks().AddCheck(healthCheck, new BrokerInClusterCheck($"localhost:{hostPort}"));
             brokers.Add(builder.AddContainer($"kafka-{id}", Image, Tag)
+                .WithHealthCheck(healthCheck)
                 .WithVolume($"leasecore-kafka-{id}", "/var/lib/kafka/data")
                 .WithEndpoint(port: hostPort, targetPort: hostPort, scheme: "tcp", name: "external", isProxied: false)
                 .WithEnvironment("CLUSTER_ID", ClusterId)
@@ -72,5 +79,28 @@ internal static class KafkaCluster
             .WaitFor(brokers[0]);
 
         return brokers;
+    }
+
+    /// <summary>
+    /// Healthy when the broker answers and sees all <see cref="Brokers"/> brokers in the cluster: creating a topic with
+    /// replication factor 3 fails while one of them is still joining.
+    /// </summary>
+    private sealed class BrokerInClusterCheck(string bootstrapServers) : IHealthCheck
+    {
+        public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) => Task.Run(() =>
+        {
+            try
+            {
+                using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = bootstrapServers, SocketTimeoutMs = 5_000 }).Build();
+                var joined = admin.GetMetadata(TimeSpan.FromSeconds(5)).Brokers.Count;
+                return joined >= Brokers
+                    ? HealthCheckResult.Healthy()
+                    : HealthCheckResult.Unhealthy($"{joined} of {Brokers} brokers in the cluster");
+            }
+            catch (KafkaException e)
+            {
+                return HealthCheckResult.Unhealthy(e.Message);
+            }
+        }, cancellationToken);
     }
 }

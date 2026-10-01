@@ -26,7 +26,7 @@ public static class Modules
         typeof(SearchModule).Assembly,
     ];
 
-    /// <summary>The Kafka topics the modules declare, without starting anything: for the integration tests and the architecture test.</summary>
+    /// <summary>The Kafka topics the modules declare, without starting anything: for the architecture test and the integration tests.</summary>
     public static IntegrationTopicRegistry DeclaredTopics()
     {
         var builder = Host.CreateApplicationBuilder();
