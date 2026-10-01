@@ -21,6 +21,7 @@ import { SearchInput } from "@/components/common/search-input";
 import { EMPTY, formatDate, formatMoment, today } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { depthOf, useEmployees, useOrgUnitMutations, useOrgUnits, useUnitMoves, type UnitMove } from "./api";
+import { UnitPaymentSheet } from "./unit-payment-sheet";
 
 /** ORG-1: the org tree (materialized path). A narrow list: search plus the tree order. */
 export function OrgUnitsPage() {
@@ -32,6 +33,7 @@ export function OrgUnitsPage() {
     const [creating, setCreating] = React.useState<OrgUnit | "root" | null>(null);
     const [moving, setMoving] = React.useState<OrgUnit | null>(null);
     const [editing, setEditing] = React.useState<OrgUnit | null>(null);
+    const [paying, setPaying] = React.useState<OrgUnit | null>(null);
     const moves = useUnitMoves();
     const latest = moves.data?.[0];
 
@@ -78,6 +80,7 @@ export function OrgUnitsPage() {
                                 <TableHead className="w-36">Действует с</TableHead>
                                 <TableHead className="w-36">Действует по</TableHead>
                                 <TableHead className="w-32 text-right">Сотрудников</TableHead>
+                                <TableHead className="w-36">Оплата</TableHead>
                                 <TableHead className="w-12">
                                     <span className="sr-only">Действия</span>
                                 </TableHead>
@@ -103,6 +106,9 @@ export function OrgUnitsPage() {
                                     <TableCell className="tabular">{formatDate(u.validFrom)}</TableCell>
                                     <TableCell className="tabular">{u.validTo ? formatDate(u.validTo) : EMPTY}</TableCell>
                                     <TableCell className="tabular text-right">{staff(u)}</TableCell>
+                                    <TableCell className="text-[13px]">
+                                        {u.ownPayment ? <span className="font-medium">● свои</span> : <span className="text-muted-foreground">○ наследует</span>}
+                                    </TableCell>
                                     <TableCell className="text-right" onClick={(ev) => ev.stopPropagation()}>
                                         {canEdit && (
                                             <DropdownMenu>
@@ -113,6 +119,7 @@ export function OrgUnitsPage() {
                                                 </DropdownMenuTrigger>
                                                 <DropdownMenuContent align="end">
                                                     <DropdownMenuItem onSelect={() => setEditing(u)}>Изменить</DropdownMenuItem>
+                                                    <DropdownMenuItem onSelect={() => setPaying(u)}>Способы оплаты</DropdownMenuItem>
                                                     <DropdownMenuItem onSelect={() => setCreating(u)} disabled={!!u.validTo && u.validTo <= today()}>
                                                         Добавить дочернее
                                                     </DropdownMenuItem>
@@ -130,11 +137,15 @@ export function OrgUnitsPage() {
                         </TableBody>
                     </Table>
                 )}
-                <p className="text-xs text-muted-foreground">Видимость данных идёт по дереву: сотрудник видит записи своего подразделения и всех дочерних.</p>
+                <p className="text-xs text-muted-foreground">
+                    Видимость данных идёт по дереву: сотрудник видит записи своего подразделения и всех дочерних. Способы оплаты тоже: без своих подразделение
+                    берёт их у ближайшего вышестоящего.
+                </p>
             </div>
             <CreateUnitSheet parent={creating} units={all} onClose={() => setCreating(null)} />
             <MoveUnitSheet unit={moving} units={all} onClose={() => setMoving(null)} />
             <EditUnitSheet unit={editing} units={all} onClose={() => setEditing(null)} />
+            <UnitPaymentSheet unit={paying} onClose={() => setPaying(null)} />
         </>
     );
 }

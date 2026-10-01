@@ -495,6 +495,8 @@ export interface OrgUnit {
     path: string;
     validFrom: string;
     validTo: string | null;
+    /** ORG-16: the unit has payment methods of its own; otherwise it inherits them. */
+    ownPayment: boolean;
 }
 
 export interface Employee {

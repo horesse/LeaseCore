@@ -42,6 +42,7 @@ public static class PartiesModule
     public static IEndpointRouteBuilder MapPartiesEndpoints(this IEndpointRouteBuilder app)
     {
         OrgUnitEndpoints.Map(app);
+        UnitPaymentEndpoints.Map(app);
         EmployeeEndpoints.Map(app);
         PartyEndpoints.Map(app);
         ComplianceEndpoints.Map(app);
