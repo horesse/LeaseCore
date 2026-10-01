@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The CritterWatch console (docs/jobs.md): a separate process with its own Marten store in the schema critterwatch of the API's database.
+       It shares no code with the API; the API reports to it through Wolverine.CritterWatch. -->
+  <ItemGroup>
+    <PackageReference Include="CritterWatch" />
+    <PackageReference Include="WolverineFx.Postgresql" />
+    <PackageReference Include="WolverineFx.RuntimeCompilation" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\LeaseCore.ServiceDefaults\LeaseCore.ServiceDefaults.csproj" />
+  </ItemGroup>
+</Project>

@@ -6,6 +6,15 @@ var postgres = builder.AddPostgres("postgres")
     .WithDataVolume("leasecore-postgres");
 var database = postgres.AddDatabase("leasecore");
 
+// CritterWatch, the console of Wolverine (docs/jobs.md): jobs, queues, dead letters. It talks to the API through two
+// PostgreSQL queues, and Wolverine keeps those in the database of the API's message store, so the console works in the
+// leasecore database too, in schemas of its own (critterwatch, critterwatch_wolverine). The JasperFx license is optional;
+// without it the console only watches (the AppHost passes JasperFx:LicenseKey from its user secrets when set).
+var critterWatch = builder.AddProject<Projects.LeaseCore_CritterWatch>("critterwatch")
+    .WithReference(database, "critterwatch")
+    .WaitFor(database);
+var jasperFxLicense = builder.Configuration["JasperFx:LicenseKey"];
+
 var redis = builder.AddRedis("redis");
 
 // Kafka carries the integration events between modules: a 3-broker cluster; the API creates the topics the modules declare
@@ -67,6 +76,7 @@ var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WithReference(database)
     .WithReference(redis)
     .WithReference(elasticsearch)
+    .WithEnvironment("CritterWatch__Enabled", "true")
     .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
     .WithEnvironment("ConnectionStrings__kafka", KafkaCluster.HostBootstrapServers)
     .WithEnvironment("Kafka__ReplicationFactor", KafkaCluster.ReplicationFactor.ToString(System.Globalization.CultureInfo.InvariantCulture))
@@ -86,10 +96,18 @@ var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WaitFor(keycloak)
     .WaitFor(rustfs)
     .WaitFor(gotenberg)
-    .WaitFor(mailpit);
+    .WaitFor(mailpit)
+    .WaitFor(critterWatch);
 foreach (var broker in kafkaBrokers)
 {
     api.WaitFor(broker);
+}
+
+if (!string.IsNullOrWhiteSpace(jasperFxLicense))
+{
+    // Operator commands (run a job now, pause it, replay a dead letter) run in the API and check the license there.
+    critterWatch.WithEnvironment("JasperFx__LicenseKey", jasperFxLicense);
+    api.WithEnvironment("JasperFx__LicenseKey", jasperFxLicense);
 }
 
 // Day 13 demo data: started by hand with the ▶ button in the dashboard, fills an empty stand through the API as the

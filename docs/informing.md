@@ -75,7 +75,7 @@ Email клиента маскируется на бэкенде без `pii.read
 | `Informing:Smtp:UserName`, `Informing:Smtp:Password` | учётная запись SMTP |
 | `Informing:Smtp:Security` | `Auto` (по умолчанию), `None`, `StartTls`, `SslOnConnect` |
 | `Informing:Smtp:Timeout` | по умолчанию 30 секунд |
-| `Informing:Job:Enabled`, `Informing:Job:Interval` | планировщик и отправка; по умолчанию включено, раз в минуту |
+| `Informing:Job:Enabled`, `Informing:Job:Cron` | планировщик и отправка, джоба `informing-letters` (docs/jobs.md); по умолчанию включено, `* * * * *` (раз в минуту) |
 
 Локально Aspire поднимает Mailpit (`mailpit`, веб-интерфейс на 8025) и передаёт API его адрес. Все письма видны в Mailpit, наружу ничего не уходит. Интеграционные тесты делают то же через Testcontainers.
 

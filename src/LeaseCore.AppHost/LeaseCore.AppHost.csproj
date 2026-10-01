@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\LeaseCore.Api\LeaseCore.Api.csproj" />
+    <ProjectReference Include="..\LeaseCore.CritterWatch\LeaseCore.CritterWatch.csproj" />
     <ProjectReference Include="..\LeaseCore.DemoSeed\LeaseCore.DemoSeed.csproj" />
     <!-- Build-order only: produces the login theme jar mounted into Keycloak. -->
     <ProjectReference Include="..\LeaseCore.KeycloakTheme\LeaseCore.KeycloakTheme.csproj" ReferenceOutputAssembly="false" IsAspireProjectResource="false" />

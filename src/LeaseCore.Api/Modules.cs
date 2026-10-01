@@ -1,4 +1,5 @@
 using System.Reflection;
+using LeaseCore.Infrastructure.Jobs;
 using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Billing;
 using LeaseCore.Catalog;
@@ -34,6 +35,14 @@ public static class Modules
         var builder = Host.CreateApplicationBuilder();
         builder.AddModules();
         return builder.IntegrationTopics();
+    }
+
+    /// <summary>The background jobs the modules declare, without starting anything: for the architecture test.</summary>
+    public static RecurringJobRegistry DeclaredJobs()
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.AddModules();
+        return builder.RecurringJobs();
     }
 
     public static IHostApplicationBuilder AddModules(this IHostApplicationBuilder builder) => builder

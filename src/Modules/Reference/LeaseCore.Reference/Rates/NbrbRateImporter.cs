@@ -12,17 +12,18 @@ public sealed class NbrbOptions
 {
     public const string Section = "Reference:Nbrb";
 
-    /// <summary>Runs the background import. Tests switch it off and call the importer directly.</summary>
+    /// <summary>Schedules the background import (<see cref="NbrbImportJob"/>). Tests switch it off and call the importer directly.</summary>
     public bool Enabled { get; set; } = true;
 
     public Uri BaseAddress { get; set; } = new("https://api.nbrb.by/");
 
     public string[] Currencies { get; set; } = ["EUR", "USD", "RUB"];
 
-    /// <summary>How many past days to fill on startup (history backfill).</summary>
+    /// <summary>How many past days the import fills when a rate is missing (history backfill).</summary>
     public int BackfillDays { get; set; } = 30;
 
-    public TimeSpan Interval { get; set; } = TimeSpan.FromHours(6);
+    /// <summary>When the import runs (cron, docs/jobs.md).</summary>
+    public string Cron { get; set; } = "0 */6 * * *";
 }
 
 /// <summary>What an NBRB import did: rates stored for the first time, replaced (a manual rate or a corrected value), already known.</summary>
