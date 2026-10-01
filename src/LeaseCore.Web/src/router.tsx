@@ -15,6 +15,8 @@ import { OrgUnitsPage } from "@/features/admin/org-units-page";
 import { AuditPage } from "@/features/audit/audit-page";
 import type { AuditSearch } from "@/features/audit/api";
 import { EmployeesPage } from "@/features/admin/employees-page";
+import { DealsPage } from "@/features/deals/deals-page";
+import type { DealsFilter } from "@/features/deals/api";
 import { ApplicationsPage } from "@/features/applications/applications-page";
 import { NewApplicationPage } from "@/features/applications/new-application-page";
 import { ApplicationPage } from "@/features/applications/application-page";
@@ -221,6 +223,17 @@ const applicationsRoute = createRoute({
         page: page(s.page),
     }),
     component: ApplicationsPage,
+});
+
+const dealsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/deals",
+    validateSearch: (s: Record<string, unknown>): DealsFilter => ({
+        q: text(s.q),
+        product: id(s.product),
+        stalled: s.stalled === true || s.stalled === "true" ? true : undefined,
+    }),
+    component: DealsPage,
 });
 
 const newApplicationRoute = createRoute({
@@ -437,6 +450,7 @@ const routeTree = rootRoute.addChildren([
     partiesRoute,
     newPartyRoute,
     partyRoute,
+    dealsRoute,
     applicationsRoute,
     newApplicationRoute,
     applicationRoute,

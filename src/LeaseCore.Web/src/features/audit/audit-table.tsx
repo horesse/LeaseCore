@@ -2,12 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EMPTY, formatMoment } from "@/lib/format";
-import { actionLabels, entityLabel, type AuditAction, type AuditChange, type AuditEntry } from "./api";
+import { EVENT_FIELD, describeAction, entityLabel, type AuditAction, type AuditChange, type AuditEntry } from "./api";
 
 const actionTones: Record<AuditAction, string> = {
     Added: "bg-green-100 text-green-800",
     Modified: "bg-zinc-100 text-zinc-700",
     Deleted: "bg-red-100 text-red-800",
+    Recorded: "bg-indigo-50 text-indigo-800",
 };
 
 /** Where the object of an entry opens: its aggregate's card, when there is one. */
@@ -87,15 +88,15 @@ export function AuditTable({ entries, showObject = true, onCorrelation }: { entr
                             </TableCell>
                         )}
                         <TableCell>
-                            <Badge className={actionTones[e.action]}>{actionLabels[e.action]}</Badge>
+                            <Badge className={actionTones[e.action]}>{describeAction(e)}</Badge>
                             {!showObject && e.entity !== e.rootEntity && <div className="mt-1 text-xs text-muted-foreground">{entityLabel(e.entity)}</div>}
                         </TableCell>
                         <TableCell>
-                            {e.changes.length === 0 ? (
+                            {fields(e).length === 0 ? (
                                 <span className="text-muted-foreground">{EMPTY}</span>
                             ) : (
                                 <ul className="flex flex-col gap-0.5">
-                                    {e.changes.map((c) => (
+                                    {fields(e).map((c) => (
                                         <Change key={c.field} change={c} action={e.action} />
                                     ))}
                                 </ul>
@@ -119,3 +120,6 @@ export function AuditTable({ entries, showObject = true, onCorrelation }: { entr
         </Table>
     );
 }
+
+/** The changes to list: an event's name is already its badge. */
+const fields = (e: AuditEntry) => (e.action === "Recorded" ? e.changes.filter((c) => c.field !== EVENT_FIELD) : e.changes);

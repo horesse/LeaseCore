@@ -1,10 +1,17 @@
 import * as React from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, Bell, FileClock } from "lucide-react";
+import { AlertTriangle, Bell, FileClock, AlarmClock, CircleX } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatMoment } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useMarkRead, useNotifications, type AppNotification } from "./api";
+import { useMarkRead, useNotifications, type AppNotification, type NotificationKind } from "./api";
+
+const kinds: Record<NotificationKind, { Icon: typeof Bell; tone: string }> = {
+    ApplicationUnderReview: { Icon: FileClock, tone: "text-zinc-500" },
+    Overdue: { Icon: AlertTriangle, tone: "text-amber-600" },
+    DealReminder: { Icon: AlarmClock, tone: "text-amber-600" },
+    DealClosed: { Icon: CircleX, tone: "text-red-600" },
+};
 
 /** CMN-4: the bell next to the logo: unread count, the latest twenty, a click opens the record and marks it read. */
 export function NotificationBell() {
@@ -52,7 +59,7 @@ export function NotificationBell() {
                 ) : (
                     <ul className="max-h-[420px] overflow-auto">
                         {items.map((n) => {
-                            const Icon = n.kind === "Overdue" ? AlertTriangle : FileClock;
+                            const { Icon, tone } = kinds[n.kind] ?? kinds.ApplicationUnderReview;
                             return (
                                 <li key={n.id} className="border-b last:border-b-0">
                                     <button
@@ -61,7 +68,7 @@ export function NotificationBell() {
                                         onClick={() => openItem(n)}
                                         className={cn("flex w-full gap-3 px-3 py-2.5 text-left hover:bg-zinc-50", !n.read && "bg-orange-50/60")}
                                     >
-                                        <Icon className={cn("mt-0.5 size-4 shrink-0", n.kind === "Overdue" ? "text-amber-600" : "text-zinc-500")} aria-hidden />
+                                        <Icon className={cn("mt-0.5 size-4 shrink-0", tone)} aria-hidden />
                                         <span className="flex min-w-0 flex-col gap-0.5">
                                             <span className={cn("text-sm", !n.read && "font-medium")}>{n.title}</span>
                                             <span className="truncate text-xs text-muted-foreground">{n.text}</span>

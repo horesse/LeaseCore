@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { Roles, useSession } from "@/lib/session";
 import { useFormSchema } from "@/features/products/api";
 import { StatusBadge } from "./applications-page";
+import { DealStrip } from "@/features/deals/deal-strip";
 import { fileKindLabels, fileLimits, statusLabels, useApplication, useApplicationCheck, useApplicationMutations, useSchedulePreview } from "./api";
 import { SchedulePreviewSection } from "./schedule-preview";
 import { ComplianceBadge, CompliancePanel, useCompliance } from "@/features/parties/compliance";
@@ -249,6 +250,8 @@ function ApplicationEditor({ application }: { application: Application }) {
                 </div>
                 <Stepper application={application} />
             </div>
+
+            <DealStrip applicationId={application.id} />
 
             <NextStep
                 application={application}
