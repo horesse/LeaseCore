@@ -35,6 +35,7 @@
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
     <PackageVersion Include="WolverineFx" Version="6.40.0" />
     <PackageVersion Include="WolverineFx.EntityFrameworkCore" Version="6.40.0" />
+    <PackageVersion Include="WolverineFx.Kafka" Version="6.40.0" />
     <PackageVersion Include="WolverineFx.Postgresql" Version="6.40.0" />
     <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.40.0" />
     <!-- Tests -->

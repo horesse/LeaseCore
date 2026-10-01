@@ -15,7 +15,7 @@ LeaseCore — back-office лизинговой компании, который 
 - `src/Modules/<Module>/LeaseCore.<Module>`: реализация. `LeaseCore.<Module>.Contracts`: публичные запросы и события.
 - Модуль ссылается только на `*.Contracts` других модулей, `LeaseCore.SharedKernel` и `LeaseCore.Infrastructure`.
 - У модуля своя схема PostgreSQL и свой `DbContext` (`AddModuleDbContext`). Внешних ключей между схемами нет.
-- Синхронные вызовы идут через Wolverine mediator, асинхронные через события Wolverine с outbox в PostgreSQL.
+- Синхронные вызовы идут через Wolverine mediator. Интеграционные события (`IIntegrationEvent`) только через Kafka с outbox и inbox в PostgreSQL, топики и ключи в `LeaseCore.Messaging/IntegrationTopics.cs`, детали в `docs/kafka.md`. Топики создаёт не приложение, а AppHost и скрипт.
 - Состав модулей задаёт только `src/LeaseCore.Api/Modules.cs`.
 - Границы проверяет `tests/LeaseCore.ArchitectureTests`. Правило не ослабляй, чтобы тест позеленел.
 
@@ -42,6 +42,6 @@ dotnet run --project src/LeaseCore.AppHost                 # всё окруже
 
 ## Стек
 
-.NET 10, Minimal API, Wolverine, EF Core 10 и Npgsql, PostgreSQL 17 (`ltree`, `jsonb`), Redis (HybridCache), Elasticsearch 8, RustFS (S3), Keycloak, NCalc (`LeaseCore.Formulas`), DocumentFormat.OpenXml, Hindsight (история лиц и НСИ, https://github.com/horesse/hindsight-efcore).
+.NET 10, Minimal API, Wolverine, EF Core 10 и Npgsql, PostgreSQL 17 (`ltree`, `jsonb`), Kafka (KRaft, 3 брокера), Redis (HybridCache), Elasticsearch 8, RustFS (S3), Keycloak, NCalc (`LeaseCore.Formulas`), DocumentFormat.OpenXml, Hindsight (история лиц и НСИ, https://github.com/horesse/hindsight-efcore).
 Фронтенд (с дня 5): React, TypeScript, Vite, TanStack Query и Router, shadcn/ui.
 Тесты: xunit.v3, Testcontainers, CsCheck, Playwright.

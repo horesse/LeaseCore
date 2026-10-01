@@ -1,3 +1,5 @@
+using LeaseCore.SharedKernel.Messaging;
+
 namespace LeaseCore.Contracts.Contracts;
 
 // Integration events published by the Contracts module via the Wolverine outbox.
@@ -6,17 +8,17 @@ namespace LeaseCore.Contracts.Contracts;
 /// A revision was signed; saved in the same transaction (outbox). Billing takes the charges from its schedule
 /// (PAY-1) through <see cref="GetRevisionForBilling"/>.
 /// </summary>
-public sealed record RevisionSigned(long ContractId, long RevisionId);
+public sealed record RevisionSigned(long ContractId, long RevisionId) : IIntegrationEvent;
 
 /// <summary>
 /// CTR-1: a contract was concluded from an application; saved in the same transaction as the contract (outbox).
 /// Origination marks the application «договор заключён» (APP-5).
 /// </summary>
 public sealed record ContractConcluded(
-    long ContractId, string Number, long ApplicationId, long RevisionId, DateOnly SignedOn, DateTimeOffset ConcludedAt, string? By, string? ByName);
+    long ContractId, string Number, long ApplicationId, long RevisionId, DateOnly SignedOn, DateTimeOffset ConcludedAt, string? By, string? ByName) : IIntegrationEvent;
 
 /// <summary>
 /// SRC-1, ORG-6: something the contract register shows has changed (status, compliance); saved with the change
 /// (outbox). Search re-reads the contract and updates its projection.
 /// </summary>
-public sealed record ContractChanged(long ContractId);
+public sealed record ContractChanged(long ContractId) : IIntegrationEvent;

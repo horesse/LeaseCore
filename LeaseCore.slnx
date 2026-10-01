@@ -7,6 +7,7 @@
     <Project Path="src/LeaseCore.Formulas/LeaseCore.Formulas.csproj" />
     <Project Path="src/LeaseCore.Infrastructure/LeaseCore.Infrastructure.csproj" />
     <Project Path="src/LeaseCore.KeycloakTheme/LeaseCore.KeycloakTheme.csproj" />
+    <Project Path="src/LeaseCore.Messaging/LeaseCore.Messaging.csproj" />
     <Project Path="src/LeaseCore.ServiceDefaults/LeaseCore.ServiceDefaults.csproj" />
     <Project Path="src/LeaseCore.SharedKernel/LeaseCore.SharedKernel.csproj" />
     <Project Path="src/LeaseCore.Web/LeaseCore.Web.csproj" />

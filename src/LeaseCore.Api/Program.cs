@@ -9,6 +9,7 @@ using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
 using LeaseCore.Infrastructure.Web;
+using LeaseCore.Messaging;
 using LeaseCore.Origination;
 using LeaseCore.Parties;
 using LeaseCore.Products;
@@ -40,17 +41,23 @@ foreach (var messages in Modules.Assemblies.Select(a => $"{a.GetName().Name}.Con
     builder.Logging.AddFilter(messages, LogLevel.None);
 }
 
+// Integration events go through Kafka (docs/kafka.md). Topics are created outside the application; the check stops the
+// start when one is missing, so it is registered before Wolverine's own hosted services.
+var kafka = KafkaSettings.From(builder.Configuration);
+builder.Services.AddKafkaTopicsCheck(kafka);
+
 builder.UseWolverine(opts =>
 {
     var connectionString = builder.Configuration.GetConnectionString(ModuleDbContextRegistration.ConnectionName)
         ?? throw new InvalidOperationException($"Connection string '{ModuleDbContextRegistration.ConnectionName}' is not configured.");
 
-    // Durable inbox/outbox for integration events between modules.
+    // Durable inbox/outbox: an event leaves with the module's transaction and is saved on arrival before Kafka's offset moves on.
     opts.PersistMessagesWithPostgresql(connectionString, "wolverine");
     opts.UseEntityFrameworkCoreTransactions();
     opts.Policies.AutoApplyTransactions();
     opts.Policies.UseDurableLocalQueues();
     opts.AutoBuildMessageStorageOnStartup = AutoCreate.CreateOrUpdate;
+    opts.UseLeaseCoreKafka(kafka);
 
     foreach (var assembly in Modules.Assemblies)
     {

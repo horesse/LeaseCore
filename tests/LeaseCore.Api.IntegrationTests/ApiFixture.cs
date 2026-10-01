@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using LeaseCore.Api.IntegrationTests;
+using LeaseCore.Messaging;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -58,6 +59,12 @@ public sealed class ApiFixture : IAsyncLifetime
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(9200).ForPath("/_cluster/health")))
         .Build();
 
+    // Integration events: one KRaft broker. Production runs three (AppHost); here the replication factor is 1 and the topics
+    // come from the same catalog and script as there. The host port is picked first: a broker advertises the address the client dials.
+    private readonly int _kafkaPort = FreePort();
+
+    private readonly IContainer _kafka;
+
     // DOC-4: the PDF converter.
     private readonly IContainer _gotenberg = new ContainerBuilder("gotenberg/gotenberg:8")
         .WithPortBinding(3000, true)
@@ -73,6 +80,25 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public ApiFixture()
     {
+        _kafka = new ContainerBuilder("apache/kafka:4.1.0")
+            .WithPortBinding(_kafkaPort, _kafkaPort)
+            .WithEnvironment("CLUSTER_ID", "tlcy7wFfQJOeCfN4kqU6xA")
+            .WithEnvironment("KAFKA_NODE_ID", "1")
+            .WithEnvironment("KAFKA_PROCESS_ROLES", "broker,controller")
+            .WithEnvironment("KAFKA_CONTROLLER_QUORUM_VOTERS", "1@localhost:9093")
+            .WithEnvironment("KAFKA_CONTROLLER_LISTENER_NAMES", "CONTROLLER")
+            .WithEnvironment("KAFKA_LISTENERS", $"INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:{_kafkaPort}")
+            .WithEnvironment("KAFKA_ADVERTISED_LISTENERS", $"INTERNAL://localhost:9092,EXTERNAL://localhost:{_kafkaPort}")
+            .WithEnvironment("KAFKA_LISTENER_SECURITY_PROTOCOL_MAP", "INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT")
+            .WithEnvironment("KAFKA_INTER_BROKER_LISTENER_NAME", "INTERNAL")
+            .WithEnvironment("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false")
+            .WithEnvironment("KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR", "1")
+            .WithEnvironment("KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR", "1")
+            .WithEnvironment("KAFKA_TRANSACTION_STATE_LOG_MIN_ISR", "1")
+            .WithEnvironment("KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS", "0")
+            .WithEnvironment("KAFKA_HEAP_OPTS", "-Xms256m -Xmx256m")
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092"))
+            .Build();
         _keycloak = new KeycloakBuilder("keycloak/keycloak:26.6")
             .WithResourceMapping(RealmWithRedirect(WebAddress), "/opt/keycloak/data/import/leasecore-realm.json")
             .WithResourceMapping(new FileInfo(Path.Combine(AppContext.BaseDirectory, "keycloak", "leasecore-keycloak-theme.jar")), "/opt/keycloak/providers/")
@@ -93,7 +119,7 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync());
+        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), StartKafkaAsync());
 
         // Program reads configuration while building, so pass it through the environment.
         Environment.SetEnvironmentVariable("ConnectionStrings__leasecore", _postgres.GetConnectionString());
@@ -105,6 +131,7 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Storage__ServiceUrl", $"http://{_rustfs.Hostname}:{_rustfs.GetMappedPublicPort(9000)}");
         Environment.SetEnvironmentVariable("Storage__AccessKey", StorageAccessKey);
         Environment.SetEnvironmentVariable("Storage__SecretKey", StorageSecretKey);
+        Environment.SetEnvironmentVariable("ConnectionStrings__kafka", KafkaBootstrapServers);
         Environment.SetEnvironmentVariable("ConnectionStrings__gotenberg", $"http://{_gotenberg.Hostname}:{_gotenberg.GetMappedPublicPort(3000)}");
         Environment.SetEnvironmentVariable("ConnectionStrings__elasticsearch", $"http://{_elasticsearch.Hostname}:{_elasticsearch.GetMappedPublicPort(9200)}");
 
@@ -112,6 +139,9 @@ public sealed class ApiFixture : IAsyncLifetime
         _factory.UseKestrel(_webPort);
         _factory.StartServer();
     }
+
+    /// <summary>The test broker as the API and the tests dial it.</summary>
+    public string KafkaBootstrapServers => $"localhost:{_kafkaPort}";
 
     public string Authority => new Uri(new Uri(_keycloak.GetBaseAddress()), $"realms/{Realm}").ToString();
 
@@ -158,7 +188,19 @@ public sealed class ApiFixture : IAsyncLifetime
         await _rustfs.DisposeAsync();
         await _elasticsearch.DisposeAsync();
         await _gotenberg.DisposeAsync();
+        await _kafka.DisposeAsync();
         await _postgres.DisposeAsync();
+    }
+
+    /// <summary>Starts the broker and creates the topics of the catalog in it: the application does not create them.</summary>
+    private async Task StartKafkaAsync()
+    {
+        await _kafka.StartAsync();
+        var result = await _kafka.ExecAsync(["/bin/bash", "-c", TopicsScript.Create("localhost:9092", brokers: 1)]);
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Creating the Kafka topics failed: {result.Stdout} {result.Stderr}");
+        }
     }
 
     private static int FreePort()
