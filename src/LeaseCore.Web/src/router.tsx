@@ -325,7 +325,11 @@ const paymentsRoute = createRoute({
 const orgUnitsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/admin/org-units",
-    validateSearch: (s: Record<string, unknown>): { q?: string } => ({ q: text(s.q) }),
+    validateSearch: (s: Record<string, unknown>): { q?: string; unit?: number; tab?: "staff" | "payment" | "history" } => ({
+        q: text(s.q),
+        unit: id(s.unit),
+        tab: s.tab === "payment" || s.tab === "history" ? s.tab : undefined,
+    }),
     component: OrgUnitsPage,
 });
 

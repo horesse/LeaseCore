@@ -24,12 +24,9 @@ public sealed class PaymentMethodsScenario(ApiFixture api, Browser browser)
 
         // Оргструктура: свои способы вместо унаследованных.
         var admin = await browser.SignInAsync(api, "hq.admin");
-        await admin.GotoAsync("/admin/org-units");
-        await admin.GetByLabel("Поиск подразделения").FillAsync(code);
-        var row = admin.GetByRole(AriaRole.Row).Filter(new() { HasText = branch.Name });
-        await Expect(row).ToContainTextAsync("наследует");
-        await admin.GetByRole(AriaRole.Button, new() { Name = $"Действия с {branch.Name}" }).ClickAsync();
-        await admin.GetByRole(AriaRole.Menuitem, new() { Name = "Способы оплаты" }).ClickAsync();
+        await admin.GotoAsync($"/admin/org-units?unit={branch.Id}&tab=payment");
+        var node = admin.GetByRole(AriaRole.Navigation, new() { Name = "Дерево подразделений" }).GetByRole(AriaRole.Button).Filter(new() { HasText = branch.Name });
+        await Expect(node).ToContainTextAsync("○");
         await Expect(admin.GetByRole(AriaRole.Radio, new() { Name = "Как у вышестоящего" })).ToHaveAttributeAsync("aria-checked", "true");
         await admin.GetByRole(AriaRole.Radio, new() { Name = "Свои способы оплаты" }).ClickAsync();
         await admin.Locator("#pay-recipient").FillAsync("ООО «Демо Лизинг»");
@@ -41,7 +38,7 @@ public sealed class PaymentMethodsScenario(ApiFixture api, Browser browser)
         await added.GetByLabel("БИК").FillAsync("DEMOBY2X");
         await ScreenshotAsync(admin, "unit-payment.png");
         await admin.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
-        await Expect(row).ToContainTextAsync("свои");
+        await Expect(node).ToContainTextAsync("●");
 
         // Продукт: без пересчёта, проверка на договоре.
         var owner = await browser.SignInAsync(api, "product.owner");
