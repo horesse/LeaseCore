@@ -17,6 +17,7 @@ LeaseCore — back-office лизинговой компании, который 
 - У модуля своя схема PostgreSQL и свой `DbContext` (`AddModuleDbContext`). Внешних ключей между схемами нет.
 - Синхронные вызовы идут через Wolverine mediator. Интеграционные события (`IIntegrationEvent`) только через Kafka с outbox и inbox в PostgreSQL, каждый модуль сам объявляет свои топики и ключи в `AddXModule` (`AddIntegrationTopic`), база в `LeaseCore.Infrastructure/Messaging`, детали в `docs/kafka.md`. Топики создаёт API при старте (`AddResourceSetupOnStartup` со спецификацией из объявления), без `AutoProvision`.
 - Фоновые задачи только как cron-расписания Wolverine: модуль объявляет джобу в `AddXModule` (`AddRecurringJob<TMessage>`), работу делает `*Handler` сообщения, `BackgroundService` с таймером не пишем. Смотрим и запускаем в CritterWatch, детали в `docs/jobs.md`.
+- HTTP-эндпоинты только Wolverine.HTTP: публичный статический метод с `[WolverineGet]` и `[Authorize(Policy = ...)]` в публичном классе `*Endpoints` с `[NonTransactional]`. `MapGet` и `MapGroup` не пишем, правила проверяет `EndpointConventionTests`, детали в `docs/endpoints.md`.
 - Состав модулей задаёт только `src/LeaseCore.Api/Modules.cs`.
 - Границы проверяет `tests/LeaseCore.ArchitectureTests`. Правило не ослабляй, чтобы тест позеленел.
 
@@ -43,6 +44,6 @@ dotnet run --project src/LeaseCore.AppHost                 # всё окруже
 
 ## Стек
 
-.NET 10, Minimal API, Wolverine, EF Core 10 и Npgsql, PostgreSQL 17 (`ltree`, `jsonb`), Kafka (KRaft, 3 брокера), Redis (HybridCache), Elasticsearch 8, RustFS (S3), Keycloak, NCalc (`LeaseCore.Formulas`), DocumentFormat.OpenXml, Hindsight (история лиц и НСИ, https://github.com/horesse/hindsight-efcore), CritterWatch (консоль Wolverine).
+.NET 10, Wolverine (сообщения и HTTP-эндпоинты, `docs/endpoints.md`), EF Core 10 и Npgsql, PostgreSQL 17 (`ltree`, `jsonb`), Kafka (KRaft, 3 брокера), Redis (HybridCache), Elasticsearch 8, RustFS (S3), Keycloak, NCalc (`LeaseCore.Formulas`), DocumentFormat.OpenXml, Hindsight (история лиц и НСИ, https://github.com/horesse/hindsight-efcore), CritterWatch (консоль Wolverine).
 Фронтенд (с дня 5): React, TypeScript, Vite, TanStack Query и Router, shadcn/ui.
 Тесты: xunit.v3, Testcontainers, CsCheck, Playwright.

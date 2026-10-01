@@ -7,15 +7,17 @@ using LeaseCore.Contracts.Persistence;
 using LeaseCore.Contracts.Revisions;
 using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Infrastructure.Security;
+using LeaseCore.Infrastructure.Web;
 using LeaseCore.SharedKernel.Security;
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Wolverine.Attributes;
 using Wolverine.EntityFrameworkCore;
+using Wolverine.Http;
 
 namespace LeaseCore.Contracts.Endpoints;
 
@@ -24,165 +26,191 @@ namespace LeaseCore.Contracts.Endpoints;
 /// and so are its revisions. Revisions are read-only here: a signed revision never changes; supplementary agreements
 /// are made in <see cref="RevisionEndpoints"/>.
 /// </summary>
-internal static class ContractEndpoints
+[Tags("Contracts")]
+[NonTransactional]
+public static class ContractEndpoints
 {
-    public static void Map(IEndpointRouteBuilder app)
+    [WolverineGet("/api/contracts")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<PagedResult<ContractListItem>> List(
+        ContractsDbContext db, string? number, string? client, long? productId, long? applicationId, ContractStatus? status,
+        DateOnly? signedFrom, DateOnly? signedTo, int? page, int? pageSize, CancellationToken ct)
     {
-        var group = app.MapGroup("/api/contracts").WithTags("Contracts");
+        var size = Math.Clamp(pageSize ?? 50, 1, 200);
+        var current = Math.Max(page ?? 1, 1);
+        var query = db.Contracts.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(number))
+        {
+            query = query.Where(c => EF.Functions.ILike(c.Number, $"%{number.Trim()}%"));
+        }
 
-        group.MapGet("/", async (
-                ContractsDbContext db, string? number, string? client, long? productId, long? applicationId, ContractStatus? status,
-                DateOnly? signedFrom, DateOnly? signedTo, int? page, int? pageSize, CancellationToken ct) =>
-            {
-                var size = Math.Clamp(pageSize ?? 50, 1, 200);
-                var current = Math.Max(page ?? 1, 1);
-                var query = db.Contracts.AsNoTracking();
-                if (!string.IsNullOrWhiteSpace(number))
-                {
-                    query = query.Where(c => EF.Functions.ILike(c.Number, $"%{number.Trim()}%"));
-                }
+        if (!string.IsNullOrWhiteSpace(client))
+        {
+            query = query.Where(c => EF.Functions.ILike(c.ClientName, $"%{client.Trim()}%"));
+        }
 
-                if (!string.IsNullOrWhiteSpace(client))
-                {
-                    query = query.Where(c => EF.Functions.ILike(c.ClientName, $"%{client.Trim()}%"));
-                }
+        if (productId is not null)
+        {
+            query = query.Where(c => c.ProductId == productId);
+        }
 
-                if (productId is not null)
-                {
-                    query = query.Where(c => c.ProductId == productId);
-                }
+        if (applicationId is not null)
+        {
+            query = query.Where(c => c.ApplicationId == applicationId);
+        }
 
-                if (applicationId is not null)
-                {
-                    query = query.Where(c => c.ApplicationId == applicationId);
-                }
+        if (status is not null)
+        {
+            query = query.Where(c => c.Status == status);
+        }
 
-                if (status is not null)
-                {
-                    query = query.Where(c => c.Status == status);
-                }
+        if (signedFrom is not null)
+        {
+            query = query.Where(c => c.SignedOn >= signedFrom);
+        }
 
-                if (signedFrom is not null)
-                {
-                    query = query.Where(c => c.SignedOn >= signedFrom);
-                }
+        if (signedTo is not null)
+        {
+            query = query.Where(c => c.SignedOn <= signedTo);
+        }
 
-                if (signedTo is not null)
-                {
-                    query = query.Where(c => c.SignedOn <= signedTo);
-                }
-
-                var total = await query.CountAsync(ct);
-                var items = await query
-                    .OrderByDescending(c => c.Id)
-                    .Skip((current - 1) * size)
-                    .Take(size)
-                    .Select(c => new ContractListItem(
-                        c.Id, c.Number, c.SignedOn, c.Status, c.Compliance, c.ProductId, c.ProductName, c.ClientId, c.ClientName, c.ApplicationId,
-                        c.ApplicationNumber, c.Currency, c.Cost, c.Financed, c.OwnerUnitId))
-                    .ToListAsync(ct);
-                return new PagedResult<ContractListItem>(items, total, current, size);
-            })
-            .RequireAuthorization(Policies.Workspace);
-
-        group.MapGet("/{id:long}", async Task<Results<Ok<ContractDto>, NotFound>> (long id, ContractsDbContext db, HttpResponse response, CancellationToken ct) =>
-            {
-                var contract = await db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
-                return contract is null ? TypedResults.NotFound() : TypedResults.Ok(await ToDtoAsync(db, contract, response, ct));
-            })
-            .RequireAuthorization(Policies.Workspace);
-
-        // CMN-3: the «История» tab: every audited change of the contract, its revisions, drafts and printed documents.
-        group.MapGet("/{id:long}/audit", async Task<Results<Ok<IReadOnlyList<AuditEntryDto>>, NotFound>> (
-                long id, ContractsDbContext db, AuditLog audit, CancellationToken ct) =>
-            {
-                if (!await db.Contracts.AnyAsync(c => c.Id == id, ct))
-                {
-                    return TypedResults.NotFound();
-                }
-
-                return TypedResults.Ok(await audit.ForRootAsync(AuditRoot, id, ct));
-            })
-            .RequireAuthorization(Policies.Staff);
-
-        // E4: what the parties, dictionaries and product say today about what the revision copied.
-        group.MapGet("/{id:long}/changes", async Task<Results<Ok<IReadOnlyList<ContractChange>>, NotFound>> (
-                long id, ContractsDbContext db, ContractChanges changes, TimeProvider clock, CancellationToken ct) =>
-            {
-                var contract = await db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
-                if (contract is null)
-                {
-                    return TypedResults.NotFound();
-                }
-
-                var today = Today(clock);
-                var revision = RevisionTimeline.Current(await db.Revisions.AsNoTracking().Where(r => r.ContractId == contract.Id).ToListAsync(ct), today);
-                return TypedResults.Ok(await changes.FindAsync(contract, revision, today, ct));
-            })
-            .RequireAuthorization(Policies.Staff);
-
-        // CTR-1, CTR-2: what the conclusion dialog shows: the number pattern and what stops the conclusion.
-        group.MapGet("/conclusion-preview", async (long applicationId, DateOnly? signedOn, ContractConclusion conclusion, TimeProvider clock, CancellationToken ct) =>
-            {
-                var today = Today(clock);
-                return await conclusion.PreviewAsync(applicationId, signedOn ?? today, today, ct);
-            })
-            .RequireAuthorization(Policies.DealManager);
-
-        group.MapPost("/", async (
-                ConcludeContractRequest request, ContractConclusion conclusion, ContractsDbContext db, TimeProvider clock, ClaimsPrincipal user,
-                HttpResponse response, CancellationToken ct) =>
-            {
-                var today = Today(clock);
-                var contract = await conclusion.ConcludeAsync(request.ApplicationId, request.SignedOn ?? today, today, Author(user), clock.GetUtcNow(), ct);
-                return TypedResults.Created($"/api/contracts/{contract.Id}", await ToDtoAsync(db, contract, response, ct));
-            })
-            .RequireAuthorization(Policies.DealManager);
-
-        MapAction(group, "activate", (contract, request, actor, now, today) =>
-            contract.Activate(request.Date ?? today, request.Comment, actor, now, today));
-        MapAction(group, "complete", (contract, request, actor, now, today) =>
-            contract.Complete(request.Date ?? today, request.Comment, actor, now, today));
-        MapAction(group, "buyout", (contract, request, actor, now, today) =>
-            contract.BuyOut(request.Date ?? today, request.Comment, actor, now, today));
-        MapAction(group, "terminate", (contract, request, actor, now, today) =>
-            contract.Terminate(request.Date ?? today, request.Comment, actor, now, today));
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderByDescending(c => c.Id)
+            .Skip((current - 1) * size)
+            .Take(size)
+            .Select(c => new ContractListItem(
+                c.Id, c.Number, c.SignedOn, c.Status, c.Compliance, c.ProductId, c.ProductName, c.ClientId, c.ClientName, c.ApplicationId,
+                c.ApplicationNumber, c.Currency, c.Cost, c.Financed, c.OwnerUnitId))
+            .ToListAsync(ct);
+        return new PagedResult<ContractListItem>(items, total, current, size);
     }
 
-    /// <summary>CTR-7: a lifecycle step with its business date; <c>If-Match</c> is checked when sent.</summary>
-    private static void MapAction(
-        RouteGroupBuilder group, string action, Action<Contract, ContractActionRequest, Actor, DateTimeOffset, DateOnly> change) =>
-        group.MapPost($"/{{id:long}}/{action}", async Task<Results<Ok<ContractDto>, NotFound>> (
-                long id, ContractActionRequest? request, HttpRequest http, IDbContextOutbox<ContractsDbContext> outbox, TimeProvider clock,
-                ILogger<Contract> logger, CancellationToken ct) =>
-            {
-                var db = outbox.DbContext;
-                var contract = await db.Contracts.SingleOrDefaultAsync(c => c.Id == id, ct);
-                if (contract is null)
-                {
-                    return TypedResults.NotFound();
-                }
+    [WolverineGet("/api/contracts/{id:long}")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<Results<Ok<ContractDto>, NotFound>> Get(
+        long id, ContractsDbContext db, HttpResponse response, CancellationToken ct)
+    {
+        var contract = await db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
+        return contract is null ? TypedResults.NotFound() : TypedResults.Ok(await ToDtoAsync(db, contract, response, ct));
+    }
 
-                if (ExpectedVersion(http) is { } expected)
-                {
-                    contract.EnsureVersion(expected);
-                }
+    // CMN-3: the «История» tab: every audited change of the contract, its revisions, drafts and printed documents.
+    [WolverineGet("/api/contracts/{id:long}/audit")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<Results<Ok<IReadOnlyList<AuditEntryDto>>, NotFound>> GetAudit(
+        long id, ContractsDbContext db, AuditLog audit, CancellationToken ct)
+    {
+        if (!await db.Contracts.AnyAsync(c => c.Id == id, ct))
+        {
+            return TypedResults.NotFound();
+        }
 
-                var from = contract.Status;
-                change(contract, request ?? new ContractActionRequest(null, null), Author(http.HttpContext.User), clock.GetUtcNow(), Today(clock));
+        return TypedResults.Ok(await audit.ForRootAsync(AuditRoot, id, ct));
+    }
 
-                // SRC-1: the register follows the status through the outbox; Informing writes to the client about it.
-                await outbox.PublishAsync(new ContractChanged(contract.Id));
-                if (contract.Status != from)
-                {
-                    await outbox.PublishAsync(new ContractStatusChanged(contract.Id, contract.Status.ToString(), contract.History[^1].On));
-                }
+    // E4: what the parties, dictionaries and product say today about what the revision copied.
+    [WolverineGet("/api/contracts/{id:long}/changes")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<Results<Ok<IReadOnlyList<ContractChange>>, NotFound>> GetChanges(
+        long id, ContractsDbContext db, ContractChanges changes, TimeProvider clock, CancellationToken ct)
+    {
+        var contract = await db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
+        if (contract is null)
+        {
+            return TypedResults.NotFound();
+        }
 
-                await outbox.SaveChangesAndFlushMessagesAsync(ct);
-                ContractsLog.StatusChanged(logger, contract.Number, contract.Id, from.ToString(), contract.Status.ToString());
-                return TypedResults.Ok(await ToDtoAsync(db, contract, http.HttpContext.Response, ct));
-            })
-            .RequireAuthorization(Policies.DealManager);
+        var today = Today(clock);
+        var revision = RevisionTimeline.Current(await db.Revisions.AsNoTracking().Where(r => r.ContractId == contract.Id).ToListAsync(ct), today);
+        return TypedResults.Ok(await changes.FindAsync(contract, revision, today, ct));
+    }
+
+    // CTR-1, CTR-2: what the conclusion dialog shows: the number pattern and what stops the conclusion.
+    [WolverineGet("/api/contracts/conclusion-preview")]
+    [Authorize(Policy = Policies.DealManager)]
+    public static async Task<ConclusionPreview> PreviewConclusion(
+        long applicationId, DateOnly? signedOn, ContractConclusion conclusion, TimeProvider clock, CancellationToken ct)
+    {
+        var today = Today(clock);
+        return await conclusion.PreviewAsync(applicationId, signedOn ?? today, today, ct);
+    }
+
+    [WolverinePost("/api/contracts")]
+    [Authorize(Policy = Policies.DealManager)]
+    public static async Task<Created<ContractDto>> Conclude(
+        ConcludeContractRequest request, ContractConclusion conclusion, ContractsDbContext db, TimeProvider clock, ClaimsPrincipal user,
+        HttpResponse response, CancellationToken ct)
+    {
+        var today = Today(clock);
+        var contract = await conclusion.ConcludeAsync(request.ApplicationId, request.SignedOn ?? today, today, Author(user), clock.GetUtcNow(), ct);
+        return TypedResults.Created($"/api/contracts/{contract.Id}", await ToDtoAsync(db, contract, response, ct));
+    }
+
+    [WolverinePost("/api/contracts/{id:long}/activate")]
+    [Authorize(Policy = Policies.DealManager)]
+    public static Task<Results<Ok<ContractDto>, NotFound>> Activate(
+        long id, HttpRequest http, IDbContextOutbox<ContractsDbContext> outbox, TimeProvider clock, ILogger<Contract> logger,
+        CancellationToken ct) =>
+        ChangeStatusAsync(id, http, outbox, clock, logger, (contract, request, actor, now, today) =>
+            contract.Activate(request.Date ?? today, request.Comment, actor, now, today), ct);
+
+    [WolverinePost("/api/contracts/{id:long}/complete")]
+    [Authorize(Policy = Policies.DealManager)]
+    public static Task<Results<Ok<ContractDto>, NotFound>> Complete(
+        long id, HttpRequest http, IDbContextOutbox<ContractsDbContext> outbox, TimeProvider clock, ILogger<Contract> logger,
+        CancellationToken ct) =>
+        ChangeStatusAsync(id, http, outbox, clock, logger, (contract, request, actor, now, today) =>
+            contract.Complete(request.Date ?? today, request.Comment, actor, now, today), ct);
+
+    [WolverinePost("/api/contracts/{id:long}/buyout")]
+    [Authorize(Policy = Policies.DealManager)]
+    public static Task<Results<Ok<ContractDto>, NotFound>> BuyOut(
+        long id, HttpRequest http, IDbContextOutbox<ContractsDbContext> outbox, TimeProvider clock, ILogger<Contract> logger,
+        CancellationToken ct) =>
+        ChangeStatusAsync(id, http, outbox, clock, logger, (contract, request, actor, now, today) =>
+            contract.BuyOut(request.Date ?? today, request.Comment, actor, now, today), ct);
+
+    [WolverinePost("/api/contracts/{id:long}/terminate")]
+    [Authorize(Policy = Policies.DealManager)]
+    public static Task<Results<Ok<ContractDto>, NotFound>> Terminate(
+        long id, HttpRequest http, IDbContextOutbox<ContractsDbContext> outbox, TimeProvider clock, ILogger<Contract> logger,
+        CancellationToken ct) =>
+        ChangeStatusAsync(id, http, outbox, clock, logger, (contract, request, actor, now, today) =>
+            contract.Terminate(request.Date ?? today, request.Comment, actor, now, today), ct);
+
+    /// <summary>CTR-7: a lifecycle step with its business date (the body is optional); <c>If-Match</c> is checked when sent.</summary>
+    private static async Task<Results<Ok<ContractDto>, NotFound>> ChangeStatusAsync(
+        long id, HttpRequest http, IDbContextOutbox<ContractsDbContext> outbox, TimeProvider clock, ILogger<Contract> logger,
+        Action<Contract, ContractActionRequest, Actor, DateTimeOffset, DateOnly> change, CancellationToken ct)
+    {
+        var db = outbox.DbContext;
+        var contract = await db.Contracts.SingleOrDefaultAsync(c => c.Id == id, ct);
+        if (contract is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (ExpectedVersion(http) is { } expected)
+        {
+            contract.EnsureVersion(expected);
+        }
+
+        var request = await OptionalBody.ReadAsync<ContractActionRequest>(http, ct);
+        var from = contract.Status;
+        change(contract, request ?? new ContractActionRequest(null, null), Author(http.HttpContext.User), clock.GetUtcNow(), Today(clock));
+
+        // SRC-1: the register follows the status through the outbox; Informing writes to the client about it.
+        await outbox.PublishAsync(new ContractChanged(contract.Id));
+        if (contract.Status != from)
+        {
+            await outbox.PublishAsync(new ContractStatusChanged(contract.Id, contract.Status.ToString(), contract.History[^1].On));
+        }
+
+        await outbox.SaveChangesAndFlushMessagesAsync(ct);
+        ContractsLog.StatusChanged(logger, contract.Number, contract.Id, from.ToString(), contract.Status.ToString());
+        return TypedResults.Ok(await ToDtoAsync(db, contract, http.HttpContext.Response, ct));
+    }
 
     internal static async Task<ContractDto> ToDtoAsync(ContractsDbContext db, Contract contract, HttpResponse response, CancellationToken ct)
     {

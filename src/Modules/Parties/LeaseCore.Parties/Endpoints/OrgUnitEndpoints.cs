@@ -6,13 +6,14 @@ using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Wolverine.Attributes;
 using Wolverine.EntityFrameworkCore;
+using Wolverine.Http;
 
 namespace LeaseCore.Parties.Endpoints;
 
@@ -57,119 +58,120 @@ public sealed class UpdateOrgUnitRequestValidator : AbstractValidator<UpdateOrgU
 }
 
 /// <summary>ORG-1: the org tree is shared by the tenant, so every employee can read it.</summary>
-internal static class OrgUnitEndpoints
+[Tags("Org units")]
+[NonTransactional]
+public static class OrgUnitEndpoints
 {
-    public static void Map(IEndpointRouteBuilder app)
+    [WolverineGet("/api/org-units")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<IEnumerable<OrgUnitDto>> List(PartiesDbContext db, CancellationToken ct) =>
+        (await db.OrgUnits.AsNoTracking().OrderBy(u => u.Path).ToListAsync(ct)).Select(OrgUnitDto.From);
+
+    [WolverinePost("/api/org-units")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<Created<OrgUnitDto>> Create(CreateOrgUnitRequest request, PartiesDbContext db, CancellationToken ct)
     {
-        var group = app.MapGroup("/api/org-units").WithTags("Org units");
+        OrgUnit unit;
+        if (request.ParentId is { } parentId)
+        {
+            var parent = await db.OrgUnits.FindAsync([parentId], ct)
+                ?? throw new NotFoundException($"Подразделение {parentId} не найдено.");
+            unit = parent.CreateChild(request.Code, request.Name, request.ValidFrom);
+        }
+        else if (await db.OrgUnits.AnyAsync(ct))
+        {
+            throw new DomainException("Головная организация уже создана: укажите родительское подразделение.");
+        }
+        else
+        {
+            unit = OrgUnit.CreateRoot(request.Code, request.Name, request.ValidFrom);
+        }
 
-        group.MapGet("/", async (PartiesDbContext db, CancellationToken ct) =>
-                (await db.OrgUnits.AsNoTracking().OrderBy(u => u.Path).ToListAsync(ct)).Select(OrgUnitDto.From))
-            .RequireAuthorization(Policies.Staff);
+        if (await db.OrgUnits.AnyAsync(u => u.Code == unit.Code, ct))
+        {
+            throw new ConflictException($"Подразделение с кодом «{unit.Code}» уже есть.");
+        }
 
-        group.MapPost("/", async (CreateOrgUnitRequest request, PartiesDbContext db, CancellationToken ct) =>
-            {
-                OrgUnit unit;
-                if (request.ParentId is { } parentId)
-                {
-                    var parent = await db.OrgUnits.FindAsync([parentId], ct)
-                        ?? throw new NotFoundException($"Подразделение {parentId} не найдено.");
-                    unit = parent.CreateChild(request.Code, request.Name, request.ValidFrom);
-                }
-                else if (await db.OrgUnits.AnyAsync(ct))
-                {
-                    throw new DomainException("Головная организация уже создана: укажите родительское подразделение.");
-                }
-                else
-                {
-                    unit = OrgUnit.CreateRoot(request.Code, request.Name, request.ValidFrom);
-                }
-
-                if (await db.OrgUnits.AnyAsync(u => u.Code == unit.Code, ct))
-                {
-                    throw new ConflictException($"Подразделение с кодом «{unit.Code}» уже есть.");
-                }
-
-                db.OrgUnits.Add(unit);
-                await db.SaveChangesAsync(ct);
-                return TypedResults.Created($"/api/org-units/{unit.Id}", OrgUnitDto.From(unit));
-            })
-            .Validate<CreateOrgUnitRequest>()
-            .RequireAuthorization(Policies.ReferenceAdmin);
-
-        // Вне ТЗ: rename and set the period; a unit closes after its children and once nobody works in it.
-        group.MapPut("/{id:long}", async Task<Results<Ok<OrgUnitDto>, NotFound>> (
-                long id, UpdateOrgUnitRequest request, PartiesDbContext db, ILogger<OrgUnit> logger, CancellationToken ct) =>
-            {
-                var unit = await db.OrgUnits.FindAsync([id], ct);
-                if (unit is null)
-                {
-                    return TypedResults.NotFound();
-                }
-
-                var parent = unit.ParentId is { } parentId ? await db.OrgUnits.FindAsync([parentId], ct) : null;
-                var children = await db.OrgUnits.Where(u => u.ParentId == id).ToListAsync(ct);
-
-                // Employees of the unit: nobody may have started in it before it opens or still work in it when it closes.
-                var assignments = await db.Employees.AsNoTracking()
-                    .SelectMany(e => e.Assignments.Where(a => a.UnitId == id).Select(a => new { a.From, a.To, e.DismissedOn, e.PersonnelNumber }))
-                    .ToListAsync(ct);
-                if (assignments.OrderBy(a => a.From).FirstOrDefault(a => a.From < request.ValidFrom) is { } early)
-                {
-                    throw new DomainException($"Сотрудник {early.PersonnelNumber} числится в подразделении с {early.From:dd.MM.yyyy}: «Действует с» не позже этой даты.");
-                }
-
-                if (request.ValidTo is { } until
-                    && assignments.FirstOrDefault(a => (a.To ?? a.DismissedOn) is not { } left || left > until) is { } staying)
-                {
-                    throw new DomainException($"В подразделении работает сотрудник {staying.PersonnelNumber}: переведите его или оформите увольнение не позже {until:dd.MM.yyyy}.");
-                }
-
-                unit.Change(request.Name, request.ValidFrom, request.ValidTo, parent, children);
-                await db.SaveChangesAsync(ct);
-                PartiesLog.OrgUnitChanged(logger, unit.Id, unit.ValidTo);
-                return TypedResults.Ok(OrgUnitDto.From(unit));
-            })
-            .Validate<UpdateOrgUnitRequest>()
-            .RequireAuthorization(Policies.ReferenceAdmin);
-
-        // ORG-11: the tree moves in this request; the records of every module follow in a background job (UnitMoved).
-        group.MapPost("/{id:long}/move", async Task<Results<Accepted<UnitMoveDto>, NotFound>> (
-                long id, MoveOrgUnitRequest request, IDbContextOutbox<PartiesDbContext> outbox, ClaimsPrincipal user, TimeProvider clock, CancellationToken ct) =>
-            {
-                var db = outbox.DbContext;
-                var unit = await db.OrgUnits.FindAsync([id], ct);
-                if (unit is null)
-                {
-                    return TypedResults.NotFound();
-                }
-
-                var parent = await db.OrgUnits.FindAsync([request.ParentId], ct) ?? throw new NotFoundException($"Подразделение {request.ParentId} не найдено.");
-                if (await db.UnitMoves.AnyAsync(m => m.CompletedAt == null, ct))
-                {
-                    throw new ConflictException("Идёт пересчёт путей после предыдущего переноса: дождитесь его окончания.");
-                }
-
-                var from = unit.Path.ToString();
-                var now = clock.GetUtcNow();
-                unit.MoveUnder(parent, DateOnly.FromDateTime(clock.GetLocalNow().Date));
-                var to = unit.Path.ToString();
-                var below = await db.OrgUnits.Where(u => u.Id != unit.Id && u.Path.IsDescendantOf(new LTree(from))).ToListAsync(ct);
-                foreach (var child in below)
-                {
-                    child.Rebase(from, to);
-                }
-
-                var move = UnitMove.Start(unit, from, user.FindFirst("sub")?.Value, user.FindFirst("name")?.Value ?? user.Identity?.Name, now);
-                db.UnitMoves.Add(move);
-                await outbox.PublishAsync(new UnitMoved(from, to));
-                await outbox.SaveChangesAndFlushMessagesAsync(ct);
-                return TypedResults.Accepted($"/api/org-units/moves/{move.Id}", UnitMoveDto.From(move));
-            })
-            .RequireAuthorization(Policies.ReferenceAdmin);
-
-        group.MapGet("/moves", async (PartiesDbContext db, CancellationToken ct) =>
-                (await db.UnitMoves.AsNoTracking().OrderByDescending(m => m.Id).Take(10).ToListAsync(ct)).Select(UnitMoveDto.From))
-            .RequireAuthorization(Policies.Staff);
+        db.OrgUnits.Add(unit);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Created($"/api/org-units/{unit.Id}", OrgUnitDto.From(unit));
     }
+
+    // Вне ТЗ: rename and set the period; a unit closes after its children and once nobody works in it.
+    [WolverinePut("/api/org-units/{id:long}")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<Results<Ok<OrgUnitDto>, NotFound>> Update(
+        long id, UpdateOrgUnitRequest request, PartiesDbContext db, ILogger<OrgUnit> logger, CancellationToken ct)
+    {
+        var unit = await db.OrgUnits.FindAsync([id], ct);
+        if (unit is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var parent = unit.ParentId is { } parentId ? await db.OrgUnits.FindAsync([parentId], ct) : null;
+        var children = await db.OrgUnits.Where(u => u.ParentId == id).ToListAsync(ct);
+
+        // Employees of the unit: nobody may have started in it before it opens or still work in it when it closes.
+        var assignments = await db.Employees.AsNoTracking()
+            .SelectMany(e => e.Assignments.Where(a => a.UnitId == id).Select(a => new { a.From, a.To, e.DismissedOn, e.PersonnelNumber }))
+            .ToListAsync(ct);
+        if (assignments.OrderBy(a => a.From).FirstOrDefault(a => a.From < request.ValidFrom) is { } early)
+        {
+            throw new DomainException($"Сотрудник {early.PersonnelNumber} числится в подразделении с {early.From:dd.MM.yyyy}: «Действует с» не позже этой даты.");
+        }
+
+        if (request.ValidTo is { } until
+            && assignments.FirstOrDefault(a => (a.To ?? a.DismissedOn) is not { } left || left > until) is { } staying)
+        {
+            throw new DomainException($"В подразделении работает сотрудник {staying.PersonnelNumber}: переведите его или оформите увольнение не позже {until:dd.MM.yyyy}.");
+        }
+
+        unit.Change(request.Name, request.ValidFrom, request.ValidTo, parent, children);
+        await db.SaveChangesAsync(ct);
+        PartiesLog.OrgUnitChanged(logger, unit.Id, unit.ValidTo);
+        return TypedResults.Ok(OrgUnitDto.From(unit));
+    }
+
+    // ORG-11: the tree moves in this request; the records of every module follow in a background job (UnitMoved).
+    [WolverinePost("/api/org-units/{id:long}/move")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<Results<Accepted<UnitMoveDto>, NotFound>> Move(
+        long id, MoveOrgUnitRequest request, IDbContextOutbox<PartiesDbContext> outbox, ClaimsPrincipal user, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var db = outbox.DbContext;
+        var unit = await db.OrgUnits.FindAsync([id], ct);
+        if (unit is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var parent = await db.OrgUnits.FindAsync([request.ParentId], ct) ?? throw new NotFoundException($"Подразделение {request.ParentId} не найдено.");
+        if (await db.UnitMoves.AnyAsync(m => m.CompletedAt == null, ct))
+        {
+            throw new ConflictException("Идёт пересчёт путей после предыдущего переноса: дождитесь его окончания.");
+        }
+
+        var from = unit.Path.ToString();
+        var now = clock.GetUtcNow();
+        unit.MoveUnder(parent, DateOnly.FromDateTime(clock.GetLocalNow().Date));
+        var to = unit.Path.ToString();
+        var below = await db.OrgUnits.Where(u => u.Id != unit.Id && u.Path.IsDescendantOf(new LTree(from))).ToListAsync(ct);
+        foreach (var child in below)
+        {
+            child.Rebase(from, to);
+        }
+
+        var move = UnitMove.Start(unit, from, user.FindFirst("sub")?.Value, user.FindFirst("name")?.Value ?? user.Identity?.Name, now);
+        db.UnitMoves.Add(move);
+        await outbox.PublishAsync(new UnitMoved(from, to));
+        await outbox.SaveChangesAndFlushMessagesAsync(ct);
+        return TypedResults.Accepted($"/api/org-units/moves/{move.Id}", UnitMoveDto.From(move));
+    }
+
+    [WolverineGet("/api/org-units/moves")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<IEnumerable<UnitMoveDto>> Moves(PartiesDbContext db, CancellationToken ct) =>
+        (await db.UnitMoves.AsNoTracking().OrderByDescending(m => m.Id).Take(10).ToListAsync(ct)).Select(UnitMoveDto.From);
 }

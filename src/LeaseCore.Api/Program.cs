@@ -1,6 +1,7 @@
 using JasperFx;
 using JasperFx.Resources;
 using LeaseCore.Api;
+using LeaseCore.Api.Endpoints;
 using LeaseCore.Billing;
 using LeaseCore.Catalog;
 using LeaseCore.Contracts;
@@ -21,6 +22,8 @@ using LeaseCore.Search;
 using LeaseCore.SharedKernel.Security;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
+using Wolverine.Http;
+using Wolverine.Http.FluentValidation;
 using Wolverine.Postgresql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -28,6 +31,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.AddLeaseCoreAuthentication();
 builder.Services.AddLeaseCoreWeb();
+builder.Services.AddWolverineHttp();
 builder.AddAudit();
 builder.AddNotifications();
 builder.AddModules();
@@ -66,6 +70,24 @@ builder.UseWolverine(opts =>
     opts.UseLeaseCoreJobs(jobs, builder.Configuration);
     opts.UseCritterWatchWhenEnabled(store, builder.Configuration);
 
+    // HTTP endpoints are Wolverine endpoints (docs/endpoints.md). A request answers 400 with the field errors of the
+    // body's FluentValidation validator, as ValidationProblemDetails.
+    opts.UseFluentValidationProblemDetail();
+
+    // The request's UnitScope is filled by UseUnitScope before the endpoint runs; built anew by the generated code,
+    // it would point at no unit and the endpoint would see nothing (ORG-4). DbContexts are resolved the same way.
+    opts.CodeGeneration.AlwaysUseServiceLocationFor<UnitScope>();
+
+    // The generated code cannot build what a factory builds (typed HTTP clients, the clients Aspire adds) or what a
+    // module keeps internal behind a public interface: an endpoint or handler takes those from the container.
+    foreach (var located in builder.Services
+                 .Where(d => !d.IsKeyedService && !d.ServiceType.IsGenericTypeDefinition)
+                 .Where(d => d.ImplementationFactory is not null || d.ImplementationType is { IsVisible: false })
+                 .Select(d => d.ServiceType).Distinct())
+    {
+        opts.CodeGeneration.AlwaysUseServiceLocationFor(located);
+    }
+
     // Creates what Wolverine's resources need before the listeners start: the declared Kafka topics with their
     // specification (no AutoProvision on the transport; a topic that exists is left as it is) and the message store.
     opts.Services.AddResourceSetupOnStartup();
@@ -78,6 +100,9 @@ builder.UseWolverine(opts =>
     // Handlers outside the modules: CMN-4 writes the notifications modules send, ORG-11 moves a unit's records in every schema.
     opts.Discovery.IncludeType(typeof(NotifyHandler));
     opts.Discovery.IncludeType(typeof(UnitMovedHandler));
+
+    // HTTP endpoints of the host itself (the account, the audit journal, the bell); under tests the entry assembly is the test runner.
+    opts.Discovery.IncludeAssembly(typeof(AccountEndpoints).Assembly);
 });
 
 var app = builder.Build();
@@ -92,28 +117,16 @@ app.UseAuthorization();
 app.MapDefaultEndpoints();
 app.MapApiReference();
 
-app.MapGet("/api/me", (HttpContext http) => Results.Ok(new
+app.MapWolverineEndpoints(http =>
 {
-    Subject = http.User.FindFirst("sub")?.Value,
-    UserName = http.User.Identity?.Name,
-    PartyId = http.User.FindFirst("party_id")?.Value,
-    Roles = http.User.FindAll("roles").Select(c => c.Value).Order().ToArray(),
-}))
-.RequireAuthorization(Policies.Authenticated)
-.WithName("GetCurrentUser")
-.WithTags("Account");
+    // Services come from the request's scope, where authentication and UnitScope already ran, as in Minimal API.
+    http.ServiceProviderSource = ServiceProviderSource.FromHttpContextRequestServices;
+    http.UseFluentValidationProblemDetailMiddleware();
+    http.AddParameterHandlingStrategy(new RegisteredServiceParameters(builder.Services));
 
-app.MapPartiesEndpoints();
-app.MapReferenceEndpoints();
-app.MapCatalogEndpoints();
-app.MapProductsEndpoints();
-app.MapOriginationEndpoints();
-app.MapContractsEndpoints();
-app.MapBillingEndpoints();
-app.MapSearchEndpoints();
-app.MapInformingEndpoints();
-app.MapAuditEndpoints();
-app.MapNotificationEndpoints();
+    // Every endpoint's code is generated and compiled at start: a broken endpoint fails the start, not its first request.
+    http.WarmUpRoutes = RouteWarmup.Eager;
+});
 
 app.Run();
 

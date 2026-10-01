@@ -9,7 +9,6 @@ using LeaseCore.Infrastructure.Files;
 using LeaseCore.Infrastructure.Jobs;
 using LeaseCore.Infrastructure.Pdf;
 using LeaseCore.Infrastructure.Persistence;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -46,14 +45,6 @@ public static class InformingModule
         builder.Services.AddWolverineExtension<InformingQueue>();
         builder.Services.AddScoped<IModuleSeeder, InformingSeeder>();
         return builder;
-    }
-
-    public static IEndpointRouteBuilder MapInformingEndpoints(this IEndpointRouteBuilder app)
-    {
-        SubscriptionEndpoints.Map(app);
-        TemplateEndpoints.Map(app);
-        LetterEndpoints.Map(app);
-        return app;
     }
 }
 

@@ -14,7 +14,7 @@ namespace LeaseCore.Informing.Letters;
 public sealed record AttachmentContent(string Name, string ContentType, byte[] Content);
 
 /// <summary>Builds what a subscription attaches: the contract's documents printed for the client, the reconciliation act, an uploaded file.</summary>
-internal sealed class LetterAttachments(IMessageBus bus, IPdfConverter pdf, IFileStorage storage, InformingDbContext db)
+public sealed class LetterAttachments(IMessageBus bus, IPdfConverter pdf, IFileStorage storage, InformingDbContext db)
 {
     public const string Docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 

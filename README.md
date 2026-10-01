@@ -136,7 +136,7 @@ dotnet-coverage collect -f cobertura -o coverage.xml tests/LeaseCore.UnitTests/b
 ```
 src/
   LeaseCore.AppHost/        Aspire: всё окружение одной командой
-  LeaseCore.Api/            хост Minimal API, Wolverine, композиция модулей
+  LeaseCore.Api/            хост Wolverine (HTTP и сообщения), композиция модулей
   LeaseCore.ServiceDefaults/ телеметрия, health checks
   LeaseCore.Infrastructure/ аутентификация, политики, регистрация DbContext
   LeaseCore.KeycloakTheme/  тема страницы входа Keycloak (Keycloakify)

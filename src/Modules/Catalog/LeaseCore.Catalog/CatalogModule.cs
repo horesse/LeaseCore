@@ -5,7 +5,6 @@ using LeaseCore.Catalog.Persistence;
 using LeaseCore.Catalog.Validation;
 using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Persistence;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -25,12 +24,5 @@ public static class CatalogModule
         builder.Services.AddScoped<AssetValuesValidationService>();
         builder.Services.AddValidatorsFromAssemblyContaining<SaveCharacteristicRequestValidator>(includeInternalTypes: true);
         return builder;
-    }
-
-    public static IEndpointRouteBuilder MapCatalogEndpoints(this IEndpointRouteBuilder app)
-    {
-        CharacteristicEndpoints.Map(app);
-        AssetTypeEndpoints.Map(app);
-        return app;
     }
 }

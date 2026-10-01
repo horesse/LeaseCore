@@ -4,7 +4,6 @@ using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Products.Contracts;
 using LeaseCore.Products.Endpoints;
 using LeaseCore.Products.Persistence;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -24,13 +23,5 @@ public static class ProductsModule
         builder.Services.AddScoped<ProductReferencesLoader>();
         builder.Services.AddValidatorsFromAssemblyContaining<CreateProductRequestValidator>(includeInternalTypes: true);
         return builder;
-    }
-
-    public static IEndpointRouteBuilder MapProductsEndpoints(this IEndpointRouteBuilder app)
-    {
-        ProductEndpoints.Map(app);
-        ProductVersionEndpoints.Map(app);
-        DocumentTemplateEndpoints.Map(app);
-        return app;
     }
 }

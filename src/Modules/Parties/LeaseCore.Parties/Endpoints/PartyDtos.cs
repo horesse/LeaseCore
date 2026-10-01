@@ -1,6 +1,7 @@
 using FluentValidation;
 using LeaseCore.Parties.Domain;
 using LeaseCore.SharedKernel.Masking;
+using Microsoft.AspNetCore.Mvc;
 
 namespace LeaseCore.Parties.Endpoints;
 
@@ -69,10 +70,19 @@ public sealed record PartyListItem(
     int Contracts,
     int OverdueContracts);
 
-/// <summary>The register's filters (SRC-1). <see cref="Search"/> is kept for the API; the page finds a party by Ctrl+K.</summary>
+/// <summary>
+/// The register's filters (SRC-1) from the query string; Wolverine binds an <c>[AsParameters]</c> member only by its
+/// <c>[FromQuery]</c>. <see cref="Search"/> is kept for the API; the page finds a party by Ctrl+K.
+/// </summary>
 /// <param name="UnitId">The unit with its subunits.</param>
 /// <param name="Overdue">Only clients with an overdue contract.</param>
-public sealed record PartyFilter(string? Search, PartyRoleKind? Role, PartyKind[]? Kind, ComplianceStatus? Compliance, long? UnitId, bool? Overdue);
+public sealed record PartyFilter(
+    [FromQuery] string? Search,
+    [FromQuery] PartyRoleKind? Role,
+    [FromQuery] PartyKind[]? Kind,
+    [FromQuery] ComplianceStatus? Compliance,
+    [FromQuery] long? UnitId,
+    [FromQuery] bool? Overdue);
 
 /// <summary>The register's role tabs: how many parties each would show with the other filters.</summary>
 public sealed record PartyRoleCounts(int All, int Clients, int Partners, int Employees);

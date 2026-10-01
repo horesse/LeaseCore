@@ -9,7 +9,7 @@ namespace LeaseCore.Parties;
 /// unit that already serves the party, never the party's data.
 /// </summary>
 [SystemHandler("Duplicate check must see parties of every unit; it returns only the owning unit's name.")]
-internal sealed class DuplicateCheck(PartiesDbContext db)
+public sealed class DuplicateCheck(PartiesDbContext db)
 {
     public async Task<string?> FindServingUnitAsync(string? unp, string? documentType, string? documentNumber, long? exceptPartyId, CancellationToken ct) =>
         (await FindAsync(unp, documentType, documentNumber, exceptPartyId, ct))?.UnitName;

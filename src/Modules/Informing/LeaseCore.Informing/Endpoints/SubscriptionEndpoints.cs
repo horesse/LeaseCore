@@ -10,12 +10,14 @@ using LeaseCore.Informing.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using MimeKit;
 using Wolverine;
+using Wolverine.Attributes;
+using Wolverine.Http;
 
 namespace LeaseCore.Informing.Endpoints;
 
@@ -23,7 +25,9 @@ namespace LeaseCore.Informing.Endpoints;
 /// The subscriptions: which event of a contract writes to the client, when, on which condition, for which products, with
 /// which template and files. Staff read; a reference administrator or a product owner keeps them (<see cref="Policies.Informing"/>).
 /// </summary>
-internal static class SubscriptionEndpoints
+[Tags("Informing")]
+[NonTransactional]
+public static class SubscriptionEndpoints
 {
     public const int MaxOffsetDays = 90;
     public const int MaxRepeatEveryDays = 60;
@@ -31,157 +35,172 @@ internal static class SubscriptionEndpoints
     public const int MaxConditions = 20;
     public const int MaxAttachments = 5;
 
-    public static void Map(IEndpointRouteBuilder app)
+    [WolverineGet("/api/informing/catalog")]
+    [Authorize(Policy = Policies.Staff)]
+    public static CatalogDto Catalog() =>
+        new CatalogDto(
+            [.. EventCatalog.Events.Select(e => new EventDto(
+                e.Event, e.Name, e.Description, e.Timing, e.DateLabel,
+                [.. e.Fields.Select(f => new FieldDto(f.Name, f.Type, f.Label, f.Group, f.Options))],
+                e.DefaultConditions))],
+            FormulaEngine.Functions);
+
+    [WolverineGet("/api/informing/summary")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<SummaryDto> Summary(
+        InformingDbContext db, IMessageBus bus, TimeProvider clock, CancellationToken ct)
     {
-        var group = app.MapGroup("/api/informing").WithTags("Informing");
+        var now = clock.GetUtcNow();
+        var settings = await LetterReader.SettingsAsync(db, clock, ct);
+        var zone = SendCalendar.Zone(settings.TimeZone);
+        var today = LetterReader.Today(now, zone);
+        var dayStart = new DateTimeOffset(today.ToDateTime(TimeOnly.MinValue), zone.GetUtcOffset(today.ToDateTime(TimeOnly.MinValue))).ToUniversalTime();
+        var subscriptions = await db.Subscriptions.AsNoTracking().Select(s => s.Enabled).ToListAsync(ct);
+        var queued = await db.Letters.CountAsync(l => l.Status == LetterStatus.Queued, ct);
+        var waiting = await db.Letters.CountAsync(l => l.Status == LetterStatus.Queued && l.Mode == DeliveryMode.Batch && l.SendAt > now, ct);
+        var sent = await db.Letters.CountAsync(l => l.Status == LetterStatus.Sent && l.SentAt >= dayStart, ct);
+        var failed = await db.Letters.CountAsync(l => l.Status == LetterStatus.Failed, ct);
+        var next = await LetterReader.SendAtAsync(bus, settings, DeliveryMode.Batch, now, ct);
+        return new SummaryDto(subscriptions.Count, subscriptions.Count(e => e), queued, waiting, sent, failed, next);
+    }
 
-        group.MapGet("/catalog", () => new CatalogDto(
-                [.. EventCatalog.Events.Select(e => new EventDto(
-                    e.Event, e.Name, e.Description, e.Timing, e.DateLabel,
-                    [.. e.Fields.Select(f => new FieldDto(f.Name, f.Type, f.Label, f.Group, f.Options))],
-                    e.DefaultConditions))],
-                FormulaEngine.Functions))
-            .RequireAuthorization(Policies.Staff);
+    [WolverineGet("/api/informing/subscriptions")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<List<SubscriptionRow>> List(InformingDbContext db, CancellationToken ct)
+    {
+        var subscriptions = await db.Subscriptions.AsNoTracking().OrderBy(s => s.Event).ThenBy(s => s.Name).ToListAsync(ct);
+        var templates = await db.Templates.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+        var sent = await db.Letters.Where(l => l.Status == LetterStatus.Sent)
+            .GroupBy(l => l.SubscriptionId)
+            .Select(g => new { g.Key, Count = g.Count(), Last = g.Max(l => l.SentAt) })
+            .ToDictionaryAsync(x => x.Key, ct);
+        return subscriptions.Select(s =>
+        {
+            var definition = EventCatalog.For(s.Event);
+            var stats = sent.GetValueOrDefault(s.Id);
+            return new SubscriptionRow(
+                s.Id, s.Name, s.Event, definition.Name, s.Enabled, s.OffsetDays, s.WorkingDaysOnly, s.Mode, s.ProductIds, s.ExcludedProductIds,
+                ConditionFormula.Describe(s.Conditions, s.Formula, definition), s.TemplateId, templates.GetValueOrDefault(s.TemplateId),
+                s.Attachments.Count, s.RepeatEveryDays, s.RepeatTimes, stats?.Count ?? 0, stats?.Last, s.UpdatedAt, s.UpdatedByName);
+        }).ToList();
+    }
 
-        group.MapGet("/summary", async (InformingDbContext db, IMessageBus bus, TimeProvider clock, CancellationToken ct) =>
-            {
-                var now = clock.GetUtcNow();
-                var settings = await LetterReader.SettingsAsync(db, clock, ct);
-                var zone = SendCalendar.Zone(settings.TimeZone);
-                var today = LetterReader.Today(now, zone);
-                var dayStart = new DateTimeOffset(today.ToDateTime(TimeOnly.MinValue), zone.GetUtcOffset(today.ToDateTime(TimeOnly.MinValue))).ToUniversalTime();
-                var subscriptions = await db.Subscriptions.AsNoTracking().Select(s => s.Enabled).ToListAsync(ct);
-                var queued = await db.Letters.CountAsync(l => l.Status == LetterStatus.Queued, ct);
-                var waiting = await db.Letters.CountAsync(l => l.Status == LetterStatus.Queued && l.Mode == DeliveryMode.Batch && l.SendAt > now, ct);
-                var sent = await db.Letters.CountAsync(l => l.Status == LetterStatus.Sent && l.SentAt >= dayStart, ct);
-                var failed = await db.Letters.CountAsync(l => l.Status == LetterStatus.Failed, ct);
-                var next = await LetterReader.SendAtAsync(bus, settings, DeliveryMode.Batch, now, ct);
-                return new SummaryDto(subscriptions.Count, subscriptions.Count(e => e), queued, waiting, sent, failed, next);
-            })
-            .RequireAuthorization(Policies.Staff);
+    [WolverineGet("/api/informing/subscriptions/{id:long}")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<SubscriptionDto> Get(long id, InformingDbContext db, CancellationToken ct) =>
+        ToDto(await FindAsync(db, id, ct));
 
-        group.MapGet("/subscriptions", async (InformingDbContext db, CancellationToken ct) =>
-            {
-                var subscriptions = await db.Subscriptions.AsNoTracking().OrderBy(s => s.Event).ThenBy(s => s.Name).ToListAsync(ct);
-                var templates = await db.Templates.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, ct);
-                var sent = await db.Letters.Where(l => l.Status == LetterStatus.Sent)
-                    .GroupBy(l => l.SubscriptionId)
-                    .Select(g => new { g.Key, Count = g.Count(), Last = g.Max(l => l.SentAt) })
-                    .ToDictionaryAsync(x => x.Key, ct);
-                return subscriptions.Select(s =>
-                {
-                    var definition = EventCatalog.For(s.Event);
-                    var stats = sent.GetValueOrDefault(s.Id);
-                    return new SubscriptionRow(
-                        s.Id, s.Name, s.Event, definition.Name, s.Enabled, s.OffsetDays, s.WorkingDaysOnly, s.Mode, s.ProductIds, s.ExcludedProductIds,
-                        ConditionFormula.Describe(s.Conditions, s.Formula, definition), s.TemplateId, templates.GetValueOrDefault(s.TemplateId),
-                        s.Attachments.Count, s.RepeatEveryDays, s.RepeatTimes, stats?.Count ?? 0, stats?.Last, s.UpdatedAt, s.UpdatedByName);
-                }).ToList();
-            })
-            .RequireAuthorization(Policies.Staff);
+    [WolverinePost("/api/informing/subscriptions")]
+    [Authorize(Policy = Policies.Informing)]
+    public static async Task<Created<SubscriptionDto>> Create(
+        SubscriptionRequest request, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
+    {
+        await CheckAsync(db, request, ct);
+        var subscription = Subscription.Create(request.Draft(), Author(user), clock.GetUtcNow());
+        db.Subscriptions.Add(subscription);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Created($"/api/informing/subscriptions/{subscription.Id}", ToDto(subscription));
+    }
 
-        group.MapGet("/subscriptions/{id:long}", async (long id, InformingDbContext db, CancellationToken ct) =>
-                ToDto(await FindAsync(db, id, ct)))
-            .RequireAuthorization(Policies.Staff);
+    [WolverinePut("/api/informing/subscriptions/{id:long}")]
+    [Authorize(Policy = Policies.Informing)]
+    public static async Task<SubscriptionDto> Update(
+        long id, SubscriptionRequest request, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var subscription = await FindAsync(db, id, ct);
+        subscription.EnsureVersion(request.Version);
+        await CheckAsync(db, request, ct);
+        subscription.Update(request.Draft(), Author(user), clock.GetUtcNow());
+        await SaveAsync(db, subscription, ct);
+        return ToDto(subscription);
+    }
 
-        group.MapPost("/subscriptions", async (SubscriptionRequest request, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
-            {
-                await CheckAsync(db, request, ct);
-                var subscription = Subscription.Create(request.Draft(), Author(user), clock.GetUtcNow());
-                db.Subscriptions.Add(subscription);
-                await db.SaveChangesAsync(ct);
-                return TypedResults.Created($"/api/informing/subscriptions/{subscription.Id}", ToDto(subscription));
-            })
-            .RequireAuthorization(Policies.Informing);
+    [WolverineDelete("/api/informing/subscriptions/{id:long}")]
+    [Authorize(Policy = Policies.Informing)]
+    public static async Task<NoContent> Delete(
+        long id, InformingDbContext db, CancellationToken ct)
+    {
+        var subscription = await FindAsync(db, id, ct);
+        db.Subscriptions.Remove(subscription);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.NoContent();
+    }
 
-        group.MapPut("/subscriptions/{id:long}", async (long id, SubscriptionRequest request, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
-            {
-                var subscription = await FindAsync(db, id, ct);
-                subscription.EnsureVersion(request.Version);
-                await CheckAsync(db, request, ct);
-                subscription.Update(request.Draft(), Author(user), clock.GetUtcNow());
-                await SaveAsync(db, subscription, ct);
-                return ToDto(subscription);
-            })
-            .RequireAuthorization(Policies.Informing);
+    [WolverinePost("/api/informing/subscriptions/preview")]
+    [Authorize(Policy = Policies.Informing)]
+    public static async Task<PreviewDto> Preview(
+        PreviewRequest request, InformingDbContext db, IMessageBus bus, UnitScope scope, TimeProvider clock, CancellationToken ct) =>
+        (await PreviewAsync(db, bus, scope, clock, request.Subscription, request.Contract, ct)).Preview;
 
-        group.MapDelete("/subscriptions/{id:long}", async (long id, InformingDbContext db, CancellationToken ct) =>
-            {
-                var subscription = await FindAsync(db, id, ct);
-                db.Subscriptions.Remove(subscription);
-                await db.SaveChangesAsync(ct);
-                return TypedResults.NoContent();
-            })
-            .RequireAuthorization(Policies.Informing);
+    [WolverinePost("/api/informing/subscriptions/test")]
+    [Authorize(Policy = Policies.Informing)]
+    public static async Task<NoContent> SendTest(
+        TestLetterRequest request, InformingDbContext db, IMessageBus bus, UnitScope scope, TimeProvider clock,
+        LetterAttachments attachments, IMailSender mail, CancellationToken ct)
+    {
+        if (!MailboxAddress.TryParse(request.Email?.Trim(), out _))
+        {
+            throw new DomainValidationException("Проверьте адрес.", new Dictionary<string, string[]> { ["email"] = ["Укажите адрес электронной почты."] });
+        }
 
-        group.MapPost("/subscriptions/preview", async (PreviewRequest request, InformingDbContext db, IMessageBus bus, UnitScope scope, TimeProvider clock, CancellationToken ct) =>
-                (await PreviewAsync(db, bus, scope, clock, request.Subscription, request.Contract, ct)).Preview)
-            .RequireAuthorization(Policies.Informing);
+        var (preview, contract) = await PreviewAsync(db, bus, scope, clock, request.Subscription, request.Contract, ct);
+        if (preview.Subject is null || preview.Body is null || contract is null)
+        {
+            throw new DomainException(preview.Problem ?? preview.Error ?? "Письмо по этому договору не собрать.");
+        }
 
-        group.MapPost("/subscriptions/test", async (
-                TestLetterRequest request, InformingDbContext db, IMessageBus bus, UnitScope scope, TimeProvider clock, LetterAttachments attachments,
-                IMailSender mail, CancellationToken ct) =>
-            {
-                if (!MailboxAddress.TryParse(request.Email?.Trim(), out _))
-                {
-                    throw new DomainValidationException("Проверьте адрес.", new Dictionary<string, string[]> { ["email"] = ["Укажите адрес электронной почты."] });
-                }
+        var settings = await LetterReader.SettingsAsync(db, clock, ct);
+        var today = LetterReader.Today(clock.GetUtcNow(), SendCalendar.Zone(settings.TimeZone));
+        var files = await attachments.BuildAsync(request.Subscription.Attachments ?? [], contract, today, ct);
+        try
+        {
+            await mail.SendAsync(LetterDispatcher.Message(settings, request.Email!.Trim(), $"[Тест] {preview.Subject}", preview.Body, files), ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            throw new DomainException($"Почтовый сервер не принял письмо: {e.Message}");
+        }
 
-                var (preview, contract) = await PreviewAsync(db, bus, scope, clock, request.Subscription, request.Contract, ct);
-                if (preview.Subject is null || preview.Body is null || contract is null)
-                {
-                    throw new DomainException(preview.Problem ?? preview.Error ?? "Письмо по этому договору не собрать.");
-                }
+        return TypedResults.NoContent();
+    }
 
-                var settings = await LetterReader.SettingsAsync(db, clock, ct);
-                var today = LetterReader.Today(clock.GetUtcNow(), SendCalendar.Zone(settings.TimeZone));
-                var files = await attachments.BuildAsync(request.Subscription.Attachments ?? [], contract, today, ct);
-                try
-                {
-                    await mail.SendAsync(LetterDispatcher.Message(settings, request.Email!.Trim(), $"[Тест] {preview.Subject}", preview.Body, files), ct);
-                }
-                catch (Exception e) when (e is not OperationCanceledException)
-                {
-                    throw new DomainException($"Почтовый сервер не принял письмо: {e.Message}");
-                }
+    [WolverineGet("/api/informing/products/{productId:long}/subscriptions")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<List<ProductSubscriptionDto>> ListForProduct(
+        long productId, InformingDbContext db, CancellationToken ct)
+    {
+        var templates = await db.Templates.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+        var subscriptions = await db.Subscriptions.AsNoTracking().OrderBy(s => s.Event).ThenBy(s => s.Name).ToListAsync(ct);
+        return subscriptions
+            .Where(s => s.ProductIds.Length == 0 || s.ProductIds.Contains(productId))
+            .Select(s => new ProductSubscriptionDto(
+                s.Id, s.Name, s.Event, EventCatalog.Describe(s.Event), s.OffsetDays, s.Mode, s.Enabled, s.ProductIds.Length == 0,
+                s.CoversProduct(productId), templates.GetValueOrDefault(s.TemplateId)))
+            .ToList();
+    }
 
-                return TypedResults.NoContent();
-            })
-            .RequireAuthorization(Policies.Informing);
+    [WolverinePut("/api/informing/products/{productId:long}/subscriptions/{id:long}")]
+    [Authorize(Policy = Policies.Informing)]
+    public static async Task<NoContent> UpdateForProduct(
+        long productId, long id, ProductSubscriptionRequest request, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user,
+        CancellationToken ct)
+    {
+        var subscription = await FindAsync(db, id, ct);
+        subscription.SetForProduct(productId, request.Enabled, Author(user), clock.GetUtcNow());
+        await SaveAsync(db, subscription, ct);
+        return TypedResults.NoContent();
+    }
 
-        group.MapGet("/products/{productId:long}/subscriptions", async (long productId, InformingDbContext db, CancellationToken ct) =>
-            {
-                var templates = await db.Templates.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, ct);
-                var subscriptions = await db.Subscriptions.AsNoTracking().OrderBy(s => s.Event).ThenBy(s => s.Name).ToListAsync(ct);
-                return subscriptions
-                    .Where(s => s.ProductIds.Length == 0 || s.ProductIds.Contains(productId))
-                    .Select(s => new ProductSubscriptionDto(
-                        s.Id, s.Name, s.Event, EventCatalog.Describe(s.Event), s.OffsetDays, s.Mode, s.Enabled, s.ProductIds.Length == 0,
-                        s.CoversProduct(productId), templates.GetValueOrDefault(s.TemplateId)))
-                    .ToList();
-            })
-            .RequireAuthorization(Policies.Staff);
-
-        group.MapPut("/products/{productId:long}/subscriptions/{id:long}", async (
-                long productId, long id, ProductSubscriptionRequest request, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
-            {
-                var subscription = await FindAsync(db, id, ct);
-                subscription.SetForProduct(productId, request.Enabled, Author(user), clock.GetUtcNow());
-                await SaveAsync(db, subscription, ct);
-                return TypedResults.NoContent();
-            })
-            .RequireAuthorization(Policies.Informing);
-
-        // «Привязать существующую»: a subscription of other products starts writing about this one too.
-        group.MapPost("/products/{productId:long}/subscriptions/{id:long}/bind", async (
-                long productId, long id, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
-            {
-                var subscription = await FindAsync(db, id, ct);
-                subscription.BindProduct(productId, Author(user), clock.GetUtcNow());
-                await SaveAsync(db, subscription, ct);
-                return TypedResults.NoContent();
-            })
-            .RequireAuthorization(Policies.Informing);
+    // «Привязать существующую»: a subscription of other products starts writing about this one too.
+    [WolverinePost("/api/informing/products/{productId:long}/subscriptions/{id:long}/bind")]
+    [Authorize(Policy = Policies.Informing)]
+    public static async Task<NoContent> BindToProduct(
+        long productId, long id, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var subscription = await FindAsync(db, id, ct);
+        subscription.BindProduct(productId, Author(user), clock.GetUtcNow());
+        await SaveAsync(db, subscription, ct);
+        return TypedResults.NoContent();
     }
 
     internal static string? Author(ClaimsPrincipal user) => user.FindFirst("name")?.Value ?? user.Identity?.Name;

@@ -7,12 +7,13 @@ using LeaseCore.Catalog.Validation;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Wolverine.Attributes;
+using Wolverine.Http;
 
 namespace LeaseCore.Catalog.Endpoints;
 
@@ -67,150 +68,156 @@ public sealed class SaveDraftRequestValidator : AbstractValidator<SaveDraftReque
 }
 
 /// <summary>CHR-2 asset types with inheritance, CHR-3 schema versions, CHR-4 validation of values.</summary>
-internal static class AssetTypeEndpoints
+[Tags("Catalog")]
+[NonTransactional]
+public static class AssetTypeEndpoints
 {
-    public static void Map(IEndpointRouteBuilder app)
+    [WolverineGet("/api/asset-types")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<IEnumerable<AssetTypeDto>> List(CatalogDbContext db, CancellationToken ct)
     {
-        var group = app.MapGroup("/api/asset-types").WithTags("Catalog");
-
-        group.MapGet("/", async (CatalogDbContext db, CancellationToken ct) =>
-            {
-                var types = await db.AssetTypes.AsNoTracking().OrderBy(t => t.Name).ToListAsync(ct);
-                var versions = await db.SchemaVersions.AsNoTracking()
-                    .Select(v => new { v.Id, v.AssetTypeId, v.Number, v.Status })
-                    .ToListAsync(ct);
-                return types.Select(t =>
-                {
-                    var published = versions.Where(v => v.AssetTypeId == t.Id && v.Status == SchemaStatus.Published).MaxBy(v => v.Number);
-                    var hasDraft = versions.Any(v => v.AssetTypeId == t.Id && v.Status == SchemaStatus.Draft);
-                    return new AssetTypeDto(t.Id, t.Code, t.Name, t.ParentId, published?.Number, published?.Id, hasDraft);
-                });
-            })
-            .RequireAuthorization(Policies.Workspace);
-
-        group.MapPost("/", async (CreateAssetTypeRequest request, CatalogDbContext db, CancellationToken ct) =>
-            {
-                AssetType? parent = null;
-                if (request.ParentId is { } parentId)
-                {
-                    parent = await db.AssetTypes.SingleOrDefaultAsync(t => t.Id == parentId, ct)
-                        ?? throw new NotFoundException($"Родительский вид {parentId} не найден.");
-                }
-
-                var type = AssetType.Create(request.Code, request.Name, parent);
-                if (await db.AssetTypes.AnyAsync(t => t.Code == type.Code, ct))
-                {
-                    throw new ConflictException($"Вид имущества с кодом «{type.Code}» уже есть.");
-                }
-
-                // The type and its first draft are one unit of work; the draft needs the type's id.
-                var strategy = db.Database.CreateExecutionStrategy();
-                await strategy.ExecuteAsync(async () =>
-                {
-                    await using var transaction = await db.Database.BeginTransactionAsync(ct);
-                    db.AssetTypes.Add(type);
-                    await db.SaveChangesAsync(ct);
-                    db.SchemaVersions.Add(AssetSchemaVersion.Draft(type, 1, [], new Dictionary<long, CharacteristicDefinition>()));
-                    await db.SaveChangesAsync(ct);
-                    await transaction.CommitAsync(ct);
-                });
-
-                return TypedResults.Created($"/api/asset-types/{type.Id}", new AssetTypeDto(type.Id, type.Code, type.Name, type.ParentId, null, null, true));
-            })
-            .Validate<CreateAssetTypeRequest>()
-            .RequireAuthorization(Policies.ReferenceAdmin);
-
-        group.MapGet("/{id:long}/versions", async (long id, CatalogDbContext db, CancellationToken ct) =>
-            {
-                var versions = await db.SchemaVersions.AsNoTracking().Where(v => v.AssetTypeId == id).OrderBy(v => v.Number).ToListAsync(ct);
-                return await ToDtosAsync(versions, db, ct);
-            })
-            .RequireAuthorization(Policies.Workspace);
-
-        group.MapGet("/{id:long}/versions/{number:int}", async Task<Results<Ok<SchemaVersionDto>, NotFound>> (
-                long id, int number, CatalogDbContext db, CancellationToken ct) =>
-            {
-                var version = await db.SchemaVersions.AsNoTracking().SingleOrDefaultAsync(v => v.AssetTypeId == id && v.Number == number, ct);
-                return version is null ? TypedResults.NotFound() : TypedResults.Ok((await ToDtosAsync([version], db, ct))[0]);
-            })
-            .RequireAuthorization(Policies.Workspace);
-
-        // CHR-3: a new draft starts from the latest published version.
-        group.MapPost("/{id:long}/draft", async (long id, CatalogDbContext db, CancellationToken ct) =>
-            {
-                var type = await db.AssetTypes.SingleOrDefaultAsync(t => t.Id == id, ct) ?? throw new NotFoundException($"Вид {id} не найден.");
-                var versions = await db.SchemaVersions.Where(v => v.AssetTypeId == id).ToListAsync(ct);
-                if (versions.Any(v => v.Status == SchemaStatus.Draft))
-                {
-                    throw new ConflictException($"У вида «{type.Name}» уже есть черновик схемы.");
-                }
-
-                var latest = versions.MaxBy(v => v.Number)!;
-                var definitions = await LoadDefinitionsAsync(db, latest.Items.Select(i => i.CharacteristicId), ct);
-                var draft = AssetSchemaVersion.Draft(type, latest.Number + 1, latest.Items, definitions);
-                db.SchemaVersions.Add(draft);
-                await db.SaveChangesAsync(ct);
-                return TypedResults.Created($"/api/asset-types/{id}/versions/{draft.Number}", (await ToDtosAsync([draft], db, ct))[0]);
-            })
-            .RequireAuthorization(Policies.ReferenceAdmin);
-
-        group.MapPut("/{id:long}/draft", async (long id, SaveDraftRequest request, CatalogDbContext db, CancellationToken ct) =>
-            {
-                var draft = await FindDraftAsync(db, id, ct);
-                var definitions = await LoadDefinitionsAsync(db, request.Items.Select(i => i.CharacteristicId), ct);
-                draft.SetItems(request.Items.Select(i => new SchemaItem(i.CharacteristicId, string.Empty, 0, i.Required, i.Group, false, i.VisibleWhen, i.RequiredWhen, i.Formula, i.DependsOn)).ToList(), definitions);
-                await db.SaveChangesAsync(ct);
-                return (await ToDtosAsync([draft], db, ct))[0];
-            })
-            .Validate<SaveDraftRequest>()
-            .RequireAuthorization(Policies.ReferenceAdmin);
-
-        group.MapPost("/{id:long}/draft/publish", async (long id, CatalogDbContext db, TimeProvider clock, ILogger<AssetSchemaVersion> logger, CancellationToken ct) =>
-            {
-                var type = await db.AssetTypes.SingleOrDefaultAsync(t => t.Id == id, ct) ?? throw new NotFoundException($"Вид {id} не найден.");
-                var draft = await FindDraftAsync(db, id, ct);
-
-                IReadOnlyList<SchemaItem> inherited = [];
-                if (type.ParentId is { } parentId)
-                {
-                    var parentVersion = await db.SchemaVersions
-                        .Where(v => v.AssetTypeId == parentId && v.Status == SchemaStatus.Published)
-                        .OrderByDescending(v => v.Number)
-                        .FirstOrDefaultAsync(ct)
-                        ?? throw new DomainException("У родительского вида нет опубликованной схемы: сначала опубликуйте его.");
-                    inherited = parentVersion.Items;
-                }
-
-                var definitions = await LoadDefinitionsAsync(db, draft.Items.Concat(inherited).Select(i => i.CharacteristicId), ct);
-                draft.Publish(inherited, definitions, clock.GetUtcNow());
-                await db.SaveChangesAsync(ct);
-                CatalogLog.SchemaPublished(logger, type.Code, type.Id, draft.Number);
-                return (await ToDtosAsync([draft], db, ct))[0];
-            })
-            .RequireAuthorization(Policies.ReferenceAdmin);
-
-        var schemas = app.MapGroup("/api/asset-schemas").WithTags("Catalog");
-
-        // Objects keep the schema version id they were filled in by (CHR-3), so the schema is also served by id.
-        schemas.MapGet("/{versionId:long}", async Task<Results<Ok<SchemaVersionDto>, NotFound>> (
-                long versionId, CatalogDbContext db, CancellationToken ct) =>
-            {
-                var version = await db.SchemaVersions.AsNoTracking().SingleOrDefaultAsync(v => v.Id == versionId, ct);
-                return version is null ? TypedResults.NotFound() : TypedResults.Ok((await ToDtosAsync([version], db, ct))[0]);
-            })
-            .RequireAuthorization(Policies.Workspace);
-
-        schemas.MapPost("/{versionId:long}/validate", (
-                long versionId, ValidateValuesRequest request, AssetValuesValidationService validation, CancellationToken ct) =>
-                validation.ValidateAsync(versionId, request.Date, request.Values ?? [], ct))
-            .RequireAuthorization(Policies.Workspace);
-
-        // CHR-6, CHR-8: the form asks which fields to show and require and what the computed ones are.
-        schemas.MapPost("/{versionId:long}/resolve", (
-                long versionId, ValidateValuesRequest request, AssetValuesValidationService validation, CancellationToken ct) =>
-                validation.ResolveAsync(versionId, request.Date, request.Values ?? [], ct))
-            .RequireAuthorization(Policies.Workspace);
+        var types = await db.AssetTypes.AsNoTracking().OrderBy(t => t.Name).ToListAsync(ct);
+        var versions = await db.SchemaVersions.AsNoTracking()
+            .Select(v => new { v.Id, v.AssetTypeId, v.Number, v.Status })
+            .ToListAsync(ct);
+        return types.Select(t =>
+        {
+            var published = versions.Where(v => v.AssetTypeId == t.Id && v.Status == SchemaStatus.Published).MaxBy(v => v.Number);
+            var hasDraft = versions.Any(v => v.AssetTypeId == t.Id && v.Status == SchemaStatus.Draft);
+            return new AssetTypeDto(t.Id, t.Code, t.Name, t.ParentId, published?.Number, published?.Id, hasDraft);
+        });
     }
+
+    [WolverinePost("/api/asset-types")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<Created<AssetTypeDto>> Create(
+        CreateAssetTypeRequest request, CatalogDbContext db, CancellationToken ct)
+    {
+        AssetType? parent = null;
+        if (request.ParentId is { } parentId)
+        {
+            parent = await db.AssetTypes.SingleOrDefaultAsync(t => t.Id == parentId, ct)
+                ?? throw new NotFoundException($"Родительский вид {parentId} не найден.");
+        }
+
+        var type = AssetType.Create(request.Code, request.Name, parent);
+        if (await db.AssetTypes.AnyAsync(t => t.Code == type.Code, ct))
+        {
+            throw new ConflictException($"Вид имущества с кодом «{type.Code}» уже есть.");
+        }
+
+        // The type and its first draft are one unit of work; the draft needs the type's id.
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            db.AssetTypes.Add(type);
+            await db.SaveChangesAsync(ct);
+            db.SchemaVersions.Add(AssetSchemaVersion.Draft(type, 1, [], new Dictionary<long, CharacteristicDefinition>()));
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        });
+
+        return TypedResults.Created($"/api/asset-types/{type.Id}", new AssetTypeDto(type.Id, type.Code, type.Name, type.ParentId, null, null, true));
+    }
+
+    [WolverineGet("/api/asset-types/{id:long}/versions")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<List<SchemaVersionDto>> Versions(long id, CatalogDbContext db, CancellationToken ct)
+    {
+        var versions = await db.SchemaVersions.AsNoTracking().Where(v => v.AssetTypeId == id).OrderBy(v => v.Number).ToListAsync(ct);
+        return await ToDtosAsync(versions, db, ct);
+    }
+
+    [WolverineGet("/api/asset-types/{id:long}/versions/{number:int}")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<Results<Ok<SchemaVersionDto>, NotFound>> GetVersion(
+        long id, int number, CatalogDbContext db, CancellationToken ct)
+    {
+        var version = await db.SchemaVersions.AsNoTracking().SingleOrDefaultAsync(v => v.AssetTypeId == id && v.Number == number, ct);
+        return version is null ? TypedResults.NotFound() : TypedResults.Ok((await ToDtosAsync([version], db, ct))[0]);
+    }
+
+    // CHR-3: a new draft starts from the latest published version.
+    [WolverinePost("/api/asset-types/{id:long}/draft")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<Created<SchemaVersionDto>> OpenDraft(long id, CatalogDbContext db, CancellationToken ct)
+    {
+        var type = await db.AssetTypes.SingleOrDefaultAsync(t => t.Id == id, ct) ?? throw new NotFoundException($"Вид {id} не найден.");
+        var versions = await db.SchemaVersions.Where(v => v.AssetTypeId == id).ToListAsync(ct);
+        if (versions.Any(v => v.Status == SchemaStatus.Draft))
+        {
+            throw new ConflictException($"У вида «{type.Name}» уже есть черновик схемы.");
+        }
+
+        var latest = versions.MaxBy(v => v.Number)!;
+        var definitions = await LoadDefinitionsAsync(db, latest.Items.Select(i => i.CharacteristicId), ct);
+        var draft = AssetSchemaVersion.Draft(type, latest.Number + 1, latest.Items, definitions);
+        db.SchemaVersions.Add(draft);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Created($"/api/asset-types/{id}/versions/{draft.Number}", (await ToDtosAsync([draft], db, ct))[0]);
+    }
+
+    [WolverinePut("/api/asset-types/{id:long}/draft")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<SchemaVersionDto> SaveDraft(
+        long id, SaveDraftRequest request, CatalogDbContext db, CancellationToken ct)
+    {
+        var draft = await FindDraftAsync(db, id, ct);
+        var definitions = await LoadDefinitionsAsync(db, request.Items.Select(i => i.CharacteristicId), ct);
+        draft.SetItems(request.Items.Select(i => new SchemaItem(i.CharacteristicId, string.Empty, 0, i.Required, i.Group, false, i.VisibleWhen, i.RequiredWhen, i.Formula, i.DependsOn)).ToList(), definitions);
+        await db.SaveChangesAsync(ct);
+        return (await ToDtosAsync([draft], db, ct))[0];
+    }
+
+    [WolverinePost("/api/asset-types/{id:long}/draft/publish")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<SchemaVersionDto> PublishDraft(
+        long id, CatalogDbContext db, TimeProvider clock, ILogger<AssetSchemaVersion> logger, CancellationToken ct)
+    {
+        var type = await db.AssetTypes.SingleOrDefaultAsync(t => t.Id == id, ct) ?? throw new NotFoundException($"Вид {id} не найден.");
+        var draft = await FindDraftAsync(db, id, ct);
+
+        IReadOnlyList<SchemaItem> inherited = [];
+        if (type.ParentId is { } parentId)
+        {
+            var parentVersion = await db.SchemaVersions
+                .Where(v => v.AssetTypeId == parentId && v.Status == SchemaStatus.Published)
+                .OrderByDescending(v => v.Number)
+                .FirstOrDefaultAsync(ct)
+                ?? throw new DomainException("У родительского вида нет опубликованной схемы: сначала опубликуйте его.");
+            inherited = parentVersion.Items;
+        }
+
+        var definitions = await LoadDefinitionsAsync(db, draft.Items.Concat(inherited).Select(i => i.CharacteristicId), ct);
+        draft.Publish(inherited, definitions, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        CatalogLog.SchemaPublished(logger, type.Code, type.Id, draft.Number);
+        return (await ToDtosAsync([draft], db, ct))[0];
+    }
+
+    // Objects keep the schema version id they were filled in by (CHR-3), so the schema is also served by id.
+    [WolverineGet("/api/asset-schemas/{versionId:long}")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<Results<Ok<SchemaVersionDto>, NotFound>> GetSchema(
+        long versionId, CatalogDbContext db, CancellationToken ct)
+    {
+        var version = await db.SchemaVersions.AsNoTracking().SingleOrDefaultAsync(v => v.Id == versionId, ct);
+        return version is null ? TypedResults.NotFound() : TypedResults.Ok((await ToDtosAsync([version], db, ct))[0]);
+    }
+
+    [WolverinePost("/api/asset-schemas/{versionId:long}/validate")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static Task<AssetValuesValidation> ValidateValues(
+        long versionId, ValidateValuesRequest request, AssetValuesValidationService validation, CancellationToken ct) =>
+        validation.ValidateAsync(versionId, request.Date, request.Values ?? [], ct);
+
+    // CHR-6, CHR-8: the form asks which fields to show and require and what the computed ones are.
+    [WolverinePost("/api/asset-schemas/{versionId:long}/resolve")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static Task<ResolvedAssetValues> ResolveValues(
+        long versionId, ValidateValuesRequest request, AssetValuesValidationService validation, CancellationToken ct) =>
+        validation.ResolveAsync(versionId, request.Date, request.Values ?? [], ct);
 
     private static async Task<AssetSchemaVersion> FindDraftAsync(CatalogDbContext db, long typeId, CancellationToken ct) =>
         await db.SchemaVersions.SingleOrDefaultAsync(v => v.AssetTypeId == typeId && v.Status == SchemaStatus.Draft, ct)

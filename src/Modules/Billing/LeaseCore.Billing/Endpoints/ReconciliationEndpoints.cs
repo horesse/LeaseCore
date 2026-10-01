@@ -6,12 +6,13 @@ using LeaseCore.Documents;
 using LeaseCore.Infrastructure.Pdf;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Wolverine.Attributes;
+using Wolverine.Http;
 
 namespace LeaseCore.Billing.Endpoints;
 
@@ -20,47 +21,48 @@ public sealed record ReconciliationView(
     long ContractId, string ContractNumber, string ClientName, string? ClientUnp, string Currency, string LessorName, Reconciliation Act);
 
 /// <summary>PAY-11: the reconciliation act of a contract for a period, on screen and as a printed form (docx).</summary>
-internal static class ReconciliationEndpoints
+[Tags("Billing")]
+[NonTransactional]
+public static class ReconciliationEndpoints
 {
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
-    public static void Map(IEndpointRouteBuilder app)
+    [WolverineGet("/api/billing/contracts/{contractId:long}/reconciliation")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<Results<Ok<ReconciliationView>, NotFound>> Get(
+        long contractId, DateOnly from, DateOnly to, BillingDbContext db, IConfiguration configuration, CancellationToken ct) =>
+        await BuildAsync(db, configuration, contractId, from, to, ct) is { } view ? TypedResults.Ok(view) : TypedResults.NotFound();
+
+    [WolverineGet("/api/billing/contracts/{contractId:long}/reconciliation.docx")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<Results<FileContentHttpResult, NotFound>> Docx(
+        long contractId, DateOnly from, DateOnly to, BillingDbContext db, IConfiguration configuration, CancellationToken ct)
     {
-        var billing = app.MapGroup("/api/billing/contracts/{contractId:long}").WithTags("Billing");
+        if (await BuildAsync(db, configuration, contractId, from, to, ct) is not { } view)
+        {
+            return TypedResults.NotFound();
+        }
 
-        billing.MapGet("/reconciliation", async Task<Results<Ok<ReconciliationView>, NotFound>> (
-                long contractId, DateOnly from, DateOnly to, BillingDbContext db, IConfiguration configuration, CancellationToken ct) =>
-                await BuildAsync(db, configuration, contractId, from, to, ct) is { } view ? TypedResults.Ok(view) : TypedResults.NotFound())
-            .RequireAuthorization(Policies.Staff);
+        return TypedResults.File(
+            DocxReport.Render(Report(view)),
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            FileName(view));
+    }
 
-        billing.MapGet("/reconciliation.docx", async Task<Results<FileContentHttpResult, NotFound>> (
-                long contractId, DateOnly from, DateOnly to, BillingDbContext db, IConfiguration configuration, CancellationToken ct) =>
-            {
-                if (await BuildAsync(db, configuration, contractId, from, to, ct) is not { } view)
-                {
-                    return TypedResults.NotFound();
-                }
+    // DOC-4: the act as PDF.
+    [WolverineGet("/api/billing/contracts/{contractId:long}/reconciliation.pdf")]
+    [Authorize(Policy = Policies.Staff)]
+    public static async Task<Results<FileContentHttpResult, NotFound>> Pdf(
+        long contractId, DateOnly from, DateOnly to, BillingDbContext db, IConfiguration configuration, IPdfConverter pdf,
+        CancellationToken ct)
+    {
+        if (await BuildAsync(db, configuration, contractId, from, to, ct) is not { } view)
+        {
+            return TypedResults.NotFound();
+        }
 
-                return TypedResults.File(
-                    DocxReport.Render(Report(view)),
-                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    FileName(view));
-            })
-            .RequireAuthorization(Policies.Staff);
-
-        // DOC-4: the act as PDF.
-        billing.MapGet("/reconciliation.pdf", async Task<Results<FileContentHttpResult, NotFound>> (
-                long contractId, DateOnly from, DateOnly to, BillingDbContext db, IConfiguration configuration, IPdfConverter pdf, CancellationToken ct) =>
-            {
-                if (await BuildAsync(db, configuration, contractId, from, to, ct) is not { } view)
-                {
-                    return TypedResults.NotFound();
-                }
-
-                var bytes = await pdf.ConvertDocxAsync(DocxReport.Render(Report(view)), FileName(view), ct);
-                return TypedResults.File(bytes, "application/pdf", FileName(view, "pdf"));
-            })
-            .RequireAuthorization(Policies.Staff);
+        var bytes = await pdf.ConvertDocxAsync(DocxReport.Render(Report(view)), FileName(view), ct);
+        return TypedResults.File(bytes, "application/pdf", FileName(view, "pdf"));
     }
 
     /// <summary>«Акт сверки AGRO-2026-000001 01.01.2026–30.06.2026.docx».</summary>

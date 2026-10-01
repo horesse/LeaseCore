@@ -8,7 +8,6 @@ using LeaseCore.Infrastructure.Jobs;
 using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Pdf;
 using LeaseCore.Infrastructure.Persistence;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -40,12 +39,5 @@ public static class BillingModule
 
         builder.Services.AddValidatorsFromAssemblyContaining<ManualPaymentValidator>(includeInternalTypes: true);
         return builder;
-    }
-
-    public static IEndpointRouteBuilder MapBillingEndpoints(this IEndpointRouteBuilder app)
-    {
-        BillingEndpoints.Map(app);
-        ReconciliationEndpoints.Map(app);
-        return app;
     }
 }

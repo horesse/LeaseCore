@@ -5,7 +5,6 @@ using LeaseCore.Origination.Checking;
 using LeaseCore.Origination.Contracts;
 using LeaseCore.Origination.Endpoints;
 using LeaseCore.Origination.Persistence;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -25,11 +24,5 @@ public static class OriginationModule
         builder.AddFileStorage();
         builder.Services.AddScoped<ApplicationReview>();
         return builder;
-    }
-
-    public static IEndpointRouteBuilder MapOriginationEndpoints(this IEndpointRouteBuilder app)
-    {
-        ApplicationEndpoints.Map(app);
-        return app;
     }
 }
