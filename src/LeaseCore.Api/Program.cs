@@ -1,9 +1,11 @@
 using JasperFx;
+using JasperFx.Resources;
 using LeaseCore.Api;
 using LeaseCore.Billing;
 using LeaseCore.Catalog;
 using LeaseCore.Contracts;
 using LeaseCore.Infrastructure.Auditing;
+using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Notifications;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
@@ -40,17 +42,26 @@ foreach (var messages in Modules.Assemblies.Select(a => $"{a.GetName().Name}.Con
     builder.Logging.AddFilter(messages, LogLevel.None);
 }
 
+// Integration events go through Kafka (docs/kafka.md); every module declared its topics in AddXModule.
+var kafka = KafkaSettings.From(builder.Configuration);
+var topics = builder.IntegrationTopics();
+
 builder.UseWolverine(opts =>
 {
     var connectionString = builder.Configuration.GetConnectionString(ModuleDbContextRegistration.ConnectionName)
         ?? throw new InvalidOperationException($"Connection string '{ModuleDbContextRegistration.ConnectionName}' is not configured.");
 
-    // Durable inbox/outbox for integration events between modules.
+    // Durable inbox/outbox: an event leaves with the module's transaction and is saved on arrival before Kafka's offset moves on.
     opts.PersistMessagesWithPostgresql(connectionString, "wolverine");
     opts.UseEntityFrameworkCoreTransactions();
     opts.Policies.AutoApplyTransactions();
     opts.Policies.UseDurableLocalQueues();
     opts.AutoBuildMessageStorageOnStartup = AutoCreate.CreateOrUpdate;
+    opts.UseLeaseCoreKafka(kafka, topics);
+
+    // Creates what Wolverine's resources need before the listeners start: the declared Kafka topics with their
+    // specification (no AutoProvision on the transport; a topic that exists is left as it is) and the message store.
+    opts.Services.AddResourceSetupOnStartup();
 
     foreach (var assembly in Modules.Assemblies)
     {

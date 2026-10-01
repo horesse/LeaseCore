@@ -116,7 +116,10 @@ public sealed class PartyRegisterOverdueTests(ApiFixture api)
         using var partner = await api.CreateClientAsync("agent.partner");
         var unp = setup.Client.Unp!;
 
-        var before = Assert.Single((await manager.GetJson<PartyPage>($"/api/parties?search={unp}")).Items);
+        // The contract count follows the contract's events, which arrive through Kafka after the request returns.
+        var before = Assert.Single((await Eventually.Async(
+            () => manager.GetJson<PartyPage>($"/api/parties?search={unp}"),
+            page => page.Items.Count == 1 && page.Items[0].Contracts == 1)).Items);
         Assert.Equal((1, 0), (before.Contracts, before.OverdueContracts));
         Assert.Empty((await manager.GetJson<PartyPage>($"/api/parties?search={unp}&overdue=true")).Items);
 

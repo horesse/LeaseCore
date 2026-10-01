@@ -25,7 +25,7 @@ Roadmap пройден, гейт 3 зелёный: все приёмочные �
 dotnet run --project src/LeaseCore.AppHost
 ```
 
-Aspire поднимает PostgreSQL 17, Redis, Elasticsearch 8, RustFS, Keycloak, Gotenberg (docx в PDF), API и веб-приложение, а затем открывает дашборд со ссылками на все ресурсы.
+Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трёх брокеров (интеграционные события, [docs/kafka.md](docs/kafka.md)), Elasticsearch 8, RustFS, Keycloak, Gotenberg (docx в PDF), API и веб-приложение, а затем открывает дашборд со ссылками на все ресурсы.
 
 Пустой стенд заполняет ресурс `demo-seed`: запустите его кнопкой ▶ в дашборде. Он через API, от имени пользователей сценариев, создаёт вид «Спецтехника», продукт «Спецтехника для агро» с шаблоном договора, клиентов, заявления и договоры в «Минск-1» и «Гомель-1» и платежи, а также (вне ТЗ) витрину формул: продукты «Автолизинг», «Грузовой транспорт» и «Оборудование для бизнеса» с формулами, таблицами коэффициентов, условными характеристиками и своими договорами (`docs/demo-script.md`). Повторный запуск добавляет только недостающие продукты. Без Aspire: `dotnet run --project src/LeaseCore.DemoSeed -- http://localhost:5080 http://localhost:8080/realms/leasecore`.
 
@@ -35,6 +35,7 @@ Aspire поднимает PostgreSQL 17, Redis, Elasticsearch 8, RustFS, Keycloa
 | Дашборд Aspire | http://localhost:15080 |
 | API | http://localhost:5080 (`/health`, `/api/me`) |
 | Keycloak | http://localhost:8080, realm `leasecore` |
+| Kafka UI | ресурс `kafka-ui` в дашборде; брокеры на `localhost:29092`, `29093`, `29094` |
 
 ### Веб-приложение
 
@@ -111,7 +112,7 @@ dotnet test LeaseCore.slnx
 
 - `tests/LeaseCore.UnitTests`: доменные правила и расчёты.
 - `tests/LeaseCore.ArchitectureTests`: границы модулей, схемы БД, `IgnoreQueryFilters` только в `[SystemHandler]`.
-- `tests/LeaseCore.Api.IntegrationTests`: API на настоящих PostgreSQL, Keycloak, RustFS и Elasticsearch (Testcontainers). Здесь же проверки, что каждый эндпоинт требует политику и что токен из Keycloak принимается.
+- `tests/LeaseCore.Api.IntegrationTests`: API на настоящих PostgreSQL, Kafka, Keycloak, RustFS и Elasticsearch (Testcontainers). Здесь же проверки, что каждый эндпоинт требует политику и что токен из Keycloak принимается.
 - `tests/LeaseCore.Api.IntegrationTests/E2E`: приёмочные сценарии E1–E7 на Playwright. API слушает настоящий порт и отдаёт собранное приложение, браузер входит через форму Keycloak. Chromium ставится один раз: `pwsh tests/LeaseCore.Api.IntegrationTests/bin/Debug/net10.0/playwright.ps1 install chromium`, или укажите готовый в `LEASECORE_E2E_CHROMIUM`.
 
 Один класс тестов удобно запускать собранным исполняемым файлом тестового проекта (xunit.v3):

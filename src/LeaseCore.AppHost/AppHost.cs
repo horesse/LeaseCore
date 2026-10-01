@@ -8,6 +8,10 @@ var database = postgres.AddDatabase("leasecore");
 
 var redis = builder.AddRedis("redis");
 
+// Kafka carries the integration events between modules: a 3-broker cluster; the API creates the topics the modules declare
+// at start, so it waits until all three brokers are in the cluster (see KafkaCluster.cs and docs/kafka.md).
+var kafkaBrokers = builder.AddKafkaCluster();
+
 // Search projections are rebuildable from PostgreSQL. Absolute disk watermarks keep a
 // single-node dev cluster writable on nearly full developer disks.
 var elasticsearch = builder.AddElasticsearch("elasticsearch")
@@ -57,6 +61,8 @@ var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WithReference(redis)
     .WithReference(elasticsearch)
     .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
+    .WithEnvironment("ConnectionStrings__kafka", KafkaCluster.HostBootstrapServers)
+    .WithEnvironment("Kafka__ReplicationFactor", KafkaCluster.ReplicationFactor.ToString(System.Globalization.CultureInfo.InvariantCulture))
     // Employee accounts (вне ТЗ): the confidential client of the realm that checks and creates Keycloak users. The secret
     // is the development one from deploy/keycloak; a real realm gets its own through configuration.
     .WithEnvironment("Auth__Admin__ClientSecret", "leasecore-api-admin-dev-secret")
@@ -72,6 +78,10 @@ var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WaitFor(keycloak)
     .WaitFor(rustfs)
     .WaitFor(gotenberg);
+foreach (var broker in kafkaBrokers)
+{
+    api.WaitFor(broker);
+}
 
 // Day 13 demo data: started by hand with the ▶ button in the dashboard, fills an empty stand through the API as the
 // scenario users would. A stand that already has the demo product is left as it is.

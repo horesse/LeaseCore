@@ -1,4 +1,5 @@
 using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.SharedKernel.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.Logging;
@@ -10,10 +11,10 @@ namespace LeaseCore.Infrastructure.Scoping;
 /// the time this is sent; the records of every module follow in the background (<see cref="UnitMovedHandler"/>), and
 /// until they have, the users of the unit keep the old path, so they see what they saw before. One move runs at a time.
 /// </summary>
-public sealed record UnitMoved(string From, string To);
+public sealed record UnitMoved(string From, string To) : IIntegrationEvent;
 
 /// <summary>ORG-11: every module database has followed a <see cref="UnitMoved"/>.</summary>
-public sealed record UnitMoveCompleted(string From, string To, int Records);
+public sealed record UnitMoveCompleted(string From, string To, int Records) : IIntegrationEvent;
 
 public static class UnitPaths
 {
