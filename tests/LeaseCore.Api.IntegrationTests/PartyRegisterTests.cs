@@ -15,6 +15,19 @@ namespace LeaseCore.Api.IntegrationTests;
 public sealed class PartyRegisterTests(ApiFixture api)
 {
     [Fact]
+    public async Task Register_answers_400_to_a_query_value_it_cannot_parse()
+    {
+        using var hq = await api.CreateClientAsync("hq.admin");
+
+        var page = await hq.GetAsync(new Uri("/api/parties?page=abc", UriKind.Relative), TestContext.Current.CancellationToken);
+        var unit = await hq.GetAsync(new Uri("/api/parties?unitId=minsk", UriKind.Relative), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, page.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, unit.StatusCode);
+        Assert.Equal("application/problem+json", page.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
     public async Task Register_counts_roles_and_filters_by_kind_compliance_and_unit_with_subunits()
     {
         using var minsk1 = await api.CreateClientAsync("minsk1.manager");

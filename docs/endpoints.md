@@ -35,6 +35,7 @@ public static class RateIndexEndpoints
 | Необязательное тело | Wolverine не связывает `T? request` как необязательное тело: пустой запрос получил бы 415. Такой эндпоинт берёт `HttpRequest` и читает тело через `OptionalBody.ReadAsync<T>`, пустое тело даёт `null` |
 | `[AsParameters]` | Каждому члену нужен явный источник, например `[FromQuery]` (см. `PartyFilter`). Без атрибута Wolverine молча его пропускает |
 | Сервисы | Берутся из scope запроса (`ServiceProviderSource.FromHttpContextRequestServices`), где уже отработали аутентификация и `UseUnitScope`. `UnitScope`, DbContext, сервисы из фабрик (типизированные `HttpClient`, клиенты Aspire) и внутренние реализации публичных интерфейсов генерированный код берёт из контейнера, остальное создаёт сам |
+| Неразбираемый query | `?page=abc` для числового параметра даёт 400 с ProblemDetails, как в Minimal API (`RejectUnparseableQueryValues`), а не запрос с `page = 0` |
 | Компиляция | Код всех эндпоинтов генерируется и компилируется при старте (`RouteWarmup.Eager`). Ошибка генерации роняет старт, а не первый запрос |
 | Транзакции | Эндпоинты помечены `[NonTransactional]`. Они сохраняют через DbContext или сервис, который сам открывает транзакцию (outbox, блокировки), как раньше. `AutoApplyTransactions` остаётся для обработчиков сообщений |
 
