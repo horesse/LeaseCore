@@ -35,7 +35,7 @@ Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трё
 | Дашборд Aspire | http://localhost:15080 |
 | API | http://localhost:5080 (`/health`, `/api/me`) |
 | Keycloak | http://localhost:8080, realm `leasecore` |
-| Kafka UI | ресурс `kafka-ui` в дашборде; брокеры на `localhost:29092`, `29093`, `29094` |
+| Kafka UI | ресурс `kafka-ui` в дашборде; брокеры на `127.0.0.1:29092`, `29093`, `29094` |
 
 ### Веб-приложение
 

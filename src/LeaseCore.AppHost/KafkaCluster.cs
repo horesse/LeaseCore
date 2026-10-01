@@ -26,8 +26,14 @@ internal static class KafkaCluster
     private const int ControllerPort = 9093;
     private const int FirstHostPort = 29092;
 
+    // Aspire publishes a container port on IPv4 loopback only (127.0.0.1:29092->29092). "localhost" resolves to ::1 first on
+    // Windows, so a client given "localhost" dials a closed IPv6 port and waits about two seconds on every connection before
+    // it falls back; the health check below then times out and the API never starts. Brokers advertise, and clients dial, the
+    // IPv4 address itself.
+    private const string HostAddress = "127.0.0.1";
+
     /// <summary>Brokers as the application on the host sees them (listener <c>EXTERNAL</c>): fixed ports, because the address a broker advertises must be the one the client dials.</summary>
-    public static string HostBootstrapServers { get; } = string.Join(',', Enumerable.Range(0, Brokers).Select(i => $"localhost:{FirstHostPort + i}"));
+    public static string HostBootstrapServers { get; } = string.Join(',', Enumerable.Range(0, Brokers).Select(i => $"{HostAddress}:{FirstHostPort + i}"));
 
     /// <summary>Brokers as the containers of the network see them (listener <c>INTERNAL</c>).</summary>
     private static string NetworkBootstrapServers { get; } = string.Join(',', Enumerable.Range(1, Brokers).Select(i => $"kafka-{i}:{InternalPort}"));
@@ -40,9 +46,9 @@ internal static class KafkaCluster
         {
             var hostPort = FirstHostPort + id - 1;
             var listeners = string.Create(CultureInfo.InvariantCulture, $"INTERNAL://:{InternalPort},CONTROLLER://:{ControllerPort},EXTERNAL://:{hostPort}");
-            var advertised = string.Create(CultureInfo.InvariantCulture, $"INTERNAL://kafka-{id}:{InternalPort},EXTERNAL://localhost:{hostPort}");
+            var advertised = string.Create(CultureInfo.InvariantCulture, $"INTERNAL://kafka-{id}:{InternalPort},EXTERNAL://{HostAddress}:{hostPort}");
             var healthCheck = $"kafka-{id}-in-cluster";
-            builder.Services.AddHealthChecks().AddCheck(healthCheck, new BrokerInClusterCheck($"localhost:{hostPort}"));
+            builder.Services.AddHealthChecks().AddCheck(healthCheck, new BrokerInClusterCheck($"{HostAddress}:{hostPort}"));
             brokers.Add(builder.AddContainer($"kafka-{id}", Image, Tag)
                 .WithHealthCheck(healthCheck)
                 .WithVolume($"leasecore-kafka-{id}", "/var/lib/kafka/data")
@@ -91,7 +97,12 @@ internal static class KafkaCluster
         {
             try
             {
-                using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = bootstrapServers, SocketTimeoutMs = 5_000 }).Build();
+                // While the brokers start every check fails; the reason goes into the result shown in the dashboard, not as
+                // librdkafka lines on the AppHost console.
+                using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = bootstrapServers, SocketTimeoutMs = 5_000 })
+                    .SetLogHandler((_, _) => { })
+                    .SetErrorHandler((_, _) => { })
+                    .Build();
                 var joined = admin.GetMetadata(TimeSpan.FromSeconds(5)).Brokers.Count;
                 return joined >= Brokers
                     ? HealthCheckResult.Healthy()
