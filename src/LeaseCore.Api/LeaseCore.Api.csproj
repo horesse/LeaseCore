@@ -17,6 +17,7 @@
     <ProjectReference Include="..\Modules\Catalog\LeaseCore.Catalog\LeaseCore.Catalog.csproj" />
     <ProjectReference Include="..\Modules\Contracts\LeaseCore.Contracts\LeaseCore.Contracts.csproj" />
     <ProjectReference Include="..\Modules\Origination\LeaseCore.Origination\LeaseCore.Origination.csproj" />
+    <ProjectReference Include="..\Modules\Deals\LeaseCore.Deals\LeaseCore.Deals.csproj" />
     <ProjectReference Include="..\Modules\Parties\LeaseCore.Parties\LeaseCore.Parties.csproj" />
     <ProjectReference Include="..\Modules\Products\LeaseCore.Products\LeaseCore.Products.csproj" />
     <ProjectReference Include="..\Modules\Reference\LeaseCore.Reference\LeaseCore.Reference.csproj" />

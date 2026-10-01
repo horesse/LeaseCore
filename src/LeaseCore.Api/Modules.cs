@@ -1,10 +1,11 @@
 using System.Reflection;
-using LeaseCore.Infrastructure.Jobs;
-using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Billing;
 using LeaseCore.Catalog;
 using LeaseCore.Contracts;
+using LeaseCore.Deals;
 using LeaseCore.Informing;
+using LeaseCore.Infrastructure.Jobs;
+using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Origination;
 using LeaseCore.Parties;
 using LeaseCore.Products;
@@ -24,6 +25,7 @@ public static class Modules
         typeof(ProductsModule).Assembly,
         typeof(OriginationModule).Assembly,
         typeof(ContractsModule).Assembly,
+        typeof(DealsModule).Assembly,
         typeof(BillingModule).Assembly,
         typeof(SearchModule).Assembly,
         typeof(InformingModule).Assembly,
@@ -52,6 +54,7 @@ public static class Modules
         .AddProductsModule()
         .AddOriginationModule()
         .AddContractsModule()
+        .AddDealsModule()
         .AddBillingModule()
         .AddSearchModule()
         .AddInformingModule();
