@@ -16,7 +16,7 @@
 - Доставка at-least-once, обработчики это учитывают (`RevisionSignedHandler` пропускает уже применённую редакцию, `NotifyHandler` пишет по уникальному ключу).
 - События одного ключа обрабатываются по очереди и в порядке записи, события разных ключей параллельно (`ProcessConcurrentlyByKey`).
 - Локальной доставки в тот же процесс нет (`DisableConventionalLocalRouting`): обработчик внутри монолита такой же потребитель, как любой внешний.
-- Не событие и поэтому не в Kafka: `Notify` (CMN-4, запись уведомления в БД) идёт через локальную очередь `notifications` с durable inbox в PostgreSQL.
+- Не событие и поэтому не в Kafka: `Notify` (CMN-4, запись уведомления в БД) идёт через локальную очередь `notifications` с durable inbox в PostgreSQL. Так же устроена очередь `informing` (INF-1): `LetterOccurrence` (событие договора, по которому нужно письмо) и `SendDueLetters` (отправить срочные письма).
 
 ## Топики
 
@@ -27,10 +27,13 @@
 | `leasecore.parties.events` | 6 | `PartyChanged` | `PartyId` | объявлено, пока не публикуется |
 | | | `ClientComplianceChanged` | `PartyId` | решение комплаенса по клиенту (PER-6) |
 | `leasecore.origination.events` | 3 | `ApplicationApproved` | `ApplicationId` | заявление одобрено (APP-5) |
-| `leasecore.contracts.events` | 6 | `ContractConcluded` | `ContractId` | договор заключён (CTR-1) |
+| `leasecore.contracts.events` | 6 | `ContractConcluded` | `ContractId` | договор заключён (CTR-1, INF-1) |
 | | | `ContractChanged` | `ContractId` | изменилось то, что показывает реестр: статус, комплаенс (SRC-1) |
-| | | `RevisionSigned` | `ContractId` | подписана редакция (PAY-1, PAY-6) |
+| | | `RevisionSigned` | `ContractId` | подписана редакция (PAY-1, PAY-6, INF-1) |
+| | | `ContractStatusChanged` | `ContractId` | договор сменил статус: действует, завершён, выкуплен, расторгнут (INF-1) |
 | `leasecore.billing.events` | 6 | `AccountChanged` | `ContractId` | изменился лицевой счёт: просрочка, аванс (SRC-1) |
+| | | `PaymentReceived` | `ContractId` | платёж клиента привязан к договору (INF-1) |
+| | | `AccountWentOverdue` | `ContractId` | счёт перешёл из «без долга» в просрочку (INF-1) |
 | `leasecore.catalog.events` | 1 | `AssetSchemaPublished` | `AssetTypeId` | объявлено, пока не публикуется |
 | `leasecore.products.events` | 1 | `ProductVersionPublished` | `ProductId` | объявлено, пока не публикуется |
 | `leasecore.reference.events` | 3 | `RateImported` | `CurrencyCode` | объявлено, пока не публикуется |
