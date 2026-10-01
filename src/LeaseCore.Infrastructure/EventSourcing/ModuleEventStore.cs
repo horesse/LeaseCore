@@ -63,6 +63,9 @@ public static class ModuleEventStore
                 options.DisableNpgsqlLogging = true;
                 options.OpenTelemetry.TrackConnections = TrackLevel.Normal;
 
+                // Events appended per type: the "Marten" meter, next to Wolverine's in the dashboard.
+                options.OpenTelemetry.TrackEventCounters();
+
                 // CMN-3: every event is an entry of the audit journal, in its transaction.
                 options.Listeners.Add(new EventStoreAudit(
                     services.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>(), services.GetService<TimeProvider>() ?? TimeProvider.System));
