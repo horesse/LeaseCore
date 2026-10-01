@@ -149,6 +149,22 @@ public sealed class InformingTests(ApiFixture api)
         (await admin.DeleteAsync($"/api/informing/subscriptions/{all.Id}", TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
     }
 
+    [Fact]
+    public async Task A_new_stand_has_the_base_letters_switched_off_until_an_administrator_turns_them_on()
+    {
+        using var admin = await api.CreateClientAsync("hq.admin");
+        var subscriptions = await admin.GetJson<List<SubscriptionRow>>("/api/informing/subscriptions");
+        var templates = await admin.GetJson<List<TemplateRow>>("/api/informing/templates");
+
+        foreach (var letter in LeaseCore.Informing.Seeding.BaseLetters.All)
+        {
+            var subscription = Assert.Single(subscriptions, s => s.Name == letter.Name);
+            Assert.False(subscription.Enabled);
+            Assert.Equal(letter.Event, subscription.Event);
+            Assert.Equal(letter.Name, templates.Single(t => t.Id == subscription.TemplateId).Name);
+        }
+    }
+
     private static SubscriptionRequest Subscription(
         string name, InformingEvent @event, long templateId, long? productId, int offsetDays = 0, DeliveryMode mode = DeliveryMode.Urgent,
         IReadOnlyList<ConditionRow>? conditions = null, IReadOnlyList<AttachmentSpec>? attachments = null, bool enabled = true) =>
