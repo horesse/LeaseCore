@@ -50,7 +50,7 @@ internal static class KafkaCluster
                 .WithEnvironment("KAFKA_LISTENER_SECURITY_PROTOCOL_MAP", "INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT")
                 .WithEnvironment("KAFKA_INTER_BROKER_LISTENER_NAME", "INTERNAL")
 
-                // Nothing appears by itself: a topic that is not in the catalog does not exist.
+                // Nothing appears by itself: a topic no module declared does not exist.
                 .WithEnvironment("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false")
                 .WithEnvironment("KAFKA_DELETE_TOPIC_ENABLE", "true")
                 .WithEnvironment("KAFKA_UNCLEAN_LEADER_ELECTION_ENABLE", "false")

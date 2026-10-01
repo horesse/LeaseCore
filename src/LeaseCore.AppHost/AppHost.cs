@@ -57,8 +57,9 @@ var gotenberg = builder.AddContainer("gotenberg", "gotenberg/gotenberg", "8")
     .WithHttpHealthCheck("/health", endpointName: "http");
 
 // The API in its `kafka-topics` mode: creates the topics the modules declared (partitions, replication, retention) and exits.
-// The web host is not started, so it needs nothing but the brokers.
-var kafkaTopics = builder.AddProject<Projects.LeaseCore_Api>("kafka-topics")
+// The web host is not started, so it needs nothing but the brokers. No launch profile: the profile's fixed port 5080 belongs
+// to the api resource, a second resource on it would clash.
+var kafkaTopics = builder.AddProject<Projects.LeaseCore_Api>("kafka-topics", launchProfileName: null)
     .WithArgs("kafka-topics")
     .WithEnvironment("ConnectionStrings__kafka", KafkaCluster.HostBootstrapServers)
     .WithEnvironment("Kafka__ReplicationFactor", KafkaCluster.ReplicationFactor.ToString(System.Globalization.CultureInfo.InvariantCulture));

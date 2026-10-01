@@ -38,7 +38,7 @@ dotnet test LeaseCore.slnx                                 # юнит, архт�
 dotnet run --project src/LeaseCore.AppHost                 # всё окружение + дашборд Aspire
 ```
 
-Интеграционные тесты поднимают PostgreSQL 17 и Keycloak с realm из `deploy/keycloak` через Testcontainers.
+Интеграционные тесты поднимают PostgreSQL 17, Kafka и Keycloak с realm из `deploy/keycloak` через Testcontainers.
 
 ## Стек
 

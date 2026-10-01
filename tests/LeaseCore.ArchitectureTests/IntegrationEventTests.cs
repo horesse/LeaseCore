@@ -32,9 +32,10 @@ public sealed class IntegrationEventTests
     }
 
     [Fact]
-    public void A_module_declares_only_events_it_owns()
+    public void A_topic_carries_the_events_of_one_module()
     {
-        // The registry refuses an event on two topics; here each topic's events must come from one module's contracts (or Infrastructure's unit moves, declared by Parties).
+        // The registry refuses an event on two topics. Here a topic must not mix the contracts of two modules; the unit moves
+        // of Infrastructure have a topic of their own, declared by Parties.
         var foreign = Declared
             .SelectMany(t => t.Events.Select(e => (t.Name, e.Type)))
             .Where(x => x.Type.Assembly != Solution.Infrastructure)

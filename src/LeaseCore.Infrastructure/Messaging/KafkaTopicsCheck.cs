@@ -55,6 +55,6 @@ public sealed partial class KafkaTopicsCheck(KafkaSettings settings, Integration
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Kafka topic {Topic} has {Actual} partitions, the catalog says {Expected}")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Kafka topic {Topic} has {Actual} partitions, the module declares {Expected}; raise them by hand")]
     private static partial void LogFewerPartitions(ILogger logger, string topic, int actual, int expected);
 }
