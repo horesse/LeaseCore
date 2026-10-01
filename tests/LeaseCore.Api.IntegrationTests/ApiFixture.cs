@@ -64,8 +64,10 @@ public sealed class ApiFixture : IAsyncLifetime
 
     private readonly IContainer _kafka;
 
-    // DOC-4: the PDF converter.
+    // DOC-4: the PDF converter. LibreOffice starts with the container and is never restarted: a cold start inside a request
+    // under the load of the parallel tests outlasts the API's 10 s attempt timeout.
     private readonly IContainer _gotenberg = new ContainerBuilder("gotenberg/gotenberg:8")
+        .WithCommand("gotenberg", "--libreoffice-auto-start=true", "--libreoffice-restart-after=0")
         .WithPortBinding(3000, true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(3000).ForPath("/health")))
         .Build();
