@@ -3,6 +3,7 @@ using System.Security.Claims;
 using LeaseCore.Contracts.Conclusion;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
+using LeaseCore.Contracts.Payments;
 using LeaseCore.Contracts.Persistence;
 using LeaseCore.Contracts.Revisions;
 using LeaseCore.Infrastructure.Auditing;
@@ -89,6 +90,15 @@ internal static class ContractEndpoints
             {
                 var contract = await db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
                 return contract is null ? TypedResults.NotFound() : TypedResults.Ok(await ToDtoAsync(db, contract, response, ct));
+            })
+            .RequireAuthorization(Policies.Workspace);
+
+        // PRD-8: «Как оплатить»: the methods of the contract's unit (ORG-16) with what its product changes.
+        group.MapGet("/{id:long}/payment-methods", async Task<Results<Ok<ContractPaymentMethods>, NotFound>> (
+                long id, ContractsDbContext db, ContractPaymentResolver resolver, CancellationToken ct) =>
+            {
+                var contract = await db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
+                return contract is null ? TypedResults.NotFound() : TypedResults.Ok(await resolver.ResolveAsync(contract, ct));
             })
             .RequireAuthorization(Policies.Workspace);
 

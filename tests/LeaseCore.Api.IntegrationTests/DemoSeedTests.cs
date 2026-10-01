@@ -1,4 +1,5 @@
 using System.Net;
+using LeaseCore.Contracts.Payments;
 using LeaseCore.DemoSeed;
 using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Products.Endpoints;
@@ -24,6 +25,7 @@ public sealed class DemoSeedTests(ApiFixture api)
         var theirs = await gomel.GetJson<ContractPage>("/api/contracts?number=AGRO-");
         var alfa = Assert.Single(mine.Items);
         var history = await minsk.GetJson<List<AuditEntryDto>>($"/api/contracts/{alfa.Id}/audit");
+        var gomelPayment = await gomel.GetJson<ContractPaymentMethods>($"/api/contracts/{theirs.Items[0].Id}/payment-methods");
 
         Assert.True(first);
         Assert.False(second);
@@ -31,6 +33,8 @@ public sealed class DemoSeedTests(ApiFixture api)
         Assert.Contains("Гомельагро", Assert.Single(theirs.Items).ClientName, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await partner.GetAsync($"/api/contracts/{alfa.Id}", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Contains(history, e => e.Entity == "contracts.Contract" && e.UserName == "Менеджер Минск-1");
+        // ORG-16: Гомель-1 has no settings of its own and takes the region's.
+        Assert.Equal(("Гомельский регион", 3), (gomelPayment.SourceUnitName, gomelPayment.Methods.Count(m => m.Excluded is null)));
     }
 
     [Fact]

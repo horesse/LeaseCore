@@ -20,6 +20,7 @@ import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { useProductMutations, useProductVersion, useProductVersions, useProducts, useVersionDiff, type SaveDraft } from "./api";
 import { ProductInformingTab } from "@/features/informing/product-informing-tab";
+import { ProductPaymentTab } from "@/features/payments/product-payment-tab";
 import { AssetsTab } from "./assets-tab";
 import { FormTab } from "./form-tab";
 import { PassportTab } from "./passport-tab";
@@ -27,7 +28,7 @@ import { PricingTab } from "./pricing-tab";
 import { RulesTab } from "./rules-tab";
 import { pathLabel, VersionsTab } from "./versions-tab";
 
-export type ProductTab = "passport" | "assets" | "pricing" | "rules" | "form" | "versions" | "informing";
+export type ProductTab = "passport" | "assets" | "pricing" | "rules" | "form" | "versions" | "informing" | "payment";
 
 interface ProductSearch {
     tab?: ProductTab;
@@ -124,6 +125,7 @@ export function ProductPage({ productId }: { productId: number }) {
         { id: "form", label: "Форма заявления" },
         { id: "versions", label: "Версии", count: list.length },
         { id: "informing", label: "Информирование" },
+        { id: "payment", label: "Оплата" },
     ];
 
     return (
@@ -220,6 +222,8 @@ export function ProductPage({ productId }: { productId: number }) {
                 <ErrorBanner error={newDraft.error ?? save.error} />
                 {tab === "informing" ? (
                     <ProductInformingTab productId={productId} />
+                ) : tab === "payment" ? (
+                    <ProductPaymentTab productId={productId} canEdit={canEdit} />
                 ) : list.length === 0 ? (
                     <EmptyState title="У продукта нет версий">{canEdit && <span>Создайте новую версию: она откроется черновиком.</span>}</EmptyState>
                 ) : version.isLoading || !value || !version.data ? (

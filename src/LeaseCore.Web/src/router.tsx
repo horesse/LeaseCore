@@ -137,7 +137,7 @@ const productsRoute = createRoute({
     component: ProductsPage,
 });
 
-const productTabs: ProductTab[] = ["passport", "assets", "pricing", "rules", "form", "versions", "informing"];
+const productTabs: ProductTab[] = ["passport", "assets", "pricing", "rules", "form", "versions", "informing", "payment"];
 
 const productRoute = createRoute({
     getParentRoute: () => rootRoute,

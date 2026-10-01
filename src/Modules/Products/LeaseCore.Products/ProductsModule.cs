@@ -30,6 +30,7 @@ public static class ProductsModule
     {
         ProductEndpoints.Map(app);
         ProductVersionEndpoints.Map(app);
+        ProductPaymentEndpoints.Map(app);
         DocumentTemplateEndpoints.Map(app);
         return app;
     }
