@@ -3,6 +3,7 @@ using System.Security.Claims;
 using LeaseCore.Contracts.Conclusion;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
+using LeaseCore.Contracts.Payments;
 using LeaseCore.Contracts.Persistence;
 using LeaseCore.Contracts.Revisions;
 using LeaseCore.Infrastructure.Auditing;
@@ -93,6 +94,16 @@ public static class ContractEndpoints
     {
         var contract = await db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
         return contract is null ? TypedResults.NotFound() : TypedResults.Ok(await ToDtoAsync(db, contract, response, ct));
+    }
+
+    // PRD-8: «Как оплатить»: the methods of the contract's unit (ORG-16) with what its product changes.
+    [WolverineGet("/api/contracts/{id:long}/payment-methods")]
+    [Authorize(Policy = Policies.Workspace)]
+    public static async Task<Results<Ok<ContractPaymentMethods>, NotFound>> GetPaymentMethods(
+        long id, ContractsDbContext db, ContractPaymentResolver resolver, CancellationToken ct)
+    {
+        var contract = await db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
+        return contract is null ? TypedResults.NotFound() : TypedResults.Ok(await resolver.ResolveAsync(contract, ct));
     }
 
     // CMN-3: the «История» tab: every audited change of the contract, its revisions, drafts and printed documents.

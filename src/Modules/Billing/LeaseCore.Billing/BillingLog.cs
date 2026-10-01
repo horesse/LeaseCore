@@ -22,4 +22,7 @@ internal static partial class BillingLog
 
     [LoggerMessage(EventId = 5006, Level = LogLevel.Information, Message = "Refund of {Amount} {Currency} on contract {Contract}")]
     public static partial void Refunded(ILogger logger, decimal amount, string currency, string contract);
+
+    [LoggerMessage(EventId = 5007, Level = LogLevel.Information, Message = "Payment {PaymentId} in {Currency} left unidentified: contract {Contract} accepts its own currency only")]
+    public static partial void ForeignCurrencyNotAccepted(ILogger logger, long paymentId, string currency, string contract);
 }

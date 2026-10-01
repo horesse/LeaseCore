@@ -17,9 +17,10 @@ using Wolverine.Http;
 
 namespace LeaseCore.Parties.Endpoints;
 
-public sealed record OrgUnitDto(long Id, long? ParentId, string Code, string Name, string Path, DateOnly ValidFrom, DateOnly? ValidTo)
+/// <param name="OwnPayment">ORG-16: the unit has payment methods of its own; otherwise it inherits them.</param>
+public sealed record OrgUnitDto(long Id, long? ParentId, string Code, string Name, string Path, DateOnly ValidFrom, DateOnly? ValidTo, bool OwnPayment = false)
 {
-    internal static OrgUnitDto From(OrgUnit u) => new(u.Id, u.ParentId, u.Code, u.Name, u.Path.ToString(), u.ValidFrom, u.ValidTo);
+    internal static OrgUnitDto From(OrgUnit u, bool ownPayment = false) => new(u.Id, u.ParentId, u.Code, u.Name, u.Path.ToString(), u.ValidFrom, u.ValidTo, ownPayment);
 }
 
 public sealed record CreateOrgUnitRequest(long? ParentId, string Code, string Name, DateOnly ValidFrom);
@@ -64,8 +65,11 @@ public static class OrgUnitEndpoints
 {
     [WolverineGet("/api/org-units")]
     [Authorize(Policy = Policies.Staff)]
-    public static async Task<IEnumerable<OrgUnitDto>> List(PartiesDbContext db, CancellationToken ct) =>
-        (await db.OrgUnits.AsNoTracking().OrderBy(u => u.Path).ToListAsync(ct)).Select(OrgUnitDto.From);
+    public static async Task<IEnumerable<OrgUnitDto>> List(PartiesDbContext db, CancellationToken ct)
+    {
+        var own = (await db.UnitPaymentSettings.Select(s => s.UnitId).ToListAsync(ct)).ToHashSet();
+        return (await db.OrgUnits.AsNoTracking().OrderBy(u => u.Path).ToListAsync(ct)).Select(u => OrgUnitDto.From(u, own.Contains(u.Id)));
+    }
 
     [WolverinePost("/api/org-units")]
     [Authorize(Policy = Policies.ReferenceAdmin)]

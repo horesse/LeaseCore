@@ -1,6 +1,7 @@
 using LeaseCore.Contracts.Conclusion;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Endpoints;
+using LeaseCore.Contracts.Payments;
 using LeaseCore.Contracts.Persistence;
 using LeaseCore.Contracts.Printing;
 using LeaseCore.Contracts.Revisions;
@@ -31,6 +32,7 @@ public static class ContractsModule
         builder.Services.AddScoped<ContractPrinting>();
         builder.AddPdfConverter();
         builder.Services.AddScoped<RevisionDrafting>();
+        builder.Services.AddScoped<ContractPaymentResolver>();
         return builder;
     }
 }
