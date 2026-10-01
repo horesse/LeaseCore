@@ -41,7 +41,7 @@ internal sealed record ApplicationCatalog(
     /// <param name="rate">The product's annual rate; a fixed 12% when omitted.</param>
     /// <param name="rateByColor">The product's rate from the color characteristic's code, when <paramref name="rate"/> is omitted.</param>
     public static async Task<ApplicationCatalog> ArrangeAsync(
-        ApiFixture api, Func<string, Pricing>? advance = null, Pricing? rate = null, Func<string, Pricing>? rateByColor = null)
+        ApiFixture api, Func<string, Pricing>? advance = null, Pricing? rate = null, Func<string, Pricing>? rateByColor = null, string? clientEmail = null)
     {
         using var admin = await api.CreateClientAsync("hq.admin");
         var suffix = TestJson.Unique(6);
@@ -81,7 +81,7 @@ internal sealed record ApplicationCatalog(
         var schemaVersionId = (long)form["ui"]!["assetTypes"]![0]!["schemaVersionId"]!;
 
         using var manager = await api.CreateClientAsync("minsk1.manager");
-        var client = await manager.PostJson("/api/parties", Company("Альфа Агро", [new PartyRole(PartyRoleKind.Client)])).Read<PartyDto>();
+        var client = await manager.PostJson("/api/parties", Company("Альфа Агро", [new PartyRole(PartyRoleKind.Client)], clientEmail)).Read<PartyDto>();
         var supplier = await manager.PostJson("/api/parties", Company("Сигма Техника", [new PartyRole(PartyRoleKind.Partner, PartnerKind.Supplier)])).Read<PartyDto>();
         var guarantor = await manager.PostJson("/api/parties", Company("Омега Холдинг", [new PartyRole(PartyRoleKind.Client)])).Read<PartyDto>();
 
@@ -117,6 +117,7 @@ internal sealed record ApplicationCatalog(
 
     private LeaseItem Tractor(int age) => new(TypeId, SchemaVersionId, 85_000, SupplierId, new JsonObject { [Age] = age, [Color] = "green" });
 
-    private static SavePartyRequest Company(string name, IReadOnlyList<PartyRole> roles) => new(
-        PartyKind.Organization, null, new OrganizationDto($"{name} {TestJson.Unique(4)}", "ooo", null), TestJson.Unique(9), roles, [], [], []);
+    private static SavePartyRequest Company(string name, IReadOnlyList<PartyRole> roles, string? email = null) => new(
+        PartyKind.Organization, null, new OrganizationDto($"{name} {TestJson.Unique(4)}", "ooo", null), TestJson.Unique(9), roles,
+        email is null ? [] : [new Contact(ContactKind.Email, email)], [], []);
 }

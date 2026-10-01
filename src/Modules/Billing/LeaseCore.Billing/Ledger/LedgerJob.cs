@@ -86,6 +86,11 @@ internal sealed class LedgerJob(IServiceScopeFactory scopes, IOptions<LedgerJobO
                 {
                     await outbox.PublishAsync(notice);
                 }
+
+                if (OverdueNotice.Event(account, overdueSince) is { } overdue)
+                {
+                    await outbox.PublishAsync(overdue);
+                }
             }
 
             await outbox.SaveChangesAndFlushMessagesAsync(ct);

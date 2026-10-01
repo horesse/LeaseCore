@@ -56,6 +56,13 @@ var gotenberg = builder.AddContainer("gotenberg", "gotenberg/gotenberg", "8")
     .WithHttpEndpoint(targetPort: 3000, name: "http")
     .WithHttpHealthCheck("/health", endpointName: "http");
 
+// Informing: letters to clients leave through SMTP. Locally Mailpit takes them and shows every letter in its web UI
+// (the «mailpit» link in the dashboard); in production ConnectionStrings:smtp points at the real server.
+var mailpit = builder.AddContainer("mailpit", "axllent/mailpit", "v1.27")
+    .WithEndpoint(targetPort: 1025, name: "smtp", scheme: "tcp")
+    .WithHttpEndpoint(targetPort: 8025, name: "http")
+    .WithHttpHealthCheck("/livez", endpointName: "http");
+
 var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WithReference(database)
     .WithReference(redis)
@@ -72,12 +79,14 @@ var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WithEnvironment("Storage__AccessKey", rustfsAccessKey)
     .WithEnvironment("Storage__SecretKey", rustfsSecretKey)
     .WithEnvironment("ConnectionStrings__gotenberg", gotenberg.GetEndpoint("http"))
+    .WithEnvironment("ConnectionStrings__smtp", ReferenceExpression.Create($"smtp://{mailpit.GetEndpoint("smtp").Property(EndpointProperty.HostAndPort)}"))
     .WaitFor(database)
     .WaitFor(redis)
     .WaitFor(elasticsearch)
     .WaitFor(keycloak)
     .WaitFor(rustfs)
-    .WaitFor(gotenberg);
+    .WaitFor(gotenberg)
+    .WaitFor(mailpit);
 foreach (var broker in kafkaBrokers)
 {
     api.WaitFor(broker);

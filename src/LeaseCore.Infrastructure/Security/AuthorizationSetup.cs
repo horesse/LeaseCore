@@ -19,7 +19,8 @@ public static class AuthorizationSetup
             .AddPolicy(Policies.DealManager, p => p.RequireRole(Roles.DealManager))
             .AddPolicy(Policies.Compliance, p => p.RequireRole(Roles.ComplianceOfficer))
             .AddPolicy(Policies.Accountant, p => p.RequireRole(Roles.Accountant))
-            .AddPolicy(Policies.PiiRead, p => p.RequireRole(Roles.PiiRead));
+            .AddPolicy(Policies.PiiRead, p => p.RequireRole(Roles.PiiRead))
+            .AddPolicy(Policies.Informing, p => p.RequireRole(Roles.ReferenceAdmin, Roles.ProductOwner));
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, SecurityLoggingResultHandler>();
 
         return services;

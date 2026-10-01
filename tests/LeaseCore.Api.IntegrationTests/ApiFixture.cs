@@ -70,6 +70,13 @@ public sealed class ApiFixture : IAsyncLifetime
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(3000).ForPath("/health")))
         .Build();
 
+    // Informing: the SMTP server letters go to; the tests read them through Mailpit's API.
+    private readonly IContainer _mailpit = new ContainerBuilder("axllent/mailpit:v1.27")
+        .WithPortBinding(1025, true)
+        .WithPortBinding(8025, true)
+        .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8025).ForPath("/livez")))
+        .Build();
+
     // Picked before Keycloak starts: the realm must list the SPA's redirect URI on this port.
     private readonly int _webPort = FreePort();
 
@@ -118,7 +125,7 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), _kafka.StartAsync());
+        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), _kafka.StartAsync(), _mailpit.StartAsync());
 
         // Program reads configuration while building, so pass it through the environment.
         Environment.SetEnvironmentVariable("ConnectionStrings__leasecore", _postgres.GetConnectionString());
@@ -135,10 +142,15 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("ConnectionStrings__gotenberg", $"http://{_gotenberg.Hostname}:{_gotenberg.GetMappedPublicPort(3000)}");
         Environment.SetEnvironmentVariable("ConnectionStrings__elasticsearch", $"http://{_elasticsearch.Hostname}:{_elasticsearch.GetMappedPublicPort(9200)}");
 
+        Environment.SetEnvironmentVariable("ConnectionStrings__smtp", $"smtp://{_mailpit.Hostname}:{_mailpit.GetMappedPublicPort(1025)}");
+
         _factory = new LeaseCoreFactory(Clock, SecurityLog);
         _factory.UseKestrel(_webPort);
         _factory.StartServer();
     }
+
+    /// <summary>Mailpit's API (<c>/api/v1/messages</c>): the letters the API sent.</summary>
+    public Uri MailpitAddress => new($"http://{_mailpit.Hostname}:{_mailpit.GetMappedPublicPort(8025)}/");
 
     /// <summary>The test broker as the API and the tests dial it.</summary>
     public string KafkaBootstrapServers => $"localhost:{_kafkaPort}";
@@ -189,6 +201,7 @@ public sealed class ApiFixture : IAsyncLifetime
         await _elasticsearch.DisposeAsync();
         await _gotenberg.DisposeAsync();
         await _kafka.DisposeAsync();
+        await _mailpit.DisposeAsync();
         await _postgres.DisposeAsync();
     }
 

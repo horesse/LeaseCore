@@ -17,4 +17,7 @@ public static class Policies
     public const string Compliance = nameof(Compliance);
     public const string Accountant = nameof(Accountant);
     public const string PiiRead = nameof(PiiRead);
+
+    /// <summary>Informing: keeps the subscriptions, templates and settings of letters to clients (a reference administrator or a product owner).</summary>
+    public const string Informing = nameof(Informing);
 }

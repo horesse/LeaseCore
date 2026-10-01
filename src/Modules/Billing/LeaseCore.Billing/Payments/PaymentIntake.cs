@@ -77,7 +77,7 @@ public sealed partial class PaymentIntake(
             }
         }
 
-        await SaveAsync(accounts.Values, today, now, new ReplayReason(ReplayCause.Payment), ct);
+        await SaveAsync(accounts.Values, payments.Where(p => p.AccountId is not null), today, now, new ReplayReason(ReplayCause.Payment), ct);
         var matched = payments.Count(p => p.AccountId is not null);
         BillingLog.StatementImported(logger, fileName, payments.Count, parsed.Lines.Count - payments.Count, matched, payments.Count - matched);
         return new StatementImport(fileName, payments.Count, parsed.Lines.Count - payments.Count, matched, payments.Count - matched);
@@ -108,7 +108,7 @@ public sealed partial class PaymentIntake(
             account = match.Account;
         }
 
-        await SaveAsync(account is null ? [] : [account], today, now, new ReplayReason(ReplayCause.Payment, PaymentId: payment.Id), ct);
+        await SaveAsync(account is null ? [] : [account], account is null ? [] : [payment], today, now, new ReplayReason(ReplayCause.Payment, PaymentId: payment.Id), ct);
         BillingLog.Entered(logger, payment.Id, payment.Amount, payment.Currency, payment.ValueDate, account?.ContractNumber ?? "unidentified");
         return payment;
     }
@@ -121,7 +121,7 @@ public sealed partial class PaymentIntake(
         var payment = await db.Payments.SingleOrDefaultAsync(p => p.Id == paymentId, ct) ?? throw new NotFoundException($"Платёж {paymentId} не найден.");
         var account = await VisibleAccountAsync(db, contractId, ct);
         payment.Bind(account, PaymentMatch.Manual, await TargetAsync(db, account, targetChargeId, ct));
-        await SaveAsync([account], Today(), clock.GetUtcNow(), new ReplayReason(ReplayCause.Payment, PaymentId: payment.Id), ct);
+        await SaveAsync([account], [payment], Today(), clock.GetUtcNow(), new ReplayReason(ReplayCause.Payment, PaymentId: payment.Id), ct);
         BillingLog.Assigned(logger, payment.Id, account.ContractNumber);
         return payment;
     }
@@ -135,7 +135,7 @@ public sealed partial class PaymentIntake(
         var now = clock.GetUtcNow();
         payment.Reverse(reason, actor.Name, now);
         var account = payment.AccountId is { } accountId ? await db.Accounts.IgnoreQueryFilters().SingleAsync(a => a.Id == accountId, ct) : null;
-        await SaveAsync(account is null ? [] : [account], Today(), now, new ReplayReason(ReplayCause.PaymentReversal, PaymentId: payment.Id), ct);
+        await SaveAsync(account is null ? [] : [account], [], Today(), now, new ReplayReason(ReplayCause.PaymentReversal, PaymentId: payment.Id), ct);
         BillingLog.Reversed(logger, payment.Id);
         return payment;
     }
@@ -161,7 +161,7 @@ public sealed partial class PaymentIntake(
 
         var split = payment.Split(accounts, actor.Subject, actor.Name, clock.GetUtcNow());
         db.Payments.AddRange(split);
-        await SaveAsync(accounts.Select(a => a.Account), Today(), clock.GetUtcNow(), new ReplayReason(ReplayCause.Payment, PaymentId: payment.Id), ct);
+        await SaveAsync(accounts.Select(a => a.Account), split, Today(), clock.GetUtcNow(), new ReplayReason(ReplayCause.Payment, PaymentId: payment.Id), ct);
         BillingLog.Split(logger, payment.Id, string.Join(", ", accounts.Select(a => a.Account.ContractNumber)));
         return split;
     }
@@ -220,7 +220,7 @@ public sealed partial class PaymentIntake(
 
         var refund = Refund.Create(account.Id, today, amount, byn, reason, actor.Subject, actor.Name, now);
         db.Refunds.Add(refund);
-        await SaveAsync([account], today, now, new ReplayReason(ReplayCause.Payment), ct);
+        await SaveAsync([account], [], today, now, new ReplayReason(ReplayCause.Payment), ct);
         BillingLog.Refunded(logger, amount, account.Currency, account.ContractNumber);
         return refund;
     }
@@ -284,10 +284,17 @@ public sealed partial class PaymentIntake(
     }
 
     /// <summary>Replays the touched ledgers, puts <see cref="AccountChanged"/> into the outbox and commits.</summary>
-    private async Task SaveAsync(IEnumerable<Account> accounts, DateOnly today, DateTimeOffset now, ReplayReason reason, CancellationToken ct)
+    /// <param name="received">PAY-2: the payments this call bound to a contract; Informing hears of each.</param>
+    private async Task SaveAsync(
+        IEnumerable<Account> accounts, IEnumerable<Payment> received, DateOnly today, DateTimeOffset now, ReplayReason reason, CancellationToken ct)
     {
         var db = outbox.DbContext;
         await db.SaveChangesAsync(ct);
+        foreach (var payment in received.Where(p => p.ContractId is not null))
+        {
+            await outbox.PublishAsync(new PaymentReceived(payment.ContractId!.Value, payment.Id, payment.Amount, payment.Currency, payment.ValueDate));
+        }
+
         foreach (var account in accounts)
         {
             var overdueSince = account.OverdueSince;
@@ -296,6 +303,11 @@ public sealed partial class PaymentIntake(
             if (OverdueNotice.For(account, overdueSince, now) is { } notice)
             {
                 await outbox.PublishAsync(notice);
+            }
+
+            if (OverdueNotice.Event(account, overdueSince) is { } overdue)
+            {
+                await outbox.PublishAsync(overdue);
             }
         }
 

@@ -23,7 +23,9 @@ public static class BillingModule
     {
         builder.AddModuleDbContext<BillingDbContext>(Schema);
         builder.AddIntegrationTopic("billing", partitions: 6, topic => topic
-            .Event<AccountChanged>(e => e.ContractId));
+            .Event<AccountChanged>(e => e.ContractId)
+            .Event<PaymentReceived>(e => e.ContractId)
+            .Event<AccountWentOverdue>(e => e.ContractId));
         builder.Services.Configure<LedgerJobOptions>(builder.Configuration.GetSection(LedgerJobOptions.Section));
         builder.Services.AddScoped<ContractLedger>();
         builder.Services.AddScoped<PaymentIntake>();

@@ -3,6 +3,7 @@ using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Billing;
 using LeaseCore.Catalog;
 using LeaseCore.Contracts;
+using LeaseCore.Informing;
 using LeaseCore.Origination;
 using LeaseCore.Parties;
 using LeaseCore.Products;
@@ -24,6 +25,7 @@ public static class Modules
         typeof(ContractsModule).Assembly,
         typeof(BillingModule).Assembly,
         typeof(SearchModule).Assembly,
+        typeof(InformingModule).Assembly,
     ];
 
     /// <summary>The Kafka topics the modules declare, without starting anything: for the architecture test and the integration tests.</summary>
@@ -42,5 +44,6 @@ public static class Modules
         .AddOriginationModule()
         .AddContractsModule()
         .AddBillingModule()
-        .AddSearchModule();
+        .AddSearchModule()
+        .AddInformingModule();
 }
