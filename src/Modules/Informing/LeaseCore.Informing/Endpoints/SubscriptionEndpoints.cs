@@ -1,0 +1,414 @@
+using System.Security.Claims;
+using LeaseCore.Billing.Contracts;
+using LeaseCore.Contracts.Contracts;
+using LeaseCore.Formulas;
+using LeaseCore.Informing.Contracts;
+using LeaseCore.Informing.Domain;
+using LeaseCore.Informing.Letters;
+using LeaseCore.Informing.Mail;
+using LeaseCore.Informing.Persistence;
+using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.SharedKernel.Errors;
+using LeaseCore.SharedKernel.Security;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using MimeKit;
+using Wolverine;
+
+namespace LeaseCore.Informing.Endpoints;
+
+/// <summary>
+/// The subscriptions: which event of a contract writes to the client, when, on which condition, for which products, with
+/// which template and files. Staff read; a reference administrator or a product owner keeps them (<see cref="Policies.Informing"/>).
+/// </summary>
+internal static class SubscriptionEndpoints
+{
+    public const int MaxOffsetDays = 90;
+    public const int MaxRepeatEveryDays = 60;
+    public const int MaxRepeatTimes = 10;
+    public const int MaxConditions = 20;
+    public const int MaxAttachments = 5;
+
+    public static void Map(IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/informing").WithTags("Informing");
+
+        group.MapGet("/catalog", () => new CatalogDto(
+                [.. EventCatalog.Events.Select(e => new EventDto(
+                    e.Event, e.Name, e.Description, e.Timing, e.DateLabel,
+                    [.. e.Fields.Select(f => new FieldDto(f.Name, f.Type, f.Label, f.Group, f.Options))],
+                    e.DefaultConditions))],
+                FormulaEngine.Functions))
+            .RequireAuthorization(Policies.Staff);
+
+        group.MapGet("/summary", async (InformingDbContext db, IMessageBus bus, TimeProvider clock, CancellationToken ct) =>
+            {
+                var now = clock.GetUtcNow();
+                var settings = await LetterReader.SettingsAsync(db, clock, ct);
+                var zone = SendCalendar.Zone(settings.TimeZone);
+                var today = LetterReader.Today(now, zone);
+                var dayStart = new DateTimeOffset(today.ToDateTime(TimeOnly.MinValue), zone.GetUtcOffset(today.ToDateTime(TimeOnly.MinValue))).ToUniversalTime();
+                var subscriptions = await db.Subscriptions.AsNoTracking().Select(s => s.Enabled).ToListAsync(ct);
+                var queued = await db.Letters.CountAsync(l => l.Status == LetterStatus.Queued, ct);
+                var waiting = await db.Letters.CountAsync(l => l.Status == LetterStatus.Queued && l.Mode == DeliveryMode.Batch && l.SendAt > now, ct);
+                var sent = await db.Letters.CountAsync(l => l.Status == LetterStatus.Sent && l.SentAt >= dayStart, ct);
+                var failed = await db.Letters.CountAsync(l => l.Status == LetterStatus.Failed, ct);
+                var next = await LetterReader.SendAtAsync(bus, settings, DeliveryMode.Batch, now, ct);
+                return new SummaryDto(subscriptions.Count, subscriptions.Count(e => e), queued, waiting, sent, failed, next);
+            })
+            .RequireAuthorization(Policies.Staff);
+
+        group.MapGet("/subscriptions", async (InformingDbContext db, CancellationToken ct) =>
+            {
+                var subscriptions = await db.Subscriptions.AsNoTracking().OrderBy(s => s.Event).ThenBy(s => s.Name).ToListAsync(ct);
+                var templates = await db.Templates.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+                var sent = await db.Letters.Where(l => l.Status == LetterStatus.Sent)
+                    .GroupBy(l => l.SubscriptionId)
+                    .Select(g => new { g.Key, Count = g.Count(), Last = g.Max(l => l.SentAt) })
+                    .ToDictionaryAsync(x => x.Key, ct);
+                return subscriptions.Select(s =>
+                {
+                    var definition = EventCatalog.For(s.Event);
+                    var stats = sent.GetValueOrDefault(s.Id);
+                    return new SubscriptionRow(
+                        s.Id, s.Name, s.Event, definition.Name, s.Enabled, s.OffsetDays, s.WorkingDaysOnly, s.Mode, s.ProductIds, s.ExcludedProductIds,
+                        ConditionFormula.Describe(s.Conditions, s.Formula, definition), s.TemplateId, templates.GetValueOrDefault(s.TemplateId),
+                        s.Attachments.Count, s.RepeatEveryDays, s.RepeatTimes, stats?.Count ?? 0, stats?.Last, s.UpdatedAt, s.UpdatedByName);
+                }).ToList();
+            })
+            .RequireAuthorization(Policies.Staff);
+
+        group.MapGet("/subscriptions/{id:long}", async (long id, InformingDbContext db, CancellationToken ct) =>
+                ToDto(await FindAsync(db, id, ct)))
+            .RequireAuthorization(Policies.Staff);
+
+        group.MapPost("/subscriptions", async (SubscriptionRequest request, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await CheckAsync(db, request, ct);
+                var subscription = Subscription.Create(request.Draft(), Author(user), clock.GetUtcNow());
+                db.Subscriptions.Add(subscription);
+                await db.SaveChangesAsync(ct);
+                return TypedResults.Created($"/api/informing/subscriptions/{subscription.Id}", ToDto(subscription));
+            })
+            .RequireAuthorization(Policies.Informing);
+
+        group.MapPut("/subscriptions/{id:long}", async (long id, SubscriptionRequest request, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var subscription = await FindAsync(db, id, ct);
+                subscription.EnsureVersion(request.Version);
+                await CheckAsync(db, request, ct);
+                subscription.Update(request.Draft(), Author(user), clock.GetUtcNow());
+                await SaveAsync(db, subscription, ct);
+                return ToDto(subscription);
+            })
+            .RequireAuthorization(Policies.Informing);
+
+        group.MapDelete("/subscriptions/{id:long}", async (long id, InformingDbContext db, CancellationToken ct) =>
+            {
+                var subscription = await FindAsync(db, id, ct);
+                db.Subscriptions.Remove(subscription);
+                await db.SaveChangesAsync(ct);
+                return TypedResults.NoContent();
+            })
+            .RequireAuthorization(Policies.Informing);
+
+        group.MapPost("/subscriptions/preview", async (PreviewRequest request, InformingDbContext db, IMessageBus bus, UnitScope scope, TimeProvider clock, CancellationToken ct) =>
+                (await PreviewAsync(db, bus, scope, clock, request.Subscription, request.Contract, ct)).Preview)
+            .RequireAuthorization(Policies.Informing);
+
+        group.MapPost("/subscriptions/test", async (
+                TestLetterRequest request, InformingDbContext db, IMessageBus bus, UnitScope scope, TimeProvider clock, LetterAttachments attachments,
+                IMailSender mail, CancellationToken ct) =>
+            {
+                if (!MailboxAddress.TryParse(request.Email?.Trim(), out _))
+                {
+                    throw new DomainValidationException("Проверьте адрес.", new Dictionary<string, string[]> { ["email"] = ["Укажите адрес электронной почты."] });
+                }
+
+                var (preview, contract) = await PreviewAsync(db, bus, scope, clock, request.Subscription, request.Contract, ct);
+                if (preview.Subject is null || preview.Body is null || contract is null)
+                {
+                    throw new DomainException(preview.Problem ?? preview.Error ?? "Письмо по этому договору не собрать.");
+                }
+
+                var settings = await LetterReader.SettingsAsync(db, clock, ct);
+                var today = LetterReader.Today(clock.GetUtcNow(), SendCalendar.Zone(settings.TimeZone));
+                var files = await attachments.BuildAsync(request.Subscription.Attachments ?? [], contract, today, ct);
+                try
+                {
+                    await mail.SendAsync(LetterDispatcher.Message(settings, request.Email!.Trim(), $"[Тест] {preview.Subject}", preview.Body, files), ct);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    throw new DomainException($"Почтовый сервер не принял письмо: {e.Message}");
+                }
+
+                return TypedResults.NoContent();
+            })
+            .RequireAuthorization(Policies.Informing);
+
+        group.MapGet("/products/{productId:long}/subscriptions", async (long productId, InformingDbContext db, CancellationToken ct) =>
+            {
+                var templates = await db.Templates.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+                var subscriptions = await db.Subscriptions.AsNoTracking().OrderBy(s => s.Event).ThenBy(s => s.Name).ToListAsync(ct);
+                return subscriptions
+                    .Where(s => s.ProductIds.Length == 0 || s.ProductIds.Contains(productId))
+                    .Select(s => new ProductSubscriptionDto(
+                        s.Id, s.Name, s.Event, EventCatalog.Describe(s.Event), s.OffsetDays, s.Mode, s.Enabled, s.ProductIds.Length == 0,
+                        s.CoversProduct(productId), templates.GetValueOrDefault(s.TemplateId)))
+                    .ToList();
+            })
+            .RequireAuthorization(Policies.Staff);
+
+        group.MapPut("/products/{productId:long}/subscriptions/{id:long}", async (
+                long productId, long id, ProductSubscriptionRequest request, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var subscription = await FindAsync(db, id, ct);
+                subscription.SetForProduct(productId, request.Enabled, Author(user), clock.GetUtcNow());
+                await SaveAsync(db, subscription, ct);
+                return TypedResults.NoContent();
+            })
+            .RequireAuthorization(Policies.Informing);
+
+        // «Привязать существующую»: a subscription of other products starts writing about this one too.
+        group.MapPost("/products/{productId:long}/subscriptions/{id:long}/bind", async (
+                long productId, long id, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var subscription = await FindAsync(db, id, ct);
+                subscription.BindProduct(productId, Author(user), clock.GetUtcNow());
+                await SaveAsync(db, subscription, ct);
+                return TypedResults.NoContent();
+            })
+            .RequireAuthorization(Policies.Informing);
+    }
+
+    internal static string? Author(ClaimsPrincipal user) => user.FindFirst("name")?.Value ?? user.Identity?.Name;
+
+    private static async Task SaveAsync(InformingDbContext db, Subscription subscription, CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConflictException($"Подписку «{subscription.Name}» уже изменили. Обновите страницу.");
+        }
+    }
+
+    private static async Task<Subscription> FindAsync(InformingDbContext db, long id, CancellationToken ct) =>
+        await db.Subscriptions.SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw new NotFoundException("Подписка не найдена.");
+
+    private static SubscriptionDto ToDto(Subscription s) => new(
+        s.Id, s.Name, s.Event, s.Enabled, s.OffsetDays, s.WorkingDaysOnly, s.Mode, s.ProductIds, s.ExcludedProductIds, s.Conditions, s.Formula,
+        ConditionFormula.Describe(s.Conditions, s.Formula, EventCatalog.For(s.Event)), s.TemplateId, s.Attachments, s.RepeatEveryDays, s.RepeatTimes,
+        s.CreatedAt, s.UpdatedAt, s.UpdatedByName, s.Version);
+
+    /// <summary>Every rule of the form at once, keyed by the field, so the form shows each error next to it.</summary>
+    internal static async Task CheckAsync(InformingDbContext db, SubscriptionRequest request, CancellationToken ct, bool preview = false)
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        void Add(string key, string message) => errors[key] = [.. errors.GetValueOrDefault(key) ?? [], message];
+
+        if (string.IsNullOrWhiteSpace(request.Name) && !preview)
+        {
+            Add("name", "Назовите подписку.");
+        }
+        else if (request.Name?.Trim().Length > Subscription.NameMaxLength)
+        {
+            Add("name", $"Не длиннее {Subscription.NameMaxLength} символов.");
+        }
+
+        var definition = EventCatalog.Events.FirstOrDefault(e => e.Event == request.Event);
+        if (definition is null)
+        {
+            Add("event", "Выберите событие.");
+            throw new DomainValidationException("Проверьте подписку.", errors);
+        }
+
+        if (!Enum.IsDefined(request.Mode))
+        {
+            Add("mode", "Выберите режим отправки.");
+        }
+
+        if (definition.Timing == EventTiming.Instant)
+        {
+            if (request.OffsetDays != 0)
+            {
+                Add("offsetDays", "Письмо о событии уходит, когда оно наступило: сдвиг в днях только у событий с датой.");
+            }
+
+            if (request.RepeatEveryDays is not null)
+            {
+                Add("repeatEveryDays", "Повторы есть только у событий с датой.");
+            }
+        }
+        else if (Math.Abs(request.OffsetDays) > MaxOffsetDays)
+        {
+            Add("offsetDays", $"Не больше {MaxOffsetDays} дней до или после даты.");
+        }
+
+        if (request.RepeatEveryDays is { } every)
+        {
+            if (every < 1 || every > MaxRepeatEveryDays)
+            {
+                Add("repeatEveryDays", $"От 1 до {MaxRepeatEveryDays} дней.");
+            }
+
+            if (request.RepeatTimes is not { } times || times < 1 || times > MaxRepeatTimes)
+            {
+                Add("repeatTimes", $"От 1 до {MaxRepeatTimes} повторов.");
+            }
+        }
+
+        var conditions = request.Conditions ?? [];
+        if (conditions.Count > MaxConditions)
+        {
+            Add("conditions", $"Не больше {MaxConditions} условий.");
+        }
+        else
+        {
+            foreach (var (key, messages) in ConditionFormula.Check(conditions, request.Formula, definition))
+            {
+                errors[key] = [.. messages];
+            }
+        }
+
+        var template = await db.Templates.AsNoTracking().SingleOrDefaultAsync(t => t.Id == request.TemplateId, ct);
+        if (template is null)
+        {
+            Add("templateId", "Выберите шаблон письма.");
+        }
+        else
+        {
+            var known = definition.Fields.Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
+            if (TemplateText.Unknown(template.Subject, template.Body, known) is { Count: > 0 } unknown)
+            {
+                Add("templateId", $"В шаблоне есть теги, которых нет у события «{definition.Name}»: {string.Join(", ", unknown.Select(t => $"{{{{{t}}}}}"))}.");
+            }
+        }
+
+        var attachments = request.Attachments ?? [];
+        if (attachments.Count > MaxAttachments)
+        {
+            Add("attachments", $"Не больше {MaxAttachments} вложений.");
+        }
+
+        for (var i = 0; i < attachments.Count; i++)
+        {
+            var spec = attachments[i];
+            if (!Enum.IsDefined(spec.Kind) || !Enum.IsDefined(spec.Format))
+            {
+                Add($"attachments[{i}]", "Выберите вложение и формат.");
+            }
+            else if (spec.Kind == AttachmentKind.File)
+            {
+                if (spec.FileId is not { } fileId || !await db.Files.AnyAsync(f => f.Id == fileId, ct))
+                {
+                    Add($"attachments[{i}]", "Выберите загруженный файл.");
+                }
+            }
+            else if (spec.FileId is not null)
+            {
+                Add($"attachments[{i}]", "Файл прикладывается только к вложению «Файл».");
+            }
+        }
+
+        if (attachments.Where(a => a.Kind != AttachmentKind.File).GroupBy(a => a.Kind).Any(g => g.Count() > 1))
+        {
+            Add("attachments", "Каждый документ договора прикладывается один раз.");
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new DomainValidationException("Проверьте подписку.", errors);
+        }
+    }
+
+    /// <summary>
+    /// «Проверка на договоре»: what the subscription would write about a contract now. A dated event takes the next
+    /// charge of the schedule (the last one for the end of the contract). The contract must be visible to the user.
+    /// </summary>
+    private static async Task<(PreviewDto Preview, InformingContract? Contract)> PreviewAsync(
+        InformingDbContext db, IMessageBus bus, UnitScope scope, TimeProvider clock, SubscriptionRequest request, string number, CancellationToken ct)
+    {
+        await CheckAsync(db, request, ct, preview: true);
+        var contract = (await bus.InvokeAsync<InformingContracts>(new GetInformingContracts([], [number?.Trim() ?? string.Empty]), ct)).Contracts.SingleOrDefault();
+        if (contract is null || !Visible(contract.OwnerUnitPath, scope.Path.ToString()))
+        {
+            throw new NotFoundException($"Договор «{number}» не найден.");
+        }
+
+        var definition = EventCatalog.For(request.Event);
+        var settings = await LetterReader.SettingsAsync(db, clock, ct);
+        var today = LetterReader.Today(clock.GetUtcNow(), SendCalendar.Zone(settings.TimeZone));
+        var data = new Dictionary<string, string>(StringComparer.Ordinal);
+        string? occurrence = null;
+        if (definition.Timing == EventTiming.Dated)
+        {
+            var charges = (await bus.InvokeAsync<ScheduledCharges>(
+                new GetScheduledCharges(DateOnly.MinValue, DateOnly.MaxValue, contract.Id), ct)).Charges;
+            var charge = request.Event == InformingEvent.ContractEnds
+                ? charges.FirstOrDefault(c => c.IsLast)
+                : charges.FirstOrDefault(c => c.Due >= today) ?? charges.LastOrDefault();
+            if (charge is null)
+            {
+                return (Empty(contract, definition, request, "У договора нет графика платежей: проверить событие с датой не на чем."), contract);
+            }
+
+            data[OccurrenceData.ChargeId] = charge.ChargeId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            occurrence = $"Платёж № {charge.Number} от {charge.Due:dd.MM.yyyy}";
+        }
+        else
+        {
+            data[OccurrenceData.On] = OccurrenceData.Date(today);
+            if (request.Event == InformingEvent.PaymentReceived)
+            {
+                data[OccurrenceData.Amount] = OccurrenceData.Number(1000m);
+                data[OccurrenceData.Currency] = contract.Currency;
+                occurrence = $"Пример поступления 1 000,00 {contract.Currency} сегодня";
+            }
+        }
+
+        var read = await LetterReader.ReadAsync(bus, contract.Id, data, today, ct);
+        if (read.Source is null)
+        {
+            return (Empty(contract, definition, request, read.Problem), contract);
+        }
+
+        var values = LetterFacts.Values(definition, read.Source);
+        var tags = LetterFacts.Tags(definition, values);
+        var formula = ConditionFormula.Of(request.Conditions ?? [], request.Formula, definition);
+        var (holds, error) = LetterFacts.Holds(formula, values);
+        var template = await db.Templates.AsNoTracking().SingleAsync(t => t.Id == request.TemplateId, ct);
+        var recipient = read.Emails.FirstOrDefault(e => MailboxAddress.TryParse(e, out _));
+        var draft = request.Draft();
+        var covers = draft.ProductIds.Count == 0 || draft.ProductIds.Contains(contract.ProductId);
+        return (new PreviewDto(
+            contract.Id,
+            contract.Number,
+            contract.ClientName,
+            covers,
+            occurrence,
+            ConditionFormula.Describe(request.Conditions ?? [], request.Formula, definition),
+            formula,
+            error is null ? holds : null,
+            error,
+            recipient,
+            TemplateText.Render(template.Subject, tags),
+            TemplateText.Render(template.Body, tags),
+            [.. (request.Attachments ?? []).Select(a => LetterAttachments.Describe(a.Kind))],
+            [.. definition.Fields.Select(f => new PreviewValue(f.Name, f.Label, tags[f.Name]))],
+            recipient is null ? "У клиента нет адреса электронной почты: письмо не уйдёт." : null), contract);
+    }
+
+    private static PreviewDto Empty(InformingContract contract, EventDefinition definition, SubscriptionRequest request, string? problem) => new(
+        contract.Id, contract.Number, contract.ClientName, true, null, ConditionFormula.Describe(request.Conditions ?? [], request.Formula, definition),
+        null, null, null, null, null, null, [], [], problem);
+
+    /// <summary>ORG-4: is a unit path at or below the user's.</summary>
+    internal static bool Visible(string path, string userPath) =>
+        path == userPath || path.StartsWith(userPath + ".", StringComparison.Ordinal);
+}

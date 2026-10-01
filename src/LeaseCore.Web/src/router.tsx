@@ -25,6 +25,14 @@ import type { CharacteristicFilter, ContractSearch, ContractSort } from "@/featu
 import { ContractPage, type ContractTab } from "@/features/contracts/contract-page";
 import { DraftPage } from "@/features/contracts/draft-page";
 import { PaymentsPage } from "@/features/billing/payments-page";
+import { SubscriptionsPage } from "@/features/informing/subscriptions-page";
+import { SubscriptionPage } from "@/features/informing/subscription-page";
+import { InformingTemplatesPage } from "@/features/informing/templates-page";
+import { TemplatePage } from "@/features/informing/template-page";
+import { LettersPage } from "@/features/informing/letters-page";
+import { LetterPage } from "@/features/informing/letter-page";
+import { InformingSettingsPage } from "@/features/informing/settings-page";
+import type { InformingEvent, LetterStatus, LettersSearch } from "@/features/informing/api";
 import type { PaymentSort, PaymentState, PaymentsSearch } from "@/features/billing/api";
 import type { ComplianceStatus, ContractStatus, PartyRoleKind } from "@/api/types";
 import type { PartiesFilter, PartySort } from "@/features/parties/api";
@@ -129,7 +137,7 @@ const productsRoute = createRoute({
     component: ProductsPage,
 });
 
-const productTabs: ProductTab[] = ["passport", "assets", "pricing", "rules", "form", "versions"];
+const productTabs: ProductTab[] = ["passport", "assets", "pricing", "rules", "form", "versions", "informing"];
 
 const productRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -270,7 +278,7 @@ const contractsRoute = createRoute({
     component: ContractsPage,
 });
 
-const contractTabs: ContractTab[] = ["terms", "schedule", "payments", "revisions", "documents", "history"];
+const contractTabs: ContractTab[] = ["terms", "schedule", "payments", "revisions", "documents", "letters", "history"];
 
 const contractRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -348,6 +356,67 @@ const auditRoute = createRoute({
     component: AuditPage,
 });
 
+const informingRoute = createRoute({ getParentRoute: () => rootRoute, path: "/informing", component: SubscriptionsPage });
+
+const newSubscriptionRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/informing/subscriptions/new",
+    validateSearch: (s: Record<string, unknown>): { product?: number } => ({ product: id(s.product) }),
+    component: function NewSubscriptionRoute() {
+        const { product } = newSubscriptionRoute.useSearch();
+        return <SubscriptionPage productId={product} />;
+    },
+});
+
+const subscriptionRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/informing/subscriptions/$subscriptionId",
+    component: function SubscriptionRoute() {
+        const { subscriptionId } = subscriptionRoute.useParams();
+        return <SubscriptionPage key={subscriptionId} subscriptionId={Number(subscriptionId)} />;
+    },
+});
+
+const informingTemplatesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/informing/templates", component: InformingTemplatesPage });
+
+const newInformingTemplateRoute = createRoute({ getParentRoute: () => rootRoute, path: "/informing/templates/new", component: () => <TemplatePage /> });
+
+const informingTemplateRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/informing/templates/$templateId",
+    component: function InformingTemplateRoute() {
+        const { templateId } = informingTemplateRoute.useParams();
+        return <TemplatePage key={templateId} templateId={Number(templateId)} />;
+    },
+});
+
+const letterStatuses: LetterStatus[] = ["Queued", "Sent", "Skipped", "Failed"];
+const informingEvents: InformingEvent[] = ["ContractConcluded", "RevisionSigned", "ContractStatusChanged", "PaymentReceived", "AccountWentOverdue", "PaymentDue", "ContractEnds"];
+
+const lettersRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/informing/letters",
+    validateSearch: (s: Record<string, unknown>): LettersSearch => ({
+        status: letterStatuses.includes(s.status as LetterStatus) ? (s.status as LetterStatus) : undefined,
+        subscription: id(s.subscription),
+        event: informingEvents.includes(s.event as InformingEvent) ? (s.event as InformingEvent) : undefined,
+        q: text(s.q),
+        page: page(s.page),
+    }),
+    component: LettersPage,
+});
+
+const letterRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/informing/letters/$letterId",
+    component: function LetterRoute() {
+        const { letterId } = letterRoute.useParams();
+        return <LetterPage key={letterId} letterId={Number(letterId)} />;
+    },
+});
+
+const informingSettingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/informing/settings", component: InformingSettingsPage });
+
 const routeTree = rootRoute.addChildren([
     indexRoute,
     dictionariesRoute,
@@ -374,6 +443,15 @@ const routeTree = rootRoute.addChildren([
     orgUnitsRoute,
     employeesRoute,
     auditRoute,
+    informingRoute,
+    newSubscriptionRoute,
+    subscriptionRoute,
+    informingTemplatesRoute,
+    newInformingTemplateRoute,
+    informingTemplateRoute,
+    lettersRoute,
+    letterRoute,
+    informingSettingsRoute,
 ]);
 
 export function createAppRouter() {

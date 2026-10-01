@@ -171,8 +171,13 @@ internal static class ContractEndpoints
                 var from = contract.Status;
                 change(contract, request ?? new ContractActionRequest(null, null), Author(http.HttpContext.User), clock.GetUtcNow(), Today(clock));
 
-                // SRC-1: the register follows the status through the outbox.
+                // SRC-1: the register follows the status through the outbox; Informing writes to the client about it.
                 await outbox.PublishAsync(new ContractChanged(contract.Id));
+                if (contract.Status != from)
+                {
+                    await outbox.PublishAsync(new ContractStatusChanged(contract.Id, contract.Status.ToString(), contract.History[^1].On));
+                }
+
                 await outbox.SaveChangesAndFlushMessagesAsync(ct);
                 ContractsLog.StatusChanged(logger, contract.Number, contract.Id, from.ToString(), contract.Status.ToString());
                 return TypedResults.Ok(await ToDtoAsync(db, contract, http.HttpContext.Response, ct));

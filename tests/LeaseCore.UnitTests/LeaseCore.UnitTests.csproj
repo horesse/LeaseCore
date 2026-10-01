@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\src\Modules\Contracts\LeaseCore.Contracts\LeaseCore.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Modules\Search\LeaseCore.Search\LeaseCore.Search.csproj" />
     <ProjectReference Include="..\..\src\Modules\Billing\LeaseCore.Billing\LeaseCore.Billing.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Informing\LeaseCore.Informing\LeaseCore.Informing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CsCheck" />

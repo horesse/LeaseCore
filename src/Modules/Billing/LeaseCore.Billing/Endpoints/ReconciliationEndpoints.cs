@@ -77,11 +77,13 @@ internal static class ReconciliationEndpoints
         }
 
         var account = await db.Accounts.AsNoTracking().SingleOrDefaultAsync(a => a.ContractId == contractId, ct);
-        if (account is null)
-        {
-            return null;
-        }
+        return account is null ? null : await BuildAsync(db, configuration, account, from, to, ct);
+    }
 
+    /// <summary>The act of an account already found (Informing reads it with no caller).</summary>
+    internal static async Task<ReconciliationView> BuildAsync(
+        BillingDbContext db, IConfiguration configuration, Account account, DateOnly from, DateOnly to, CancellationToken ct)
+    {
         var charges = await db.Charges.AsNoTracking().Where(c => c.AccountId == account.Id && c.CancelledAt == null)
             .Select(c => new ActCharge(c.Kind, c.Number, c.DueDate, c.Amount))
             .ToListAsync(ct);
@@ -112,7 +114,7 @@ internal static class ReconciliationEndpoints
         string.Create(Ru, $"Оплата{(p.DocumentNumber is { } n ? $", п/п № {n}" : "")}{(p.Currency != currency ? $" ({p.Amount:#,0.00} {p.Currency})" : "")}")
         + (p.Refunded > 0 ? string.Create(Ru, $", из них возвращено {p.Refunded:#,0.00}") : "");
 
-    private static Report Report(ReconciliationView view)
+    internal static Report Report(ReconciliationView view)
     {
         var act = view.Act;
         string Money(decimal value) => value == 0 ? "" : value.ToString("#,0.00", Ru);

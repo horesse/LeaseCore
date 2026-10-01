@@ -21,6 +21,7 @@ import { ScheduleLines } from "@/features/applications/schedule-preview";
 import { allocationLabels, scheduleTypeLabels } from "@/features/products/api";
 import { ComplianceBadge } from "@/features/parties/compliance";
 import { ContractDocuments } from "@/features/documents/contract-documents";
+import { ContractLetters } from "@/features/informing/contract-letters";
 import { ContractPayments } from "@/features/billing/contract-payments";
 import { AuditTable } from "@/features/audit/audit-table";
 import { useContractAudit } from "@/features/audit/api";
@@ -30,7 +31,7 @@ import { OverviewTab } from "./contract-overview";
 import { RevisionTimeline } from "./revision-timeline";
 import { agreementKinds, useContractAsOf, useDraftMutations } from "./revisions-api";
 
-export type ContractTab = "overview" | "terms" | "schedule" | "payments" | "revisions" | "documents" | "history";
+export type ContractTab = "overview" | "terms" | "schedule" | "payments" | "revisions" | "documents" | "letters" | "history";
 
 const tabs: { key: ContractTab; label: string }[] = [
     { key: "overview", label: "Обзор" },
@@ -39,6 +40,7 @@ const tabs: { key: ContractTab; label: string }[] = [
     { key: "payments", label: "Платежи" },
     { key: "revisions", label: "Редакции" },
     { key: "documents", label: "Документы" },
+    { key: "letters", label: "Письма" },
     { key: "history", label: "История" },
 ];
 
@@ -70,7 +72,7 @@ function ContractView({ contract }: { contract: Contract }) {
     const search = useSearch({ from: "/contracts/$contractId" }) as { tab?: ContractTab };
     const navigate = useNavigate();
     const { isStaff, isPartner } = useSession();
-    const visibleTabs = tabs.filter((t) => t.key !== "payments" || (isStaff && !isPartner));
+    const visibleTabs = tabs.filter((t) => (t.key !== "payments" && t.key !== "letters") || (isStaff && !isPartner));
     const tab = visibleTabs.some((t) => t.key === search.tab) ? search.tab! : "overview";
     const { snapshot } = contract;
 
@@ -144,6 +146,7 @@ function ContractView({ contract }: { contract: Contract }) {
                 {tab === "payments" && <ContractPayments contractId={contract.id} />}
                 {tab === "revisions" && <RevisionsTab contract={contract} />}
                 {tab === "documents" && <ContractDocuments contractId={contract.id} />}
+                {tab === "letters" && <ContractLetters contractId={contract.id} />}
                 {tab === "history" && <HistoryTab contract={contract} />}
             </div>
         </div>

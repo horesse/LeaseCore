@@ -4,6 +4,7 @@ using LeaseCore.Api;
 using LeaseCore.Billing;
 using LeaseCore.Catalog;
 using LeaseCore.Contracts;
+using LeaseCore.Informing;
 using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Notifications;
@@ -104,6 +105,7 @@ app.MapOriginationEndpoints();
 app.MapContractsEndpoints();
 app.MapBillingEndpoints();
 app.MapSearchEndpoints();
+app.MapInformingEndpoints();
 app.MapAuditEndpoints();
 app.MapNotificationEndpoints();
 

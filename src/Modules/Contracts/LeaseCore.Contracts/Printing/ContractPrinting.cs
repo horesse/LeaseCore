@@ -81,11 +81,34 @@ public sealed class ContractPrinting(ContractsDbContext db, IMessageBus bus, IFi
 
     public async Task<PrintedDocument> PrintAsync(Contract contract, DocumentType type, PrintingCaller caller, CancellationToken ct)
     {
+        var (revision, template, fileName, bytes) = await RenderAsync(contract, type, caller.CanReadSensitive, caller.IsPartner, ct);
+        var printed = PrintedDocument.Create(
+            contract.Id, revision.Id, revision.Number, type, template, !caller.CanReadSensitive, fileName, bytes.Length, caller.Subject, caller.Name, clock.GetUtcNow());
+        using (var stream = new MemoryStream(bytes))
+        {
+            await storage.PutAsync(printed.StorageKey, stream, FileKinds.ContentType(FileKind.Docx), ct);
+        }
+
+        db.PrintedDocuments.Add(printed);
+        await db.SaveChangesAsync(ct);
+        return printed;
+    }
+
+    /// <summary>Informing: the document a letter attaches, rendered as <see cref="PrintAsync"/> would, but kept nowhere.</summary>
+    public async Task<RenderedContractDocument> RenderForLetterAsync(Contract contract, DocumentType type, CancellationToken ct)
+    {
+        var (_, _, fileName, bytes) = await RenderAsync(contract, type, canReadSensitive: true, isPartner: false, ct);
+        return new RenderedContractDocument(fileName, bytes);
+    }
+
+    private async Task<(Revision Revision, DocumentTemplateRef Template, string FileName, byte[] Content)> RenderAsync(
+        Contract contract, DocumentType type, bool canReadSensitive, bool isPartner, CancellationToken ct)
+    {
         var revisions = await db.Revisions.AsNoTracking().Where(r => r.ContractId == contract.Id).ToListAsync(ct);
         var revision = RevisionFor(type, revisions) ?? throw new DomainException("У договора нет допсоглашений: печатать нечего.");
         var template = await TemplateAsync(contract, type, revision, ct)
             ?? throw new DomainException($"Для продукта «{contract.ProductName}» нет шаблона «{Describe(type)}» на {revision.SignedOn:dd.MM.yyyy}.");
-        if (caller.IsPartner && !template.ForPartner)
+        if (isPartner && !template.ForPartner)
         {
             throw new ForbiddenException("Этот шаблон не утверждён для партнёров.");
         }
@@ -109,18 +132,9 @@ public sealed class ContractPrinting(ContractsDbContext db, IMessageBus bus, IFi
 
         content.Position = 0;
         var today = DateOnly.FromDateTime(clock.GetLocalNow().Date);
-        var bytes = DocxTemplate.Render(content, DocumentTags.Data(contract, revision, catalog, caller.CanReadSensitive, today));
+        var bytes = DocxTemplate.Render(content, DocumentTags.Data(contract, revision, catalog, canReadSensitive, today));
         var fileName = $"{Describe(type)} {contract.Number}{(revision.Number > 1 ? $" ред. {revision.Number}" : string.Empty)}.docx";
-        var printed = PrintedDocument.Create(
-            contract.Id, revision.Id, revision.Number, type, template, !caller.CanReadSensitive, fileName, bytes.Length, caller.Subject, caller.Name, clock.GetUtcNow());
-        using (var stream = new MemoryStream(bytes))
-        {
-            await storage.PutAsync(printed.StorageKey, stream, FileKinds.ContentType(FileKind.Docx), ct);
-        }
-
-        db.PrintedDocuments.Add(printed);
-        await db.SaveChangesAsync(ct);
-        return printed;
+        return (revision, template, fileName, bytes);
     }
 
     /// <summary>The contract from its first revision, a supplementary agreement from the latest later one, the latest schedule (SCH-4: it keeps the lines before its effective date).</summary>

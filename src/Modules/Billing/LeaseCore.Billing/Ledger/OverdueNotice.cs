@@ -1,4 +1,5 @@
 using System.Globalization;
+using LeaseCore.Billing.Contracts;
 using LeaseCore.Billing.Domain;
 using LeaseCore.Infrastructure.Notifications;
 using LeaseCore.SharedKernel.Security;
@@ -32,5 +33,14 @@ internal static class OverdueNotice
             account.OwnerUnitPath.ToString(),
             null,
             now);
+    }
+
+    /// <summary>The same step as an integration event, for the letter to the client.</summary>
+    public static AccountWentOverdue? Event(Account account, DateOnly? overdueSinceBefore)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        return overdueSinceBefore is null && account.OverdueSince is { } since && account.Overdue > 0
+            ? new AccountWentOverdue(account.ContractId, since, account.Overdue, account.Currency)
+            : null;
     }
 }

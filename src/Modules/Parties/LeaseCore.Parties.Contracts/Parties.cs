@@ -92,3 +92,15 @@ public sealed record BankAccountSnapshot([property: Sensitive] string Iban, stri
 /// <param name="Kind"><c>Phone</c> or <c>Email</c>.</param>
 /// <param name="Value">ORG-9: a phone or an e-mail is sensitive.</param>
 public sealed record ContactSnapshot(string Kind, [property: Sensitive] string Value);
+
+/// <summary>
+/// Informing: query (Wolverine mediator) for how to address a letter to clients: their e-mail addresses and the name
+/// to greet. A system query: letters go out on events and on a schedule, with no caller. Unknown ids are left out.
+/// </summary>
+public sealed record GetClientContacts(IReadOnlyList<long> Ids);
+
+public sealed record ClientContacts(IReadOnlyList<ClientContact> Clients);
+
+/// <param name="Emails">ORG-9: sensitive; in the order of the card, the first one is the main address.</param>
+/// <param name="ContactName">Whom the letter greets: the first and middle name of an individual, the head of an organization.</param>
+public sealed record ClientContact(long Id, PartyType Type, string DisplayName, [property: Sensitive] IReadOnlyList<string> Emails, string? ContactName);

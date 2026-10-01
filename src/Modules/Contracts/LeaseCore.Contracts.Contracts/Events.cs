@@ -22,3 +22,11 @@ public sealed record ContractConcluded(
 /// (outbox). Search re-reads the contract and updates its projection.
 /// </summary>
 public sealed record ContractChanged(long ContractId) : IIntegrationEvent;
+
+/// <summary>
+/// CTR-7: the contract moved to another status after signing (active, completed, bought out, terminated); saved with
+/// the change (outbox). Informing writes to the client about it.
+/// </summary>
+/// <param name="Status">The new status name, e.g. <c>Active</c>.</param>
+/// <param name="On">The business date of the step.</param>
+public sealed record ContractStatusChanged(long ContractId, string Status, DateOnly On) : IIntegrationEvent;

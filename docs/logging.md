@@ -27,6 +27,6 @@
 ## Как добавить строку
 
 1. Сначала решите, кому она нужна. Если это разбор запроса, хватит трейса. Если это изменение данных, хватит журнала аудита.
-2. Бизнес-событие: метод в `<Module>Log.cs` с `EventId` из диапазона модуля (Parties 2xxx, Origination 3xxx, Contracts 4xxx, Billing 5xxx, Products 6xxx, Catalog 7xxx), вызов после `SaveChanges`.
+2. Бизнес-событие: метод в `<Module>Log.cs` с `EventId` из диапазона модуля (Parties 2xxx, Origination 3xxx, Contracts 4xxx, Billing 5xxx, Products 6xxx, Catalog 7xxx, Informing 9xxx), вызов после `SaveChanges`.
 3. Warning пишите, когда нужно внимание человека, но работа идёт дальше. Error пишите, когда работа не сделана и никто выше этого не залогирует.
 4. Уровень категории меняется в `appsettings.json` без релиза. Для разбора на стенде: `Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command=Information`.
