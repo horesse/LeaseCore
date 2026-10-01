@@ -1,5 +1,6 @@
 name: Set up the build
-description: .NET and Node, caches of NuGet packages and of the SPA and login theme builds, then dotnet restore.
+description: .NET and Node, caches of the SPA and login theme builds, then dotnet restore.
+# NuGet packages are not cached: the package folder is 1.3 GB, and restoring the cache takes longer than restoring from nuget.org.
 
 inputs:
   restore:
@@ -22,13 +23,6 @@ runs:
         cache-dependency-path: |
           src/LeaseCore.KeycloakTheme/package-lock.json
           src/LeaseCore.Web/package-lock.json
-
-    - name: Cache NuGet packages
-      uses: actions/cache@v6
-      with:
-        path: ~/.nuget/packages
-        key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
-        restore-keys: nuget-${{ runner.os }}-
 
     # The SPA and the theme rebuild only when their sources change (Inputs/Outputs of their MSBuild targets).
     # A cached output keyed by the sources is the same build; touching it makes it newer than the fresh checkout.
