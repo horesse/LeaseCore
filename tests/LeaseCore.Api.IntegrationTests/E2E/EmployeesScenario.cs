@@ -56,14 +56,19 @@ public sealed class EmployeesScenario(ApiFixture api, Browser browser)
 
         // Подразделение закрывается датой «Действует по».
         await page.GotoAsync("/admin/org-units");
-        await page.GetByLabel("Поиск подразделения").FillAsync(code);
-        await page.GetByRole(AriaRole.Row).Filter(new() { HasText = closing.Name }).ClickAsync();
+        var tree = page.GetByRole(AriaRole.Navigation, new() { Name = "Дерево подразделений" });
+        await tree.GetByLabel("Поиск подразделения").FillAsync(code);
+        await tree.GetByRole(AriaRole.Button).Filter(new() { HasText = closing.Name }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = closing.Name })).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Изменить", Exact = true }).ClickAsync();
         await page.Locator("#edit-unit-to").FillAsync("01.01.2026");
         await ScreenshotAsync(page, "org-unit.png");
         await page.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
-        var row = page.GetByRole(AriaRole.Row).Filter(new() { HasText = closing.Name });
-        await Expect(row).ToContainTextAsync("01.01.2026");
-        await Expect(row).ToContainTextAsync("закрыто");
+        await Expect(page.GetByTestId("unit-summary")).ToContainTextAsync("по 01.01.2026");
+        await Expect(page.GetByText("закрыто", new() { Exact = true })).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Tab, new() { Name = "История" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Table, new() { Name = "Журнал изменений" })).ToContainTextAsync("2026-01-01");
+        await ScreenshotAsync(page, "org-unit-history.png");
     }
 
     /// <summary>Screenshots for the pull request, when the shared folder is there.</summary>
