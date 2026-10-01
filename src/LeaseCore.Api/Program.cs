@@ -126,6 +126,9 @@ app.MapWolverineEndpoints(http =>
 
     // Every endpoint's code is generated and compiled at start: a broken endpoint fails the start, not its first request.
     http.WarmUpRoutes = RouteWarmup.Eager;
+
+    // '?page=abc' on an int answers 400 with ProblemDetails, as Minimal API did, instead of running with page = 0.
+    http.RejectUnparseableQueryValues = true;
 });
 
 app.Run();
