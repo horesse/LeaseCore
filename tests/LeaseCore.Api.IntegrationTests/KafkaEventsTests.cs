@@ -1,8 +1,12 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Confluent.Kafka;
-using LeaseCore.Messaging;
+using Confluent.Kafka.Admin;
+using LeaseCore.Api;
+using LeaseCore.Contracts.Contracts;
+using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Reference.Endpoints;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LeaseCore.Api.IntegrationTests;
@@ -16,7 +20,7 @@ public sealed class KafkaEventsTests(ApiFixture api)
         using var admin = await api.CreateClientAsync("hq.admin");
         var code = "kfk-" + TestJson.Unique(6);
         (await admin.PostJson("/api/rate-indexes", new CreateRateIndexRequest(code, "Kafka"))).EnsureSuccessStatusCode();
-        using var consumer = Consume(IntegrationTopics.Reference);
+        using var consumer = Consume(IntegrationTopic.NameFor("reference"));
 
         (await admin.PutJson($"/api/rate-indexes/{code}/values", new SetRateIndexValueRequest(new DateOnly(2021, 1, 1), 7.5m))).EnsureSuccessStatusCode();
         var message = Read(consumer, m => m.Message.Key == code);
@@ -28,7 +32,7 @@ public sealed class KafkaEventsTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task Every_topic_of_the_catalog_exists_with_its_partitions_and_unknown_topics_are_not_created_on_demand()
+    public async Task Every_declared_topic_exists_with_its_partitions_and_unknown_topics_are_not_created_on_demand()
     {
         using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = api.KafkaBootstrapServers }).Build();
         var unknown = "leasecore.nobody-created-this.events";
@@ -37,7 +41,7 @@ public sealed class KafkaEventsTests(ApiFixture api)
         _ = admin.GetMetadata(unknown, TimeSpan.FromSeconds(10));
         var after = admin.GetMetadata(TimeSpan.FromSeconds(10));
 
-        Assert.All(IntegrationTopics.All, t =>
+        Assert.All(Modules.DeclaredTopics().Topics, t =>
             Assert.Equal(t.Partitions, metadata.Topics.Single(x => x.Topic == t.Name).Partitions.Count));
         Assert.DoesNotContain(after.Topics, t => t.Topic == unknown);
     }
@@ -45,9 +49,10 @@ public sealed class KafkaEventsTests(ApiFixture api)
     [Fact]
     public async Task Start_fails_naming_the_topic_when_one_is_missing()
     {
-        var settings = new KafkaSettings(api.KafkaBootstrapServers, "check", new Dictionary<string, string>());
-        var missing = new IntegrationTopic("leasecore.missing.events", 1, IntegrationTopics.All[0].Events);
-        var check = new KafkaTopicsCheck(settings, NullLogger<KafkaTopicsCheck>.Instance, [.. IntegrationTopics.All, missing]);
+        var builder = Host.CreateApplicationBuilder();
+        builder.AddIntegrationTopic("contracts", 6, topic => topic.Event<ContractChanged>(e => e.ContractId))
+            .AddIntegrationTopic("missing", 1, topic => topic.Event<ContractConcluded>(e => e.ContractId));
+        var check = new KafkaTopicsCheck(Settings(), builder.IntegrationTopics(), NullLogger<KafkaTopicsCheck>.Instance);
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => check.StartAsync(TestContext.Current.CancellationToken));
 
@@ -58,10 +63,29 @@ public sealed class KafkaEventsTests(ApiFixture api)
     [Fact]
     public async Task Start_passes_when_every_topic_exists()
     {
-        var check = new KafkaTopicsCheck(new KafkaSettings(api.KafkaBootstrapServers, "check", new Dictionary<string, string>()), NullLogger<KafkaTopicsCheck>.Instance);
+        var check = new KafkaTopicsCheck(Settings(), Modules.DeclaredTopics(), NullLogger<KafkaTopicsCheck>.Instance);
 
         await check.StartAsync(TestContext.Current.CancellationToken);
     }
+
+    [Fact]
+    public async Task Provisioning_again_changes_nothing_and_resets_the_configuration_of_a_topic()
+    {
+        using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = api.KafkaBootstrapServers }).Build();
+        var topic = IntegrationTopic.NameFor("billing");
+        var resource = new ConfigResource { Type = ResourceType.Topic, Name = topic };
+        await admin.IncrementalAlterConfigsAsync(new Dictionary<ConfigResource, List<ConfigEntry>>
+        {
+            [resource] = [new ConfigEntry { Name = "retention.ms", Value = "1000", IncrementalOperation = AlterConfigOpType.Set }],
+        });
+
+        await new KafkaTopicsProvisioner(Settings(), Modules.DeclaredTopics(), NullLogger<KafkaTopicsProvisioner>.Instance).EnsureAsync(TestContext.Current.CancellationToken);
+
+        var config = (await admin.DescribeConfigsAsync([resource])).Single().Entries;
+        Assert.Equal(((long)IntegrationTopic.Retention.TotalMilliseconds).ToString(System.Globalization.CultureInfo.InvariantCulture), config["retention.ms"].Value);
+    }
+
+    private KafkaSettings Settings() => new(api.KafkaBootstrapServers, "check", 1, new Dictionary<string, string>());
 
     private IConsumer<string, string> Consume(string topic)
     {

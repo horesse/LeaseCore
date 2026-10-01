@@ -4,12 +4,12 @@ using LeaseCore.Billing;
 using LeaseCore.Catalog;
 using LeaseCore.Contracts;
 using LeaseCore.Infrastructure.Auditing;
+using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Notifications;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
 using LeaseCore.Infrastructure.Web;
-using LeaseCore.Messaging;
 using LeaseCore.Origination;
 using LeaseCore.Parties;
 using LeaseCore.Products;
@@ -19,6 +19,18 @@ using LeaseCore.SharedKernel.Security;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
 using Wolverine.Postgresql;
+
+// `kafka-topics`: create the topics the modules declared and exit, without the web host (no database, no Keycloak needed).
+// AppHost runs it before the API starts, an operator on a real cluster; see docs/kafka.md.
+if (args is ["kafka-topics"])
+{
+    var tool = Host.CreateApplicationBuilder(args);
+    tool.AddModules();
+    var toolSettings = KafkaSettings.From(tool.Configuration);
+    using var loggers = LoggerFactory.Create(logging => logging.AddSimpleConsole());
+    await new KafkaTopicsProvisioner(toolSettings, tool.IntegrationTopics(), loggers.CreateLogger<KafkaTopicsProvisioner>()).EnsureAsync(CancellationToken.None);
+    return;
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -41,9 +53,11 @@ foreach (var messages in Modules.Assemblies.Select(a => $"{a.GetName().Name}.Con
     builder.Logging.AddFilter(messages, LogLevel.None);
 }
 
-// Integration events go through Kafka (docs/kafka.md). Topics are created outside the application; the check stops the
-// start when one is missing, so it is registered before Wolverine's own hosted services.
+// Integration events go through Kafka (docs/kafka.md); every module declared its topics in AddXModule. Topics are created
+// outside the application (`dotnet LeaseCore.Api.dll kafka-topics`); the check stops the start when one is missing, so it
+// is registered before Wolverine's own hosted services.
 var kafka = KafkaSettings.From(builder.Configuration);
+var topics = builder.IntegrationTopics();
 builder.Services.AddKafkaTopicsCheck(kafka);
 
 builder.UseWolverine(opts =>
@@ -57,7 +71,7 @@ builder.UseWolverine(opts =>
     opts.Policies.AutoApplyTransactions();
     opts.Policies.UseDurableLocalQueues();
     opts.AutoBuildMessageStorageOnStartup = AutoCreate.CreateOrUpdate;
-    opts.UseLeaseCoreKafka(kafka);
+    opts.UseLeaseCoreKafka(kafka, topics);
 
     foreach (var assembly in Modules.Assemblies)
     {

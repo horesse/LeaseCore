@@ -15,7 +15,7 @@ LeaseCore — back-office лизинговой компании, который 
 - `src/Modules/<Module>/LeaseCore.<Module>`: реализация. `LeaseCore.<Module>.Contracts`: публичные запросы и события.
 - Модуль ссылается только на `*.Contracts` других модулей, `LeaseCore.SharedKernel` и `LeaseCore.Infrastructure`.
 - У модуля своя схема PostgreSQL и свой `DbContext` (`AddModuleDbContext`). Внешних ключей между схемами нет.
-- Синхронные вызовы идут через Wolverine mediator. Интеграционные события (`IIntegrationEvent`) только через Kafka с outbox и inbox в PostgreSQL, топики и ключи в `LeaseCore.Messaging/IntegrationTopics.cs`, детали в `docs/kafka.md`. Топики создаёт не приложение, а AppHost и скрипт.
+- Синхронные вызовы идут через Wolverine mediator. Интеграционные события (`IIntegrationEvent`) только через Kafka с outbox и inbox в PostgreSQL, каждый модуль сам объявляет свои топики и ключи в `AddXModule` (`AddIntegrationTopic`), база в `LeaseCore.Infrastructure/Messaging`, детали в `docs/kafka.md`. Топики создаёт не приложение, а команда `kafka-topics`.
 - Состав модулей задаёт только `src/LeaseCore.Api/Modules.cs`.
 - Границы проверяет `tests/LeaseCore.ArchitectureTests`. Правило не ослабляй, чтобы тест позеленел.
 

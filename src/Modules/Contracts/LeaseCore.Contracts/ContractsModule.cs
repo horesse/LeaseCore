@@ -1,8 +1,10 @@
 using LeaseCore.Contracts.Conclusion;
+using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Endpoints;
 using LeaseCore.Contracts.Persistence;
 using LeaseCore.Contracts.Printing;
 using LeaseCore.Contracts.Revisions;
+using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Pdf;
 using LeaseCore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
@@ -20,6 +22,10 @@ public static class ContractsModule
     public static IHostApplicationBuilder AddContractsModule(this IHostApplicationBuilder builder)
     {
         builder.AddModuleDbContext<ContractsDbContext>(Schema);
+        builder.AddIntegrationTopic("contracts", partitions: 6, topic => topic
+            .Event<ContractConcluded>(e => e.ContractId)
+            .Event<ContractChanged>(e => e.ContractId)
+            .Event<RevisionSigned>(e => e.ContractId));
         builder.Services.AddScoped<ContractConclusion>();
         builder.Services.AddScoped<ContractChanges>();
         builder.Services.AddScoped<ContractPrinting>();

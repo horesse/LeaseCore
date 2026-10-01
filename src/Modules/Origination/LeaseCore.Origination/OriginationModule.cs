@@ -1,6 +1,8 @@
 using LeaseCore.Infrastructure.Files;
+using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Origination.Checking;
+using LeaseCore.Origination.Contracts;
 using LeaseCore.Origination.Endpoints;
 using LeaseCore.Origination.Persistence;
 using Microsoft.AspNetCore.Routing;
@@ -18,6 +20,8 @@ public static class OriginationModule
     public static IHostApplicationBuilder AddOriginationModule(this IHostApplicationBuilder builder)
     {
         builder.AddModuleDbContext<OriginationDbContext>(Schema);
+        builder.AddIntegrationTopic("origination", partitions: 3, topic => topic
+            .Event<ApplicationApproved>(e => e.ApplicationId));
         builder.AddFileStorage();
         builder.Services.AddScoped<ApplicationReview>();
         return builder;

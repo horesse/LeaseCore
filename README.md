@@ -139,7 +139,6 @@ src/
   LeaseCore.Api/            хост Minimal API, Wolverine, композиция модулей
   LeaseCore.ServiceDefaults/ телеметрия, health checks
   LeaseCore.Infrastructure/ аутентификация, политики, регистрация DbContext
-  LeaseCore.Messaging/      топики Kafka и подключение Wolverine к ним: каталог интеграционных событий
   LeaseCore.KeycloakTheme/  тема страницы входа Keycloak (Keycloakify)
   LeaseCore.Web/            веб-приложение (React, Vite)
   LeaseCore.SharedKernel/   Money, IUnitScoped, роли

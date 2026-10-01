@@ -5,7 +5,8 @@ using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using LeaseCore.Api.IntegrationTests;
-using LeaseCore.Messaging;
+using LeaseCore.Infrastructure.Messaging;
+using Microsoft.Extensions.Logging.Abstractions;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -60,7 +61,7 @@ public sealed class ApiFixture : IAsyncLifetime
         .Build();
 
     // Integration events: one KRaft broker. Production runs three (AppHost); here the replication factor is 1 and the topics
-    // come from the same catalog and script as there. The host port is picked first: a broker advertises the address the client dials.
+    // are created by the same provisioner from the same declarations as there. The host port is picked first: a broker advertises the address the client dials.
     private readonly int _kafkaPort = FreePort();
 
     private readonly IContainer _kafka;
@@ -192,15 +193,12 @@ public sealed class ApiFixture : IAsyncLifetime
         await _postgres.DisposeAsync();
     }
 
-    /// <summary>Starts the broker and creates the topics of the catalog in it: the application does not create them.</summary>
+    /// <summary>Starts the broker and creates the topics the modules declared, as AppHost's <c>kafka-topics</c> job does: the application does not create them.</summary>
     private async Task StartKafkaAsync()
     {
         await _kafka.StartAsync();
-        var result = await _kafka.ExecAsync(["/bin/bash", "-c", TopicsScript.Create("localhost:9092", brokers: 1)]);
-        if (result.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"Creating the Kafka topics failed: {result.Stdout} {result.Stderr}");
-        }
+        var settings = new KafkaSettings(KafkaBootstrapServers, "test", ReplicationFactor: 1, new Dictionary<string, string>());
+        await new KafkaTopicsProvisioner(settings, Modules.DeclaredTopics(), NullLogger<KafkaTopicsProvisioner>.Instance).EnsureAsync(CancellationToken.None);
     }
 
     private static int FreePort()

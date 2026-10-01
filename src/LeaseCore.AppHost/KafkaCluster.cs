@@ -1,15 +1,16 @@
 using System.Globalization;
-using LeaseCore.Messaging;
-
 /// <summary>
 /// Kafka for the integration events: a KRaft cluster of three brokers (Apache Kafka, no ZooKeeper), every broker also a controller.
 /// With replication factor 3 and <c>min.insync.replicas=2</c> any one broker can be down without losing an event or stopping
 /// writes. Nothing creates topics implicitly: <c>auto.create.topics.enable</c> is off on the brokers and the application does
-/// not provision; the <c>kafka-topics</c> job creates exactly the topics of <see cref="IntegrationTopics"/> and exits.
+/// not provision; the <c>kafka-topics</c> job (AppHost.cs) creates exactly the topics the modules declared and exits.
 /// </summary>
 internal static class KafkaCluster
 {
     public const int Brokers = 3;
+
+    /// <summary>Replicas of every partition: all brokers (<c>Kafka:ReplicationFactor</c> of the <c>kafka-topics</c> job).</summary>
+    public const int ReplicationFactor = Brokers;
 
     private const string Image = "apache/kafka";
     private const string Tag = "4.1.0";
@@ -27,7 +28,7 @@ internal static class KafkaCluster
     /// <summary>Brokers as the containers of the network see them (listener <c>INTERNAL</c>).</summary>
     private static string NetworkBootstrapServers { get; } = string.Join(',', Enumerable.Range(1, Brokers).Select(i => $"kafka-{i}:{InternalPort}"));
 
-    public static IResourceBuilder<ContainerResource> AddKafkaCluster(this IDistributedApplicationBuilder builder)
+    public static IReadOnlyList<IResourceBuilder<ContainerResource>> AddKafkaCluster(this IDistributedApplicationBuilder builder)
     {
         var voters = string.Join(',', Enumerable.Range(1, Brokers).Select(i => $"{i}@kafka-{i}:{ControllerPort}"));
         var brokers = new List<IResourceBuilder<ContainerResource>>();
@@ -62,22 +63,14 @@ internal static class KafkaCluster
                 .WithEnvironment("KAFKA_HEAP_OPTS", "-Xms512m -Xmx512m"));
         }
 
-        var topics = builder.AddContainer("kafka-topics", Image, Tag)
-            .WithEntrypoint("/bin/bash")
-            .WithArgs("-c", TopicsScript.Create(NetworkBootstrapServers, Brokers));
-        foreach (var broker in brokers)
-        {
-            topics.WaitFor(broker);
-        }
-
         // Read-only look at topics, partitions and consumer groups in the dashboard.
         builder.AddContainer("kafka-ui", "ghcr.io/kafbat/kafka-ui", "v1.4.2")
             .WithHttpEndpoint(targetPort: 8080, name: "http")
             .WithEnvironment("KAFKA_CLUSTERS_0_NAME", "leasecore")
             .WithEnvironment("KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS", NetworkBootstrapServers)
             .WithEnvironment("KAFKA_CLUSTERS_0_READONLY", "true")
-            .WaitForCompletion(topics);
+            .WaitFor(brokers[0]);
 
-        return topics;
+        return brokers;
     }
 }

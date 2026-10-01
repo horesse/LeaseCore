@@ -9,7 +9,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\LeaseCore.Api\LeaseCore.Api.csproj" />
     <ProjectReference Include="..\..\src\LeaseCore.DemoSeed\LeaseCore.DemoSeed.csproj" />
-    <ProjectReference Include="..\..\src\LeaseCore.Messaging\LeaseCore.Messaging.csproj" />
     <!-- Build-order only: produces the login theme jar copied below. -->
     <ProjectReference Include="..\..\src\LeaseCore.KeycloakTheme\LeaseCore.KeycloakTheme.csproj" ReferenceOutputAssembly="false" />
     <!-- Build-order only: produces src/LeaseCore.Web/dist, which the API serves to the Playwright scenarios. -->

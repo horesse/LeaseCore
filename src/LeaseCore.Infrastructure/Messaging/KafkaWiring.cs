@@ -5,14 +5,14 @@ using Wolverine;
 using Wolverine.Configuration;
 using Wolverine.Kafka;
 
-namespace LeaseCore.Messaging;
+namespace LeaseCore.Infrastructure.Messaging;
 
 /// <summary>
-/// Wolverine on Kafka for the integration events of <see cref="IntegrationTopics"/>. Every setting that matters for
+/// Wolverine on Kafka for the integration events of the topics the modules declare. Every setting that matters for
 /// delivery is stated here, none is left to a default:
 /// <list type="bullet">
 /// <item>No <c>AutoProvision</c>: Wolverine neither creates nor changes topics. They exist before the application starts
-/// (AppHost's <c>kafka-topics</c> job, an operator's script, the test fixture) and <see cref="KafkaTopicsCheck"/> stops the
+/// (<see cref="KafkaTopicsProvisioner"/>: AppHost's <c>kafka-topics</c> job, an operator, the test fixture) and <see cref="KafkaTopicsCheck"/> stops the
 /// application when one is missing.</item>
 /// <item>Producer: idempotent, <c>acks=all</c>. Together with the topic's <c>min.insync.replicas</c> a written event is on
 /// at least two brokers, and a retried send does not duplicate it. The send itself goes through the PostgreSQL outbox, so an
@@ -25,10 +25,11 @@ namespace LeaseCore.Messaging;
 /// </summary>
 public static class KafkaWiring
 {
-    public static void UseLeaseCoreKafka(this WolverineOptions opts, KafkaSettings settings)
+    public static void UseLeaseCoreKafka(this WolverineOptions opts, KafkaSettings settings, IntegrationTopicRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(opts);
         ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(registry);
 
         opts.UseKafka(settings.BootstrapServers)
             .ConfigureClient(client => Apply(settings, client))
@@ -57,7 +58,7 @@ public static class KafkaWiring
         // (Postgres-backed local queue), outside Kafka.
         opts.PublishMessage<Notify>().ToLocalQueue("notifications");
 
-        foreach (var topic in IntegrationTopics.All)
+        foreach (var topic in registry.Topics)
         {
             var keys = new PartitionKeyRule(topic);
             opts.Publish(rule =>
@@ -95,7 +96,7 @@ public static class KafkaWiring
     /// <summary>Registers <see cref="KafkaTopicsCheck"/>; call before <c>UseWolverine</c> so it runs before the listeners start.</summary>
     public static IServiceCollection AddKafkaTopicsCheck(this IServiceCollection services, KafkaSettings settings) =>
         services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(sp => new KafkaTopicsCheck(
-            settings, sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<KafkaTopicsCheck>>()));
+            settings, sp.GetRequiredService<IntegrationTopicRegistry>(), sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<KafkaTopicsCheck>>()));
 }
 
 /// <summary>Sets the Kafka message key of an outgoing event to the aggregate it is about, so the events of one aggregate share a partition and keep their order.</summary>

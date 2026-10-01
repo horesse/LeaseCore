@@ -16,6 +16,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="WolverineFx.Kafka" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\LeaseCore.Documents\LeaseCore.Documents.csproj" />

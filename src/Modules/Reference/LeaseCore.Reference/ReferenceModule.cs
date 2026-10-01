@@ -1,8 +1,10 @@
 using FluentValidation;
+using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Reference.Calendar;
-using LeaseCore.Reference.Indexes;
+using LeaseCore.Reference.Contracts;
 using LeaseCore.Reference.Endpoints;
+using LeaseCore.Reference.Indexes;
 using LeaseCore.Reference.Persistence;
 using LeaseCore.Reference.Rates;
 using LeaseCore.Reference.Seeding;
@@ -22,6 +24,9 @@ public static class ReferenceModule
     public static IHostApplicationBuilder AddReferenceModule(this IHostApplicationBuilder builder)
     {
         builder.AddModuleDbContext<ReferenceDbContext>(Schema);
+        builder.AddIntegrationTopic("reference", partitions: 3, topic => topic
+            .Event<RateImported>(e => e.CurrencyCode)
+            .Event<RateIndexValueSet>(e => e.IndexCode));
         builder.Services.Configure<NbrbOptions>(builder.Configuration.GetSection(NbrbOptions.Section));
         builder.Services.AddScoped<ExchangeRateService>();
         builder.Services.AddHttpClient<NbrbRateImporter>((sp, http) =>

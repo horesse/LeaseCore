@@ -2,14 +2,14 @@ using Confluent.Kafka;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace LeaseCore.Messaging;
+namespace LeaseCore.Infrastructure.Messaging;
 
 /// <summary>
 /// Wolverine does not create topics here (no <c>AutoProvision</c>), so a missing one would only show up as a listener that
 /// hears nothing and a producer that keeps retrying. This stops the application at start instead, naming the topics, and
-/// warns when a topic has fewer partitions than <see cref="IntegrationTopics"/> says (they can be raised, never lowered).
+/// warns when a topic has fewer partitions than the declaration says (they can be raised, never lowered).
 /// </summary>
-public sealed partial class KafkaTopicsCheck(KafkaSettings settings, ILogger<KafkaTopicsCheck> logger, IReadOnlyList<IntegrationTopic>? topics = null) : IHostedService
+public sealed partial class KafkaTopicsCheck(KafkaSettings settings, IntegrationTopicRegistry registry, ILogger<KafkaTopicsCheck> logger) : IHostedService
 {
     private static readonly TimeSpan MetadataTimeout = TimeSpan.FromSeconds(15);
 
@@ -30,7 +30,7 @@ public sealed partial class KafkaTopicsCheck(KafkaSettings settings, ILogger<Kaf
         }
 
         var missing = new List<string>();
-        foreach (var topic in topics ?? IntegrationTopics.All)
+        foreach (var topic in registry.Topics)
         {
             var found = metadata.Topics.FirstOrDefault(t => t.Topic == topic.Name && t.Error.Code == ErrorCode.NoError);
             if (found is null)
@@ -47,7 +47,7 @@ public sealed partial class KafkaTopicsCheck(KafkaSettings settings, ILogger<Kaf
         {
             throw new InvalidOperationException(
                 $"Kafka topics are missing: {string.Join(", ", missing)}. The application does not create topics; create them first "
-                + "(AppHost does it in the kafka-topics job; otherwise see docs/kafka.md).");
+                + "(AppHost does it in the kafka-topics job, otherwise run the API with the argument kafka-topics, see docs/kafka.md).");
         }
 
         return Task.CompletedTask;

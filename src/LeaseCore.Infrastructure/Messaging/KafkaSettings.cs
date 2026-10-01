@@ -1,17 +1,19 @@
 using Microsoft.Extensions.Configuration;
 
-namespace LeaseCore.Messaging;
+namespace LeaseCore.Infrastructure.Messaging;
 
 /// <summary>
 /// How the application reaches Kafka. <c>ConnectionStrings:kafka</c> is the bootstrap list (Aspire passes it; a real stand
 /// sets it by hand), everything else is under <c>Kafka</c>:
-/// <c>Kafka:ConsumerGroup</c> and <c>Kafka:Client:&lt;librdkafka setting&gt;</c> for security (<c>security.protocol</c>,
+/// <c>Kafka:ConsumerGroup</c>, <c>Kafka:ReplicationFactor</c> (replicas of every partition when topics are created, 3 by default;
+/// a single-broker stand sets 1) and <c>Kafka:Client:&lt;librdkafka setting&gt;</c> for security (<c>security.protocol</c>,
 /// <c>sasl.mechanism</c>…), TLS and the like.
 /// </summary>
-public sealed record KafkaSettings(string BootstrapServers, string ConsumerGroup, IReadOnlyDictionary<string, string> Client)
+public sealed record KafkaSettings(string BootstrapServers, string ConsumerGroup, int ReplicationFactor, IReadOnlyDictionary<string, string> Client)
 {
     public const string ConnectionName = "kafka";
     public const string DefaultConsumerGroup = "leasecore";
+    public const int DefaultReplicationFactor = 3;
 
     public static KafkaSettings From(IConfiguration configuration)
     {
@@ -26,6 +28,10 @@ public sealed record KafkaSettings(string BootstrapServers, string ConsumerGroup
         var client = configuration.GetSection("Kafka:Client").GetChildren()
             .Where(c => c.Value is not null)
             .ToDictionary(c => c.Key, c => c.Value!);
-        return new KafkaSettings(bootstrap, configuration["Kafka:ConsumerGroup"] ?? DefaultConsumerGroup, client);
+        return new KafkaSettings(
+            bootstrap,
+            configuration["Kafka:ConsumerGroup"] ?? DefaultConsumerGroup,
+            configuration.GetValue("Kafka:ReplicationFactor", DefaultReplicationFactor),
+            client);
     }
 }

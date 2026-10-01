@@ -1,8 +1,10 @@
 using FluentValidation;
+using LeaseCore.Billing.Contracts;
 using LeaseCore.Billing.Endpoints;
 using LeaseCore.Billing.Ledger;
 using LeaseCore.Billing.Payments;
 using LeaseCore.Billing.Persistence;
+using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Pdf;
 using LeaseCore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
@@ -20,6 +22,8 @@ public static class BillingModule
     public static IHostApplicationBuilder AddBillingModule(this IHostApplicationBuilder builder)
     {
         builder.AddModuleDbContext<BillingDbContext>(Schema);
+        builder.AddIntegrationTopic("billing", partitions: 6, topic => topic
+            .Event<AccountChanged>(e => e.ContractId));
         builder.Services.Configure<LedgerJobOptions>(builder.Configuration.GetSection(LedgerJobOptions.Section));
         builder.Services.AddScoped<ContractLedger>();
         builder.Services.AddScoped<PaymentIntake>();

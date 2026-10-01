@@ -1,4 +1,5 @@
 using System.Reflection;
+using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Billing;
 using LeaseCore.Catalog;
 using LeaseCore.Contracts;
@@ -24,6 +25,14 @@ public static class Modules
         typeof(BillingModule).Assembly,
         typeof(SearchModule).Assembly,
     ];
+
+    /// <summary>The Kafka topics the modules declare, without starting anything: for the integration tests and the architecture test.</summary>
+    public static IntegrationTopicRegistry DeclaredTopics()
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.AddModules();
+        return builder.IntegrationTopics();
+    }
 
     public static IHostApplicationBuilder AddModules(this IHostApplicationBuilder builder) => builder
         .AddPartiesModule()
