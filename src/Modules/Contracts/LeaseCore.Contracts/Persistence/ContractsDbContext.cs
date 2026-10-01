@@ -1,6 +1,7 @@
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Printing;
 using LeaseCore.Infrastructure.Auditing;
+using LeaseCore.Infrastructure.Locks;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using Microsoft.EntityFrameworkCore;

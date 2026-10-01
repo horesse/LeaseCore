@@ -1,19 +1,22 @@
+using LeaseCore.Infrastructure.EventSourcing;
+using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Origination.Contracts;
 using LeaseCore.Origination.Domain;
-using LeaseCore.Origination.Persistence;
-using Microsoft.EntityFrameworkCore;
+using Marten;
+using Wolverine.Marten;
 
 namespace LeaseCore.Origination.Queries;
 
 /// <summary>Wolverine handlers for the cross-module application queries.</summary>
+[MartenStore(typeof(IOriginationStore))]
 public static class ApplicationQueryHandler
 {
     /// <summary>CTR-1: the application a contract is concluded from, with the caller's visibility (ORG-4).</summary>
-    public static async Task<ApplicationForContract?> Handle(GetApplicationForContract query, OriginationDbContext db, CancellationToken ct)
+    public static async Task<ApplicationForContract?> Handle(GetApplicationForContract query, IQuerySession session, UnitScope scope, CancellationToken ct)
     {
-        db.ViewAs(query.Viewer);
-        var application = await db.Applications.AsNoTracking().SingleOrDefaultAsync(a => a.Id == query.ApplicationId, ct);
-        return application is null ? null : ToContractData(application);
+        scope.Set(query.Viewer);
+        var application = await session.LoadAsync<Application>(ModuleEventStore.StreamKey(query.ApplicationId), ct);
+        return application is null || !scope.Sees(application) ? null : ToContractData(application);
     }
 
     internal static ApplicationForContract ToContractData(Application a)
@@ -44,7 +47,7 @@ public static class ApplicationQueryHandler
             document.FileList.Select(f => new ApplicationFileData(f.FileId, f.Name ?? string.Empty, f.Internal)).ToList(),
             document.Extra,
             a.OwnerUnitId,
-            a.OwnerUnitPath.ToString(),
+            a.OwnerUnitPath,
             a.PartnerIds);
     }
 }

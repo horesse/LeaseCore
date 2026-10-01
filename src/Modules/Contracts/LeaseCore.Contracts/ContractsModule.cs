@@ -5,6 +5,7 @@ using LeaseCore.Contracts.Payments;
 using LeaseCore.Contracts.Persistence;
 using LeaseCore.Contracts.Printing;
 using LeaseCore.Contracts.Revisions;
+using LeaseCore.Infrastructure.Locks;
 using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Pdf;
 using LeaseCore.Infrastructure.Persistence;
@@ -21,6 +22,7 @@ public static class ContractsModule
 
     public static IHostApplicationBuilder AddContractsModule(this IHostApplicationBuilder builder)
     {
+        builder.AddEditLocks();
         builder.AddModuleDbContext<ContractsDbContext>(Schema);
         builder.AddIntegrationTopic("contracts", partitions: 6, topic => topic
             .Event<ContractConcluded>(e => e.ContractId)

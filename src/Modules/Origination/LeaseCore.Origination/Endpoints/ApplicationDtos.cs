@@ -8,7 +8,7 @@ namespace LeaseCore.Origination.Endpoints;
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
-/// <summary>The register's stage cards (вне ТЗ): visible applications in one status.</summary>
+/// <summary>The register's stage cards: visible applications in one status.</summary>
 public sealed record ApplicationStageCount(ApplicationStatus Status, int Count);
 
 public sealed record ApplicationListItem(
@@ -52,12 +52,14 @@ public sealed record ApplicationDto(
     long OwnerUnitId,
     long? CreatedByPartnerId)
 {
-    public static ApplicationDto From(Application a, IEnumerable<ApplicationFile> files) => new(
+    public static ApplicationDto From(Application a) => From(a, a.Files);
+
+    private static ApplicationDto From(Application a, IEnumerable<ApplicationFile> files) => new(
         a.Id,
         a.Number,
         a.Date,
         a.Status,
-        a.Version,
+        a.DocumentVersion,
         a.ProductId,
         a.ProductName,
         a.ProductVersionId,
@@ -73,9 +75,10 @@ public sealed record ApplicationDto(
         a.CreatedByPartnerId);
 
     /// <summary>ORG-10: what a partner sees: no internal files and no links to them.</summary>
-    public static ApplicationDto ForPartner(Application a, IEnumerable<ApplicationFile> files)
+    public static ApplicationDto ForPartner(Application a)
     {
-        var dto = From(a, files.Where(f => !f.Internal));
+        ArgumentNullException.ThrowIfNull(a);
+        var dto = From(a, a.Files.Where(f => !f.Internal));
         return dto with { Document = dto.Document with { Files = dto.Document.FileList.Where(f => !f.Internal).ToList() } };
     }
 }

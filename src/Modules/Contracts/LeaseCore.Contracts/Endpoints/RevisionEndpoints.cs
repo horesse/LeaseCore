@@ -3,6 +3,7 @@ using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Persistence;
 using LeaseCore.Contracts.Revisions;
+using LeaseCore.Infrastructure.Locks;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Security;
 using LeaseCore.SharedKernel.Security;
@@ -84,7 +85,7 @@ public static class RevisionEndpoints
     [WolverineGet("/api/contracts/{id:long}/draft")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<Results<Ok<DraftDto>, NoContent, NotFound>> GetDraft(
-        long id, RevisionDrafting drafting, ContractsDbContext db, TimeProvider clock, HttpContext http, CancellationToken ct)
+        long id, RevisionDrafting drafting, ContractsDbContext db, EditLocks locks, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
         if (!await db.Contracts.AnyAsync(c => c.Id == id, ct))
         {
@@ -121,10 +122,10 @@ public static class RevisionEndpoints
     [WolverinePut("/api/contracts/{id:long}/draft")]
     [Authorize(Policy = Policies.DealManager)]
     public static async Task<Ok<DraftDto>> SaveDraft(
-        long id, DraftInput input, RevisionDrafting drafting, ContractsDbContext db, TimeProvider clock, HttpContext http,
+        long id, DraftInput input, RevisionDrafting drafting, ContractsDbContext db, EditLocks locks, TimeProvider clock, HttpContext http,
         CancellationToken ct)
     {
-        await EditLocks.EnsureNotLockedByOtherAsync(db, DraftLock(id), http.User.FindFirst("sub")?.Value, clock.GetUtcNow(), ct);
+        await locks.EnsureNotLockedByOtherAsync(DraftLock(id), http.User.FindFirst("sub")?.Value, clock.GetUtcNow(), ct);
         var state = await drafting.SaveAsync(
             id, input, ContractEndpoints.ExpectedVersion(http.Request), ContractEndpoints.Author(http.User), clock.GetUtcNow(), ContractEndpoints.Today(clock), ct);
         return TypedResults.Ok(ToDto(state, http, clock));
@@ -133,10 +134,10 @@ public static class RevisionEndpoints
     [WolverinePost("/api/contracts/{id:long}/draft/rollback")]
     [Authorize(Policy = Policies.DealManager)]
     public static async Task<Ok<DraftDto>> RollbackDraft(
-        long id, RollbackDraftRequest request, RevisionDrafting drafting, ContractsDbContext db, TimeProvider clock, HttpContext http,
+        long id, RollbackDraftRequest request, RevisionDrafting drafting, ContractsDbContext db, EditLocks locks, TimeProvider clock, HttpContext http,
         CancellationToken ct)
     {
-        await EditLocks.EnsureNotLockedByOtherAsync(db, DraftLock(id), http.User.FindFirst("sub")?.Value, clock.GetUtcNow(), ct);
+        await locks.EnsureNotLockedByOtherAsync(DraftLock(id), http.User.FindFirst("sub")?.Value, clock.GetUtcNow(), ct);
         var state = await drafting.RollbackAsync(
             id, request.Version, ContractEndpoints.ExpectedVersion(http.Request), ContractEndpoints.Author(http.User), clock.GetUtcNow(), ct);
         return TypedResults.Ok(ToDto(state, http, clock));
@@ -145,9 +146,9 @@ public static class RevisionEndpoints
     [WolverinePost("/api/contracts/{id:long}/draft/sign")]
     [Authorize(Policy = Policies.DealManager)]
     public static async Task<Ok<ContractDto>> SignDraft(
-        long id, RevisionDrafting drafting, ContractsDbContext db, TimeProvider clock, HttpContext http, CancellationToken ct)
+        long id, RevisionDrafting drafting, ContractsDbContext db, EditLocks locks, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
-        await EditLocks.EnsureNotLockedByOtherAsync(db, DraftLock(id), http.User.FindFirst("sub")?.Value, clock.GetUtcNow(), ct);
+        await locks.EnsureNotLockedByOtherAsync(DraftLock(id), http.User.FindFirst("sub")?.Value, clock.GetUtcNow(), ct);
         var contract = await drafting.SignAsync(
             id, ContractEndpoints.ExpectedVersion(http.Request), ContractEndpoints.Author(http.User), clock.GetUtcNow(), ContractEndpoints.Today(clock), ct);
         return TypedResults.Ok(await ContractEndpoints.ToDtoAsync(db, contract, http.Response, ct));
@@ -165,26 +166,26 @@ public static class RevisionEndpoints
     [WolverineGet("/api/contracts/{id:long}/draft/lock")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<Results<Ok<EditLockState>, NoContent>> GetDraftLock(
-        long id, ContractsDbContext db, TimeProvider clock, HttpContext http, CancellationToken ct) =>
-        await EditLocks.GetAsync(db, DraftLock(id), http.User.FindFirst("sub")?.Value, clock.GetUtcNow(), ct) is { } state
+        long id, EditLocks locks, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+        await locks.GetAsync(DraftLock(id), http.User.FindFirst("sub")?.Value, clock.GetUtcNow(), ct) is { } state
             ? TypedResults.Ok(state)
             : TypedResults.NoContent();
 
     [WolverinePost("/api/contracts/{id:long}/draft/lock")]
     [Authorize(Policy = Policies.DealManager)]
     public static async Task<EditLockState> TakeDraftLock(
-        long id, bool? force, RevisionDrafting drafting, ContractsDbContext db, TimeProvider clock, HttpContext http, CancellationToken ct)
+        long id, bool? force, RevisionDrafting drafting, ContractsDbContext db, EditLocks locks, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
         await drafting.RequireAsync(id, ct);
         var author = ContractEndpoints.Author(http.User);
-        return await EditLocks.AcquireAsync(db, DraftLock(id), author.Subject ?? "?", author.Name ?? "?", clock.GetUtcNow(), force == true, ct);
+        return await locks.AcquireAsync(DraftLock(id), author.Subject ?? "?", author.Name ?? "?", clock.GetUtcNow(), force == true, ct);
     }
 
     [WolverineDelete("/api/contracts/{id:long}/draft/lock")]
     [Authorize(Policy = Policies.DealManager)]
-    public static async Task<NoContent> ReleaseDraftLock(long id, ContractsDbContext db, HttpContext http, CancellationToken ct)
+    public static async Task<NoContent> ReleaseDraftLock(long id, EditLocks locks, HttpContext http, CancellationToken ct)
     {
-        await EditLocks.ReleaseAsync(db, DraftLock(id), http.User.FindFirst("sub")?.Value ?? "?", ct);
+        await locks.ReleaseAsync(DraftLock(id), http.User.FindFirst("sub")?.Value ?? "?", ct);
         return TypedResults.NoContent();
     }
 

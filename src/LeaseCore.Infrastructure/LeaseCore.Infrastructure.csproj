@@ -16,7 +16,9 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Marten" />
     <PackageReference Include="WolverineFx.Kafka" />
+    <PackageReference Include="WolverineFx.Marten" />
     <PackageReference Include="WolverineFx.Http" />
   </ItemGroup>
   <ItemGroup>

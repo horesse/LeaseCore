@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace LeaseCore.Origination.Persistence.Migrations
+namespace LeaseCore.Infrastructure.Locks.Migrations
 {
     /// <inheritdoc />
     public partial class EditLocks : Migration
@@ -11,9 +11,12 @@ namespace LeaseCore.Origination.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.EnsureSchema(
+                name: "locks");
+
             migrationBuilder.CreateTable(
                 name: "edit_locks",
-                schema: "origination",
+                schema: "locks",
                 columns: table => new
                 {
                     resource = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
@@ -33,7 +36,7 @@ namespace LeaseCore.Origination.Persistence.Migrations
         {
             migrationBuilder.DropTable(
                 name: "edit_locks",
-                schema: "origination");
+                schema: "locks");
         }
     }
 }

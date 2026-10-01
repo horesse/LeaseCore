@@ -4,6 +4,7 @@ using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Wolverine.Attributes;
 using Wolverine.Http;
+using Wolverine.Marten;
 
 namespace LeaseCore.ArchitectureTests;
 
@@ -54,20 +55,43 @@ public sealed class EndpointConventionTests
     }
 
     /// <summary>
-    /// An endpoint saves through its DbContext or a service that opens its own transaction (the outbox, the locks), as it
-    /// did in Minimal API. Wolverine's AutoApplyTransactions would wrap it in one more transaction, so it is turned off
-    /// for the HTTP side.
+    /// A read opens no transaction (docs/endpoints.md): a GET either takes a Marten query session, or is marked
+    /// <c>[NonTransactional]</c> when it reads a DbContext. AutoApplyTransactions would otherwise wrap every read of a
+    /// DbContext or a document session in a transaction it does not need.
     /// </summary>
     [Fact]
-    public void Endpoint_classes_are_not_transactional()
+    public void Reads_open_no_transaction()
     {
         var violations = EndpointTypes
-            .Where(t => t.GetCustomAttribute<NonTransactionalAttribute>() is null)
+            .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Where(m => m.GetCustomAttribute<WolverineGetAttribute>() is not null)
+            .Where(m => m.GetCustomAttribute<NonTransactionalAttribute>() is null && m.DeclaringType!.GetCustomAttribute<NonTransactionalAttribute>() is null)
+            .Where(m => m.GetParameters().Any(p => OpensTransaction(p.ParameterType)))
+            .Select(m => $"{m.DeclaringType!.FullName}.{m.Name}")
+            .ToList();
+
+        Assert.True(violations.Count == 0, "Mark [NonTransactional] or read through IQuerySession: " + string.Join(", ", violations));
+    }
+
+    /// <summary>
+    /// An endpoint on a Marten store leaves its transaction to Wolverine: it appends events and returns the messages it
+    /// cascades, and the events, the snapshot and the outbox commit together (docs/marten.md).
+    /// </summary>
+    [Fact]
+    public void Event_store_endpoints_are_transactional()
+    {
+        var violations = EndpointTypes
+            .Where(t => t.GetCustomAttribute<MartenStoreAttribute>() is not null && t.GetCustomAttribute<NonTransactionalAttribute>() is not null)
             .Select(t => t.FullName)
             .ToList();
 
-        Assert.True(violations.Count == 0, "Mark [NonTransactional]: " + string.Join(", ", violations));
+        Assert.True(violations.Count == 0, "Not [NonTransactional] on a Marten store: " + string.Join(", ", violations));
     }
+
+    private static bool OpensTransaction(Type type) =>
+        typeof(Microsoft.EntityFrameworkCore.DbContext).IsAssignableFrom(type)
+        || type == typeof(Marten.IDocumentSession)
+        || (type.IsGenericType && type.GetGenericTypeDefinition().FullName == "Wolverine.EntityFrameworkCore.IDbContextOutbox`1");
 
     /// <summary>Routes are not mapped with Minimal API any more: a <c>MapGet</c> next to Wolverine would bypass its rules.</summary>
     [Fact]

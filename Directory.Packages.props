@@ -23,6 +23,8 @@
     <PackageVersion Include="FluentValidation" Version="12.1.1" />
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.1.1" />
     <PackageVersion Include="Hindsight.EntityFrameworkCore.PostgreSQL" Version="1.4.1" />
+    <!-- Event store and document store of the Critter Stack: applications, contracts and the deal saga (docs/marten.md). The version CritterWatch is built with. -->
+    <PackageVersion Include="Marten" Version="9.43.0" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.12" />
     <PackageVersion Include="MailKit" Version="4.18.1" />
     <PackageVersion Include="NCalc" Version="7.2.0" />
@@ -39,6 +41,7 @@
     <PackageVersion Include="WolverineFx.Http" Version="6.44.0" />
     <PackageVersion Include="WolverineFx.Http.FluentValidation" Version="6.44.0" />
     <PackageVersion Include="WolverineFx.Kafka" Version="6.44.0" />
+    <PackageVersion Include="WolverineFx.Marten" Version="6.44.0" />
     <PackageVersion Include="WolverineFx.Postgresql" Version="6.44.0" />
     <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.44.0" />
     <!-- CritterWatch: monitoring console of Wolverine (docs/jobs.md). 1.1 beta: the first line that shows cron schedules. -->

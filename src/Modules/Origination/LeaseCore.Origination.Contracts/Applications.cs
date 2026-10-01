@@ -13,6 +13,7 @@ public enum ApplicationState
     Rejected,
     Contracted,
     Withdrawn,
+    Expired,
 }
 
 /// <summary>

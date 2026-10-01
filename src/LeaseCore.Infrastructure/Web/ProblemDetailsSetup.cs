@@ -27,6 +27,14 @@ public sealed class DomainExceptionHandler(IProblemDetailsService problemDetails
             ForbiddenException => (StatusCodes.Status403Forbidden, "Недостаточно прав"),
             DomainException => (StatusCodes.Status422UnprocessableEntity, "Нарушено бизнес-правило"),
             DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "Данные изменены другим пользователем"),
+
+            // Someone appended to the stream between the read and the save (docs/marten.md): the same answer as EF's.
+            JasperFx.ConcurrencyException or Marten.Exceptions.StreamLockedException
+                => (StatusCodes.Status409Conflict, "Данные изменены другим пользователем"),
+            JasperFx.Events.ExistingStreamIdCollisionException or Marten.Exceptions.ExistingStreamIdCollisionException
+                => (StatusCodes.Status409Conflict, "Запись уже существует"),
+            Marten.Exceptions.MartenCommandException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } }
+                => (StatusCodes.Status409Conflict, "Запись уже существует"),
             DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } }
                 => (StatusCodes.Status409Conflict, "Запись уже существует"),
             DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ExclusionViolation } }
