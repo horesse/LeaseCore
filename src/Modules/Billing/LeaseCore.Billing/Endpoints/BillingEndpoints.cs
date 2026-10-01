@@ -37,7 +37,6 @@ public sealed class ManualPaymentValidator : AbstractValidator<ManualPayment>
 /// and the contract's account. Staff read (the unit filter applies, ORG-4); an accountant changes. A partner sees no
 /// payments at all (E7): every endpoint here is closed to it.
 /// </summary>
-[NonTransactional]
 public static class BillingEndpoints
 {
     /// <summary>A statement is small: 2 MB is some ten thousand lines.</summary>
@@ -152,6 +151,7 @@ public static class BillingEndpoints
         p.Id, p.ValueDate, p.PayerName, p.PayerUnp, p.Purpose, p.Amount, p.Currency, p.ContractId, p.ContractNumber, p.MatchedBy, p.State,
         p.ContractAmount, p.ContractCurrency, p.Allocated, p.Source, p.StatementFile, p.CreatedAt, p.CreatedByName));
 
+    [NonTransactional]
     [WolverineGet("/api/payments")]
     [Authorize(Policy = Policies.Staff)]
     [Tags("Payments")]
@@ -170,6 +170,7 @@ public static class BillingEndpoints
     }
 
     // SRC-4: the register with the same filters and order, as xlsx.
+    [NonTransactional]
     [WolverineGet("/api/payments/export")]
     [Authorize(Policy = Policies.Staff)]
     [Tags("Payments")]
@@ -185,18 +186,18 @@ public static class BillingEndpoints
     [WolverinePost("/api/payments")]
     [Authorize(Policy = Policies.Accountant)]
     [Tags("Payments")]
-    public static async Task<Created<PaymentRow>> Create(
+    public static async Task<(Created<PaymentRow>, OutgoingMessages)> Create(
         ManualPayment request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct)
     {
         var payment = await intake.EnterAsync(request, Author(user), ct);
-        return TypedResults.Created($"/api/payments/{payment.Id}", Row(payment));
+        return (TypedResults.Created($"/api/payments/{payment.Id}", Row(payment)), intake.Outgoing);
     }
 
     // PAY-2: the bank statement in CSV; a file with an error is refused whole.
     [WolverinePost("/api/payments/import")]
     [Authorize(Policy = Policies.Accountant)]
     [Tags("Payments")]
-    public static async Task<StatementImport> Import(HttpRequest http, PaymentIntake intake, CancellationToken ct)
+    public static async Task<(StatementImport, OutgoingMessages)> Import(HttpRequest http, PaymentIntake intake, CancellationToken ct)
     {
         if (!http.HasFormContentType)
         {
@@ -229,31 +230,32 @@ public static class BillingEndpoints
             }
         }
 
-        return await intake.ImportAsync(Path.GetFileName(file.FileName), text, Author(http.HttpContext.User), ct);
+        return (await intake.ImportAsync(Path.GetFileName(file.FileName), text, Author(http.HttpContext.User), ct), intake.Outgoing);
     }
 
     [WolverinePost("/api/payments/{id:long}/bind")]
     [Authorize(Policy = Policies.Accountant)]
     [Tags("Payments")]
-    public static async Task<PaymentRow> Bind(long id, BindPaymentRequest request, PaymentIntake intake, CancellationToken ct) =>
-        Row(await intake.AssignAsync(id, request.ContractId, request.TargetChargeId, ct));
+    public static async Task<(PaymentRow, OutgoingMessages)> Bind(long id, BindPaymentRequest request, PaymentIntake intake, CancellationToken ct) =>
+        (Row(await intake.AssignAsync(id, request.ContractId, request.TargetChargeId, ct)), intake.Outgoing);
 
     // PAY-10: one payment between several contracts of one client.
     [WolverinePost("/api/payments/{id:long}/split")]
     [Authorize(Policy = Policies.Accountant)]
     [Tags("Payments")]
-    public static async Task<List<PaymentRow>> Split(
+    public static async Task<(List<PaymentRow>, OutgoingMessages)> Split(
         long id, SplitPaymentRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct) =>
-        (await intake.SplitAsync(id, request.Parts ?? [], Author(user), ct)).Select(Row).ToList();
+        ((await intake.SplitAsync(id, request.Parts ?? [], Author(user), ct)).Select(Row).ToList(), intake.Outgoing);
 
     [WolverinePost("/api/payments/{id:long}/reverse")]
     [Authorize(Policy = Policies.Accountant)]
     [Tags("Payments")]
-    public static async Task<PaymentRow> Reverse(
+    public static async Task<(PaymentRow, OutgoingMessages)> Reverse(
         long id, ReversePaymentRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct) =>
-        Row(await intake.ReverseAsync(id, request.Reason, Author(user), ct));
+        (Row(await intake.ReverseAsync(id, request.Reason, Author(user), ct)), intake.Outgoing);
 
     // PAY-2: the contracts a payment can be bound to (ORG-4: the ones the accountant sees).
+    [NonTransactional]
     [WolverineGet("/api/billing/accounts")]
     [Authorize(Policy = Policies.Staff)]
     [Tags("Billing")]
@@ -276,16 +278,17 @@ public static class BillingEndpoints
     [WolverinePost("/api/billing/contracts/{contractId:long}/refunds")]
     [Authorize(Policy = Policies.Accountant)]
     [Tags("Billing")]
-    public static async Task<Ok<RefundView>> Refund(
+    public static async Task<(Ok<RefundView>, OutgoingMessages)> Refund(
         long contractId, RefundRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct)
     {
         var refund = await intake.RefundAsync(contractId, request.Amount, request.Reason ?? "", Author(user), ct);
-        return TypedResults.Ok(ToView(refund));
+        return (TypedResults.Ok(ToView(refund)), intake.Outgoing);
     }
 
     // PAY-8: the account of a contract on a date; 404 when the contract is not visible or has no account yet.
     // PAY-6, E6: with «known», the account on the date as the ledger stood at the end of that day: the rows recorded
     // later (a revision signed afterwards, its re-allocation, a payment entered late) are left out.
+    [NonTransactional]
     [WolverineGet("/api/billing/contracts/{contractId:long}")]
     [Authorize(Policy = Policies.Staff)]
     [Tags("Billing")]

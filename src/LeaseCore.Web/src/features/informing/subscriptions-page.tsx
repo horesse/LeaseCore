@@ -63,7 +63,7 @@ export function SubscriptionsPage() {
                             variant="outline"
                             pending={sendQueue.isPending}
                             disabled={!s?.waitingBatch}
-                            onClick={() => sendQueue.mutate(undefined, { onSuccess: (r) => toast.success(`Отправлено писем из очереди: ${r.released}`) })}
+                            onClick={() => sendQueue.mutate(undefined, { onSuccess: (r) => toast.success(`Отправляем писем из очереди: ${r.released}`) })}
                         >
                             <Send aria-hidden /> Отправить очередь сейчас
                         </Button>

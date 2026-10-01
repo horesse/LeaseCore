@@ -26,7 +26,6 @@ namespace LeaseCore.Informing.Endpoints;
 /// which template and files. Staff read; a reference administrator or a product owner keeps them (<see cref="Policies.Informing"/>).
 /// </summary>
 [Tags("Informing")]
-[NonTransactional]
 public static class SubscriptionEndpoints
 {
     public const int MaxOffsetDays = 90;
@@ -35,6 +34,7 @@ public static class SubscriptionEndpoints
     public const int MaxConditions = 20;
     public const int MaxAttachments = 5;
 
+    [NonTransactional]
     [WolverineGet("/api/informing/catalog")]
     [Authorize(Policy = Policies.Staff)]
     public static CatalogDto Catalog() =>
@@ -45,6 +45,7 @@ public static class SubscriptionEndpoints
                 e.DefaultConditions))],
             FormulaEngine.Functions);
 
+    [NonTransactional]
     [WolverineGet("/api/informing/summary")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<SummaryDto> Summary(
@@ -64,6 +65,7 @@ public static class SubscriptionEndpoints
         return new SummaryDto(subscriptions.Count, subscriptions.Count(e => e), queued, waiting, sent, failed, next);
     }
 
+    [NonTransactional]
     [WolverineGet("/api/informing/subscriptions")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<List<SubscriptionRow>> List(InformingDbContext db, CancellationToken ct)
@@ -85,6 +87,7 @@ public static class SubscriptionEndpoints
         }).ToList();
     }
 
+    [NonTransactional]
     [WolverineGet("/api/informing/subscriptions/{id:long}")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<SubscriptionDto> Get(long id, InformingDbContext db, CancellationToken ct) =>
@@ -164,6 +167,7 @@ public static class SubscriptionEndpoints
         return TypedResults.NoContent();
     }
 
+    [NonTransactional]
     [WolverineGet("/api/informing/products/{productId:long}/subscriptions")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<List<ProductSubscriptionDto>> ListForProduct(

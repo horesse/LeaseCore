@@ -56,9 +56,9 @@ public sealed class SaveCharacteristicRequestValidator : AbstractValidator<SaveC
 
 /// <summary>CHR-1 and CHR-5. Maintained by the reference-data administrator, readable by all staff.</summary>
 [Tags("Catalog")]
-[NonTransactional]
 public static class CharacteristicEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/characteristics")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<IEnumerable<CharacteristicDto>> List(
@@ -69,6 +69,7 @@ public static class CharacteristicEndpoints
                 .ToListAsync(ct))
             .Select(CharacteristicDto.From);
 
+    [NonTransactional]
     [WolverineGet("/api/characteristics/{id:long}")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<Ok<CharacteristicDto>, NotFound>> Get(long id, CatalogDbContext db, CancellationToken ct) =>

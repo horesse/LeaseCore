@@ -61,7 +61,7 @@ export function LetterPage({ letterId }: { letterId: number }) {
                     <LetterStatusBadge status={l.status} />
                 </div>
                 {canManage && l.status === "Failed" && (
-                    <Button variant="outline" pending={resend.isPending} onClick={() => resend.mutate(l.id, { onSuccess: () => toast.success("Письмо отправлено снова") })}>
+                    <Button variant="outline" pending={resend.isPending} onClick={() => resend.mutate(l.id, { onSuccess: () => toast.success("Письмо поставлено в отправку") })}>
                         <RotateCw aria-hidden /> Отправить снова
                     </Button>
                 )}

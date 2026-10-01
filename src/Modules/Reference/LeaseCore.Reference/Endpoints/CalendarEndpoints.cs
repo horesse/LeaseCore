@@ -19,9 +19,9 @@ public sealed record SetCalendarDayRequest(CalendarDayKind Kind, string Name);
 /// working Saturdays or Sundays. Schedules move payment dates by it (SCH-5).
 /// </summary>
 [Tags("Production calendar")]
-[NonTransactional]
 public static class CalendarEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/calendar")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<List<CalendarDayDto>> List(int year, ReferenceDbContext db, CancellationToken ct)

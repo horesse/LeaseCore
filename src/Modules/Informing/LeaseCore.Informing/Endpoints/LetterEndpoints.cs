@@ -23,11 +23,11 @@ namespace LeaseCore.Informing.Endpoints;
 /// releases the batch; the settings live here too.
 /// </summary>
 [Tags("Informing")]
-[NonTransactional]
 public static partial class LetterEndpoints
 {
     public const int MaxPageSize = 200;
 
+    [NonTransactional]
     [WolverineGet("/api/informing/letters")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<LetterPage> List(
@@ -75,6 +75,7 @@ public static partial class LetterEndpoints
             counts.ToDictionary(c => c.Key.ToString(), c => c.Count));
     }
 
+    [NonTransactional]
     [WolverineGet("/api/informing/letters/{id:long}")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<LetterDto> Get(long id, InformingDbContext db, CancellationToken ct)
@@ -86,6 +87,7 @@ public static partial class LetterEndpoints
             l.NextAttemptAt, l.Reason, [.. l.Files.Select((f, i) => new LetterFileDto(i + 1, f.Name, f.Size, f.ContentType))], l.History, l.CreatedAt);
     }
 
+    [NonTransactional]
     [WolverineGet("/api/informing/letters/{id:long}/files/{index:int}")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<FileStreamHttpResult> DownloadFile(
@@ -98,20 +100,17 @@ public static partial class LetterEndpoints
 
     [WolverinePost("/api/informing/letters/{id:long}/resend")]
     [Authorize(Policy = Policies.Informing)]
-    public static async Task<NoContent> Resend(
-        long id, InformingDbContext db, LetterDispatcher dispatcher, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
+    public static async Task<(NoContent, SendDueLetters)> Resend(
+        long id, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
     {
         var letter = await db.Letters.SingleOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Письмо не найдено.");
         letter.Resend(SubscriptionEndpoints.Author(user), clock.GetUtcNow());
-        await db.SaveChangesAsync(ct);
-        await dispatcher.DispatchAsync(ct);
-        return TypedResults.NoContent();
+        return (TypedResults.NoContent(), new SendDueLetters());
     }
 
     [WolverinePost("/api/informing/queue/send")]
     [Authorize(Policy = Policies.Informing)]
-    public static async Task<SendQueueDto> SendQueue(
-        InformingDbContext db, LetterDispatcher dispatcher, TimeProvider clock, CancellationToken ct)
+    public static async Task<(SendQueueDto, SendDueLetters)> SendQueue(InformingDbContext db, TimeProvider clock, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var waiting = await db.Letters.Where(l => l.Status == LetterStatus.Queued && l.SendAt > now && l.NextAttemptAt == null).ToListAsync(ct);
@@ -120,10 +119,11 @@ public static partial class LetterEndpoints
             letter.SendNow(now);
         }
 
-        await db.SaveChangesAsync(ct);
-        return new SendQueueDto(waiting.Count, await dispatcher.DispatchAsync(ct));
+        // The letters go once the release commits: the dispatcher works on its own connections and would not see it before.
+        return (new SendQueueDto(waiting.Count), new SendDueLetters());
     }
 
+    [NonTransactional]
     [WolverineGet("/api/informing/settings")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<SettingsDto> GetSettings(

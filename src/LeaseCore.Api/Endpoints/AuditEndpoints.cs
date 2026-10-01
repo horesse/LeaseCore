@@ -8,9 +8,9 @@ namespace LeaseCore.Api.Endpoints;
 
 /// <summary>CMN-3: the journal page. Staff only, a partner has no access to the audit (ORG-8).</summary>
 [Tags("Audit")]
-[NonTransactional]
 public static class AuditEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/audit")]
     [Authorize(Policy = Policies.Staff)]
     public static Task<AuditPage> Search(

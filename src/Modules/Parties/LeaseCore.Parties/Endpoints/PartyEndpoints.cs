@@ -21,7 +21,6 @@ namespace LeaseCore.Parties.Endpoints;
 
 /// <summary>PER-1–5. Visibility (ORG-4) comes from the global filter: an invisible party is a 404.</summary>
 [Tags("Parties")]
-[NonTransactional]
 public static class PartyEndpoints
 {
     /// <summary>SRC-1: sorting by a register column; by name when none is given, ties by id.</summary>
@@ -126,6 +125,7 @@ public static class PartyEndpoints
         p.Id, p.Kind, p.DisplayName, p.Unp, p.Roles, p.Compliance, p.OwnerUnitId, p.Organization?.HeadName, stat?.Contracts ?? 0,
         stat?.OverdueContracts ?? 0);
 
+    [NonTransactional]
     [WolverineGet("/api/parties")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<PartyPage> List(
@@ -143,6 +143,7 @@ public static class PartyEndpoints
     }
 
     // SRC-4: the register with the same filters and order, as xlsx.
+    [NonTransactional]
     [WolverineGet("/api/parties/export")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<IResult> ExportXlsx(
@@ -156,6 +157,7 @@ public static class PartyEndpoints
             http, "Лица", exported.Select(p => ToListItem(p, stats.GetValueOrDefault(p.Id))), DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
     }
 
+    [NonTransactional]
     [WolverineGet("/api/parties/{id:long}")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<Ok<PartyDto>, NotFound>> Get(
@@ -173,6 +175,7 @@ public static class PartyEndpoints
         return party is null ? TypedResults.NotFound() : TypedResults.Ok(PartyDto.From(party));
     }
 
+    [NonTransactional]
     [WolverineGet("/api/parties/{id:long}/history")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<Results<Ok<List<PartyVersionDto>>, NotFound>> History(

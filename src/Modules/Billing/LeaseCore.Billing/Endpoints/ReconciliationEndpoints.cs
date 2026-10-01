@@ -22,17 +22,18 @@ public sealed record ReconciliationView(
 
 /// <summary>PAY-11: the reconciliation act of a contract for a period, on screen and as a printed form (docx).</summary>
 [Tags("Billing")]
-[NonTransactional]
 public static class ReconciliationEndpoints
 {
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
+    [NonTransactional]
     [WolverineGet("/api/billing/contracts/{contractId:long}/reconciliation")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<Results<Ok<ReconciliationView>, NotFound>> Get(
         long contractId, DateOnly from, DateOnly to, BillingDbContext db, IConfiguration configuration, CancellationToken ct) =>
         await BuildAsync(db, configuration, contractId, from, to, ct) is { } view ? TypedResults.Ok(view) : TypedResults.NotFound();
 
+    [NonTransactional]
     [WolverineGet("/api/billing/contracts/{contractId:long}/reconciliation.docx")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<Results<FileContentHttpResult, NotFound>> Docx(
@@ -50,6 +51,7 @@ public static class ReconciliationEndpoints
     }
 
     // DOC-4: the act as PDF.
+    [NonTransactional]
     [WolverineGet("/api/billing/contracts/{contractId:long}/reconciliation.pdf")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<Results<FileContentHttpResult, NotFound>> Pdf(

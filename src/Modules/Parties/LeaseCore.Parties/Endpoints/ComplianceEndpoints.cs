@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Wolverine;
 using Wolverine.Attributes;
 using Wolverine.EntityFrameworkCore;
 using Wolverine.Http;
@@ -28,12 +29,12 @@ public sealed record DecideComplianceRequest(ComplianceStatus Status, string? Co
 /// <summary>
 /// PER-6: the client's compliance status with the history of decisions. A compliance officer decides; the status is
 /// the client's, not an application's, and contracts keep it as a field of their own (CTR-7), updated by the
-/// <see cref="ClientComplianceChanged"/> event from the outbox.
+/// <see cref="ClientComplianceChanged"/> event that commits with the decision.
 /// </summary>
 [Tags("Parties")]
-[NonTransactional]
 public static class ComplianceEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/parties/{id:long}/compliance")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<Results<Ok<ComplianceDto>, NotFound>> Get(
@@ -46,15 +47,13 @@ public static class ComplianceEndpoints
     // The decision, the party's status and the event are one transaction: the event leaves the outbox only if both are saved.
     [WolverinePost("/api/parties/{id:long}/compliance")]
     [Authorize(Policy = Policies.Compliance)]
-    public static async Task<Results<Ok<ComplianceDto>, NotFound>> Decide(
-        long id, DecideComplianceRequest request, IDbContextOutbox<PartiesDbContext> outbox, HttpContext http, TimeProvider clock,
-        ILogger<Party> logger, CancellationToken ct)
+    public static async Task<(Results<Ok<ComplianceDto>, NotFound>, OutgoingMessages)> Decide(
+        long id, DecideComplianceRequest request, PartiesDbContext db, HttpContext http, TimeProvider clock, ILogger<Party> logger, CancellationToken ct)
     {
-        var db = outbox.DbContext;
         var party = await db.Parties.SingleOrDefaultAsync(p => p.Id == id, ct);
         if (party is null)
         {
-            return TypedResults.NotFound();
+            return (TypedResults.NotFound(), []);
         }
 
         var decision = party.DecideCompliance(
@@ -64,10 +63,10 @@ public static class ComplianceEndpoints
             http.User.FindFirst("name")?.Value ?? http.User.Identity?.Name,
             clock.GetUtcNow());
         db.ComplianceDecisions.Add(decision);
-        await outbox.PublishAsync(new ClientComplianceChanged(party.Id, (ClientComplianceStatus)decision.Status, decision.DecidedAt));
-        await outbox.SaveChangesAndFlushMessagesAsync(ct);
+        await db.SaveChangesAsync(ct);
         PartiesLog.ComplianceDecided(logger, party.Id, decision.Status.ToString());
-        return TypedResults.Ok(await ToDtoAsync(db, party, ct));
+        return (TypedResults.Ok(await ToDtoAsync(db, party, ct)),
+            [new ClientComplianceChanged(party.Id, (ClientComplianceStatus)decision.Status, decision.DecidedAt)]);
     }
 
     private static async Task<ComplianceDto> ToDtoAsync(PartiesDbContext db, Party party, CancellationToken ct)

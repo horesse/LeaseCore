@@ -11,6 +11,7 @@ using LeaseCore.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Wolverine;
 
 namespace LeaseCore.Billing;
 
@@ -30,7 +31,6 @@ public static class BillingModule
         builder.Services.AddScoped<ContractLedger>();
         builder.Services.AddScoped<PaymentIntake>();
         builder.AddPdfConverter();
-        builder.Services.AddSingleton<LedgerJob>();
         var ledger = builder.Configuration.GetSection(LedgerJobOptions.Section).Get<LedgerJobOptions>() ?? new LedgerJobOptions();
         if (ledger.Enabled)
         {
@@ -38,6 +38,19 @@ public static class BillingModule
         }
 
         builder.Services.AddValidatorsFromAssemblyContaining<ManualPaymentValidator>(includeInternalTypes: true);
+        builder.Services.AddWolverineExtension<BillingQueue>();
         return builder;
+    }
+
+    /// <summary>Billing's durable local queue: the accounts of the ledger job (<see cref="ReconcileAccount"/>), one transaction each.</summary>
+    public const string Queue = "billing";
+}
+
+internal sealed class BillingQueue : IWolverineExtension
+{
+    public void Configure(WolverineOptions options)
+    {
+        options.PublishMessage<ReconcileAccount>().ToLocalQueue(BillingModule.Queue);
+        options.LocalQueue(BillingModule.Queue).UseDurableInbox();
     }
 }

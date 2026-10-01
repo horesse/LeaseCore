@@ -45,14 +45,15 @@ public sealed record SandboxResult(IReadOnlyList<string> Errors, object? Value, 
 /// the formula sandbox (FRM-5), the form schema (PRD-5) and the evaluation of terms (FRM-6).
 /// </summary>
 [Tags("Products")]
-[NonTransactional]
 public static class ProductVersionEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/product-versions/{versionId:long}")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<ProductVersionDto> Get(long versionId, ProductsDbContext db, CancellationToken ct) =>
         ProductEndpoints.ToDto(await FindAsync(db, versionId, ct), new Dictionary<string, string[]>());
 
+    [NonTransactional]
     [WolverineGet("/api/product-versions/{versionId:long}/variables")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<VariableCatalogDto> Variables(
@@ -78,6 +79,7 @@ public static class ProductVersionEndpoints
         return Sandbox(request, catalog);
     }
 
+    [NonTransactional]
     [WolverineGet("/api/product-versions/{versionId:long}/form-schema")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<JsonHttpResult<System.Text.Json.Nodes.JsonObject>> FormSchema(

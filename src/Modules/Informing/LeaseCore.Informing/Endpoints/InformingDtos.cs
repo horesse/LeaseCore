@@ -178,7 +178,7 @@ public sealed record LetterDto(
     IReadOnlyList<LetterStep> History,
     DateTimeOffset CreatedAt);
 
-public sealed record SendQueueDto(int Released, int Handled);
+public sealed record SendQueueDto(int Released);
 
 public sealed record SettingsDto(
     IReadOnlyList<string> BatchTimes,

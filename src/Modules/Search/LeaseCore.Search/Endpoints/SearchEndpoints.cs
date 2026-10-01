@@ -56,7 +56,6 @@ public sealed record SearchableCharacteristic(
 
 /// <summary>SRC-1 contract register, SRC-2 characteristic filters, SRC-3 full-text search. Every query is filtered by ORG-6.</summary>
 [Tags("Search")]
-[NonTransactional]
 public static class SearchEndpoints
 {
     [WolverinePost("/api/search/contracts")]
@@ -108,6 +107,7 @@ public static class SearchEndpoints
     }
 
     // SRC-3: the Ctrl+K search over contracts.
+    [NonTransactional]
     [WolverineGet("/api/search")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<IReadOnlyList<ContractHit>> Search(
@@ -123,6 +123,7 @@ public static class SearchEndpoints
         return items.Select(i => ContractHit.From(i, scope.IsPartner)).ToList();
     }
 
+    [NonTransactional]
     [WolverineGet("/api/search/characteristics")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<IReadOnlyList<SearchableCharacteristic>> Characteristics(IMessageBus bus, CancellationToken ct) =>

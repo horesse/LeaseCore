@@ -109,9 +109,9 @@ public sealed partial class NewAccountRequestValidator : AbstractValidator<NewAc
 
 /// <summary>PER-2 employee role and ORG-2 transfers. Managed by the reference-data administrator.</summary>
 [Tags("Employees")]
-[NonTransactional]
 public static class EmployeeEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/employees")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<List<EmployeeDto>> List(PartiesDbContext db, CancellationToken ct) =>
@@ -124,6 +124,7 @@ public static class EmployeeEndpoints
             .ToListAsync(ct);
 
     // Any signed-in user reads their own card; accounts without an employee (the partner) get 404.
+    [NonTransactional]
     [WolverineGet("/api/employees/me")]
     [Authorize(Policy = Policies.Authenticated)]
     public static async Task<Results<Ok<CurrentEmployeeDto>, NotFound>> Me(
@@ -145,6 +146,7 @@ public static class EmployeeEndpoints
                 card.PersonnelNumber, card.DisplayName, ShortName(card.Person, card.DisplayName), card.Position, card.Unit));
     }
 
+    [NonTransactional]
     [WolverineGet("/api/employees/{id:long}/assignments")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<Results<Ok<List<AssignmentDto>>, NotFound>> Assignments(
@@ -158,6 +160,7 @@ public static class EmployeeEndpoints
     }
 
     // Вне ТЗ: the administrator types a login and sees whose account it is before binding it.
+    [NonTransactional]
     [WolverineGet("/api/employees/accounts")]
     [Authorize(Policy = Policies.ReferenceAdmin)]
     public static async Task<Results<Ok<AccountDto>, NotFound>> Accounts(
@@ -181,6 +184,9 @@ public static class EmployeeEndpoints
             account.Subject, account.Login, fullName.Length == 0 ? null : fullName, account.Email, account.Enabled, bound?.Id, bound?.Name));
     }
 
+    // Owns its transaction: an account created in Keycloak is deleted again when the hire does not commit,
+    // which the middleware's transaction could not do.
+    [NonTransactional]
     [WolverinePost("/api/employees")]
     [Authorize(Policy = Policies.ReferenceAdmin)]
     public static async Task<Created<HiredEmployeeDto>> Hire(
@@ -249,7 +255,9 @@ public static class EmployeeEndpoints
         }
     }
 
-    // Вне ТЗ: a mistake made at hire is fixed here, not by dismissing and hiring again.
+    // A mistake made at hire is fixed here, not by dismissing and hiring again. Owns its save like Hire:
+    // a new Keycloak account is deleted again when the correction does not commit.
+    [NonTransactional]
     [WolverinePut("/api/employees/{id:long}")]
     [Authorize(Policy = Policies.ReferenceAdmin)]
     public static async Task<Results<Ok<HiredEmployeeDto>, NotFound>> Update(

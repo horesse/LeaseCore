@@ -16,9 +16,9 @@ namespace LeaseCore.Informing.Endpoints;
 
 /// <summary>Letter templates with tags, and the files letters attach as they are. Staff read; <see cref="Policies.Informing"/> keeps them.</summary>
 [Tags("Informing")]
-[NonTransactional]
 public static class TemplateEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/informing/templates")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<List<TemplateRow>> List(InformingDbContext db, CancellationToken ct)
@@ -29,6 +29,7 @@ public static class TemplateEndpoints
             .ToList();
     }
 
+    [NonTransactional]
     [WolverineGet("/api/informing/templates/{id:long}")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<TemplateDto> Get(long id, InformingDbContext db, CancellationToken ct)
@@ -97,6 +98,7 @@ public static class TemplateEndpoints
         return TypedResults.NoContent();
     }
 
+    [NonTransactional]
     [WolverineGet("/api/informing/files")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<List<FileDto>> ListFiles(InformingDbContext db, CancellationToken ct)
@@ -127,6 +129,7 @@ public static class TemplateEndpoints
         return TypedResults.Created($"/api/informing/files/{file.Id}", new FileDto(file.Id, file.Name, file.Size, file.ContentType, file.UploadedAt, file.UploadedByName, 0));
     }
 
+    [NonTransactional]
     [WolverineGet("/api/informing/files/{id:long}/content")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<FileStreamHttpResult> DownloadFile(

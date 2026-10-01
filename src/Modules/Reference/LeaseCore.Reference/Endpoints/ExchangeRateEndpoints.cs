@@ -33,15 +33,16 @@ public sealed class SetExchangeRateRequestValidator : AbstractValidator<SetExcha
 
 /// <summary>REF-3: rates on a date, history, manual entry and on-demand NBRB import.</summary>
 [Tags("Exchange rates")]
-[NonTransactional]
 public static class ExchangeRateEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/exchange-rates/effective")]
     [Authorize(Policy = Policies.Workspace)]
     public static Task<ExchangeRateDto> Effective(
         string currency, DateOnly date, ExchangeRateService rates, CancellationToken ct) =>
         rates.GetEffectiveAsync(currency, date, ct);
 
+    [NonTransactional]
     [WolverineGet("/api/exchange-rates")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<List<ExchangeRateRow>> List(

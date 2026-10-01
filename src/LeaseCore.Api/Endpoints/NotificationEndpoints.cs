@@ -9,9 +9,9 @@ namespace LeaseCore.Api.Endpoints;
 
 /// <summary>CMN-4, the bell: the caller's latest notifications with the unread count, and marking them read.</summary>
 [Tags("Notifications")]
-[NonTransactional]
 public static class NotificationEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/notifications")]
     [Authorize(Policy = Policies.Authenticated)]
     public static Task<NotificationsPage> List(NotificationInbox inbox, ClaimsPrincipal user, CancellationToken ct) =>

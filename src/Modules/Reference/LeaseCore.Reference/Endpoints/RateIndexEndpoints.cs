@@ -27,9 +27,9 @@ public sealed record SetRateIndexValueRequest(DateOnly Date, decimal Value);
 /// floating-rate contracts rebuild their schedule from that date (SCH-6).
 /// </summary>
 [Tags("Rate indexes")]
-[NonTransactional]
 public static class RateIndexEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/rate-indexes")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<List<RateIndexDto>> List(ReferenceDbContext db, TimeProvider clock, CancellationToken ct)
@@ -64,6 +64,7 @@ public static class RateIndexEndpoints
         return TypedResults.Created($"/api/rate-indexes/{index.Code}", new RateIndexDto(index.Id, index.Code, index.Name, null, null));
     }
 
+    [NonTransactional]
     [WolverineGet("/api/rate-indexes/{code}/values")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<List<RateIndexValueDto>> Values(string code, ReferenceDbContext db, CancellationToken ct)
@@ -78,10 +79,9 @@ public static class RateIndexEndpoints
 
     [WolverinePut("/api/rate-indexes/{code}/values")]
     [Authorize(Policy = Policies.ReferenceAdmin)]
-    public static async Task<RateIndexValueDto> SetValue(
-        string code, SetRateIndexValueRequest request, IDbContextOutbox<ReferenceDbContext> outbox, CancellationToken ct)
+    public static async Task<(RateIndexValueDto, RateIndexValueSet)> SetValue(
+        string code, SetRateIndexValueRequest request, ReferenceDbContext db, CancellationToken ct)
     {
-        var db = outbox.DbContext;
         var index = await FindAsync(db, code, ct);
         var row = await db.RateIndexValues.SingleOrDefaultAsync(v => v.IndexId == index.Id && v.Date == request.Date, ct);
         if (row is null)
@@ -94,9 +94,7 @@ public static class RateIndexEndpoints
             row.Set(request.Value);
         }
 
-        await outbox.PublishAsync(new RateIndexValueSet(index.Code, row.Date, row.Value));
-        await outbox.SaveChangesAndFlushMessagesAsync(ct);
-        return new RateIndexValueDto(row.Date, row.Value);
+        return (new RateIndexValueDto(row.Date, row.Value), new RateIndexValueSet(index.Code, row.Date, row.Value));
     }
 
     private static async Task<RateIndex> FindAsync(ReferenceDbContext db, string code, CancellationToken ct)
