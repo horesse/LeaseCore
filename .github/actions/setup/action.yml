@@ -1,0 +1,65 @@
+name: Set up the build
+description: .NET and Node, caches of NuGet packages and of the SPA and login theme builds, then dotnet restore.
+
+inputs:
+  restore:
+    description: Project or solution to restore.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+
+    # The Keycloak login theme (src/LeaseCore.KeycloakTheme) and the SPA (src/LeaseCore.Web) are built by `dotnet build`;
+    # Maven and a JDK are preinstalled.
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: |
+          src/LeaseCore.KeycloakTheme/package-lock.json
+          src/LeaseCore.Web/package-lock.json
+
+    - name: Cache NuGet packages
+      uses: actions/cache@v6
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+        restore-keys: nuget-${{ runner.os }}-
+
+    # The SPA and the theme rebuild only when their sources change (Inputs/Outputs of their MSBuild targets).
+    # A cached output keyed by the sources is the same build; touching it makes it newer than the fresh checkout.
+    - name: Cache the SPA build
+      id: web
+      uses: actions/cache@v6
+      with:
+        path: src/LeaseCore.Web/dist
+        key: web-${{ hashFiles('src/LeaseCore.Web/src/**', 'src/LeaseCore.Web/public/**', 'src/LeaseCore.Web/index.html', 'src/LeaseCore.Web/package*.json', 'src/LeaseCore.Web/vite.config.ts', 'src/LeaseCore.Web/tsconfig*.json') }}
+
+    - name: Cache the login theme build
+      id: theme
+      uses: actions/cache@v6
+      with:
+        path: src/LeaseCore.KeycloakTheme/dist_keycloak/leasecore-keycloak-theme.jar
+        key: keycloak-theme-${{ hashFiles('src/LeaseCore.KeycloakTheme/src/**', 'src/LeaseCore.KeycloakTheme/public/**', 'src/LeaseCore.KeycloakTheme/index.html', 'src/LeaseCore.KeycloakTheme/package*.json', 'src/LeaseCore.KeycloakTheme/vite.config.ts', 'src/LeaseCore.KeycloakTheme/tsconfig*.json') }}
+
+    - name: Cache Maven packages
+      if: steps.theme.outputs.cache-hit != 'true'
+      uses: actions/cache@v6
+      with:
+        path: ~/.m2/repository
+        key: maven-${{ runner.os }}-${{ hashFiles('src/LeaseCore.KeycloakTheme/package-lock.json') }}
+        restore-keys: maven-${{ runner.os }}-
+
+    - name: Mark cached front-end builds up to date
+      shell: bash
+      run: |
+        if [[ '${{ steps.web.outputs.cache-hit }}' == 'true' ]]; then touch src/LeaseCore.Web/dist/index.html; fi
+        if [[ '${{ steps.theme.outputs.cache-hit }}' == 'true' ]]; then touch src/LeaseCore.KeycloakTheme/dist_keycloak/leasecore-keycloak-theme.jar; fi
+
+    - name: Restore
+      shell: bash
+      run: dotnet restore ${{ inputs.restore }}
