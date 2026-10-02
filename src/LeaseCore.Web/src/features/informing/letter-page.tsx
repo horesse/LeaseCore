@@ -61,7 +61,7 @@ export function LetterPage({ letterId }: { letterId: number }) {
                     <h1 className="text-[22px] font-semibold tracking-tight">{l.subject ?? l.subscriptionName}</h1>
                     <LetterStatusBadge status={l.status} />
                 </div>
-                {canManage && l.status === "Failed" && (
+                {canManage && (l.status === "Failed" || (l.status === "Skipped" && l.awaitingEmail)) && (
                     <Button variant="outline" pending={resend.isPending} onClick={() => resend.mutate({ id: l.id }, { onSuccess: () => toast.success("Письмо поставлено в отправку") })}>
                         <RotateCw aria-hidden /> Отправить снова
                     </Button>
@@ -74,6 +74,12 @@ export function LetterPage({ letterId }: { letterId: number }) {
                         <div className={l.status === "Failed" ? "rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-[13px] text-red-800" : "rounded-lg border bg-zinc-50 px-3.5 py-2.5 text-[13px]"}>
                             {l.status === "Queued" ? "Последняя попытка не удалась: " : l.status === "Failed" ? "Не отправлено: " : "Пропущено: "}
                             {l.reason}
+                            {l.status === "Skipped" && l.awaitingEmail && (
+                                <div className="mt-1 text-muted-foreground">
+                                    Письмо уйдёт само, если email у клиента появится в срок из настроек информирования. Позже его можно отправить кнопкой «Отправить снова»: письмо
+                                    соберётся заново, условие подписки проверится ещё раз.
+                                </div>
+                            )}
                         </div>
                     )}
                     {l.subject ? (

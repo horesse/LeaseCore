@@ -13,6 +13,7 @@ using LeaseCore.Infrastructure.Notifications;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
+using LeaseCore.Infrastructure.Time;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Origination;
 using LeaseCore.Parties;
@@ -29,6 +30,7 @@ using Wolverine.Postgresql;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
+builder.AddBusinessTime();
 builder.AddLeaseCoreAuthentication();
 builder.Services.AddLeaseCoreWeb();
 builder.Services.AddWolverineHttp();

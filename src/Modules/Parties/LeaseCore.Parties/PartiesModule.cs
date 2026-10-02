@@ -23,6 +23,7 @@ public static class PartiesModule
         builder.AddModuleDbContext<PartiesDbContext>(Schema);
         builder.AddIntegrationTopic("parties", partitions: 6, topic => topic
             .Event<PartyChanged>(e => e.PartyId)
+            .Event<PartyEmailAdded>(e => e.PartyId)
             .Event<ClientComplianceChanged>(e => e.PartyId));
 
         // ORG-11: a move of the tree is applied one at a time, in the order it was made, so its events share one key.

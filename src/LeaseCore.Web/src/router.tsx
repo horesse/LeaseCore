@@ -415,6 +415,7 @@ const lettersRoute = createRoute({
     path: "/informing/letters",
     validateSearch: (s: Record<string, unknown>): LettersSearch => ({
         status: letterStatuses.includes(s.status as LetterStatus) ? (s.status as LetterStatus) : undefined,
+        awaitingEmail: s.awaitingEmail === true || s.awaitingEmail === "true" ? true : undefined,
         subscription: id(s.subscription),
         event: informingEvents.includes(s.event as InformingEvent) ? (s.event as InformingEvent) : undefined,
         q: text(s.q),

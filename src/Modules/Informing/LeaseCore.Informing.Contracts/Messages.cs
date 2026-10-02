@@ -35,3 +35,6 @@ public sealed record LetterOccurrence(InformingEvent Event, string Key, long Con
 
 /// <summary>Informing's own command on its local queue: send the letters that are due now (an urgent one was just queued).</summary>
 public sealed record SendDueLetters;
+
+/// <summary>Informing's own command on its local queue: the client got an e-mail, so letters that waited for one may go.</summary>
+public sealed record ClientEmailAppeared(long ClientId, DateTimeOffset At);

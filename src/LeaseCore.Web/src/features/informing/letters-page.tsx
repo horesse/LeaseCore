@@ -23,21 +23,26 @@ export function LettersPage() {
     const subscriptions = useSubscriptionList();
     const setSearch = (patch: Partial<LettersSearch>) => void navigate({ to: ".", search: ((s: LettersSearch) => ({ ...s, page: undefined, ...patch })) as never, replace: true });
     const counts = letters.data?.counts ?? {};
-    const all = Object.values(counts).reduce((a, b) => a + (b ?? 0), 0);
+    const all = statuses.reduce((a, s) => a + (counts[s] ?? 0), 0);
+    const chips: { key?: LetterStatus; awaitingEmail?: true; label: string; count: number }[] = [
+        { label: "Все", count: all },
+        ...statuses.map((s) => ({ key: s, label: statusLabels[s], count: counts[s] ?? 0 })),
+        { awaitingEmail: true, label: "Ждут email", count: counts.AwaitingEmail ?? 0 },
+    ];
 
     return (
         <>
             <InformingHeader crumbs={[{ label: "Журнал отправок" }]} title="Журнал отправок" note="Каждое письмо можно открыть и увидеть как у клиента; не ушло, значит видно почему" />
             <div className="flex flex-col gap-3 px-6 pt-5 pb-6">
                 <div className="flex flex-wrap items-center gap-2">
-                    {[{ key: undefined, label: "Все", count: all }, ...statuses.map((s) => ({ key: s, label: statusLabels[s], count: counts[s] ?? 0 }))].map((chip) => {
-                        const active = search.status === chip.key;
+                    {chips.map((chip) => {
+                        const active = search.status === chip.key && !!search.awaitingEmail === !!chip.awaitingEmail;
                         return (
                             <button
                                 key={chip.label}
                                 type="button"
                                 aria-pressed={active}
-                                onClick={() => setSearch({ status: chip.key })}
+                                onClick={() => setSearch({ status: chip.key, awaitingEmail: chip.awaitingEmail })}
                                 className={cn("h-[30px] rounded-full border px-3 text-[13px]", active ? "border-zinc-900 bg-zinc-900 text-zinc-50" : "bg-background hover:bg-accent")}
                             >
                                 {chip.label} <span className={active ? "text-zinc-400" : "text-muted-foreground"}>{chip.count}</span>
@@ -65,8 +70,13 @@ export function LettersPage() {
                         defaultValue={search.q ?? ""}
                         onKeyDown={(e) => e.key === "Enter" && setSearch({ q: (e.target as HTMLInputElement).value.trim() || undefined })}
                     />
-                    {(search.status || search.subscription || search.q) && (
-                        <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setSearch({ status: undefined, subscription: undefined, q: undefined })}>
+                    {(search.status || search.awaitingEmail || search.subscription || search.q) && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-muted-foreground"
+                            onClick={() => setSearch({ status: undefined, awaitingEmail: undefined, subscription: undefined, q: undefined })}
+                        >
                             Сбросить
                         </Button>
                     )}

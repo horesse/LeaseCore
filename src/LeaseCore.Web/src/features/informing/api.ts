@@ -121,6 +121,7 @@ export function useFileMutations() {
 
 export interface LettersSearch {
     status?: LetterStatus;
+    awaitingEmail?: boolean;
     subscription?: number;
     event?: InformingEvent;
     q?: string;
@@ -131,6 +132,7 @@ export interface LettersSearch {
 export function useLetters(search: LettersSearch & { contractId?: number }, size = 50) {
     const params = {
         status: search.status || undefined,
+        awaitingEmail: search.awaitingEmail || undefined,
         subscriptionId: search.subscription || undefined,
         contractId: search.contractId || undefined,
         event: search.event || undefined,

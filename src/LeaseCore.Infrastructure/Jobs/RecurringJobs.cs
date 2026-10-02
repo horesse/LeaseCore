@@ -101,7 +101,7 @@ public static class RecurringJobRegistration
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        var zone = TimeZoneInfo.FindSystemTimeZoneById(configuration[TimeZoneKey] is { Length: > 0 } id ? id : "Europe/Minsk");
+        var zone = configuration[TimeZoneKey] is { Length: > 0 } id ? TimeZoneInfo.FindSystemTimeZoneById(id) : Time.BusinessTime.Zone(configuration);
         foreach (var job in registry.Jobs)
         {
             job.Register(opts, zone);
