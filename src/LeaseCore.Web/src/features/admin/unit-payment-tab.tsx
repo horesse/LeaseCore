@@ -1,7 +1,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import type { OrgUnit } from "@/api/types";
+import type { OrgUnitDto as OrgUnit } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";

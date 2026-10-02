@@ -1,8 +1,8 @@
 import * as React from "react";
 import { useQueries } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { get } from "@/api/client";
-import type { DictionaryEntry, LookupTable, Variable, VariableCatalog } from "@/api/types";
+import { getDictionaryEntriesQueryOptions } from "@/api/generated/reference-data/reference-data";
+import type { LookupTableDto as LookupTable, VariableDto as Variable, VariableCatalogDto as VariableCatalog } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SearchInput } from "@/components/common/search-input";
@@ -27,11 +27,7 @@ import {
 export function useEntryNames(dictionaryCodes: (string | null | undefined)[]): Record<string, Record<string, string>> {
     const codes = [...new Set(dictionaryCodes.filter((c): c is string => !!c))].sort();
     const results = useQueries({
-        queries: codes.map((code) => ({
-            queryKey: ["dictionaries", code, "entries", "all"],
-            queryFn: () => get<DictionaryEntry[]>(`/api/dictionaries/${encodeURIComponent(code)}/entries`),
-            staleTime: 5 * 60_000,
-        })),
+        queries: codes.map((code) => getDictionaryEntriesQueryOptions(code, undefined, { query: { staleTime: 5 * 60_000 } })),
     });
     return Object.fromEntries(codes.map((code, i) => [code, Object.fromEntries((results[i].data ?? []).map((e) => [e.code, e.name]))]));
 }

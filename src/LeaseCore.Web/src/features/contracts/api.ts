@@ -1,6 +1,17 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, get, post } from "@/api/client";
-import type { ConclusionPreview, Contract, ContractChange, ContractListItem, ContractStatus, Paged } from "@/api/types";
+import { keepPreviousData, useMutation, useQueryClient, type Query } from "@tanstack/react-query";
+import {
+    contractActivate,
+    contractBuyOut,
+    contractComplete,
+    contractTerminate,
+    getContractGetQueryKey,
+    useContractConclude,
+    useContractGetChanges,
+    useContractList,
+    useContractPreviewConclusion,
+} from "@/api/generated/contracts/contracts";
+import type { ContractDto, ContractStatus } from "@/api/generated/model";
+import { useInvalidate } from "@/api/query";
 import { PAGE_SIZE } from "@/components/common/pagination";
 
 export const contractStatusLabels: Record<ContractStatus, string> = {
@@ -10,6 +21,14 @@ export const contractStatusLabels: Record<ContractStatus, string> = {
     Terminated: "Расторгнут",
     BoughtOut: "Выкуплен",
 };
+
+/**
+ * The label of a value the API sends as a plain string (a status in the search index, a role or a strategy in a
+ * snapshot) or masked as «***» (ORG-9): the label when there is one, the value as it came otherwise.
+ */
+export function labelOf(labels: Record<string, string>, value: string): string {
+    return labels[value] ?? value;
+}
 
 export interface ContractsFilter {
     number?: string;
@@ -22,62 +41,61 @@ export interface ContractsFilter {
 }
 
 export function useContracts(filter: ContractsFilter & { application?: number }, enabled = true) {
-    const params = new URLSearchParams({ page: String(filter.page ?? 1), pageSize: String(PAGE_SIZE) });
-    if (filter.number) params.set("number", filter.number);
-    if (filter.client) params.set("client", filter.client);
-    if (filter.product) params.set("productId", String(filter.product));
-    if (filter.status) params.set("status", filter.status);
-    if (filter.from) params.set("signedFrom", filter.from);
-    if (filter.to) params.set("signedTo", filter.to);
-    if (filter.application) params.set("applicationId", String(filter.application));
-    return useQuery({
-        queryKey: ["contracts", "list", params.toString()],
-        queryFn: () => get<Paged<ContractListItem>>(`/api/contracts?${params}`),
-        placeholderData: keepPreviousData,
-        enabled,
-    });
+    return useContractList(
+        {
+            page: filter.page ?? 1,
+            pageSize: PAGE_SIZE,
+            number: filter.number || undefined,
+            client: filter.client || undefined,
+            productId: filter.product || undefined,
+            status: filter.status || undefined,
+            signedFrom: filter.from || undefined,
+            signedTo: filter.to || undefined,
+            applicationId: filter.application || undefined,
+        },
+        { query: { placeholderData: keepPreviousData, enabled } },
+    );
 }
 
-export function useContract(id: number) {
-    return useQuery({ queryKey: ["contracts", id], queryFn: () => get<Contract>(`/api/contracts/${id}`) });
-}
+/** The register's pages: `["api", "contracts", params]`, not a contract under them. */
+export const isContractList = (query: Query) => query.queryKey[0] === "api" && query.queryKey[1] === "contracts" && (query.queryKey.length === 2 || typeof query.queryKey[2] === "object");
 
 /** E4: what the sources say today about what the revision copied; asked for only when the toggle is on. */
 export function useContractChanges(id: number, enabled: boolean) {
-    return useQuery({ queryKey: ["contracts", id, "changes"], queryFn: () => get<ContractChange[]>(`/api/contracts/${id}/changes`), enabled });
+    return useContractGetChanges(id, { query: { enabled } });
 }
 
 export function useConclusionPreview(applicationId: number, signedOn: string | null, enabled: boolean) {
-    return useQuery({
-        queryKey: ["contracts", "preview", applicationId, signedOn],
-        queryFn: () => get<ConclusionPreview>(`/api/contracts/conclusion-preview?applicationId=${applicationId}${signedOn ? `&signedOn=${signedOn}` : ""}`),
-        enabled: enabled && signedOn !== null,
-    });
+    return useContractPreviewConclusion({ applicationId, signedOn: signedOn ?? undefined }, { query: { enabled: enabled && signedOn !== null } });
 }
 
 export function useConcludeContract() {
     const client = useQueryClient();
-    return useMutation({
-        mutationFn: (body: { applicationId: number; signedOn: string }) => post<Contract>("/api/contracts", body),
-        onSuccess: (contract) => {
-            client.setQueryData(["contracts", contract.id], contract);
-            void client.invalidateQueries({ queryKey: ["contracts", "list"] });
-            void client.invalidateQueries({ queryKey: ["applications"] });
+    const invalidate = useInvalidate();
+    return useContractConclude({
+        mutation: {
+            onSuccess: (contract) => {
+                client.setQueryData(getContractGetQueryKey(contract.id), contract);
+                void client.invalidateQueries({ predicate: isContractList });
+                void invalidate("/api/applications");
+            },
         },
     });
 }
 
 export type ContractAction = "activate" | "complete" | "buyout" | "terminate";
 
+const actions = { activate: contractActivate, complete: contractComplete, buyout: contractBuyOut, terminate: contractTerminate };
+
 /** CTR-7: a step with its business date; the version read goes back as If-Match. */
 export function useContractAction(id: number) {
     const client = useQueryClient();
     return useMutation({
-        mutationFn: ({ action, version, date, comment }: { action: ContractAction; version: number; date: string; comment?: string }) =>
-            api<Contract>(`/api/contracts/${id}/${action}`, { method: "POST", body: { date, comment: comment ?? null }, headers: { "If-Match": `"${version}"` } }),
+        mutationFn: ({ action, version, date, comment }: { action: ContractAction; version: number; date: string; comment?: string }): Promise<ContractDto> =>
+            actions[action](id, { date, comment: comment ?? null }, { headers: { "If-Match": `"${version}"` } }),
         onSuccess: (contract) => {
-            client.setQueryData(["contracts", contract.id], contract);
-            void client.invalidateQueries({ queryKey: ["contracts", "list"] });
+            client.setQueryData(getContractGetQueryKey(contract.id), contract);
+            void client.invalidateQueries({ predicate: isContractList });
         },
     });
 }

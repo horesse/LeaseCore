@@ -1,7 +1,8 @@
 import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { History, MoreHorizontal } from "lucide-react";
-import type { Party } from "@/api/types";
+import { usePartyHistory } from "@/api/generated/parties/parties";
+import type { PartyDto } from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -13,7 +14,7 @@ import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { useOrgUnits } from "@/features/admin/api";
 import { ComplianceBadge, CompliancePanel } from "./compliance";
-import { kindLabels, roleLabel, useParty, usePartyApplications, usePartyHistory } from "./api";
+import { kindLabels, roleLabel, useParty, usePartyApplications } from "./api";
 import { PartyAvatar } from "./parties-page";
 import { PartyDetails, PartyForm } from "./party-form";
 import { DealsTab, OverviewTab, usePartyContracts } from "./party-overview";
@@ -37,7 +38,8 @@ export function PartyPage({ partyId }: { partyId: number }) {
     const navigate = useNavigate();
     const { has, isStaff } = useSession();
     const party = useParty(partyId, search.asOf);
-    const history = usePartyHistory(partyId, isStaff);
+    // PER-4: newest version first. A partner has no history (staff only), so the query is off for it.
+    const history = usePartyHistory(partyId, { query: { enabled: isStaff } });
     const [complianceOpen, setComplianceOpen] = React.useState(false);
     const data = party.data;
     const isClient = data?.roles.some((r) => r.kind === "Client") ?? false;
@@ -195,7 +197,7 @@ export function PartyPage({ partyId }: { partyId: number }) {
 }
 
 /** УНП or the document (masked without pii.read), the serving unit, and since when it is a client. */
-function PartyMeta({ party, clientSince }: { party: Party; clientSince?: string }) {
+function PartyMeta({ party, clientSince }: { party: PartyDto; clientSince?: string }) {
     const units = useOrgUnits();
     const unit = units.data?.find((u) => u.id === party.ownerUnitId)?.name;
     return (

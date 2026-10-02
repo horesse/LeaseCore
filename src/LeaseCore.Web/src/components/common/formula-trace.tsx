@@ -1,4 +1,4 @@
-import type { FormulaTrace } from "@/api/types";
+import type { FormulaTrace } from "@/api/generated/model";
 import { formatDate, formatNumber } from "@/lib/format";
 
 /** FRM-9: invariant text of a formula input as the user reads it. */

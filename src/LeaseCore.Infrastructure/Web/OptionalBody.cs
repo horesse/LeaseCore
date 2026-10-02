@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
 
 namespace LeaseCore.Infrastructure.Web;
 
@@ -19,4 +20,18 @@ public static class OptionalBody
 
         return await request.ReadFromJsonAsync<T>(ct);
     }
+}
+
+/// <summary>
+/// Declares the body an endpoint reads through <see cref="OptionalBody"/>: the OpenAPI document shows it as an optional
+/// JSON body of <typeparamref name="T"/>, so the SPA's generated client can send it (docs/web-api-client.md).
+/// </summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class OptionalBodyAttribute<T> : Attribute, IAcceptsMetadata where T : class
+{
+    public IReadOnlyList<string> ContentTypes { get; } = ["application/json"];
+
+    public Type? RequestType => typeof(T);
+
+    public bool IsOptional => true;
 }

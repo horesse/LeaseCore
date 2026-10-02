@@ -6,8 +6,10 @@ using Scalar.AspNetCore;
 namespace LeaseCore.Api;
 
 /// <summary>
-/// OpenAPI document and the Scalar reference at <c>/scalar</c> (вне ТЗ): a developer tool, mapped only when
-/// <c>OpenApi:Enabled</c> is true (the AppHost and the http launch profile set it). The page signs in against the
+/// OpenAPI document and the Scalar reference at <c>/scalar</c>: a developer tool, mapped only when
+/// <c>OpenApi:Enabled</c> is true (the AppHost and the http launch profile set it). The document itself is always
+/// built: the SPA's client is generated from its committed copy (src/LeaseCore.Web/openapi.json), which
+/// <c>OpenApiDocumentTests</c> keeps in sync. The page signs in against the
 /// same Keycloak realm with Authorization Code + PKCE, so "Try it" calls run with the user's roles and unit.
 /// Off by default: with it on, the document and the page are anonymous, which the endpoint policy rule allows
 /// only for health checks.
@@ -23,15 +25,11 @@ public static class ApiReference
 
     public static IHostApplicationBuilder AddApiReference(this IHostApplicationBuilder builder)
     {
-        if (!IsEnabled(builder.Configuration))
-        {
-            return builder;
-        }
-
         var authority = builder.Configuration["Auth:Authority"]!.TrimEnd('/');
 
         builder.Services.AddOpenApi(options =>
         {
+            options.UseLeaseCoreContract();
             options.AddDocumentTransformer((document, _, _) =>
             {
                 document.Info.Title = "LeaseCore API";

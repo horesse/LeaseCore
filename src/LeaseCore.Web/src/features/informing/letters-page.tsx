@@ -7,7 +7,9 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { Pagination } from "@/components/common/pagination";
 import { SearchInput } from "@/components/common/search-input";
 import { cn } from "@/lib/utils";
-import { statusLabels, useLetters, useSubscriptions, type LetterStatus, type LettersSearch } from "./api";
+import { useSubscriptionList } from "@/api/generated/informing/informing";
+import type { LetterStatus } from "@/api/generated/model";
+import { statusLabels, useLetters, type LettersSearch } from "./api";
 import { InformingHeader } from "./layout";
 import { LettersTable } from "./letters-table";
 
@@ -18,7 +20,7 @@ export function LettersPage() {
     const search = useSearch({ from: "/informing/letters" }) as LettersSearch;
     const navigate = useNavigate();
     const letters = useLetters(search);
-    const subscriptions = useSubscriptions();
+    const subscriptions = useSubscriptionList();
     const setSearch = (patch: Partial<LettersSearch>) => void navigate({ to: ".", search: ((s: LettersSearch) => ({ ...s, page: undefined, ...patch })) as never, replace: true });
     const counts = letters.data?.counts ?? {};
     const all = Object.values(counts).reduce((a, b) => a + (b ?? 0), 0);

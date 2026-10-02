@@ -1,7 +1,8 @@
 import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
-import type { PartyKind } from "@/api/types";
+import { usePartyCheckDuplicate } from "@/api/generated/parties/parties";
+import type { PartyKind } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -9,7 +10,7 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { Breadcrumbs } from "@/components/common/page";
 import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { roleLabel, useDuplicateCheck } from "./api";
+import { roleLabel } from "./api";
 import { PartyForm, useNames, type PartySeed } from "./party-form";
 
 const kinds: { kind: PartyKind; label: string; hint: string }[] = [
@@ -34,7 +35,8 @@ export function NewPartyPage() {
     const [unp, setUnp] = React.useState("");
     const [documentType, setDocumentType] = React.useState("passport");
     const [documentNumber, setDocumentNumber] = React.useState("");
-    const check = useDuplicateCheck();
+    // PER-5: is there a party with this UNP or document, before the rest of the card is filled in.
+    const check = usePartyCheckDuplicate();
     const [seed, setSeed] = React.useState<PartySeed | null>(null);
 
     const byDocument = kind === "Individual";
@@ -56,7 +58,7 @@ export function NewPartyPage() {
         e.preventDefault();
         if (!valid) return;
         const body = byDocument ? { unp: null, documentType, documentNumber: value } : { unp: value, documentType: null, documentNumber: null };
-        check.mutate(body, {
+        check.mutate({ data: body }, {
             onSuccess: (result) => {
                 if (!result.exists) setSeed({ kind, unp: body.unp, documentType: body.documentType, documentNumber: body.documentNumber });
             },

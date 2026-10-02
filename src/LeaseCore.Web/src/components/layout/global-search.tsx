@@ -1,10 +1,10 @@
 import * as React from "react";
-import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { keepPreviousData } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { get } from "@/api/client";
-import type { ApplicationListItem, Paged, PartyListItem } from "@/api/types";
+import { useApplicationList } from "@/api/generated/origination/origination";
+import { usePartyList } from "@/api/generated/parties/parties";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useDebounced } from "@/lib/use-debounced";
@@ -46,18 +46,8 @@ export function GlobalSearch() {
 
     const enabled = open && q.length >= 2;
     const contracts = useQuickContractSearch(enabled ? q : "");
-    const parties = useQuery({
-        queryKey: ["search", "parties", q],
-        queryFn: () => get<Paged<PartyListItem>>(`/api/parties?search=${encodeURIComponent(q)}&pageSize=5`),
-        enabled,
-        placeholderData: keepPreviousData,
-    });
-    const applications = useQuery({
-        queryKey: ["search", "applications", q],
-        queryFn: () => get<Paged<ApplicationListItem>>(`/api/applications?number=${encodeURIComponent(q)}&pageSize=5`),
-        enabled,
-        placeholderData: keepPreviousData,
-    });
+    const parties = usePartyList({ search: q, pageSize: 5 }, { query: { enabled, placeholderData: keepPreviousData } });
+    const applications = useApplicationList({ number: q, pageSize: 5 }, { query: { enabled, placeholderData: keepPreviousData } });
 
     const close = () => setOpen(false);
     const hits: Hit[] = enabled

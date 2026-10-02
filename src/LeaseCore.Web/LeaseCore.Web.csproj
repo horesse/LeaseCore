@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <WebSource Include="src/**/*;public/**/*;index.html;package.json;package-lock.json;vite.config.ts;tsconfig*.json" />
+    <WebSource Include="src/**/*;public/**/*;index.html;package.json;package-lock.json;vite.config.ts;tsconfig*.json;openapi.json;orval.config.ts" Exclude="src/api/generated/**/*" />
   </ItemGroup>
 
   <Target Name="BuildWeb" BeforeTargets="Build" Inputs="@(WebSource)" Outputs="$(WebIndex)">

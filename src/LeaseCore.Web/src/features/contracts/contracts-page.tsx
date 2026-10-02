@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
-import type { ComplianceStatus, ContractStatus } from "@/api/types";
+import type { ContractStatus } from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,13 +23,14 @@ import { useProducts } from "@/features/products/api";
 import { complianceLabels } from "@/features/parties/compliance";
 import { exportContracts, useContractSearch, useSearchableCharacteristics, type ContractSearch, type ContractSort } from "@/features/search/api";
 import { CharacteristicFilterDialog, describeFilter } from "@/features/search/characteristic-filter";
-import { contractStatusLabels } from "./api";
+import { contractStatusLabels, labelOf } from "./api";
 
-export function ContractStatusBadge({ status }: { status: ContractStatus }) {
+/** The status of a contract; the search index sends it as a plain string. */
+export function ContractStatusBadge({ status }: { status: ContractStatus | string }) {
     const variant = status === "Active" ? "success" : status === "Signed" ? "default" : status === "Terminated" ? "outline" : "secondary";
     return (
         <Badge variant={variant} data-testid="contract-status" className={status === "Signed" ? "bg-indigo-100 text-indigo-800" : undefined}>
-            {contractStatusLabels[status]}
+            {labelOf(contractStatusLabels, status)}
         </Badge>
     );
 }
@@ -235,7 +236,7 @@ export function ContractsPage() {
                                           <ContractStatusBadge status={c.status} />
                                       </TableCell>
                                       <TableCell className={c.compliance === "Approved" ? "text-zinc-700" : "text-amber-800"}>
-                                          {complianceLabels[c.compliance as ComplianceStatus] ?? c.compliance}
+                                          {labelOf(complianceLabels, c.compliance)}
                                       </TableCell>
                                       <TableCell className="text-zinc-700">{unitName(c.ownerUnitId)}</TableCell>
                                   </TableRow>

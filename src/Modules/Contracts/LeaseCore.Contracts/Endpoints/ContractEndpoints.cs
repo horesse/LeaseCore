@@ -170,6 +170,7 @@ public static class ContractEndpoints
     }
 
     [WolverinePost("/api/contracts/{id:long}/activate")]
+    [OptionalBody<ContractActionRequest>]
     [Authorize(Policy = Policies.DealManager)]
     public static Task<(Results<Ok<ContractDto>, NotFound>, OutgoingMessages)> Activate(
         long id, HttpRequest http, IDocumentSession session, UnitScope scope, TimeProvider clock, ILogger<Contract> logger, CancellationToken ct) =>
@@ -177,6 +178,7 @@ public static class ContractEndpoints
             contract.Activate(request.Date ?? today, request.Comment, actor, now, today), ct);
 
     [WolverinePost("/api/contracts/{id:long}/complete")]
+    [OptionalBody<ContractActionRequest>]
     [Authorize(Policy = Policies.DealManager)]
     public static Task<(Results<Ok<ContractDto>, NotFound>, OutgoingMessages)> Complete(
         long id, HttpRequest http, IDocumentSession session, UnitScope scope, TimeProvider clock, ILogger<Contract> logger, CancellationToken ct) =>
@@ -184,6 +186,7 @@ public static class ContractEndpoints
             contract.Complete(request.Date ?? today, request.Comment, actor, now, today), ct);
 
     [WolverinePost("/api/contracts/{id:long}/buyout")]
+    [OptionalBody<ContractActionRequest>]
     [Authorize(Policy = Policies.DealManager)]
     public static Task<(Results<Ok<ContractDto>, NotFound>, OutgoingMessages)> BuyOut(
         long id, HttpRequest http, IDocumentSession session, UnitScope scope, TimeProvider clock, ILogger<Contract> logger, CancellationToken ct) =>
@@ -191,6 +194,7 @@ public static class ContractEndpoints
             contract.BuyOut(request.Date ?? today, request.Comment, actor, now, today), ct);
 
     [WolverinePost("/api/contracts/{id:long}/terminate")]
+    [OptionalBody<ContractActionRequest>]
     [Authorize(Policy = Policies.DealManager)]
     public static Task<(Results<Ok<ContractDto>, NotFound>, OutgoingMessages)> Terminate(
         long id, HttpRequest http, IDocumentSession session, UnitScope scope, TimeProvider clock, ILogger<Contract> logger, CancellationToken ct) =>

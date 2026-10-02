@@ -366,7 +366,7 @@ public static class ApplicationEndpoints
     // and starts the review's clock.
     [WolverinePost("/api/applications/{id:long}/submit")]
     [Authorize(Policy = Policies.Origination)]
-    public static Task<(IResult, OutgoingMessages)> Submit(
+    public static Task<(Results<Ok<ApplicationDto>, NotFound>, OutgoingMessages)> Submit(
         long id, HttpRequest http, IDocumentSession session, ApplicationReview review, UnitScope scope, TimeProvider clock, CancellationToken ct) =>
         ChangeStatusAsync(id, http, session, scope, clock, ct, async (application, actor, now) =>
             {
@@ -385,8 +385,9 @@ public static class ApplicationEndpoints
             });
 
     [WolverinePost("/api/applications/{id:long}/approve")]
+    [OptionalBody<StatusActionRequest>]
     [Authorize(Policy = Policies.DealManager)]
-    public static async Task<(IResult, OutgoingMessages)> Approve(
+    public static async Task<(Results<Ok<ApplicationDto>, NotFound>, OutgoingMessages)> Approve(
         long id, HttpRequest http, IDocumentSession session, UnitScope scope, TimeProvider clock, CancellationToken ct)
     {
         var request = await OptionalBody.ReadAsync<StatusActionRequest>(http, ct);
@@ -396,8 +397,9 @@ public static class ApplicationEndpoints
     }
 
     [WolverinePost("/api/applications/{id:long}/reject")]
+    [OptionalBody<StatusActionRequest>]
     [Authorize(Policy = Policies.DealManager)]
-    public static async Task<(IResult, OutgoingMessages)> Reject(
+    public static async Task<(Results<Ok<ApplicationDto>, NotFound>, OutgoingMessages)> Reject(
         long id, HttpRequest http, IDocumentSession session, UnitScope scope, TimeProvider clock, CancellationToken ct)
     {
         var request = await OptionalBody.ReadAsync<StatusActionRequest>(http, ct);
@@ -411,8 +413,9 @@ public static class ApplicationEndpoints
     }
 
     [WolverinePost("/api/applications/{id:long}/withdraw")]
+    [OptionalBody<StatusActionRequest>]
     [Authorize(Policy = Policies.DealManager)]
-    public static async Task<(IResult, OutgoingMessages)> Withdraw(
+    public static async Task<(Results<Ok<ApplicationDto>, NotFound>, OutgoingMessages)> Withdraw(
         long id, HttpRequest http, IDocumentSession session, UnitScope scope, TimeProvider clock, CancellationToken ct)
     {
         var request = await OptionalBody.ReadAsync<StatusActionRequest>(http, ct);
@@ -574,7 +577,7 @@ public static class ApplicationEndpoints
     /// One step of APP-5: the decider returns the stream's event and the integration event; both commit with the
     /// stream's version checked, so two people pressing at once get one step and a 409.
     /// </summary>
-    private static async Task<(IResult, OutgoingMessages)> ChangeStatusAsync(
+    private static async Task<(Results<Ok<ApplicationDto>, NotFound>, OutgoingMessages)> ChangeStatusAsync(
         long id, HttpRequest http, IDocumentSession session, UnitScope scope, TimeProvider clock, CancellationToken ct,
         Func<Application, Actor, DateTimeOffset, Task<(object Event, object Message)>> decide)
     {

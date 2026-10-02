@@ -1,6 +1,6 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import type { ComplianceStatus, PartyKind, PartyListItem, PartyRoleKind } from "@/api/types";
+import type { ComplianceStatus, PartyKind, PartyListItem, PartyRoleKind } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,7 +16,7 @@ import { EMPTY } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { depthOf, useOrgUnits } from "@/features/admin/api";
-import { complianceLabels } from "./compliance";
+import { complianceLabels, type MaskedComplianceStatus } from "./compliance";
 import { exportParties, initials, kindLabels, roleLabel, useParties, type PartiesFilter, type PartySort } from "./api";
 
 const tabs: { role?: PartyRoleKind; label: string; count: "all" | "clients" | "partners" | "employees" }[] = [
@@ -305,12 +305,11 @@ export function PartyAvatar({ name, kind, size = "sm" }: { name: string; kind: P
 }
 
 /** PER-6 in a table cell; masked («***») without pii.read. */
-export function ComplianceDot({ status }: { status: ComplianceStatus }) {
-    const known = status in complianceLabels;
+export function ComplianceDot({ status }: { status: MaskedComplianceStatus }) {
     return (
         <span className="inline-flex items-center gap-1.5 text-xs">
-            {known && <span className={cn("size-2 rounded-full", complianceDots[status])} aria-hidden />}
-            {known ? complianceLabels[status] : status}
+            {status !== "***" && <span className={cn("size-2 rounded-full", complianceDots[status])} aria-hidden />}
+            {status === "***" ? status : complianceLabels[status]}
         </span>
     );
 }

@@ -1,8 +1,9 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
-import { post } from "@/api/client";
-import type { FormField, FormSchema, FormSchemaSection, JsonSchema } from "@/api/types";
+import { assetTypeResolveValues } from "@/api/generated/catalog/catalog";
+import type { ResolvedAssetValues as Resolved } from "@/api/generated/model";
+import { apiKey } from "@/api/query";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -20,6 +21,73 @@ import { useDebounced } from "@/lib/use-debounced";
 
 type Json = Record<string, unknown>;
 export type FormValue = Json;
+
+// The form schema of a product version (GET /api/product-versions/{id}/form-schema). The API sends it as free JSON,
+// not described in the OpenAPI document, so its shape is the renderer's own.
+
+/** One field of a section or of an asset type's schema. */
+export interface FormField {
+    key: string;
+    title: string;
+    widget: string;
+    dictionaryCode?: string | null;
+    unit?: string | null;
+    hint?: string | null;
+    group?: string | null;
+    order?: number;
+    required?: boolean;
+    sensitive?: boolean;
+    inherited?: boolean;
+    /** CHR-6: shown or required by a condition; the form asks the server. */
+    conditional?: boolean;
+    /** CHR-8: computed by a formula, not typed. */
+    computed?: boolean;
+    /** CHR-6: code of the dictionary field whose entry is the parent of this one's (марка → модель). */
+    dependsOn?: string | null;
+    clientTypes?: string[];
+    role?: string;
+}
+
+export interface FormSchemaSection {
+    key: string;
+    title: string;
+    order: number;
+    required: boolean;
+    fields: FormField[];
+}
+
+export interface FormSchemaAssetType {
+    id: number;
+    code: string;
+    name: string;
+    schemaVersionId: number;
+    definition: string;
+    fields: FormField[];
+}
+
+export interface JsonSchema {
+    type?: string;
+    title?: string;
+    description?: string;
+    properties?: Record<string, JsonSchema>;
+    required?: string[];
+    items?: JsonSchema;
+    enum?: unknown[];
+    minimum?: number;
+    maximum?: number;
+    minLength?: number;
+    maxLength?: number;
+    minItems?: number;
+    [key: string]: unknown;
+}
+
+export interface FormSchema {
+    productId: number;
+    productVersionId: number;
+    product: { code: string; name: string; version: number };
+    jsonSchema: JsonSchema;
+    ui: { sections: FormSchemaSection[]; assetTypes: FormSchemaAssetType[] };
+}
 
 /** What the host page plugs into the form: the party picker and sections it renders itself (files). */
 export interface SchemaFormExtensions {
@@ -220,20 +288,13 @@ function Grid({ children }: { children: React.ReactNode }) {
     return <div className="grid grid-cols-3 gap-x-4 gap-y-3">{children}</div>;
 }
 
-interface Resolved {
-    values: Json;
-    hidden: string[];
-    required: string[];
-    computed: string[];
-}
-
 /** CHR-6, CHR-8: which fields the server shows and requires for these values, and the computed ones. */
 function useResolved(schemaVersionId: number | undefined, fields: FormField[], value: Json) {
     const needed = fields.some((f) => f.conditional || f.computed);
     const values = useDebounced(value, 400);
     return useQuery({
-        queryKey: ["asset-schemas", schemaVersionId, "resolve", values],
-        queryFn: () => post<Resolved>(`/api/asset-schemas/${schemaVersionId}/resolve`, { date: today(), values }),
+        queryKey: [...apiKey`/api/asset-schemas/${schemaVersionId}/resolve`, values],
+        queryFn: ({ signal }) => assetTypeResolveValues(schemaVersionId!, { date: today(), values }, { signal }),
         enabled: needed && !!schemaVersionId,
         placeholderData: (previous) => previous,
         staleTime: Infinity,

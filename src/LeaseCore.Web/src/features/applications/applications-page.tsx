@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import type { ApplicationStatus } from "@/api/types";
+import type { ApplicationStatus } from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -171,21 +171,19 @@ export function ApplicationsPage() {
     );
 }
 
-type StageStatus = "Draft" | "UnderReview" | "Approved" | "Contracted" | "Rejected" | "Withdrawn";
-
-const stageCards: { stage: ApplicationStage | undefined; label: string; hint: string; dot: string; statuses: StageStatus[] }[] = [
+const stageCards: { stage: ApplicationStage | undefined; label: string; hint: string; dot: string; statuses: ApplicationStatus[] }[] = [
     { stage: undefined, label: "Без договора", hint: "черновики, рассмотрение, одобренные", dot: "bg-zinc-900", statuses: ["Draft", "UnderReview", "Approved"] },
     { stage: "Draft", label: statusLabels.Draft, hint: "заполняет менеджер", dot: "bg-zinc-400", statuses: ["Draft"] },
     { stage: "UnderReview", label: statusLabels.UnderReview, hint: "ждут решения", dot: "bg-amber-500", statuses: ["UnderReview"] },
     { stage: "Approved", label: statusLabels.Approved, hint: "можно заключать договор", dot: "bg-indigo-600", statuses: ["Approved"] },
     { stage: "Contracted", label: statusLabels.Contracted, hint: "договор подписан", dot: "bg-green-600", statuses: ["Contracted"] },
-    { stage: "closed", label: "Отклонено, отозвано", hint: "не стали договором", dot: "bg-zinc-300", statuses: ["Rejected", "Withdrawn"] },
-    { stage: "all", label: "Все", hint: "за всё время", dot: "bg-zinc-300", statuses: ["Draft", "UnderReview", "Approved", "Contracted", "Rejected", "Withdrawn"] },
+    { stage: "closed", label: "Отклонено, отозвано", hint: "не стали договором", dot: "bg-zinc-300", statuses: ["Rejected", "Withdrawn", "Expired"] },
+    { stage: "all", label: "Все", hint: "за всё время", dot: "bg-zinc-300", statuses: ["Draft", "UnderReview", "Approved", "Contracted", "Rejected", "Withdrawn", "Expired"] },
 ];
 
 /** The register's stages as cards with counts (вне ТЗ); a card is the status filter. */
 function StageCards({ counts, stage, onStage }: { counts?: { status: string; count: number }[]; stage?: ApplicationStage; onStage: (stage: ApplicationStage | undefined) => void }) {
-    const count = (statuses: StageStatus[]) => (counts ? statuses.reduce((n, s) => n + (counts.find((c) => c.status === s)?.count ?? 0), 0) : null);
+    const count = (statuses: ApplicationStatus[]) => (counts ? statuses.reduce((n, s) => n + (counts.find((c) => c.status === s)?.count ?? 0), 0) : null);
     return (
         <div role="tablist" aria-label="Этапы" className="grid grid-cols-7 gap-2.5">
             {stageCards.map((card) => {

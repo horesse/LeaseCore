@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, X } from "lucide-react";
-import type { ApplicationForm, FormSection, FormSectionSettings } from "@/api/types";
+import type { FormSection, FormSectionSettings } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,7 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { SchemaForm } from "@/components/schema-form/schema-form";
 import { cn } from "@/lib/utils";
 import { typeLabels, useCharacteristics } from "@/features/catalog/api";
-import { sectionLabels, sectionNotes, useFormSchema } from "./api";
+import { draftOf, sectionLabels, sectionNotes, useFormSchema, type Form } from "./api";
 import type { EditorProps } from "./product-page";
 
 const mandatory: FormSection[] = ["Client", "Items", "Terms"];
@@ -51,9 +51,10 @@ export function FormTab({ version, value, onChange, readOnly, problems }: Editor
     const form = value.form;
     const characteristics = useCharacteristics();
     const schema = useFormSchema(version.id);
-    const setForm = (patch: Partial<ApplicationForm>) => onChange({ ...value, form: { ...form, ...patch } });
+    const setForm = (patch: Partial<Form>) => onChange({ ...value, form: { ...form, ...patch } });
     const sections = [...form.sections].sort((a, b) => a.order - b.order);
-    const dirty = JSON.stringify(form) !== JSON.stringify(version.form) || JSON.stringify(value.terms) !== JSON.stringify(version.terms);
+    const saved = draftOf(version);
+    const dirty = JSON.stringify(form) !== JSON.stringify(saved.form) || JSON.stringify(value.terms) !== JSON.stringify(saved.terms);
 
     const setSection = (section: FormSection, patch: Partial<FormSectionSettings>) =>
         setForm({ sections: form.sections.map((s) => (s.section === section ? { ...s, ...patch } : s)) });

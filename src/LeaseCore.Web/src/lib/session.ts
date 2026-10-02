@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { ApiError, get } from "@/api/client";
-import type { CurrentEmployee, Me } from "@/api/types";
+import { useAccountGetCurrentUser } from "@/api/generated/account/account";
+import { employeeMe, getEmployeeMeQueryKey } from "@/api/generated/employees/employees";
+import { orNull } from "@/api/query";
 
 export const Roles = {
     ReferenceAdmin: "reference-admin",
@@ -17,17 +18,11 @@ const staff: string[] = [Roles.ReferenceAdmin, Roles.ProductOwner, Roles.DealMan
 
 /** Who is signed in: roles from the token (via /api/me) and the employee card for «табельный – ФИО». */
 export function useSession() {
-    const me = useQuery({ queryKey: ["me"], queryFn: () => get<Me>("/api/me"), staleTime: Infinity });
+    const me = useAccountGetCurrentUser({ query: { staleTime: Infinity } });
+    // A user without an employee card (a partner) gets 404.
     const employee = useQuery({
-        queryKey: ["me", "employee"],
-        queryFn: async () => {
-            try {
-                return await get<CurrentEmployee>("/api/employees/me");
-            } catch (error) {
-                if (error instanceof ApiError && error.status === 404) return null;
-                throw error;
-            }
-        },
+        queryKey: getEmployeeMeQueryKey(),
+        queryFn: ({ signal }) => orNull(employeeMe({ signal })),
         staleTime: Infinity,
     });
 

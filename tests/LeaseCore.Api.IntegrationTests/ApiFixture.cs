@@ -223,8 +223,8 @@ public sealed class ApiFixture : IAsyncLifetime
         return System.Text.Encoding.UTF8.GetBytes(realm.ToJsonString());
     }
 
-    /// <summary>src/LeaseCore.Web/dist, built by the LeaseCore.Web project (a build-order reference of this one).</summary>
-    private static string WebRoot()
+    /// <summary>The checkout the tests run from: the directory of LeaseCore.slnx above the test output.</summary>
+    public static string RepositoryRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "LeaseCore.slnx")))
@@ -232,7 +232,13 @@ public sealed class ApiFixture : IAsyncLifetime
             dir = dir.Parent;
         }
 
-        var root = Path.Combine(dir?.FullName ?? throw new InvalidOperationException("LeaseCore.slnx not found above the test output."), "src", "LeaseCore.Web", "dist");
+        return dir?.FullName ?? throw new InvalidOperationException("LeaseCore.slnx not found above the test output.");
+    }
+
+    /// <summary>src/LeaseCore.Web/dist, built by the LeaseCore.Web project (a build-order reference of this one).</summary>
+    private static string WebRoot()
+    {
+        var root = Path.Combine(RepositoryRoot(), "src", "LeaseCore.Web", "dist");
         return File.Exists(Path.Combine(root, "index.html"))
             ? root
             : throw new InvalidOperationException($"The SPA is not built: {root}/index.html is missing. Build src/LeaseCore.Web first.");

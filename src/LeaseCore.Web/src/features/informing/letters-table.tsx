@@ -3,7 +3,8 @@ import { Paperclip } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EMPTY, formatMoment } from "@/lib/format";
-import { modeLabels, type LetterRow } from "./api";
+import type { LetterRow } from "@/api/generated/model";
+import { modeLabels } from "./api";
 import { LetterStatusBadge } from "./layout";
 
 /** Letters of the journal, newest first: when, which subscription, which contract, to whom, and what happened. */

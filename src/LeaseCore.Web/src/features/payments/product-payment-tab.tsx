@@ -7,9 +7,11 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
+import { useProductPaymentGet } from "@/api/generated/products/products";
+import type { PaymentUse, ProductPaymentRules } from "@/api/generated/model";
 import { useContracts } from "@/features/contracts/api";
 import { cn } from "@/lib/utils";
-import { describeMethod, exclusionLabels, useContractPayment, useLabels, useProductPayment, useProductPaymentMutation, type PaymentUse, type ProductPayment } from "./api";
+import { describeMethod, exclusionLabels, useContractPayment, useLabels, useProductPaymentMutation } from "./api";
 import { HowToPay } from "./how-to-pay";
 import { PaymentMethodsEditor } from "./payment-methods-editor";
 
@@ -20,9 +22,9 @@ const uses: PaymentUse[] = ["Erip", "Transfer", "ConvertedTransfer"];
  * the product only supplements: turns a use off, adds its own account, and decides on other currencies. Not per version.
  */
 export function ProductPaymentTab({ productId, canEdit }: { productId: number; canEdit: boolean }) {
-    const saved = useProductPayment(productId);
+    const saved = useProductPaymentGet(productId);
     const save = useProductPaymentMutation(productId);
-    const [value, setValue] = React.useState<ProductPayment | null>(null);
+    const [value, setValue] = React.useState<ProductPaymentRules | null>(null);
     const errors = save.error instanceof ApiError ? save.error.fieldErrors : {};
 
     React.useEffect(() => {
@@ -97,7 +99,7 @@ export function ProductPaymentTab({ productId, canEdit }: { productId: number; c
                 </section>
                 {canEdit && (
                     <div className="flex gap-2">
-                        <Button pending={save.isPending} disabled={!dirty} onClick={() => save.mutate(value, { onSuccess: () => toast.success("Способы оплаты продукта сохранены") })}>
+                        <Button pending={save.isPending} disabled={!dirty} onClick={() => save.mutate({ id: productId, data: value }, { onSuccess: () => toast.success("Способы оплаты продукта сохранены") })}>
                             Сохранить
                         </Button>
                         {dirty && (

@@ -16,7 +16,9 @@ import { Field } from "@/components/common/field";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { formatDate, today } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
-import { type CalendarDay, type CalendarDayKind, useCalendar, useCalendarMutations } from "./api";
+import type { CalendarDayDto as CalendarDay, CalendarDayKind } from "@/api/generated/model";
+import { useCalendarList } from "@/api/generated/production-calendar/production-calendar";
+import { useCalendarMutations } from "./api";
 
 const kindLabels: Record<CalendarDayKind, string> = { Holiday: "Выходной", WorkingDay: "Рабочий по переносу" };
 
@@ -31,7 +33,7 @@ export function CalendarPage() {
     const navigate = useNavigate();
     const { has } = useSession();
     const year = search.year ?? new Date().getFullYear();
-    const days = useCalendar(year);
+    const days = useCalendarList({ year });
     const [editing, setEditing] = React.useState<CalendarDay | "new" | null>(null);
     const admin = has(Roles.ReferenceAdmin);
 
@@ -111,7 +113,7 @@ function DaySheet({ day, onClose }: { day: CalendarDay | "new" | null; onClose: 
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        set.mutate(form, { onSuccess: () => (toast.success("День сохранён"), onClose()) });
+        set.mutate({ date: form.date, data: { kind: form.kind, name: form.name } }, { onSuccess: () => (toast.success("День сохранён"), onClose()) });
     };
 
     return (
@@ -147,7 +149,7 @@ function DaySheet({ day, onClose }: { day: CalendarDay | "new" | null; onClose: 
                                 className="mr-auto border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
                                 pending={remove.isPending}
                                 onClick={() =>
-                                    remove.mutate(form.date, {
+                                    remove.mutate({ date: form.date }, {
                                         onSuccess: () => (toast.success(`${formatDate(form.date)} убран из календаря`), onClose()),
                                     })
                                 }

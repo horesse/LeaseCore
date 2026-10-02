@@ -1,3 +1,4 @@
+import type { ZodType } from "zod";
 import { accessToken, signIn } from "@/lib/auth";
 
 /** RFC 7807 answer of the API: field errors (400) or a business rule (409, 422). */
@@ -60,6 +61,11 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
         body: init?.body === undefined ? undefined : isForm ? (init.body as FormData) : JSON.stringify(init.body),
     });
 
+    return (await read(response)) as T;
+}
+
+/** The answer's JSON, or {@link ApiError} for a status that is not 2xx; a 401 sends the user to sign in again. */
+async function read(response: Response): Promise<unknown> {
     if (response.status === 401) {
         await signIn();
         throw new ApiError(401, { title: "Сессия истекла" });
@@ -76,10 +82,10 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     }
 
     if (response.status === 204 || response.headers.get("Content-Length") === "0") {
-        return undefined as T;
+        return undefined;
     }
 
-    return (await response.json()) as T;
+    return await response.json();
 }
 
 export const get = <T>(path: string, signal?: AbortSignal) => api<T>(path, { signal });
@@ -119,3 +125,40 @@ function fileName(disposition: string | null): string | null {
     if (encoded) return decodeURIComponent(encoded[1]);
     return /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? null;
 }
+
+/**
+ * The mutator of the generated client (orval.config.ts): every call of src/api/generated goes through here. orval
+ * passes the body already serialized and the Zod schema of the answer, which is checked against what came back. In
+ * development and in the Playwright scenarios a mismatch throws, so a drift between the API and openapi.json shows at
+ * once; in production it is logged and the answer is used as it came.
+ */
+export async function apiFetch<T>(url: string, options: globalThis.RequestInit & { schema?: ZodType }): Promise<T> {
+    const { schema, ...init } = options;
+    const token = await accessToken();
+    const response = await fetch(url, {
+        ...init,
+        headers: {
+            Accept: "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...(init.headers as Record<string, string> | undefined),
+        },
+    });
+    const data = await read(response);
+    if (!schema) return data as T;
+
+    const parsed = schema.safeParse(data);
+    if (parsed.success) return parsed.data as T;
+    const message = `${init.method ?? "GET"} ${url}: the answer does not match openapi.json`;
+    if (import.meta.env.DEV || strictAnswers()) throw new Error(`${message}\n${parsed.error.message}`);
+    console.error(message, parsed.error);
+    return data as T;
+}
+
+/** Set by the Playwright scenarios (Browser.SignInAsync) to make a production build as strict as development. */
+const strictAnswers = () => (globalThis as { leaseCoreStrictAnswers?: boolean }).leaseCoreStrictAnswers === true;
+
+/** The error type of the generated hooks: what {@link apiFetch} throws for an answer that is not 2xx. */
+export type ErrorType<_E> = ApiError;
+
+/** The body type of the generated mutations, as orval's mutator contract names it. */
+export type BodyType<B> = B;

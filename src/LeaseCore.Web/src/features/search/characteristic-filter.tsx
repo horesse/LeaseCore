@@ -8,7 +8,8 @@ import { DateInput } from "@/components/common/date-input";
 import { Field } from "@/components/common/field";
 import { formatDate, parseNumber } from "@/lib/format";
 import { useEntries } from "@/features/reference/api";
-import { operatorLabels, type CharacteristicFilter, type FilterOperator, type SearchableCharacteristic } from "./api";
+import type { CharacteristicFilter, FilterOperator, SearchableCharacteristic } from "@/api/generated/model";
+import { operatorLabels } from "./api";
 
 const isNumber = (c: SearchableCharacteristic) => c.type === "Integer" || c.type === "Decimal" || c.type === "Money";
 const isDictionary = (c: SearchableCharacteristic) => c.type === "Dictionary" || c.type === "MultiDictionary";
@@ -17,10 +18,10 @@ const isDictionary = (c: SearchableCharacteristic) => c.type === "Dictionary" ||
 export function describeFilter(f: CharacteristicFilter, characteristics: SearchableCharacteristic[] | undefined): string {
     const c = characteristics?.find((x) => x.code === f.code);
     const name = c?.name ?? f.code;
-    const show = (v: string | undefined) => (v === undefined ? "…" : c?.type === "Date" ? formatDate(v) : c?.type === "Boolean" ? (v === "true" ? "да" : "нет") : v);
+    const show = (v: string | null | undefined) => (v == null ? "…" : c?.type === "Date" ? formatDate(v) : c?.type === "Boolean" ? (v === "true" ? "да" : "нет") : v);
     switch (f.operator) {
         case "Range":
-            return `${name}: ${f.from !== undefined ? `от ${show(f.from)}` : ""}${f.from !== undefined && f.to !== undefined ? " " : ""}${f.to !== undefined ? `до ${show(f.to)}` : ""}${c?.unit ? ` ${c.unit}` : ""}`;
+            return `${name}: ${f.from != null ? `от ${show(f.from)}` : ""}${f.from != null && f.to != null ? " " : ""}${f.to != null ? `до ${show(f.to)}` : ""}${c?.unit ? ` ${c.unit}` : ""}`;
         case "In":
             return `${name} в списке: ${(f.values ?? []).join(", ")}`;
         case "Contains":

@@ -3,7 +3,8 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CheckCircle2, CircleAlert, Copy, MoreHorizontal, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import type { ProductVersion } from "@/api/types";
+import { useProductVersions } from "@/api/generated/products/products";
+import type { ProductVersionDto as ProductVersion } from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -18,7 +19,7 @@ import { Breadcrumbs } from "@/components/common/page";
 import { formatDate, today } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { useProductMutations, useProductVersion, useProductVersions, useProducts, useVersionDiff, type SaveDraft } from "./api";
+import { draftOf, useProductMutations, useProductVersion, useProducts, useVersionDiff, type Draft } from "./api";
 import { ProductInformingTab } from "@/features/informing/product-informing-tab";
 import { ProductPaymentTab } from "@/features/payments/product-payment-tab";
 import { AssetsTab } from "./assets-tab";
@@ -39,8 +40,8 @@ export interface EditorProps {
     version: ProductVersion;
     /** The published version before this one: changed values are compared with it. */
     previous?: ProductVersion;
-    value: SaveDraft;
-    onChange: (value: SaveDraft) => void;
+    value: Draft;
+    onChange: (value: Draft) => void;
     readOnly: boolean;
     /** FRM-4 problems of the saved draft, keyed by field path. */
     problems: Record<string, string[]>;
@@ -69,19 +70,19 @@ export function ProductPage({ productId }: { productId: number }) {
         .filter((v) => v.status !== "Draft" && number !== undefined && v.number < number)
         .sort((a, b) => b.number - a.number)[0];
 
-    const { newDraft, save, publish, deleteDraft } = useProductMutations(productId);
-    const [value, setValue] = React.useState<SaveDraft | null>(null);
+    const { newDraft, save, publish, deleteDraft } = useProductMutations();
+    const [value, setValue] = React.useState<Draft | null>(null);
     const [publishing, setPublishing] = React.useState(false);
     const [copying, setCopying] = React.useState(false);
     const [deleting, setDeleting] = React.useState(false);
 
     React.useEffect(() => {
-        if (version.data) setValue({ terms: version.data.terms, form: version.data.form, rules: version.data.rules });
+        if (version.data) setValue(draftOf(version.data));
     }, [version.data]);
 
     const isDraft = version.data?.status === "Draft";
     const readOnly = !canEdit || !isDraft;
-    const dirty = !!version.data && !!value && JSON.stringify(value) !== JSON.stringify({ terms: version.data.terms, form: version.data.form, rules: version.data.rules });
+    const dirty = !!version.data && !!value && JSON.stringify(value) !== JSON.stringify(draftOf(version.data));
     const problems = version.data?.problems ?? {};
     const problemCount = Object.values(problems).flat().length;
     const tab = search.tab ?? "passport";
@@ -90,14 +91,14 @@ export function ProductPage({ productId }: { productId: number }) {
 
     const saveDraft = async () => {
         if (!value) return;
-        const saved = await save.mutateAsync(value);
+        const saved = await save.mutateAsync({ id: productId, data: value });
         const count = Object.values(saved.problems).flat().length;
         if (count === 0) toast.success("Черновик сохранён");
         else toast.warning(`Черновик сохранён. До публикации исправьте ошибки: ${count}`);
     };
 
     const createDraft = () =>
-        newDraft.mutate(undefined, {
+        newDraft.mutate({ id: productId }, {
             onSuccess: (v) => {
                 toast.success(v.number > 1 ? `Создан черновик версии ${v.number} из версии ${v.number - 1}` : `Создан черновик версии ${v.number}`);
                 setSearch({ v: v.number });
@@ -275,7 +276,7 @@ export function ProductPage({ productId }: { productId: number }) {
                     <Button
                         variant="outline"
                         className="ml-auto"
-                        onClick={() => version.data && setValue({ terms: version.data.terms, form: version.data.form, rules: version.data.rules })}
+                        onClick={() => version.data && setValue(draftOf(version.data))}
                     >
                         Отменить
                     </Button>
@@ -296,7 +297,7 @@ export function ProductPage({ productId }: { productId: number }) {
                     fallback={active ?? [...list].filter((v) => v.status !== "Draft").sort((a, b) => b.number - a.number)[0]}
                     pending={deleteDraft.isPending}
                     onDelete={async () => {
-                        await deleteDraft.mutateAsync();
+                        await deleteDraft.mutateAsync({ id: productId });
                         const rest = list.filter((v) => v.id !== draft.id);
                         const next = active ?? [...rest].sort((a, b) => b.number - a.number)[0];
                         toast.success(next ? `Черновик версии ${draft.number} удалён. Открыта версия ${next.number}` : `Черновик версии ${draft.number} удалён`);
@@ -315,12 +316,12 @@ export function ProductPage({ productId }: { productId: number }) {
                     dirty={dirty}
                     onPublish={async (validFrom) => {
                         if (dirty) {
-                            const saved = await save.mutateAsync(value);
+                            const saved = await save.mutateAsync({ id: productId, data: value });
                             if (Object.keys(saved.problems).length > 0) {
                                 throw new ApiError(422, { detail: "Версию нельзя опубликовать: исправьте ошибки.", errors: saved.problems });
                             }
                         }
-                        const published = await publish.mutateAsync({ validFrom, validTo: null });
+                        const published = await publish.mutateAsync({ id: productId, data: { validFrom, validTo: null } });
                         toast.success(`Версия ${published.number} опубликована с ${formatDate(published.validFrom)}`);
                         setSearch({ v: published.number });
                     }}
@@ -449,7 +450,7 @@ function CopyDialog({
     onOpenChange: (open: boolean) => void;
 }) {
     const navigate = useNavigate();
-    const { copy } = useProductMutations(productId);
+    const { copy } = useProductMutations();
     const [form, setForm] = React.useState({ code: "", name: "" });
     const errors = copy.error instanceof ApiError ? copy.error.fieldErrors : {};
     React.useEffect(() => {
@@ -466,7 +467,7 @@ function CopyDialog({
                     onSubmit={(e) => {
                         e.preventDefault();
                         copy.mutate(
-                            { ...form, fromVersion: number ?? null },
+                            { id: productId, data: { ...form, fromVersion: number ?? null } },
                             {
                                 onSuccess: (p) => {
                                     toast.success(`Продукт «${p.name}» создан из версии ${number}: версия 1 в черновике`);

@@ -3,19 +3,20 @@ import { Link } from "@tanstack/react-router";
 import { Download, RotateCw } from "lucide-react";
 import { toast } from "sonner";
 import { download } from "@/api/client";
+import { getLetterDownloadFileUrl, useLetterGet, useLetterGetSettings } from "@/api/generated/informing/informing";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Breadcrumbs } from "@/components/common/page";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { EMPTY, formatDate, formatMoment } from "@/lib/format";
-import { modeLabels, useLetter, useLetterMutations, useSettings } from "./api";
+import { modeLabels, useLetterMutations } from "./api";
 import { formatSize, LetterStatusBadge } from "./layout";
 import { useCanManageInforming } from "./subscriptions-page";
 
 /** One letter of the journal, exactly as it went to the client, with its way: queued, composed, attempts, sent. */
 export function LetterPage({ letterId }: { letterId: number }) {
-    const letter = useLetter(letterId);
-    const settings = useSettings();
+    const letter = useLetterGet(letterId);
+    const settings = useLetterGetSettings();
     const { resend } = useLetterMutations();
     const canManage = useCanManageInforming();
     if (letter.error) {
@@ -61,7 +62,7 @@ export function LetterPage({ letterId }: { letterId: number }) {
                     <LetterStatusBadge status={l.status} />
                 </div>
                 {canManage && l.status === "Failed" && (
-                    <Button variant="outline" pending={resend.isPending} onClick={() => resend.mutate(l.id, { onSuccess: () => toast.success("Письмо поставлено в отправку") })}>
+                    <Button variant="outline" pending={resend.isPending} onClick={() => resend.mutate({ id: l.id }, { onSuccess: () => toast.success("Письмо поставлено в отправку") })}>
                         <RotateCw aria-hidden /> Отправить снова
                     </Button>
                 )}
@@ -95,7 +96,7 @@ export function LetterPage({ letterId }: { letterId: number }) {
                                         <button
                                             key={f.index}
                                             type="button"
-                                            onClick={() => void download(`/api/informing/letters/${l.id}/files/${f.index}`, f.name)}
+                                            onClick={() => void download(getLetterDownloadFileUrl(l.id, f.index), f.name)}
                                             className="flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-[13px] hover:bg-accent"
                                         >
                                             <Download className="size-3.5" aria-hidden />

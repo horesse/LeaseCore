@@ -1,8 +1,9 @@
 import * as React from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { get, post } from "@/api/client";
-import type { Compliance, ComplianceStatus } from "@/api/types";
+import { getComplianceGetQueryKey, useComplianceDecide, useComplianceGet } from "@/api/generated/parties/parties";
+import type { ComplianceDto, ComplianceStatus } from "@/api/generated/model";
+import { useInvalidate } from "@/api/query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -20,22 +21,24 @@ export const complianceLabels: Record<ComplianceStatus, string> = {
     Rejected: "отклонён",
 };
 
+/** A status as the API answers it: «***» without pii.read (ORG-9). */
+export type MaskedComplianceStatus = ComplianceDto["status"];
+
+/** The status's label; a masked one is shown as it came. */
+export const complianceLabel = (status: MaskedComplianceStatus) => (status === "***" ? status : complianceLabels[status]);
+
 /** PER-6: the client's status, shown next to the client wherever a decision depends on it. */
-export function ComplianceBadge({ status }: { status: ComplianceStatus }) {
+export function ComplianceBadge({ status }: { status: MaskedComplianceStatus }) {
     const variant = status === "Approved" ? "success" : status === "Rejected" ? "outline" : status === "ManualReview" ? "warning" : "secondary";
     return (
         <Badge variant={variant} data-testid="compliance-status" className={cn(status === "Rejected" && "border-red-200 bg-red-50 text-red-800")}>
-            Комплаенс: {complianceLabels[status]}
+            Комплаенс: {complianceLabel(status)}
         </Badge>
     );
 }
 
 export function useCompliance(partyId: number | undefined, enabled = true) {
-    return useQuery({
-        queryKey: ["parties", partyId, "compliance"],
-        queryFn: () => get<Compliance>(`/api/parties/${partyId}/compliance`),
-        enabled: enabled && partyId !== undefined,
-    });
+    return useComplianceGet(partyId ?? 0, { query: { enabled: enabled && partyId !== undefined } });
 }
 
 const options: { status: ComplianceStatus; label: string; hint: string }[] = [
@@ -60,6 +63,7 @@ export function CompliancePanel({
     onOpenChange: (open: boolean) => void;
 }) {
     const client = useQueryClient();
+    const invalidate = useInvalidate();
     const compliance = useCompliance(partyId, open);
     const [status, setStatus] = React.useState<ComplianceStatus>("Approved");
     const [comment, setComment] = React.useState("");
@@ -71,14 +75,15 @@ export function CompliancePanel({
         }
     }, [open]);
 
-    const decide = useMutation({
-        mutationFn: () => post<Compliance>(`/api/parties/${partyId}/compliance`, { status, comment: comment.trim() || null }),
-        onSuccess: (result) => {
-            client.setQueryData(["parties", partyId, "compliance"], result);
-            void client.invalidateQueries({ queryKey: ["parties"] });
-            void client.invalidateQueries({ queryKey: ["contracts"] });
-            toast.success(`Комплаенс: ${complianceLabels[result.status]}`);
-            onOpenChange(false);
+    const decide = useComplianceDecide({
+        mutation: {
+            onSuccess: (result, { id }) => {
+                client.setQueryData(getComplianceGetQueryKey(id), result);
+                // The status shows on the party, its contracts and the contract register.
+                void invalidate("/api/parties", "/api/contracts", "/api/search");
+                toast.success(`Комплаенс: ${complianceLabel(result.status)}`);
+                onOpenChange(false);
+            },
         },
     });
     const needsReason = status !== "Approved" && comment.trim() === "";
@@ -123,7 +128,7 @@ export function CompliancePanel({
                                 {compliance.data.decisions.map((d) => (
                                     <li key={d.id} className="flex flex-col gap-0.5 border-l-2 pl-3">
                                         <span>
-                                            <span className="tabular text-muted-foreground">{formatMoment(d.decidedAt)}</span> · <b className="font-medium">{complianceLabels[d.status]}</b>
+                                            <span className="tabular text-muted-foreground">{formatMoment(d.decidedAt)}</span> · <b className="font-medium">{complianceLabel(d.status)}</b>
                                             {d.decidedByName && <span className="text-muted-foreground"> · {d.decidedByName}</span>}
                                         </span>
                                         {d.comment && <span className="text-zinc-700">{d.comment}</span>}
@@ -138,7 +143,7 @@ export function CompliancePanel({
                     <Button variant="outline" onClick={() => onOpenChange(false)}>
                         Отмена
                     </Button>
-                    <Button disabled={decide.isPending || needsReason} title={needsReason ? "Укажите причину" : undefined} onClick={() => decide.mutate()}>
+                    <Button disabled={decide.isPending || needsReason} title={needsReason ? "Укажите причину" : undefined} onClick={() => decide.mutate({ id: partyId, data: { status, comment: comment.trim() || null } })}>
                         Сохранить решение
                     </Button>
                 </SheetFooter>

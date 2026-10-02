@@ -3,7 +3,12 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import { characteristicTypes, type Characteristic, type CharacteristicRules, type CharacteristicType, type SaveCharacteristic } from "@/api/types";
+import {
+    CharacteristicType,
+    type CharacteristicDto as Characteristic,
+    type CharacteristicRules,
+    type SaveCharacteristicRequest,
+} from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -23,7 +28,7 @@ import { Pagination, paginate } from "@/components/common/pagination";
 import { SearchInput } from "@/components/common/search-input";
 import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { useDictionaries } from "@/features/reference/api";
+import { useDictionaryList as useDictionaries } from "@/api/generated/reference-data/reference-data";
 import { typeLabels, useCharacteristicMutations, useCharacteristics } from "./api";
 
 interface CharacteristicsSearch {
@@ -69,7 +74,7 @@ export function CharacteristicsPage() {
                     />
                     <NativeSelect aria-label="Тип" className="w-[180px]" value={search.type ?? ""} onChange={(e) => setSearch({ type: e.target.value || undefined })}>
                         <option value="">Все типы</option>
-                        {characteristicTypes.map((t) => (
+                        {CharacteristicType.options.map((t) => (
                             <option key={t} value={t}>
                                 {typeLabels[t]}
                             </option>
@@ -148,7 +153,7 @@ export function CharacteristicsPage() {
                                                               <DropdownMenuItem
                                                                   className="text-destructive"
                                                                   onSelect={() =>
-                                                                      remove.mutate(c.id, {
+                                                                      remove.mutate({ id: c.id }, {
                                                                           onSuccess: () => toast.success("Характеристика удалена"),
                                                                           onError: (e) => toast.error(e instanceof ApiError ? e.summary : "Не удалось удалить"),
                                                                       })
@@ -181,6 +186,9 @@ export function CharacteristicsPage() {
         </>
     );
 }
+
+/** The sheet's form: the request with its rules always present, so the rule inputs can read them. */
+type SaveCharacteristic = SaveCharacteristicRequest & { rules: CharacteristicRules };
 
 const emptyForm: SaveCharacteristic = {
     code: "",
@@ -249,7 +257,7 @@ export function CharacteristicSheet({
             rules: rulesFor(form.type, form.rules),
         };
         if (isNew) {
-            create.mutate(body, {
+            create.mutate({ data: body }, {
                 onSuccess: (c) => {
                     toast.success(`Характеристика «${c.name}» создана`);
                     onCreated?.(c);
@@ -257,7 +265,7 @@ export function CharacteristicSheet({
                 },
             });
         } else if (existing) {
-            update.mutate({ ...body, id: existing.id }, { onSuccess: () => (toast.success("Характеристика сохранена"), onClose()) });
+            update.mutate({ id: existing.id, data: body }, { onSuccess: () => (toast.success("Характеристика сохранена"), onClose()) });
         }
     };
 
@@ -293,7 +301,7 @@ export function CharacteristicSheet({
                             <fieldset className="flex flex-col gap-2">
                                 <legend className="pb-2 text-sm font-medium">Тип</legend>
                                 <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Тип">
-                                    {characteristicTypes.map((t) => (
+                                    {CharacteristicType.options.map((t) => (
                                         <button
                                             key={t}
                                             type="button"

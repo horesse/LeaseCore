@@ -6,9 +6,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/common/field";
+import type { NewAccountRequest } from "@/api/generated/model";
 import { Roles } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
-import { useAccount, type NewAccount } from "./api";
+import { useAccount } from "./api";
+
+/** A Keycloak account created with the employee, as the form holds it: the roles are always a list. */
+type NewAccount = NewAccountRequest & { roles: string[] };
 
 /** The account part of the employee form: an existing Keycloak user found by login, or a new one. */
 export interface AccountChoice {

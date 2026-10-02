@@ -3,7 +3,8 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { AlertCircle, Download, FileText, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, download } from "@/api/client";
-import type { Contract, ContractChange, ContractStatus, EvaluatedFormula, ItemSnapshot, PartyCard, RevisionKind } from "@/api/types";
+import { useContractGet } from "@/api/generated/contracts/contracts";
+import type { ContractDto as Contract, ContractChange, ContractStatus, EvaluatedFormula, ItemSnapshot, PartyCard, RevisionKind } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -26,7 +27,7 @@ import { ContractPayments } from "@/features/billing/contract-payments";
 import { AuditTable } from "@/features/audit/audit-table";
 import { useContractAudit } from "@/features/audit/api";
 import { ContractStatusBadge } from "./contracts-page";
-import { contractStatusLabels, useContract, useContractAction, useContractChanges, type ContractAction } from "./api";
+import { contractStatusLabels, labelOf, useContractAction, useContractChanges, type ContractAction } from "./api";
 import { OverviewTab } from "./contract-overview";
 import { RevisionTimeline } from "./revision-timeline";
 import { agreementKinds, useContractAsOf, useDraftMutations } from "./revisions-api";
@@ -46,7 +47,7 @@ const tabs: { key: ContractTab; label: string }[] = [
 
 /** CTR-1, CTR-7: the contract card (design «Шапка договора»); payments come with their day. */
 export function ContractPage({ contractId }: { contractId: number }) {
-    const contract = useContract(contractId);
+    const contract = useContractGet(contractId);
     if (contract.error) {
         return (
             <>
@@ -229,7 +230,7 @@ function TermsTab({ contract }: { contract: Contract }) {
 
                 <Section n={4} title="Разнесение и продукт">
                     <Facts>
-                        <Fact label="Очерёдность">{allocationLabels[snapshot.terms.allocationStrategy]}</Fact>
+                        <Fact label="Очерёдность">{labelOf(allocationLabels, snapshot.terms.allocationStrategy)}</Fact>
                         <Fact label="Курс">
                             НБ РБ {snapshot.terms.exchangeRateMarkupPercent >= 0 ? "+" : ""}
                             {formatNumber(snapshot.terms.exchangeRateMarkupPercent)} %
@@ -577,7 +578,7 @@ function AgreementButton({ contract }: { contract: Contract }) {
 
     const start = async () => {
         try {
-            await open.mutateAsync(kind);
+            await open.mutateAsync({ id: contract.id, data: { kind } });
             setChoosing(false);
             go();
         } catch {

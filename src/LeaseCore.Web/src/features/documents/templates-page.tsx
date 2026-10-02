@@ -26,10 +26,8 @@ import {
     useDocumentTemplates,
     useUpdateTemplate,
     useUploadTemplate,
-    type DocumentTemplate,
-    type DocumentType,
-    type TemplateCheck,
 } from "./api";
+import type { DocumentTemplateDto as DocumentTemplate, DocumentType, TemplateCheckDto as TemplateCheck } from "@/api/generated/model";
 
 export interface TemplatesFilter {
     type?: DocumentType;
@@ -401,7 +399,7 @@ function EditSheet({ template, onClose }: { template: DocumentTemplate | null; o
                     </Button>
                     <Button
                         disabled={!template || !name.trim() || update.isPending}
-                        onClick={() => template && update.mutate({ id: template.id, name: name.trim(), forPartner }, { onSuccess: onClose })}
+                        onClick={() => template && update.mutate({ id: template.id, data: { name: name.trim(), forPartner } }, { onSuccess: onClose })}
                     >
                         Сохранить
                     </Button>

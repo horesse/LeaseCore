@@ -14,14 +14,16 @@ import { NumberInput } from "@/components/common/number-input";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { formatDate, formatNumber, today } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
-import { type RateIndex, useRateIndexMutations, useRateIndexValues, useRateIndexes } from "./api";
+import type { RateIndexDto as RateIndex } from "@/api/generated/model";
+import { useRateIndexList, useRateIndexValues } from "@/api/generated/rate-indexes/rate-indexes";
+import { useRateIndexMutations } from "./api";
 
 /**
  * REF-4: indexes for floating rates (refinancing rate, EURIBOR) and their values by date. A new value rebuilds the
  * schedules of contracts at «index + margin» from its date (SCH-6).
  */
 export function RateIndexesPage() {
-    const indexes = useRateIndexes();
+    const indexes = useRateIndexList();
     const { has } = useSession();
     const admin = has(Roles.ReferenceAdmin);
     const [selected, setSelected] = React.useState<RateIndex | null>(null);
@@ -76,7 +78,7 @@ export function RateIndexesPage() {
 }
 
 function ValuesSheet({ index, admin, onClose }: { index: RateIndex | null; admin: boolean; onClose: () => void }) {
-    const values = useRateIndexValues(index?.code);
+    const values = useRateIndexValues(index?.code ?? "");
     const { setValue } = useRateIndexMutations();
     const [form, setForm] = React.useState<{ date: string; value: number | null }>({ date: today(), value: null });
     const errors = setValue.error instanceof ApiError ? setValue.error.fieldErrors : {};
@@ -92,7 +94,7 @@ function ValuesSheet({ index, admin, onClose }: { index: RateIndex | null; admin
         e.preventDefault();
         if (!index || form.value === null) return;
         setValue.mutate(
-            { code: index.code, date: form.date, value: form.value },
+            { code: index.code, data: { date: form.date, value: form.value } },
             { onSuccess: () => toast.success(`Значение с ${formatDate(form.date)} сохранено. Графики договоров с этим индексом пересчитываются.`) },
         );
     };
@@ -170,7 +172,7 @@ function CreateSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
                     className="flex h-full flex-col"
                     onSubmit={(e) => {
                         e.preventDefault();
-                        create.mutate(form, { onSuccess: () => (toast.success("Индекс создан"), onClose()) });
+                        create.mutate({ data: form }, { onSuccess: () => (toast.success("Индекс создан"), onClose()) });
                     }}
                 >
                     <SheetHeader>

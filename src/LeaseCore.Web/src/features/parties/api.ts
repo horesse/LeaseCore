@@ -1,22 +1,19 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { download, get, post, put } from "@/api/client";
+import { keepPreviousData } from "@tanstack/react-query";
+import { download } from "@/api/client";
+import { useApplicationList } from "@/api/generated/origination/origination";
+import { getPartyExportXlsxUrl, usePartyCreate, usePartyGet, usePartyList, usePartyUpdate } from "@/api/generated/parties/parties";
 import type {
     Address,
-    ApplicationListItem,
     BankAccount,
     ComplianceStatus,
     Contact,
-    Organization,
-    Paged,
-    Party,
     PartyKind,
-    PartyListItem,
+    PartyListParams,
     PartyRole,
-    PartyRoleCounts,
     PartyRoleKind,
-    PartyVersion,
-    Person,
-} from "@/api/types";
+    SavePartyRequest,
+} from "@/api/generated/model";
+import { useInvalidate } from "@/api/query";
 import { PAGE_SIZE } from "@/components/common/pagination";
 
 export const kindLabels: Record<PartyKind, string> = { Individual: "Физлицо", Entrepreneur: "ИП", Organization: "Юрлицо" };
@@ -60,95 +57,51 @@ export interface PartiesFilter {
     page?: number;
 }
 
+const partyKinds: PartyKind[] = ["Individual", "Entrepreneur", "Organization"];
+
+/** The register's filters as query parameters, without the page; empty ones stay out of the URL. */
 function partyParams(filter: PartiesFilter) {
-    const params = new URLSearchParams({ page: String(filter.page ?? 1), pageSize: String(PAGE_SIZE) });
-    if (filter.q) params.set("search", filter.q);
-    for (const kind of filter.kind?.split(",") ?? []) params.append("kind", kind);
-    if (filter.role) params.set("role", filter.role);
-    if (filter.compliance) params.set("compliance", filter.compliance);
-    if (filter.unit) params.set("unitId", String(filter.unit));
-    if (filter.overdue) params.set("overdue", "true");
-    if (filter.sort) params.set("sort", filter.sort);
-    if (filter.desc) params.set("desc", "true");
-    return params;
+    const kinds = filter.kind?.split(",") ?? [];
+    const kind = partyKinds.filter((k) => kinds.includes(k));
+    return {
+        search: filter.q || undefined,
+        role: filter.role,
+        kind: kind.length > 0 ? kind : undefined,
+        compliance: filter.compliance,
+        unitId: filter.unit || undefined,
+        overdue: filter.overdue || undefined,
+        sort: filter.sort,
+        desc: filter.desc || undefined,
+    } satisfies PartyListParams;
 }
 
 /** SRC-4: the register with the current filters and order, as xlsx. */
-export const exportParties = (filter: PartiesFilter) => download(`/api/parties/export?${partyParams(filter)}`);
-
-export interface PartyPage extends Paged<PartyListItem> {
-    counts: PartyRoleCounts;
-}
+export const exportParties = (filter: PartiesFilter) => download(getPartyExportXlsxUrl(partyParams(filter)));
 
 export function useParties(filter: PartiesFilter) {
-    const params = partyParams(filter);
-    return useQuery({
-        queryKey: ["parties", "list", params.toString()],
-        queryFn: () => get<PartyPage>(`/api/parties?${params}`),
-        placeholderData: keepPreviousData,
-    });
+    return usePartyList({ ...partyParams(filter), page: filter.page ?? 1, pageSize: PAGE_SIZE }, { query: { placeholderData: keepPreviousData } });
 }
 
 export function useParty(id: number | undefined, asOf?: string) {
-    return useQuery({
-        queryKey: ["parties", id, asOf ?? "now"],
-        queryFn: () => get<Party>(`/api/parties/${id}${asOf ? `?asOf=${encodeURIComponent(asOf)}` : ""}`),
-        enabled: id !== undefined,
-        placeholderData: keepPreviousData,
-    });
-}
-
-/** PER-4: newest version first. A partner has no history (staff only), so the query is off for it. */
-export function usePartyHistory(id: number | undefined, enabled = true) {
-    return useQuery({
-        queryKey: ["parties", id, "history"],
-        queryFn: () => get<PartyVersion[]>(`/api/parties/${id}/history`),
-        enabled: enabled && id !== undefined,
-    });
+    return usePartyGet(id ?? 0, asOf ? { asOf } : undefined, { query: { enabled: id !== undefined, placeholderData: keepPreviousData } });
 }
 
 /** The client's applications, newest first. */
 export function usePartyApplications(id: number, enabled: boolean) {
-    return useQuery({
-        queryKey: ["applications", "list", "client", id],
-        queryFn: () => get<Paged<ApplicationListItem>>(`/api/applications?clientId=${id}&pageSize=200`),
-        enabled,
-    });
+    return useApplicationList({ clientId: id, pageSize: 200 }, { query: { enabled } });
 }
 
-export interface DuplicateCheck {
-    exists: boolean;
-    servingUnitName: string | null;
-    /** Only when the viewer sees the existing party (ORG-7). */
-    partyId: number | null;
-    displayName: string | null;
-    roles: PartyRole[] | null;
-}
-
-/** PER-5: is there a party with this UNP or document, before the rest of the card is filled in. */
-export function useDuplicateCheck() {
-    return useMutation({
-        mutationFn: (body: { unp: string | null; documentType: string | null; documentNumber: string | null }) =>
-            post<DuplicateCheck>("/api/parties/check-duplicate", body),
-    });
-}
-
-export interface SaveParty {
-    kind: PartyKind;
-    person: Person | null;
-    organization: Organization | null;
-    unp: string | null;
-    roles: PartyRole[];
-    contacts: Contact[];
-    addresses: Address[];
-    bankAccounts: BankAccount[];
-}
+/** The form's state: the request with the party's parts and lists always present (the API takes them as optional). */
+export type SaveParty = SavePartyRequest &
+    Required<Pick<SavePartyRequest, "person" | "organization" | "unp">> & {
+        roles: PartyRole[];
+        contacts: Contact[];
+        addresses: Address[];
+        bankAccounts: BankAccount[];
+    };
 
 export function usePartyMutations() {
-    const client = useQueryClient();
-    const invalidate = () => client.invalidateQueries({ queryKey: ["parties"] });
-    return {
-        create: useMutation({ mutationFn: (body: SaveParty) => post<Party>("/api/parties", body), onSuccess: invalidate }),
-        update: useMutation({ mutationFn: ({ id, ...body }: SaveParty & { id: number }) => put<Party>(`/api/parties/${id}`, body), onSuccess: invalidate }),
-    };
+    const invalidate = useInvalidate();
+    const mutation = { onSuccess: () => invalidate("/api/parties") };
+    return { create: usePartyCreate({ mutation }), update: usePartyUpdate({ mutation }) };
 }

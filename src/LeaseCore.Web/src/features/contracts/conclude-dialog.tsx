@@ -2,7 +2,7 @@ import * as React from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { AlertCircle } from "lucide-react";
 import { toast } from "sonner";
-import type { Application } from "@/api/types";
+import type { ApplicationDto } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -14,13 +14,13 @@ import { scheduleTypeLabels } from "@/features/products/api";
 import { useParty } from "@/features/parties/api";
 import { complianceLabels } from "@/features/parties/compliance";
 import { participantRoleLabels } from "@/features/applications/api";
-import { useConcludeContract, useConclusionPreview } from "./api";
+import { labelOf, useConcludeContract, useConclusionPreview } from "./api";
 
 /**
  * CTR-1, CTR-2 (design «E3 · заключение договора»): a confirmation, since the first revision is final. The number
  * shows with its counter hidden: the counter is taken only when the contract is saved, so numbers have no gaps.
  */
-export function ConcludeDialog({ application, open, onOpenChange }: { application: Application; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ConcludeDialog({ application, open, onOpenChange }: { application: Pick<ApplicationDto, "id" | "clientName" | "document">; open: boolean; onOpenChange: (open: boolean) => void }) {
     const navigate = useNavigate();
     const [signedOn, setSignedOn] = React.useState<string | null>(today());
     const preview = useConclusionPreview(application.id, signedOn, open);
@@ -42,7 +42,7 @@ export function ConcludeDialog({ application, open, onOpenChange }: { applicatio
     const confirm = async () => {
         if (!signedOn) return;
         try {
-            const contract = await conclude.mutateAsync({ applicationId: application.id, signedOn });
+            const contract = await conclude.mutateAsync({ data: { applicationId: application.id, signedOn } });
             toast.success(`Договор ${contract.number} заключён`);
             onOpenChange(false);
             void navigate({ to: "/contracts/$contractId", params: { contractId: String(contract.id) }, search: { tab: "schedule" } });
@@ -93,7 +93,7 @@ export function ConcludeDialog({ application, open, onOpenChange }: { applicatio
                     <dt className="text-muted-foreground">Клиент</dt>
                     <dd>
                         {preview.data?.clientName ?? application.clientName}
-                        {preview.data?.clientCompliance && <span className="text-muted-foreground"> · комплаенс {complianceLabels[preview.data.clientCompliance]}</span>}
+                        {preview.data?.clientCompliance && <span className="text-muted-foreground"> · комплаенс {labelOf(complianceLabels, preview.data.clientCompliance)}</span>}
                     </dd>
                     <dt className="text-muted-foreground">Предметы</dt>
                     <dd>

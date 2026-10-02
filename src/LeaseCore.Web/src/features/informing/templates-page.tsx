@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Download, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { download } from "@/api/client";
+import { getTemplateDownloadFileUrl, useTemplateList, useTemplateListFiles } from "@/api/generated/informing/informing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,14 +11,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { formatMoment } from "@/lib/format";
-import { useFileMutations, useFiles, useTemplates } from "./api";
+import { useFileMutations } from "./api";
 import { formatSize, InformingHeader } from "./layout";
 import { useCanManageInforming } from "./subscriptions-page";
 
 /** Informing → Шаблоны писем: the templates and the files letters attach as they are. */
 export function InformingTemplatesPage() {
-    const templates = useTemplates();
-    const files = useFiles();
+    const templates = useTemplateList();
+    const files = useTemplateListFiles();
     const { upload, remove } = useFileMutations();
     const canManage = useCanManageInforming();
     const navigate = useNavigate();
@@ -120,11 +121,11 @@ export function InformingTemplatesPage() {
                                         {f.uploadedByName && <div>{f.uploadedByName}</div>}
                                     </TableCell>
                                     <TableCell className="text-right">
-                                        <Button variant="ghost" size="icon" aria-label={`Скачать ${f.name}`} onClick={() => void download(`/api/informing/files/${f.id}/content`, f.name)}>
+                                        <Button variant="ghost" size="icon" aria-label={`Скачать ${f.name}`} onClick={() => void download(getTemplateDownloadFileUrl(f.id), f.name)}>
                                             <Download aria-hidden />
                                         </Button>
                                         {canManage && (
-                                            <Button variant="ghost" size="icon" aria-label={`Удалить ${f.name}`} disabled={f.usedBy > 0} onClick={() => remove.mutate(f.id)}>
+                                            <Button variant="ghost" size="icon" aria-label={`Удалить ${f.name}`} disabled={f.usedBy > 0} onClick={() => remove.mutate({ id: f.id })}>
                                                 <Trash2 aria-hidden />
                                             </Button>
                                         )}

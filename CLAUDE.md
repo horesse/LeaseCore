@@ -45,5 +45,5 @@ dotnet run --project src/LeaseCore.AppHost                 # всё окруже
 ## Стек
 
 .NET 10, Wolverine (сообщения и HTTP-эндпоинты, `docs/endpoints.md`), EF Core 10 и Npgsql, PostgreSQL 17 (`ltree`, `jsonb`), Kafka (KRaft, 3 брокера), Redis (HybridCache), Elasticsearch 8, RustFS (S3), Keycloak, NCalc (`LeaseCore.Formulas`), DocumentFormat.OpenXml, Hindsight (история лиц и НСИ, https://github.com/horesse/hindsight-efcore), CritterWatch (консоль Wolverine).
-Фронтенд (с дня 5): React, TypeScript, Vite, TanStack Query и Router, shadcn/ui.
+Фронтенд (с дня 5): React, TypeScript, Vite, TanStack Query и Router, shadcn/ui. API-клиент, типы, Zod-схемы и хуки генерирует orval из `src/LeaseCore.Web/openapi.json`, руками типы ответов не пишем (`docs/web-api-client.md`).
 Тесты: xunit.v3, Testcontainers, CsCheck, Playwright.

@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { PartyRole, PartyVersion } from "@/api/types";
+import type { PartyRole, PartyVersionDto as PartyVersion } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DateInput } from "@/components/common/date-input";

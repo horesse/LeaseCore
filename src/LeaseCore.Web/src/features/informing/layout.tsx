@@ -2,7 +2,8 @@ import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Breadcrumbs, TabLinks, type Crumb } from "@/components/common/page";
 import { cn } from "@/lib/utils";
-import { statusLabels, type LetterStatus } from "./api";
+import type { LetterStatus } from "@/api/generated/model";
+import { statusLabels } from "./api";
 
 /** Administration → Информирование: the four sections of the module under one header. */
 export function InformingHeader({ crumbs, title, note, children }: { crumbs?: Crumb[]; title: string; note?: string; children?: React.ReactNode }) {

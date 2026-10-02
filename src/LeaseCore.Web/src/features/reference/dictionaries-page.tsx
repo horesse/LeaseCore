@@ -2,7 +2,8 @@ import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Archive, ArchiveRestore, ChevronDown, ChevronRight, Clock, Lock, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import type { Dictionary, DictionaryEntry } from "@/api/types";
+import type { DictionaryDto as Dictionary, EntryDto as DictionaryEntry } from "@/api/generated/model";
+import { useDictionaryList, useDictionaryUsage } from "@/api/generated/reference-data/reference-data";
 import { ApiError } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,7 @@ import { SearchInput } from "@/components/common/search-input";
 import { EMPTY, formatDate, formatNumber, today } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { isActiveOn, useCreateDictionary, useDictionaries, useDictionaryMutations, useDictionaryUsage, useEntries, useEntryMutations } from "./api";
+import { isActiveOn, useDictionaryMutations, useEntries, useEntryMutations } from "./api";
 
 interface DictionarySearch {
     q?: string;
@@ -39,7 +40,7 @@ interface DictionarySearch {
 /** REF-1, REF-2: dictionaries on the left, the selected one's dated values on the right (mockup «E1: справочник»). */
 export function DictionariesPage({ code }: { code?: string }) {
     const search = useSearch({ strict: false }) as DictionarySearch;
-    const dictionaries = useDictionaries();
+    const dictionaries = useDictionaryList();
     const selected = dictionaries.data?.find((d) => d.code === code);
 
     return (
@@ -149,7 +150,7 @@ function DictionaryList({ dictionaries, loading, selected, q }: { dictionaries?:
 
 function CreateDictionarySheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
     const navigate = useNavigate();
-    const create = useCreateDictionary();
+    const { create } = useDictionaryMutations();
     const [form, setForm] = React.useState({ code: "", name: "", isHierarchical: false });
     const errors = create.error instanceof ApiError ? create.error.fieldErrors : {};
 
@@ -162,7 +163,7 @@ function CreateDictionarySheet({ open, onOpenChange }: { open: boolean; onOpenCh
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        create.mutate(form, {
+        create.mutate({ data: form }, {
             onSuccess: (d) => {
                 toast.success(`Справочник «${d.name}» создан`);
                 onOpenChange(false);
@@ -347,7 +348,7 @@ function EntrySheet({
     entries: DictionaryEntry[];
     onClose: () => void;
 }) {
-    const { create, update } = useEntryMutations(dictionary.code);
+    const { create, update } = useEntryMutations();
     const isNew = entry === "new";
     const [form, setForm] = React.useState({ code: "", name: "", sortOrder: 0 as number | null, validFrom: today(), validTo: "", parentId: "", value: null as number | null });
     const mutation = isNew ? create : update;
@@ -378,18 +379,21 @@ function EntrySheet({
         if (isNew) {
             create.mutate(
                 {
-                    code: form.code,
-                    name: form.name,
-                    sortOrder: form.sortOrder ?? 0,
-                    validFrom: form.validFrom,
-                    validTo: form.validTo || null,
-                    parentId: form.parentId ? Number(form.parentId) : null,
-                    value: form.value,
+                    code: dictionary.code,
+                    data: {
+                        code: form.code,
+                        name: form.name,
+                        sortOrder: form.sortOrder ?? 0,
+                        validFrom: form.validFrom,
+                        validTo: form.validTo || null,
+                        parentId: form.parentId ? Number(form.parentId) : null,
+                        value: form.value,
+                    },
                 },
                 done,
             );
         } else if (entry) {
-            update.mutate({ id: entry.id, name: form.name, sortOrder: form.sortOrder ?? 0, value: form.value }, done);
+            update.mutate({ code: dictionary.code, id: entry.id, data: { name: form.name, sortOrder: form.sortOrder ?? 0, value: form.value } }, done);
         }
     };
 
@@ -468,7 +472,7 @@ function EntrySheet({
 }
 
 function CloseEntryDialog({ code, entry, onClose }: { code: string; entry: DictionaryEntry | null; onClose: () => void }) {
-    const { close } = useEntryMutations(code);
+    const { close } = useEntryMutations();
     const [date, setDate] = React.useState(today());
 
     React.useEffect(() => {
@@ -493,7 +497,7 @@ function CloseEntryDialog({ code, entry, onClose }: { code: string; entry: Dicti
                     </Button>
                     <Button
                         pending={close.isPending}
-                        onClick={() => entry && close.mutate({ id: entry.id, validTo: date }, { onSuccess: () => (toast.success("Значение закрыто"), onClose()) })}
+                        onClick={() => entry && close.mutate({ code, id: entry.id, data: { validTo: date } }, { onSuccess: () => (toast.success("Значение закрыто"), onClose()) })}
                     >
                         Закрыть значение
                     </Button>
@@ -506,13 +510,13 @@ function CloseEntryDialog({ code, entry, onClose }: { code: string; entry: Dicti
 /** The ⋯ menu of a user dictionary: rename, where it is used, archive, delete (mockup «Справочники: переименование, архив, удаление», вне ТЗ). */
 function DictionaryActions({ dictionary }: { dictionary: Dictionary }) {
     const usage = useDictionaryUsage(dictionary.code);
-    const { archive } = useDictionaryMutations(dictionary.code);
+    const { archive } = useDictionaryMutations();
     const [properties, setProperties] = React.useState<"name" | "usage" | null>(null);
     const [deleting, setDeleting] = React.useState(false);
     const uses = usage.data ? usage.data.characteristics.length + usage.data.products.length : null;
 
     const setArchived = (archived: boolean) =>
-        archive.mutate(archived, {
+        archive.mutate({ code: dictionary.code, archived }, {
             onSuccess: () => toast.success(archived ? `Справочник «${dictionary.name}» перенесён в архив` : `Справочник «${dictionary.name}» возвращён из архива`),
             onError: (e) => toast.error(e.message),
         });
@@ -585,8 +589,8 @@ function DictionarySheet({
     onClose: () => void;
     onDelete: () => void;
 }) {
-    const usage = useDictionaryUsage(dictionary.code, open);
-    const { update, archive } = useDictionaryMutations(dictionary.code);
+    const usage = useDictionaryUsage(dictionary.code, { query: { enabled: open } });
+    const { update, archive } = useDictionaryMutations();
     const [form, setForm] = React.useState({ name: dictionary.name, description: dictionary.description ?? "" });
     const usageRef = React.useRef<HTMLHeadingElement>(null);
     const errors = update.error instanceof ApiError ? update.error.fieldErrors : {};
@@ -603,7 +607,7 @@ function DictionarySheet({
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         update.mutate(
-            { name: form.name, description: form.description.trim() || null },
+            { code: dictionary.code, data: { name: form.name, description: form.description.trim() || null } },
             { onSuccess: (d) => (toast.success(`Справочник «${d.name}» сохранён`), onClose()) },
         );
     };
@@ -721,7 +725,7 @@ function DictionarySheet({
                                     size="sm"
                                     pending={archive.isPending}
                                     onClick={() =>
-                                        archive.mutate(!dictionary.isArchived, {
+                                        archive.mutate({ code: dictionary.code, archived: !dictionary.isArchived }, {
                                             onSuccess: (d) => toast.success(d.isArchived ? "Справочник перенесён в архив" : "Справочник возвращён из архива"),
                                         })
                                     }
@@ -768,7 +772,7 @@ function DictionarySheet({
 /** Deleting cannot be undone, so the code is typed to confirm it. */
 function DeleteDictionaryDialog({ dictionary, entryCount, open, onClose }: { dictionary: Dictionary; entryCount: number; open: boolean; onClose: () => void }) {
     const navigate = useNavigate();
-    const { remove } = useDictionaryMutations(dictionary.code);
+    const { remove } = useDictionaryMutations();
     const [typed, setTyped] = React.useState("");
     const confirmed = typed.trim() === dictionary.code;
 
@@ -780,7 +784,7 @@ function DeleteDictionaryDialog({ dictionary, entryCount, open, onClose }: { dic
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         if (!confirmed) return;
-        remove.mutate(undefined, {
+        remove.mutate({ code: dictionary.code }, {
             onSuccess: () => {
                 toast.success(`Справочник «${dictionary.name}» удалён`);
                 onClose();

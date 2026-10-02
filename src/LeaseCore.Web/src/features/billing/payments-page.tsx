@@ -26,21 +26,9 @@ import { EMPTY, formatDate, formatMoney, today } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Roles, useSession } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
+import type { AccountRef, PaymentRow, PaymentState, StatementImport } from "@/api/generated/model";
 import { useEntries } from "@/features/reference/api";
-import {
-    exportPayments,
-    matchLabels,
-    paymentStateLabels,
-    useAccountLookup,
-    usePaymentMutations,
-    usePayments,
-    type AccountRef,
-    type PaymentRow,
-    type PaymentSort,
-    type PaymentState,
-    type PaymentsSearch,
-    type StatementImport,
-} from "./api";
+import { exportPayments, matchLabels, paymentStateLabels, useAccountLookup, usePaymentMutations, usePayments, type PaymentSort, type PaymentsSearch } from "./api";
 
 const stateTones: Record<PaymentState, string> = {
     Unmatched: "bg-zinc-100 text-zinc-700",
@@ -373,7 +361,7 @@ function BindDialog({ payment, onClose }: { payment: PaymentRow | null; onClose:
                             payment &&
                             account &&
                             bind.mutate(
-                                { id: payment.id, contractId: account.contractId },
+                                { id: payment.id, data: { contractId: account.contractId } },
                                 { onSuccess: (r) => (toast.success(`Платёж привязан к ${account.contractNumber}: ${paymentStateLabels[r.state].toLowerCase()}`), onClose()) },
                             )
                         }
@@ -417,14 +405,16 @@ function ManualPaymentSheet({ open, onOpenChange, currencies }: { open: boolean;
         e.preventDefault();
         enter.mutate(
             {
-                contractId: form.account?.contractId ?? null,
-                valueDate: form.valueDate,
-                amount: form.amount ?? 0,
-                currency: form.currency,
-                payerName: form.payerName.trim(),
-                payerUnp: form.payerUnp.trim() || null,
-                purpose: form.purpose.trim() || null,
-                targetChargeId: null,
+                data: {
+                    contractId: form.account?.contractId ?? null,
+                    valueDate: form.valueDate,
+                    amount: form.amount ?? 0,
+                    currency: form.currency,
+                    payerName: form.payerName.trim(),
+                    payerUnp: form.payerUnp.trim() || null,
+                    purpose: form.purpose.trim() || null,
+                    targetChargeId: null,
+                },
             },
             { onSuccess: (r) => (toast.success(`Платёж сохранён: ${paymentStateLabels[r.state].toLowerCase()}`), onOpenChange(false)) },
         );
@@ -562,7 +552,7 @@ function SplitDialog({ payment, onClose }: { payment: PaymentRow | null; onClose
                         onClick={() =>
                             payment &&
                             split.mutate(
-                                { id: payment.id, parts: parts.map((r) => ({ contractId: r.account.contractId, amount: r.amount! })) },
+                                { id: payment.id, data: { parts: parts.map((r) => ({ contractId: r.account.contractId, amount: r.amount! })) } },
                                 { onSuccess: (r) => (toast.success(`Платёж разделён на ${r.length} договора и разнесён`), onClose()) },
                             )
                         }
