@@ -1,0 +1,32 @@
+# ORG-23: Prometheus alerting rules for authorization in production (docs/authorization.md, «Эксплуатация»).
+# leasecore_authorization_* come from the API over OTLP (meter LeaseCore.Authorization, Prometheus names); `up` is the
+# scrape of the OpenFGA server's /metrics (port 2112), whose own latency series are worth a dashboard next to these.
+# Thresholds match Authorization:OpenFga:SlowCallMs (250 ms by default).
+groups:
+  - name: leasecore-authorization
+    rules:
+      - alert: AuthorizationSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le, operation) (rate(leasecore_authorization_duration_milliseconds_bucket[5m]))) > 250
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "OpenFGA отвечает API медленно: p95 {{ $value | humanize }} мс ({{ $labels.operation }})"
+          description: "Каждый запрос пользователя ждёт проверки прав. Смотрите нагрузку на базу OpenFGA и глубину модели."
+
+      - alert: AuthorizationFailing
+        expr: sum(rate(leasecore_authorization_failures_total[5m])) > 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Вызовы API к OpenFGA падают"
+          description: "Без ответа OpenFGA запросы пользователей получают 500, а кортежи не пишутся. Проверьте сервер, ключ и сеть."
+
+      - alert: OpenFgaDown
+        expr: up{job="openfga"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Сервер OpenFGA недоступен"
+

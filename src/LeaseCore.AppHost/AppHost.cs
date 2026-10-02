@@ -39,6 +39,11 @@ var openfga = builder.AddContainer("openfga", "openfga/openfga", OpenFgaTag)
     .WithEnvironment("OPENFGA_AUTHN_PRESHARED_KEYS", openfgaKey)
     .WithEnvironment("OPENFGA_PLAYGROUND_ENABLED", "false")
     .WithEnvironment("OPENFGA_LOG_FORMAT", "json")
+    // ORG-23: the server's own Prometheus metrics (request and datastore latency) on /metrics; the API's side of the
+    // calls is the leasecore.authorization.duration histogram in the dashboard.
+    .WithHttpEndpoint(targetPort: 2112, name: "metrics")
+    .WithEnvironment("OPENFGA_METRICS_ENABLED", "true")
+    .WithEnvironment("OPENFGA_DATASTORE_METRICS_ENABLED", "true")
     .WithHttpHealthCheck("/healthz", endpointName: "http")
     .WaitForCompletion(openfgaMigrate);
 

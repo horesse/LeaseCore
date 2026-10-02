@@ -15,7 +15,8 @@ namespace LeaseCore.Infrastructure.Authorization;
 /// <param name="ApiToken"><c>Authorization:OpenFga:ApiToken</c>: a preshared key of the server, none in tests.</param>
 /// <param name="StoreName"><c>Authorization:OpenFga:Store</c>: the store found by name, or created, at start.</param>
 /// <param name="StoreId"><c>Authorization:OpenFga:StoreId</c>: a fixed store, which is then never looked up or created.</param>
-public sealed record AccessSettings(Uri ApiUrl, string? ApiToken, string StoreName, string? StoreId)
+/// <param name="SlowCall"><c>Authorization:OpenFga:SlowCallMs</c>: a call this long is logged and, at the 95th percentile, degrades the health check (ORG-23).</param>
+public sealed record AccessSettings(Uri ApiUrl, string? ApiToken, string StoreName, string? StoreId, TimeSpan SlowCall)
 {
     public const string ConnectionName = "openfga";
 
@@ -29,7 +30,8 @@ public sealed record AccessSettings(Uri ApiUrl, string? ApiToken, string StoreNa
             new Uri(url),
             NullIfEmpty(section["ApiToken"]),
             NullIfEmpty(section["Store"]) ?? "leasecore",
-            NullIfEmpty(section["StoreId"]));
+            NullIfEmpty(section["StoreId"]),
+            TimeSpan.FromMilliseconds(section.GetValue("SlowCallMs", 250)));
     }
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
@@ -41,7 +43,7 @@ public sealed record AccessSettings(Uri ApiUrl, string? ApiToken, string StoreNa
 /// <see cref="VisibleUnitsAsync"/>). Every question is asked of the model this API wrote, so a newer API that changed
 /// the model does not change the answers of an older one running next to it.
 /// </summary>
-public sealed partial class AccessStore(AccessSettings settings, IHttpClientFactory http, ILogger<AccessStore> logger)
+public sealed partial class AccessStore(AccessSettings settings, IHttpClientFactory http, AccessMetrics metrics, ILogger<AccessStore> logger)
 {
     /// <summary>OpenFGA's limit of tuples in one write.</summary>
     private const int WriteChunk = 100;
@@ -109,7 +111,7 @@ public sealed partial class AccessStore(AccessSettings settings, IHttpClientFact
         string? continuation = null;
         do
         {
-            var page = await client.Read(request, new ClientReadOptions { PageSize = 100, ContinuationToken = continuation }, ct);
+            var page = await metrics.TimeAsync("read", () => client.Read(request, new ClientReadOptions { PageSize = 100, ContinuationToken = continuation }, ct));
             tuples.AddRange(page.Tuples.Select(t => FromKey(t.Key)));
             continuation = string.IsNullOrEmpty(page.ContinuationToken) ? null : page.ContinuationToken;
         }
@@ -131,15 +133,15 @@ public sealed partial class AccessStore(AccessSettings settings, IHttpClientFact
         // A tuple whose expiry moved is deleted and written again; OpenFGA refuses both in one request.
         foreach (var chunk in changes.Deletes.Chunk(WriteChunk))
         {
-            await client.Write(
+            await metrics.TimeAsync("write", () => client.Write(
                 new ClientWriteRequest { Deletes = chunk.Select(t => new ClientTupleKeyWithoutCondition { User = t.User, Relation = t.Relation, Object = t.Object }).ToList() },
                 options,
-                ct);
+                ct));
         }
 
         foreach (var chunk in changes.Writes.Chunk(WriteChunk))
         {
-            await client.Write(new ClientWriteRequest { Writes = chunk.Select(ToKey).ToList() }, options, ct);
+            await metrics.TimeAsync("write", () => client.Write(new ClientWriteRequest { Writes = chunk.Select(ToKey).ToList() }, options, ct));
         }
     }
 
@@ -162,7 +164,7 @@ public sealed partial class AccessStore(AccessSettings settings, IHttpClientFact
             CorrelationId = relation.Replace('_', '-'),
             ContextualTuples = new ContextualTupleKeys(contextual),
         }).ToList();
-        var response = await client.BatchCheck(new ClientBatchCheckRequest { Checks = checks }, cancellationToken: ct);
+        var response = await metrics.TimeAsync("check", () => client.BatchCheck(new ClientBatchCheckRequest { Checks = checks }, cancellationToken: ct));
         if (response.Result.FirstOrDefault(r => r.Error is not null) is { } failed)
         {
             throw new InvalidOperationException($"OpenFGA could not check {failed.Request.Relation}: {failed.Error!.Message}");
@@ -182,7 +184,7 @@ public sealed partial class AccessStore(AccessSettings settings, IHttpClientFact
     public async Task<IReadOnlyList<long>> UnitsAsync(string subject, string relation, DateTimeOffset now, CancellationToken ct)
     {
         var client = await ClientAsync(ct);
-        var response = await client.ListObjects(
+        var response = await metrics.TimeAsync("list_objects", () => client.ListObjects(
             new ClientListObjectsRequest
             {
                 User = AccessModel.User(subject),
@@ -190,7 +192,7 @@ public sealed partial class AccessStore(AccessSettings settings, IHttpClientFact
                 Type = AccessModel.UnitType,
                 Context = new Dictionary<string, object> { ["current_time"] = Timestamp(now) },
             },
-            cancellationToken: ct);
+            cancellationToken: ct));
         return response.Objects.Select(AccessModel.UnitId).OfType<long>().Order().ToArray();
     }
 
