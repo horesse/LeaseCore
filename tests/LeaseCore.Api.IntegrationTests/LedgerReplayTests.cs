@@ -15,6 +15,7 @@ public sealed class LedgerReplayTests(ApiFixture api)
         var billing = new BillingTests(api);
         var (contract, _) = await billing.ConcludeAsync();
         using var accountant = await api.CreateClientAsync("accountant");
+        using var admin = await api.CreateClientAsync("hq.admin");
         var advance = (await BillingTests.AccountAsync(accountant, contract.Id)).Charges.Single(c => c.Kind == ChargeKind.Advance);
 
         // Signed on a day off, the advance falls due on the next working day: the payment comes then.
@@ -24,11 +25,16 @@ public sealed class LedgerReplayTests(ApiFixture api)
             .Read<PaymentRow>();
 
         Assert.Equal((PaymentState.Partial, 1_000m), (payment.State, payment.Allocated));
-        var noReason = await accountant.PostJson($"/api/payments/{payment.Id}/reverse", new ReversePaymentRequest(" "));
-        var reversed = await accountant.PostJson($"/api/payments/{payment.Id}/reverse", new ReversePaymentRequest("Ошибочно зачислен")).Read<PaymentRow>();
-        var twice = await accountant.PostJson($"/api/payments/{payment.Id}/reverse", new ReversePaymentRequest("Ещё раз"));
+        // ORG-21: the one who entered the payment does not reverse it; another accountant does.
+        var own = await accountant.PostJson($"/api/payments/{payment.Id}/reverse", new ReversePaymentRequest("Ошибочно зачислен"));
+        var noReason = await admin.PostJson($"/api/payments/{payment.Id}/reverse", new ReversePaymentRequest(" "));
+        var reversed = await admin.PostJson($"/api/payments/{payment.Id}/reverse", new ReversePaymentRequest("Ошибочно зачислен")).Read<PaymentRow>();
+        var twice = await admin.PostJson($"/api/payments/{payment.Id}/reverse", new ReversePaymentRequest("Ещё раз"));
 
+        Assert.Empty(payment.Actions);
+        Assert.Equal(HttpStatusCode.Forbidden, own.StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, noReason.StatusCode);
+        Assert.Empty(reversed.Actions);
         Assert.Equal(PaymentState.Reversed, reversed.State);
         Assert.Equal(HttpStatusCode.Conflict, twice.StatusCode);
         var account = await BillingTests.AccountAsync(accountant, contract.Id);

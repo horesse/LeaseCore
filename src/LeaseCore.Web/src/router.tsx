@@ -15,6 +15,7 @@ import { OrgUnitsPage } from "@/features/admin/org-units-page";
 import { AuditPage } from "@/features/audit/audit-page";
 import type { AuditSearch } from "@/features/audit/api";
 import { EmployeesPage } from "@/features/admin/employees-page";
+import { AccessRequestsPage } from "@/features/admin/access-requests-page";
 import { DealsPage } from "@/features/deals/deals-page";
 import type { DealsFilter } from "@/features/deals/api";
 import { ApplicationsPage } from "@/features/applications/applications-page";
@@ -360,6 +361,12 @@ const employeesRoute = createRoute({
     component: EmployeesPage,
 });
 
+const accessRequestsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin/access-requests",
+    component: AccessRequestsPage,
+});
+
 const auditRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/admin/audit",
@@ -463,6 +470,7 @@ const routeTree = rootRoute.addChildren([
     paymentsRoute,
     orgUnitsRoute,
     employeesRoute,
+    accessRequestsRoute,
     auditRoute,
     informingRoute,
     newSubscriptionRoute,

@@ -46,7 +46,7 @@ public sealed class ProductCopyTests(ApiFixture api)
         var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(copy.Id, document)).Read<ApplicationDto>();
         var check = await manager.PostJson($"/api/applications/{created.Id}/check", new { }).Read<ApplicationCheckDto>();
         await manager.PostJson($"/api/applications/{created.Id}/submit", new StatusActionRequest(null));
-        await manager.PostJson($"/api/applications/{created.Id}/approve", new StatusActionRequest(null));
+        await admin.PostJson($"/api/applications/{created.Id}/approve", new StatusActionRequest(null));
         var contract = await manager.PostJson("/api/contracts", new ConcludeContractRequest(created.Id, null)).Read<ContractDto>();
         var signed = await manager.GetJson<ContractAsOfDto>($"/api/contracts/{contract.Id}/as-of?on={contract.SignedOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}");
 

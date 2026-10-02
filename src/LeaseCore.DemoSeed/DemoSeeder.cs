@@ -272,10 +272,12 @@ public sealed partial class DemoSeeder(Func<string, Task<HttpClient>> login, Dat
             : created;
     }
 
-    private static async Task<ApplicationDto> ApproveAsync(HttpClient manager, long productId, ApplicationDocument document, CancellationToken ct)
+    /// <summary>ORG-21: the manager prepares and submits, another manager (the head office) approves.</summary>
+    private async Task<ApplicationDto> ApproveAsync(HttpClient manager, long productId, ApplicationDocument document, CancellationToken ct)
     {
         var submitted = await CreateAsync(manager, productId, document, submit: true, ct);
-        return await ReadAsync<ApplicationDto>(await manager.PostAsJsonAsync($"/api/applications/{submitted.Id}/approve", new StatusActionRequest("Одобрено для демо"), Json, ct), ct);
+        using var approver = await login("hq.admin");
+        return await ReadAsync<ApplicationDto>(await approver.PostAsJsonAsync($"/api/applications/{submitted.Id}/approve", new StatusActionRequest("Одобрено для демо"), Json, ct), ct);
     }
 
     /// <summary>The account is opened through the outbox once the contract is signed.</summary>

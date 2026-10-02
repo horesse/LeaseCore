@@ -10,8 +10,8 @@
 |-----|-------|----------------|
 | `user` | учётная запись Keycloak по `sub` | |
 | `role` | `assignee`: роль realm у пользователя | не хранятся: роли из токена приходят в каждую проверку контекстными кортежами |
-| `company` (один объект `company:leasecore`) | `employee`; роли `reference_admin`, `product_owner`, `company_deal_manager`, `company_compliance_officer`, `company_accountant`, `pii_reader` = роль из токена **и** `employee`; `unit_deal_manager`, `unit_compliance_officer`, `unit_accountant` = роль есть в каком-то подразделении (ORG-19); `deal_manager = company_… or unit_…` и так же для двух других; `partner`; вычисляемые `staff`, `workspace`, `originator`, `informing` | `employee` и `unit_…` пишет Parties, связь роли realm с ролью компании пишет API при старте |
-| `org_unit` | `company`, `parent`, `member`, `delegate` (с условием `active_grant`), `assigned_deal_manager`, `assigned_compliance_officer`, `assigned_accountant` (наследуются вниз), `deal_manager`, `compliance_officer`, `accountant` (роль здесь или роль realm), `viewer = (member or delegate or viewer from parent or assigned_…) and employee from company` | Parties: дерево, текущее подразделение работника, доступы (ORG-18), роли в подразделениях (ORG-19) |
+| `company` (один объект `company:leasecore`) | `employee`; роли `reference_admin`, `product_owner`, `company_deal_manager`, `company_compliance_officer`, `company_accountant`, `pii_reader` = роль из токена **и** `employee`; `unit_deal_manager`, `unit_compliance_officer`, `unit_accountant` = роль есть в каком-то подразделении (ORG-19); `unit_head` = руководит каким-то подразделением (ORG-22); `deal_manager = company_… or unit_…` и так же для двух других; `partner`; вычисляемые `staff` (с `unit_head`), `workspace`, `originator`, `informing` | `employee` и `unit_…` пишет Parties, связь роли realm с ролью компании пишет API при старте |
+| `org_unit` | `company`, `parent`, `member`, `delegate` (с условием `active_grant`), `assigned_deal_manager`, `assigned_compliance_officer`, `assigned_accountant`, `assigned_head` (наследуются вниз), `deal_manager`, `compliance_officer`, `accountant` (роль здесь или роль realm), `approve_access = (assigned_head and employee from company) or reference_admin from company` (ORG-22), `viewer = (member or delegate or viewer from parent or assigned_…) and employee from company` | Parties: дерево, текущее подразделение работника, доступы (ORG-18), роли и руководители подразделений (ORG-19, ORG-22) |
 
 Из модели следует:
 
@@ -19,6 +19,7 @@
 - Работник видит записи своего подразделения и всех нижестоящих (ORG-4), как и раньше, но теперь это правило модели, а не кода.
 - Доступ к другому подразделению на срок (ORG-18) это кортеж `delegate` с условием `current_time < expires_at`: он перестаёт действовать в полночь после последнего дня в поясе компании, без джобы и без удаления.
 - Роль в подразделении (ORG-19) действует в нём и ниже: сотрудник видит эти записи и меняет их по эндпоинтам роли, а записи, которые видит по другим причинам (своё подразделение, доступ на срок), по этой роли только читает. Роль realm (`deal-manager` в Keycloak) по-прежнему действует во всей компании. Роль в подразделении даёт и `pii_reader`, как роли realm дают `pii.read`.
+- Руководитель подразделения (ORG-22) видит его записи и одобряет запросы доступа к нему и к нижестоящим. Это роль в подразделении, а не роль Keycloak: для всей компании запросы решает администратор НСИ.
 - Партнёр (ORG-8) проходит политики `Workspace` и `Origination`, подразделений не видит: его записи по-прежнему находятся по участию (`partner_ids`, аудитория документов Marten).
 
 Проверить модель: `docker run --rm -v $PWD/deploy/openfga:/m -w /m openfga/cli model test --tests leasecore.fga.yaml`. После правки `.fga` JSON обновляет `AuthorizationModelTests` (тест перезаписывает `leasecore.json` и падает, файл нужно закоммитить), или вручную: `openfga/cli model transform --file leasecore.fga`.
@@ -36,6 +37,8 @@ JWT (Keycloak) ──► UseCallerAccess ──► AccessResolver (HybridCache, 
 - Корни работают, потому что `viewer` наследуется вниз по `parent`: кто видит подразделение, видит и всё под ним. Если модель когда-нибудь это поменяет, фильтр по корням придётся заменить точным списком.
 - Ответы кэшируются (`AccessResolver`, HybridCache с Redis). Изменение кортежей пользователя сбрасывает его кэш, изменение дерева сбрасывает видимые подразделения всех. Доступ, у которого кончился срок, закрывается в пределах минуты.
 - Запись под ролью в подразделении (ORG-19). Если эндпоинт требует политику `DealManager`, `Origination`, `Compliance` или `Accountant`, а у пользователя эта роль есть только в части подразделений (нет `company_…`), middleware берёт из OpenFGA подразделения роли (`ListObjects deal_manager org_unit`) и кладёт их корни в `UnitScope.WritablePaths`. `ModuleDbContext` перед сохранением проверяет каждую добавленную, изменённую или удалённую запись `IUnitScoped` (подразделение до и после), а договоры и заявления Marten проверяются там, где поток берётся на запись (`scope.EnsureWritable`). Чужая запись даёт 403. Новая запись создаётся в подразделении сотрудника, поэтому без роли в своём подразделении создать клиента или заявление нельзя.
+- Действия с записью (ORG-20). Заявление, договор, лицо, платёж и лицевой счёт приходят со списком `actions`: какие шаги этот пользователь может сделать с этой записью сейчас (`ApplicationAction`, `ContractAction`, `PartyAction`, `PaymentAction`, `AccountAction`). Список строит `RecordActions`: политика эндпоинта шага по `CallerAccess`, для роли в подразделении ещё и подразделение записи (`UnitScope.CanWrite(role, path)`), а состояние записи (статус, автор) добавляет модуль. Интерфейс показывает только эти кнопки, по ролям из `/api/me` строится лишь навигация и создание новых записей. Эндпоинт проверяет всё сам: список экономит пользователю 403, а не заменяет проверку.
+- Разделение обязанностей (ORG-21). Заявление не одобряет тот, кто его создал или передал на рассмотрение (`Application.Authors`), платёж не сторнирует тот, кто его зарегистрировал (ввёл, загрузил выпиской или разделил), запрос доступа не одобряет тот, кто его подал. Сервер отвечает 403, а действие не попадает в `actions`, поэтому кнопки «Одобрить» и «Сторнировать» у автора нет. Правило `SeparationOfDuties` включено по умолчанию, `Authorization:SeparationOfDuties:Enabled=false` выключает его для компании из одного менеджера.
 - OpenFGA недоступен: запросы с токеном падают с 500, проверка `/health` показывает `openfga` нездоровым. Права не угадываются.
 
 ## Как кортежи следуют за данными
@@ -60,6 +63,12 @@ API: `GET /api/employees/{id}/access`, `POST /api/employees/{id}/access-grants`,
 
 API: `POST /api/employees/{id}/unit-roles` (`unitId`, `role`), `POST /api/employees/{id}/unit-roles/{roleId}/revoke`, список в `GET /api/employees/{id}/access`, политика `ReferenceAdmin`.
 
+## Запрос доступа (ORG-22)
+
+Сотрудник сам просит доступ к другому подразделению: «Администрирование → Доступ к подразделениям», подразделение, последний день (не дальше 366 дней) и зачем. Запрос видят руководители этого подразделения и вышестоящих (роль «Руководитель подразделения» в карточке сотрудника, раздел «Роли в подразделениях») и администратор НСИ. Одобрение создаёт обычный доступ на срок (ORG-18) с основанием «По запросу: …» и ссылкой на запрос, отказ требует причину, автор может отменить запрос, пока решения нет. На одно подразделение у сотрудника один запрос в ожидании; запросить подразделение, которое и так входит в своё, нельзя. Свой запрос не одобряет никто, даже руководитель (ORG-21). Решения попадают в аудит сотрудника.
+
+API: `GET /api/access-requests` (мои и ожидающие моего решения), `POST /api/access-requests`, `POST /api/access-requests/{id}/approve`, `…/reject` (`comment`), `…/cancel`, политика `Staff`. Кому решать, сервер спрашивает у OpenFGA: `ListObjects approve_access org_unit` для руководителя, все подразделения для администратора НСИ. Руководитель может не видеть подразделение просящего, поэтому работник для доступа читается системным `AccessRequestDirectory`.
+
 ## Визитка клиента (ORG-13)
 
 Любой сотрудник видит всех клиентов компании визитками: «Лица → Вся компания» (`GET /api/parties/directory`, поиск по фамилии, названию или УНП) и `GET /api/parties/{id}/card`; карточка лица чужого подразделения открывается визиткой. Поля задаёт представление `parties.client_directory`, ничего другого из лица в нём нет: наименование (у физлица фамилия и инициалы), вид, УНП, пройдены ли проверки, привёл ли партнёр, обслуживающее подразделение. Политика `Staff`, партнёрам визитки не видны. Представление зависит от колонок `parties`: миграция, которая меняет их тип, пересоздаёт представление.
@@ -73,16 +82,34 @@ API: `POST /api/employees/{id}/unit-roles` (`unitId`, `role`), `POST /api/employ
 | `Authorization:OpenFga:Store` | имя хранилища: найти или создать при старте | `leasecore` |
 | `Authorization:OpenFga:StoreId` | хранилище по id, без поиска и создания (продакшен) | |
 | `Authorization:ReconcileOnStart` | сверить кортежи при старте | `true` |
+| `Authorization:OpenFga:SlowCallMs` | вызов дольше этого пишется в лог предупреждением, такой p95 за 5 минут делает проверку `openfga` деградированной (ORG-23) | `250` |
+| `Authorization:SeparationOfDuties:Enabled` | разделение обязанностей (ORG-21) | `true` |
 
 Модель пишется при старте, только если последняя модель хранилища от неё отличается, и все проверки идут по модели, которую записал этот экземпляр API.
 
 ## Aspire и тесты
 
-- AppHost: контейнер `openfga` (`openfga/openfga:v1.21.0`) с хранилищем в своей базе `openfga` того же PostgreSQL, перед ним одноразовый `openfga-migrate`. API ходит в него с preshared key из параметра `openfga-key`. Метрики клиента (`OpenFga.Sdk`) в дашборде Aspire.
-- Интеграционные тесты поднимают тот же образ с хранилищем в памяти. `AuthorizationModelTests` гоняет тесты модели CLI `openfga/cli`, `UnitAccessTests` проверяет доступ на срок, увольнение и сверку.
+- AppHost: контейнер `openfga` (`openfga/openfga:v1.21.0`) с хранилищем в своей базе `openfga` того же PostgreSQL, перед ним одноразовый `openfga-migrate`. API ходит в него с preshared key из параметра `openfga-key`. Метрики клиента (`OpenFga.Sdk`) и API (`LeaseCore.Authorization`) в дашборде Aspire, метрики самого сервера на его эндпоинте `metrics` (`/metrics`, Prometheus).
+- Интеграционные тесты поднимают тот же образ с хранилищем в памяти. `AuthorizationModelTests` гоняет тесты модели CLI `openfga/cli`, `UnitAccessTests` проверяет доступ на срок, увольнение и сверку, `AccessRequestTests` запрос доступа, `AuthorizationLoadTests` нагрузку.
+
+## Эксплуатация (ORG-23)
+
+**Метрики.** Каждый вызов API к OpenFGA попадает в гистограмму `leasecore.authorization.duration` (мс, теги `operation`: `check`, `list_objects`, `read`, `write`, и `outcome`) и при ошибке в счётчик `leasecore.authorization.failures`. В дашборде Aspire они на вкладке метрик API. Вызовов немного: на пользователя один `BatchCheck` и один `ListObjects` в минуту (кэш), плюс `ListObjects` роли, если она есть только в части подразделений.
+
+**Тревога.** Вызов дольше `SlowCallMs` пишется в лог предупреждением `OpenFGA … took … ms`. Проверка здоровья `openfga` (`/health`) смотрит вызовы за 5 минут: при ошибке или p95 выше порога она `Degraded` с причиной и числами (`calls`, `failures`, `p95_ms`), без ответа сервера `Unhealthy`. В продакшене то же следит Prometheus: правила в [`deploy/openfga/alerts.yml`](../deploy/openfga/alerts.yml) (медленно, падает, сервер недоступен).
+
+**Нагрузка.** `AuthorizationLoadTests` гоняет 400 проверок по 16 параллельно мимо кэша (половина `BatchCheck` связей компании, половина `ListObjects` подразделений) и пишет в вывод теста пропускную способность и p50/p95. Граница в секунду на p95 ловит модель, которая стала медленной (глубокая рекурсия, тяжёлое условие), а не загруженный раннер CI. Локально на хранилище в памяти p95 порядка десятков миллисекунд.
+
+**Продакшен.**
+
+- Своя база и свой пользователь PostgreSQL для OpenFGA, лучше на отдельном сервере: нагрузка проверок не должна делить пул соединений с модулями. `openfga migrate` запускается отдельной задачей перед обновлением сервера, как в AppHost.
+- Сервер: `OPENFGA_AUTHN_METHOD=preshared`, `OPENFGA_PLAYGROUND_ENABLED=false`, TLS на HTTP (`OPENFGA_HTTP_TLS_*`) или внутренняя сеть, метрики `OPENFGA_METRICS_ENABLED=true` в Prometheus. Два экземпляра за балансировщиком: состояние у них в базе.
+- Ключ API (`Authorization:OpenFga:ApiToken`) из хранилища секретов, свой для каждого окружения. Смена без простоя: сервер принимает несколько ключей через запятую (`OPENFGA_AUTHN_PRESHARED_KEYS=new,old`), затем API получает новый, затем старый убирается.
+- `Authorization:OpenFga:StoreId` задан явно: API не ищет и не создаёт хранилище по имени, случайное пустое хранилище не появится. Модель API по-прежнему пишет сам, если она изменилась.
+- `Authorization:ReconcileOnStart` можно оставить: сверка идемпотентна. Джоба `parties-access` чинит пропущенное раз в час.
 
 ## Что дальше
 
 - Кабинеты клиента и партнёра: `party#representative` для учётных записей клиентского Keycloak и проверки по объекту договора вместо массивов участия.
 - Заявление на клиента чужого подразделения и передача клиента (ORG-14, ORG-15).
-- Кнопки в интерфейсе по роли в подразделении записи: сейчас сервер отвечает 403, а кнопка видна.
+- Уведомить руководителя о новом запросе доступа письмом или в колокольчике (Notifications).

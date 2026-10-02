@@ -32,8 +32,8 @@ public static class AccessTuples
     public static readonly IReadOnlyCollection<(string Type, string Relation)> Owned =
     [
         ("company", CompanyRelations.Employee),
-        .. UnitRoles.Values.Select(r => ("company", r.Somewhere)),
-        .. UnitRoles.Values.Select(r => (UnitType, r.Assigned)),
+        .. UnitRoles.Values.Append(HeadRole).Select(r => ("company", r.Somewhere)),
+        .. UnitRoles.Values.Append(HeadRole).Select(r => (UnitType, r.Assigned)),
         (UnitType, UnitRelations.Company),
         (UnitType, UnitRelations.Parent),
         (UnitType, UnitRelations.Member),
@@ -83,12 +83,13 @@ public static class AccessTuples
         }
     }
 
-    /// <summary>ORG-19: the role of the model behind a unit role of the module.</summary>
+    /// <summary>ORG-19, ORG-22: the role of the model behind a unit role of the module.</summary>
     public static UnitRole RoleOf(UnitRoleKind kind) => kind switch
     {
         UnitRoleKind.DealManager => DealManagerRole,
         UnitRoleKind.ComplianceOfficer => ComplianceOfficerRole,
         UnitRoleKind.Accountant => AccountantRole,
+        UnitRoleKind.Head => HeadRole,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
 }

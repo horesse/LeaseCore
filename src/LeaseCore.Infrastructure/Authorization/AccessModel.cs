@@ -32,6 +32,7 @@ public static class AccessModel
         public const string UnitDealManager = "unit_deal_manager";
         public const string UnitComplianceOfficer = "unit_compliance_officer";
         public const string UnitAccountant = "unit_accountant";
+        public const string UnitHead = "unit_head";
         public const string PiiReader = "pii_reader";
         public const string Partner = "partner";
         public const string Staff = "staff";
@@ -54,6 +55,8 @@ public static class AccessModel
         public const string DealManager = "deal_manager";
         public const string ComplianceOfficer = "compliance_officer";
         public const string Accountant = "accountant";
+        public const string AssignedHead = "assigned_head";
+        public const string ApproveAccess = "approve_access";
     }
 
     /// <summary>
@@ -76,7 +79,18 @@ public static class AccessModel
         Roles.Accountant, "бухгалтер", CompanyRelations.CompanyAccountant, CompanyRelations.UnitAccountant,
         UnitRelations.AssignedAccountant, UnitRelations.Accountant);
 
-    /// <summary>ORG-19: the roles that may be held in a unit, by <see cref="UnitRole.Key"/>.</summary>
+    /// <summary>
+    /// ORG-22: the head of a unit and everything below it, who approves requests for access to it. No realm role means
+    /// it: in the whole company the reference-data administrator approves.
+    /// </summary>
+    public static readonly UnitRole HeadRole = new(
+        HeadKey, "руководитель подразделения", CompanyRelations.ReferenceAdmin, CompanyRelations.UnitHead, UnitRelations.AssignedHead,
+        UnitRelations.ApproveAccess);
+
+    /// <summary>ORG-22: the head of a unit as the web app knows the role (<c>/api/me</c>); not a realm role.</summary>
+    public const string HeadKey = "unit-head";
+
+    /// <summary>ORG-19: the roles that may be held in a unit and limit what the request changes, by <see cref="UnitRole.Key"/>.</summary>
     public static readonly IReadOnlyDictionary<string, UnitRole> UnitRoles = new[] { DealManagerRole, ComplianceOfficerRole, AccountantRole }
         .ToDictionary(r => r.Key, StringComparer.Ordinal);
 
@@ -117,6 +131,7 @@ public static class AccessModel
         [Roles.Accountant] = CompanyRelations.Accountant,
         [Roles.PiiRead] = CompanyRelations.PiiReader,
         [Roles.Partner] = CompanyRelations.Partner,
+        [HeadKey] = CompanyRelations.UnitHead,
     };
 
     /// <summary>The named policy of an endpoint and the relation of the company it asks (<see cref="Policies"/>).</summary>
@@ -134,8 +149,12 @@ public static class AccessModel
         [Policies.Informing] = CompanyRelations.Informing,
     };
 
-    /// <summary>Every company relation a caller is checked for once per request: the roles and the policies.</summary>
-    public static readonly IReadOnlyList<string> CallerRelations = RoleRelations.Values.Concat(HeldRoles.Values).Concat(PolicyRelations.Values).Distinct().Order(StringComparer.Ordinal).ToArray();
+    /// <summary>
+    /// Every company relation a caller is checked for once per request: the roles, the policies and whether a role is
+    /// held in some units only (ORG-19), which is when the request needs the units of that role.
+    /// </summary>
+    public static readonly IReadOnlyList<string> CallerRelations = RoleRelations.Values.Concat(HeldRoles.Values).Concat(PolicyRelations.Values)
+        .Concat(UnitRoles.Values.Select(r => r.Somewhere)).Distinct().Order(StringComparer.Ordinal).ToArray();
 
     public static string User(string subject) => $"user:{subject}";
 

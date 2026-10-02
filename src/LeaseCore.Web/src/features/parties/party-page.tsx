@@ -52,9 +52,9 @@ export function PartyPage({ partyId }: { partyId: number }) {
     const isClient = data?.roles.some((r) => r.kind === "Client") ?? false;
     const contracts = usePartyContracts(partyId, isClient);
     const applications = usePartyApplications(partyId, isClient);
-    // ORG-9: editing needs the real values, so it needs pii.read as well.
-    const canEdit =
-        has(Roles.DealManager) && has(Roles.PiiRead) && !search.asOf;
+    // ORG-20: the server offers editing (a deal manager with pii.read, ORG-9) and the compliance decision per party.
+    const canEdit = !search.asOf && (data?.actions.includes("Edit") ?? false);
+    const canDecide = !search.asOf && (data?.actions.includes("DecideCompliance") ?? false);
     const tab = search.tab ?? "overview";
     const setSearch = (patch: Partial<PartySearch>) =>
         void navigate({
@@ -208,8 +208,7 @@ export function PartyPage({ partyId }: { partyId: number }) {
                                     </Button>
                                 )}
                             {isClient &&
-                                has(Roles.Compliance) &&
-                                !search.asOf && (
+                                canDecide && (
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
                                             <Button

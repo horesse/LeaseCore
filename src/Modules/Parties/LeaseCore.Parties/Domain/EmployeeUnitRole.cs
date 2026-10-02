@@ -3,12 +3,16 @@ using LeaseCore.SharedKernel.Errors;
 
 namespace LeaseCore.Parties.Domain;
 
-/// <summary>ORG-19: a role that may be held in a unit instead of the whole company (the realm role of the same meaning).</summary>
+/// <summary>
+/// ORG-19: a role that may be held in a unit instead of the whole company (the realm role of the same meaning). ORG-22:
+/// the head of a unit, who approves requests for access to it.
+/// </summary>
 public enum UnitRoleKind
 {
     DealManager,
     ComplianceOfficer,
     Accountant,
+    Head,
 }
 
 /// <summary>
@@ -62,7 +66,7 @@ public sealed class EmployeeUnitRole : IAuditedPart
 
         if (!Enum.IsDefined(role))
         {
-            throw new DomainException("Роль в подразделении: менеджер по сделкам, комплаенс-офицер или бухгалтер.");
+            throw new DomainException("Роль в подразделении: менеджер по сделкам, комплаенс-офицер, бухгалтер или руководитель.");
         }
 
         if (!unit.IsActiveOn(today))

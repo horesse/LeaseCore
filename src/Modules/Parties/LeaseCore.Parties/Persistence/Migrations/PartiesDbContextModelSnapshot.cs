@@ -691,6 +691,99 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     b.ToTable("unit_access_grants", "parties");
                 });
 
+            modelBuilder.Entity("LeaseCore.Parties.Domain.UnitAccessRequest", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("comment");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("DecidedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("decided_by_name");
+
+                    b.Property<long>("EmployeeId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("employee_id");
+
+                    b.Property<long?>("GrantId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("grant_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("requested_by");
+
+                    b.Property<string>("RequestedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("requested_by_name");
+
+                    b.Property<long>("RequesterUnitId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("requester_unit_id");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("state");
+
+                    b.Property<long>("UnitId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("unit_id");
+
+                    b.Property<DateOnly>("ValidTo")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_to");
+
+                    b.HasKey("Id")
+                        .HasName("pk_unit_access_requests");
+
+                    b.HasIndex("GrantId")
+                        .HasDatabaseName("ix_unit_access_requests_grant_id");
+
+                    b.HasIndex("UnitId")
+                        .HasDatabaseName("ix_unit_access_requests_unit_id")
+                        .HasFilter("state = 'Pending'");
+
+                    b.HasIndex("EmployeeId", "UnitId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_unit_access_requests_employee_id_unit_id")
+                        .HasFilter("state = 'Pending'");
+
+                    b.ToTable("unit_access_requests", "parties");
+                });
+
             modelBuilder.Entity("LeaseCore.Parties.Domain.UnitMove", b =>
                 {
                     b.Property<long>("Id")
@@ -901,6 +994,29 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_unit_access_grants_org_units_unit_id");
+                });
+
+            modelBuilder.Entity("LeaseCore.Parties.Domain.UnitAccessRequest", b =>
+                {
+                    b.HasOne("LeaseCore.Parties.Domain.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_unit_access_requests_employees_employee_id");
+
+                    b.HasOne("LeaseCore.Parties.Domain.UnitAccessGrant", null)
+                        .WithMany()
+                        .HasForeignKey("GrantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_unit_access_requests_unit_access_grants_grant_id");
+
+                    b.HasOne("LeaseCore.Parties.Domain.OrgUnit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_unit_access_requests_org_units_unit_id");
                 });
 
             modelBuilder.Entity("LeaseCore.Parties.Domain.UnitPaymentSettings", b =>

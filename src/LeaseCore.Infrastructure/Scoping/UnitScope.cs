@@ -27,6 +27,8 @@ public sealed class UnitScope
     /// <summary>ORG-8: the partner is an agent and may create applications and bring in clients.</summary>
     public bool IsAgent { get; private set; }
 
+    private readonly Dictionary<string, IReadOnlyList<LTree>> _roleRoots = new(StringComparer.Ordinal);
+
     /// <summary>
     /// ORG-19: roots of the subtrees whose records this request may change, when the endpoint's role is held in some
     /// units only; <c>null</c> when the request changes whatever it sees.
@@ -74,17 +76,36 @@ public sealed class UnitScope
         }
     }
 
-    /// <summary>ORG-19: the request changes only records of <paramref name="roots"/> or below them, where the caller holds <paramref name="role"/>.</summary>
-    public void RestrictWrites(string role, IReadOnlyList<LTree> roots)
+    /// <summary>ORG-19: the caller holds the role <paramref name="roleKey"/> only in <paramref name="roots"/> and below them.</summary>
+    public void SetRoleRoots(string roleKey, IReadOnlyList<LTree> roots)
     {
         ArgumentNullException.ThrowIfNull(roots);
-        WriteRole = role;
-        WritablePaths = roots;
+        _roleRoots[roleKey] = roots;
+    }
+
+    /// <summary>
+    /// ORG-19: the request runs under <paramref name="roleKey"/> (the endpoint's policy), so it changes only records of
+    /// the units where the caller holds it, if the caller holds it in some units only.
+    /// </summary>
+    public void RestrictWrites(string roleKey, string label)
+    {
+        if (_roleRoots.TryGetValue(roleKey, out var roots))
+        {
+            WriteRole = label;
+            WritablePaths = roots;
+        }
     }
 
     /// <summary>ORG-19: the caller may change a record of <paramref name="ownerUnitPath"/> in this request.</summary>
     public bool CanWrite(string ownerUnitPath) =>
         WritablePaths is not { } roots || roots.Any(p => UnitPaths.IsWithin(ownerUnitPath, p.ToString()));
+
+    /// <summary>
+    /// ORG-19: a record of <paramref name="ownerUnitPath"/> is within the units of <paramref name="roleKey"/>, as far as
+    /// the units go: whether the caller holds the role at all is the policy's question.
+    /// </summary>
+    public bool CanWrite(string roleKey, string ownerUnitPath) =>
+        !_roleRoots.TryGetValue(roleKey, out var roots) || roots.Any(p => UnitPaths.IsWithin(ownerUnitPath, p.ToString()));
 
     /// <summary>ORG-19: refuses a change of a record outside the units where the caller holds the endpoint's role.</summary>
     public void EnsureWritable(string ownerUnitPath)

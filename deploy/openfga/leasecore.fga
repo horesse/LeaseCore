@@ -33,6 +33,9 @@ type company
     define unit_compliance_officer: [user] and employee
     define unit_accountant: [user] and employee
 
+    # ORG-22: the head of some unit; approves requests for access to it.
+    define unit_head: [user] and employee
+
     define deal_manager: company_deal_manager or unit_deal_manager
     define compliance_officer: company_compliance_officer or unit_compliance_officer
     define accountant: company_accountant or unit_accountant
@@ -44,14 +47,14 @@ type company
     define partner: [role#assignee]
 
     # What the API's named policies ask (LeaseCore.SharedKernel.Security.Policies).
-    define staff: reference_admin or product_owner or deal_manager or compliance_officer or accountant
+    define staff: reference_admin or product_owner or deal_manager or compliance_officer or accountant or unit_head
     define workspace: staff or partner
     define originator: deal_manager or partner
     define informing: reference_admin or product_owner
 
 # An org unit (ORG-1). Its records are seen by its members, by the members of every unit above it, by whoever was
-# given access to it or to a unit above it for a while (ORG-18) and by whoever holds a role in it or above it (ORG-19),
-# as long as they work in the company.
+# given access to it or to a unit above it for a while (ORG-18) and by whoever holds a role in it or above it (ORG-19)
+# or heads it (ORG-22), as long as they work in the company.
 type org_unit
   relations
     define company: [company]
@@ -73,7 +76,14 @@ type org_unit
     define compliance_officer: (assigned_compliance_officer and employee from company) or company_compliance_officer from company
     define accountant: (assigned_accountant and employee from company) or company_accountant from company
 
-    define viewer: (member or delegate or viewer from parent or assigned_deal_manager or assigned_compliance_officer or assigned_accountant) and employee from company
+    # ORG-22: the head of the unit and everything below it.
+    define assigned_head: [user] or assigned_head from parent
+
+    # ORG-22: who approves a request for access to the unit: its head (or the head of a unit above), or the
+    # reference-data administrator in any unit.
+    define approve_access: (assigned_head and employee from company) or reference_admin from company
+
+    define viewer: (member or delegate or viewer from parent or assigned_deal_manager or assigned_compliance_officer or assigned_accountant or assigned_head) and employee from company
 
 # ORG-18: a grant counts until the end of its last day in the company's time zone.
 condition active_grant(current_time: timestamp, expires_at: timestamp) {

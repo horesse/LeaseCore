@@ -46,11 +46,17 @@ public static class CallerAccessMiddleware
                 var visible = (await resolver.UnitsAsync(subject, ct)).Select(id => paths.GetValueOrDefault(id)).OfType<string>();
                 scope.Set(home.UnitId, new LTree(home.Path), UnitPaths.Roots(visible).Select(p => new LTree(p)).ToArray());
 
-                // ORG-19: under the policy of a role held in some units only, the request changes records of those units.
-                if (RoleOfEndpoint(context) is { } role && !access.Has(role.CompanyWide))
+                // ORG-19: a role held in some units only holds there; under its policy the request changes records of those
+                // units, and the actions a response offers (RecordActions) follow the same units.
+                foreach (var role in UnitRoles.Values.Where(r => access.Has(r.Somewhere) && !access.Has(r.CompanyWide)))
                 {
                     var units = (await resolver.RoleUnitsAsync(subject, role, ct)).Select(id => paths.GetValueOrDefault(id)).OfType<string>();
-                    scope.RestrictWrites(role.Label, UnitPaths.Roots(units).Select(p => new LTree(p)).ToArray());
+                    scope.SetRoleRoots(role.Key, UnitPaths.Roots(units).Select(p => new LTree(p)).ToArray());
+                }
+
+                if (RoleOfEndpoint(context) is { } endpointRole)
+                {
+                    scope.RestrictWrites(endpointRole.Key, endpointRole.Label);
                 }
             }
         }

@@ -6,6 +6,7 @@ using LeaseCore.Billing.Ledger;
 using LeaseCore.Billing.Payments;
 using LeaseCore.Billing.Persistence;
 using LeaseCore.Documents;
+using LeaseCore.Infrastructure.Authorization;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Reference.Contracts;
 using LeaseCore.SharedKernel.Errors;
@@ -147,9 +148,33 @@ public static class BillingEndpoints
         return ordered.ThenByDescending(p => p.Id);
     }
 
-    private static IQueryable<PaymentRow> ToRows(IQueryable<Payment> query) => query.Select(p => new PaymentRow(
-        p.Id, p.ValueDate, p.PayerName, p.PayerUnp, p.Purpose, p.Amount, p.Currency, p.ContractId, p.ContractNumber, p.MatchedBy, p.State,
-        p.ContractAmount, p.ContractCurrency, p.Allocated, p.Source, p.StatementFile, p.CreatedAt, p.CreatedByName));
+    /// <summary>The register's rows with what the caller may do with each (ORG-20); without a caller, no actions (the export).</summary>
+    private static async Task<List<PaymentRow>> ToRowsAsync(IQueryable<Payment> query, HttpContext? http, CancellationToken ct)
+    {
+        var rows = await query.Select(p => new
+            {
+                Row = new PaymentRow(
+                    p.Id, p.ValueDate, p.PayerName, p.PayerUnp, p.Purpose, p.Amount, p.Currency, p.ContractId, p.ContractNumber, p.MatchedBy, p.State,
+                    p.ContractAmount, p.ContractCurrency, p.Allocated, p.Source, p.StatementFile, p.CreatedAt, p.CreatedByName, Array.Empty<PaymentAction>()),
+                Facts = new PaymentFacts(p.OwnerUnitPath, p.State, p.Refunded, p.CreatedBy),
+            })
+            .ToListAsync(ct);
+        return rows.Select(r => http is null ? r.Row : r.Row with { Actions = ActionsOf(r.Facts, http) }).ToList();
+    }
+
+    /// <summary>What decides the actions on a payment (ORG-20, ORG-21).</summary>
+    internal sealed record PaymentFacts(LTree OwnerUnitPath, PaymentState State, decimal Refunded, string? CreatedBy);
+
+    internal static IReadOnlyList<PaymentAction> ActionsOf(PaymentFacts p, HttpContext http)
+    {
+        var accountant = RecordActions.May(http, Policies.Accountant, p.OwnerUnitPath.ToString());
+        var queued = p.State == PaymentState.Unmatched;
+        return RecordActions.Of(
+            (PaymentAction.Bind, accountant && queued),
+            (PaymentAction.Split, accountant && queued),
+            (PaymentAction.Reverse, accountant && p.State is not (PaymentState.Reversed or PaymentState.Split) && p.Refunded == 0
+                && SeparationOfDuties.Of(http).Allows(CallerAccess.Of(http).Subject, [p.CreatedBy])));
+    }
 
     [NonTransactional]
     [WolverineGet("/api/payments")]
@@ -157,7 +182,7 @@ public static class BillingEndpoints
     [Tags("Payments")]
     public static async Task<PaymentPage> List(
         BillingDbContext db, PaymentState? state, bool? unmatched, DateOnly? from, DateOnly? to, string? currency, string? q,
-        long? contractId, string? sort, bool? desc, int? page, int? pageSize, CancellationToken ct)
+        long? contractId, string? sort, bool? desc, int? page, int? pageSize, HttpContext http, CancellationToken ct)
     {
         var size = Math.Clamp(pageSize ?? 50, 1, 200);
         var current = Math.Max(page ?? 1, 1);
@@ -165,7 +190,7 @@ public static class BillingEndpoints
         var ordered = Order(query, sort, desc);
         var total = await query.CountAsync(ct);
         var queue = await db.Payments.CountAsync(p => p.State == PaymentState.Unmatched, ct);
-        var items = await ToRows(ordered.Skip((current - 1) * size).Take(size)).ToListAsync(ct);
+        var items = await ToRowsAsync(ordered.Skip((current - 1) * size).Take(size), http, ct);
         return new PaymentPage(items, total, current, size, queue);
     }
 
@@ -179,7 +204,7 @@ public static class BillingEndpoints
         long? contractId, string? sort, bool? desc, HttpContext http, TimeProvider clock, CancellationToken ct)
     {
         var query = Order(Filter(db.Payments.AsNoTracking(), state, unmatched, from, to, currency, q, contractId), sort, desc);
-        var rows = await ToRows(query.Take(XlsxExport<PaymentRow>.MaxRows)).ToListAsync(ct);
+        var rows = await ToRowsAsync(query.Take(XlsxExport<PaymentRow>.MaxRows), null, ct);
         return PaymentExport.File(http, "Платежи", rows, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
     }
 
@@ -187,10 +212,10 @@ public static class BillingEndpoints
     [Authorize(Policy = Policies.Accountant)]
     [Tags("Payments")]
     public static async Task<(Created<PaymentRow>, OutgoingMessages)> Create(
-        ManualPayment request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct)
+        ManualPayment request, PaymentIntake intake, HttpContext http, CancellationToken ct)
     {
-        var payment = await intake.EnterAsync(request, Author(user), ct);
-        return (TypedResults.Created($"/api/payments/{payment.Id}", Row(payment)), intake.Outgoing);
+        var payment = await intake.EnterAsync(request, Author(http.User), ct);
+        return (TypedResults.Created($"/api/payments/{payment.Id}", Row(payment, http)), intake.Outgoing);
     }
 
     // PAY-2: the bank statement in CSV; a file with an error is refused whole.
@@ -236,23 +261,24 @@ public static class BillingEndpoints
     [WolverinePost("/api/payments/{id:long}/bind")]
     [Authorize(Policy = Policies.Accountant)]
     [Tags("Payments")]
-    public static async Task<(PaymentRow, OutgoingMessages)> Bind(long id, BindPaymentRequest request, PaymentIntake intake, CancellationToken ct) =>
-        (Row(await intake.AssignAsync(id, request.ContractId, request.TargetChargeId, ct)), intake.Outgoing);
+    public static async Task<(PaymentRow, OutgoingMessages)> Bind(
+        long id, BindPaymentRequest request, PaymentIntake intake, HttpContext http, CancellationToken ct) =>
+        (Row(await intake.AssignAsync(id, request.ContractId, request.TargetChargeId, ct), http), intake.Outgoing);
 
     // PAY-10: one payment between several contracts of one client.
     [WolverinePost("/api/payments/{id:long}/split")]
     [Authorize(Policy = Policies.Accountant)]
     [Tags("Payments")]
     public static async Task<(List<PaymentRow>, OutgoingMessages)> Split(
-        long id, SplitPaymentRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct) =>
-        ((await intake.SplitAsync(id, request.Parts ?? [], Author(user), ct)).Select(Row).ToList(), intake.Outgoing);
+        long id, SplitPaymentRequest request, PaymentIntake intake, HttpContext http, CancellationToken ct) =>
+        ((await intake.SplitAsync(id, request.Parts ?? [], Author(http.User), ct)).Select(p => Row(p, http)).ToList(), intake.Outgoing);
 
     [WolverinePost("/api/payments/{id:long}/reverse")]
     [Authorize(Policy = Policies.Accountant)]
     [Tags("Payments")]
     public static async Task<(PaymentRow, OutgoingMessages)> Reverse(
-        long id, ReversePaymentRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct) =>
-        (Row(await intake.ReverseAsync(id, request.Reason, Author(user), ct)), intake.Outgoing);
+        long id, ReversePaymentRequest request, PaymentIntake intake, HttpContext http, CancellationToken ct) =>
+        (Row(await intake.ReverseAsync(id, request.Reason, Author(http.User), ct), http), intake.Outgoing);
 
     // PAY-2: the contracts a payment can be bound to (ORG-4: the ones the accountant sees).
     [NonTransactional]
@@ -293,7 +319,7 @@ public static class BillingEndpoints
     [Authorize(Policy = Policies.Staff)]
     [Tags("Billing")]
     public static async Task<Results<Ok<AccountView>, NotFound>> GetContract(
-        long contractId, DateOnly? on, DateOnly? known, BillingDbContext db, IMessageBus bus, TimeProvider clock, CancellationToken ct)
+        long contractId, DateOnly? on, DateOnly? known, BillingDbContext db, IMessageBus bus, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
         var account = await db.Accounts.AsNoTracking().SingleOrDefaultAsync(a => a.ContractId == contractId, ct);
         if (account is null)
@@ -308,14 +334,15 @@ public static class BillingEndpoints
             throw new DomainException($"На {known:dd.MM.yyyy} лицевого счёта договора {account.ContractNumber} ещё не было.");
         }
 
-        return TypedResults.Ok(await AccountViews.BuildAsync(db, bus, account, date, known, knownBefore, ct));
+        return TypedResults.Ok(await AccountViews.BuildAsync(db, bus, account, date, known, knownBefore, http, ct));
     }
 
     internal static RefundView ToView(Refund r) => new(r.Id, r.Date, r.Amount, r.BynAmount, r.Reason, r.CreatedAt, r.CreatedByName);
 
-    private static PaymentRow Row(Payment p) => new(
+    private static PaymentRow Row(Payment p, HttpContext http) => new(
         p.Id, p.ValueDate, p.PayerName, p.PayerUnp, p.Purpose, p.Amount, p.Currency, p.ContractId, p.ContractNumber, p.MatchedBy, p.State, p.ContractAmount,
-        p.ContractCurrency, p.Allocated, p.Source, p.StatementFile, p.CreatedAt, p.CreatedByName);
+        p.ContractCurrency, p.Allocated, p.Source, p.StatementFile, p.CreatedAt, p.CreatedByName,
+        ActionsOf(new PaymentFacts(p.OwnerUnitPath, p.State, p.Refunded, p.CreatedBy), http));
 
     /// <summary>The end of a local business day: what was recorded before it was known on that day.</summary>
     private static DateTimeOffset EndOfDay(DateOnly day, TimeProvider clock)
@@ -336,7 +363,7 @@ internal static class AccountViews
 {
     public static async Task<AccountView> BuildAsync(
         BillingDbContext db, IMessageBus bus, Account account, DateOnly date, DateOnly? knownOn, DateTimeOffset? knownBefore,
-        CancellationToken ct)
+        HttpContext http, CancellationToken ct)
     {
         // Filtered after loading: an account holds a few hundred rows, and «now» needs no bound in SQL.
         var cutoff = knownBefore ?? DateTimeOffset.MaxValue;
@@ -437,6 +464,9 @@ internal static class AccountViews
                                 a.PaymentAmount, a.FromAdvance))
                             .ToList(),
                         reversals[p.Id].Count(),
+                        knownBefore is null
+                            ? BillingEndpoints.ActionsOf(new BillingEndpoints.PaymentFacts(p.OwnerUnitPath, p.State, p.Refunded, p.CreatedBy), http)
+                            : [],
                         p.Refunded,
                         p.Source);
                 })
@@ -449,7 +479,8 @@ internal static class AccountViews
                 .ToList(),
             replays.Select(ReplayView.Of).ToList(),
             FxDifferences.Compute(account.Currency, fxAllocations, d => fxRates.GetValueOrDefault(d)),
-            refunds.Select(BillingEndpoints.ToView).ToList());
+            refunds.Select(BillingEndpoints.ToView).ToList(),
+            RecordActions.Of((AccountAction.Refund, knownBefore is null && RecordActions.May(http, Policies.Accountant, account.OwnerUnitPath.ToString()))));
     }
 
     /// <summary>What the register said of a payment before <c>knownBefore</c>: from the allocations recorded by then.</summary>

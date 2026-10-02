@@ -49,7 +49,9 @@ public sealed class UnitRoleTests(ApiFixture api)
         var me = await Eventually.Async(() => user.GetJson<CurrentUserDto>("/api/me"), m => m.Roles.Contains("deal-manager"));
         Assert.Equal(["deal-manager", "pii.read"], me.Roles);
 
-        // minsk1 is theirs to change; minsk, which they see as its member, is not.
+        // minsk1 is theirs to change; minsk, which they see as its member, is not. ORG-20: the card offers editing accordingly.
+        Assert.Equal([PartyAction.Edit], (await user.GetJson<PartyDto>($"/api/parties/{branchParty.Id}")).Actions);
+        Assert.Empty((await user.GetJson<PartyDto>($"/api/parties/{regionParty.Id}")).Actions);
         var edited = await user.PutJson($"/api/parties/{branchParty.Id}", branchClient with { Contacts = [new Contact(ContactKind.Phone, "+375297654321")] });
         Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await user.GetAsync($"/api/parties/{regionParty.Id}", ct)).StatusCode);

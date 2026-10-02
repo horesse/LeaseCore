@@ -116,6 +116,13 @@
               }
             ]
           },
+          "unit_head": {
+            "directly_related_user_types": [
+              {
+                "type": "user"
+              }
+            ]
+          },
           "workspace": {}
         }
       },
@@ -338,6 +345,11 @@
                 "computedUserset": {
                   "relation": "accountant"
                 }
+              },
+              {
+                "computedUserset": {
+                  "relation": "unit_head"
+                }
               }
             ]
           }
@@ -384,6 +396,20 @@
             ]
           }
         },
+        "unit_head": {
+          "intersection": {
+            "child": [
+              {
+                "this": {}
+              },
+              {
+                "computedUserset": {
+                  "relation": "employee"
+                }
+              }
+            ]
+          }
+        },
         "workspace": {
           "union": {
             "child": [
@@ -407,6 +433,7 @@
       "metadata": {
         "relations": {
           "accountant": {},
+          "approve_access": {},
           "assigned_accountant": {
             "directly_related_user_types": [
               {
@@ -422,6 +449,13 @@
             ]
           },
           "assigned_deal_manager": {
+            "directly_related_user_types": [
+              {
+                "type": "user"
+              }
+            ]
+          },
+          "assigned_head": {
             "directly_related_user_types": [
               {
                 "type": "user"
@@ -500,6 +534,43 @@
             ]
           }
         },
+        "approve_access": {
+          "union": {
+            "child": [
+              {
+                "intersection": {
+                  "child": [
+                    {
+                      "computedUserset": {
+                        "relation": "assigned_head"
+                      }
+                    },
+                    {
+                      "tupleToUserset": {
+                        "computedUserset": {
+                          "relation": "employee"
+                        },
+                        "tupleset": {
+                          "relation": "company"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "tupleToUserset": {
+                  "computedUserset": {
+                    "relation": "reference_admin"
+                  },
+                  "tupleset": {
+                    "relation": "company"
+                  }
+                }
+              }
+            ]
+          }
+        },
         "assigned_accountant": {
           "union": {
             "child": [
@@ -548,6 +619,25 @@
                 "tupleToUserset": {
                   "computedUserset": {
                     "relation": "assigned_deal_manager"
+                  },
+                  "tupleset": {
+                    "relation": "parent"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "assigned_head": {
+          "union": {
+            "child": [
+              {
+                "this": {}
+              },
+              {
+                "tupleToUserset": {
+                  "computedUserset": {
+                    "relation": "assigned_head"
                   },
                   "tupleset": {
                     "relation": "parent"
@@ -682,6 +772,11 @@
                     {
                       "computedUserset": {
                         "relation": "assigned_accountant"
+                      }
+                    },
+                    {
+                      "computedUserset": {
+                        "relation": "assigned_head"
                       }
                     }
                   ]

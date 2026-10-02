@@ -25,6 +25,7 @@ export const unitRoleLabels: Record<UnitRoleKind, string> = {
     DealManager: "Менеджер по сделкам",
     ComplianceOfficer: "Комплаенс-офицер",
     Accountant: "Бухгалтер",
+    Head: "Руководитель подразделения",
 };
 
 const unitRoles = Object.keys(unitRoleLabels) as UnitRoleKind[];
@@ -61,7 +62,8 @@ export function UnitRolesSection({
             <p className="text-[13px] text-muted-foreground">
                 Роль действует в подразделении и всех нижестоящих: сотрудник
                 видит их записи и меняет их по этой роли. Роль из учётной записи
-                действует во всей компании.
+                действует во всей компании. Руководитель подразделения одобряет
+                запросы доступа к нему.
             </p>
             {held.length > 0 && (
                 <Table>

@@ -35,4 +35,10 @@ internal static partial class PartiesLog
 
     [LoggerMessage(EventId = 2010, Level = LogLevel.Information, Message = "Employee {EmployeeId}: unit role {AssignmentId} revoked")]
     public static partial void UnitRoleRevoked(ILogger logger, long employeeId, long assignmentId);
+
+    [LoggerMessage(EventId = 2011, Level = LogLevel.Information, Message = "Employee {EmployeeId}: access to unit {UnitId} requested ({RequestId})")]
+    public static partial void AccessRequested(ILogger logger, long employeeId, long requestId, long unitId);
+
+    [LoggerMessage(EventId = 2012, Level = LogLevel.Information, Message = "Access request {RequestId}: {State}")]
+    public static partial void AccessRequestDecided(ILogger logger, long requestId, UnitAccessRequestState state);
 }

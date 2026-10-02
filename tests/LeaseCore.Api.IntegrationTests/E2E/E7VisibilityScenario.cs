@@ -31,6 +31,7 @@ public sealed class E7VisibilityScenario(ApiFixture api, Browser browser)
         using var minsk1 = await api.CreateClientAsync("minsk1.manager");
         using var gomel1 = await api.CreateClientAsync("gomel1.manager");
         using var officer = await api.CreateClientAsync("compliance");
+        using var hqApi = await api.CreateClientAsync("hq.admin");
 
         // «Гомель-1» has its own client and contract on the same product.
         var gomelClient = await gomel1.PostJson("/api/parties", PartyVisibilityTests.NewCompany("19" + TestJson.Unique(7))).Read<PartyDto>();
@@ -40,7 +41,7 @@ public sealed class E7VisibilityScenario(ApiFixture api, Browser browser)
             Items = [.. setup.Document().ItemList.Select(i => i with { SupplierId = null })],
             Participants = [],
         };
-        var gomelContract = await ConcludeAsync(gomel1, officer, gomelClient.Id, await gomel1.PostJson("/api/applications", new CreateApplicationRequest(setup.ProductId, gomelDocument)).Read<ApplicationDto>());
+        var gomelContract = await ConcludeAsync(gomel1, hqApi, officer, gomelClient.Id, await gomel1.PostJson("/api/applications", new CreateApplicationRequest(setup.ProductId, gomelDocument)).Read<ApplicationDto>());
 
         // The agent brings an individual client and fills the application in the form itself.
         var person = PartyVisibilityTests.NewPerson(out var lastName);
@@ -70,9 +71,8 @@ public sealed class E7VisibilityScenario(ApiFixture api, Browser browser)
 
         // The branch that serves the agent reviews it, compliance approves the client, the contract is concluded.
         (await minsk1.PostJson($"/api/applications/{applicationId}/submit", new StatusActionRequest(null))).EnsureSuccessStatusCode();
-        (await minsk1.PostJson($"/api/applications/{applicationId}/approve", new StatusActionRequest(null))).EnsureSuccessStatusCode();
-        var agentContract = await ConcludeAsync(minsk1, officer, clientId, await minsk1.GetJson<ApplicationDto>($"/api/applications/{applicationId}"));
-        using var hqApi = await api.CreateClientAsync("hq.admin");
+        (await hqApi.PostJson($"/api/applications/{applicationId}/approve", new StatusActionRequest(null))).EnsureSuccessStatusCode();
+        var agentContract = await ConcludeAsync(minsk1, hqApi, officer, clientId, await minsk1.GetJson<ApplicationDto>($"/api/applications/{applicationId}"));
         await Eventually.Async(() => SearchAsync(hqApi, setup.ProductId), r => r.Total == 2);
 
         // «Минск-1»: its contract in the register; the Gomel one is not in the register, not in Ctrl+K, and 404 by link. The
@@ -117,12 +117,13 @@ public sealed class E7VisibilityScenario(ApiFixture api, Browser browser)
         await Expect(agent.GetByRole(AriaRole.Alert)).ToHaveTextAsync(NotFound);
     }
 
-    private static async Task<ContractDto> ConcludeAsync(HttpClient manager, HttpClient officer, long clientId, ApplicationDto application)
+    /// <summary>The manager submits, <paramref name="approver"/> approves (ORG-21), compliance clears the client, the manager concludes.</summary>
+    private static async Task<ContractDto> ConcludeAsync(HttpClient manager, HttpClient approver, HttpClient officer, long clientId, ApplicationDto application)
     {
         if (application.Status == ApplicationStatus.Draft)
         {
             (await manager.PostJson($"/api/applications/{application.Id}/submit", new StatusActionRequest(null))).EnsureSuccessStatusCode();
-            (await manager.PostJson($"/api/applications/{application.Id}/approve", new StatusActionRequest(null))).EnsureSuccessStatusCode();
+            (await approver.PostJson($"/api/applications/{application.Id}/approve", new StatusActionRequest(null))).EnsureSuccessStatusCode();
         }
 
         (await officer.PostJson($"/api/parties/{clientId}/compliance", new DecideComplianceRequest(ComplianceStatus.Approved, null))).EnsureSuccessStatusCode();

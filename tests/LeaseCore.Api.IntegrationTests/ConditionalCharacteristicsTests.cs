@@ -67,7 +67,7 @@ public sealed class ConditionalCharacteristicsTests(ApiFixture api)
         var saved = await Send(manager, HttpMethod.Put, $"/api/applications/{application.Id}", new SaveApplicationRequest(Document(setup, schema.Id, values)), application.Version)
             .Read<ApplicationDto>();
         var reviewed = await Send(manager, HttpMethod.Post, $"/api/applications/{application.Id}/submit", new StatusActionRequest(null), saved.Version).Read<ApplicationDto>();
-        (await Send(manager, HttpMethod.Post, $"/api/applications/{application.Id}/approve", new StatusActionRequest(null), reviewed.Version)).EnsureSuccessStatusCode();
+        (await Send(admin, HttpMethod.Post, $"/api/applications/{application.Id}/approve", new StatusActionRequest(null), reviewed.Version)).EnsureSuccessStatusCode();
         (await manager.PostJson("/api/contracts", new ConcludeContractRequest(application.Id, null))).EnsureSuccessStatusCode();
 
         // The same VIN in another application is refused while that contract is open.

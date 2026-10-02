@@ -25,6 +25,7 @@ public sealed class DealsTests(ApiFixture api)
         using var manager = await api.CreateClientAsync("minsk1.manager");
         using var gomel = await api.CreateClientAsync("gomel1.manager");
         using var accountant = await api.CreateClientAsync("accountant");
+        using var region = await api.CreateClientAsync("minsk.region.head");
         var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(setup.ProductId, setup.Document())).Read<ApplicationDto>();
 
         var draft = await DealAsync(manager, created.Id, d => d.Deal.Stage == DealStage.Draft && d.Deal.ClientName != null);
@@ -35,7 +36,7 @@ public sealed class DealsTests(ApiFixture api)
         var review = await DealAsync(manager, created.Id, d => d.Deal.Stage == DealStage.Review);
         Assert.Equal(Parties.Contracts.ClientComplianceStatus.Approved, review.Deal.Compliance);
 
-        (await manager.PostJson($"/api/applications/{created.Id}/approve", new StatusActionRequest(null))).EnsureSuccessStatusCode();
+        (await region.PostJson($"/api/applications/{created.Id}/approve", new StatusActionRequest(null))).EnsureSuccessStatusCode();
         await DealAsync(manager, created.Id, d => d.Deal.Stage == DealStage.Approved);
         var contract = await manager.PostJson("/api/contracts", new ConcludeContractRequest(created.Id, null)).Read<ContractDto>();
         var contracted = await DealAsync(manager, created.Id, d => d.Deal.Stage == DealStage.Contracted);

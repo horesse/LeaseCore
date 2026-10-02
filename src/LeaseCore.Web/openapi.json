@@ -5,6 +5,204 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/access-requests": {
+      "get": {
+        "tags": [
+          "AccessRequests"
+        ],
+        "operationId": "accessRequestList",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "AccessRequests"
+        ],
+        "operationId": "accessRequestAsk",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskUnitAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitAccessRequestDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access-requests/{id}/approve": {
+      "post": {
+        "tags": [
+          "AccessRequests"
+        ],
+        "operationId": "accessRequestApprove",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitAccessRequestDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access-requests/{id}/reject": {
+      "post": {
+        "tags": [
+          "AccessRequests"
+        ],
+        "operationId": "accessRequestReject",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitAccessRequestDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access-requests/{id}/cancel": {
+      "post": {
+        "tags": [
+          "AccessRequests"
+        ],
+        "operationId": "accessRequestCancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitAccessRequestDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/parties/directory": {
       "get": {
         "tags": [
@@ -8674,6 +8872,45 @@
   },
   "components": {
     "schemas": {
+      "AccessRequestAction": {
+        "enum": [
+          "Approve",
+          "Reject",
+          "Cancel"
+        ],
+        "type": "string"
+      },
+      "AccessRequestsDto": {
+        "required": [
+          "mine",
+          "incoming",
+          "approves"
+        ],
+        "type": "object",
+        "properties": {
+          "mine": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitAccessRequestDto"
+            }
+          },
+          "incoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitAccessRequestDto"
+            }
+          },
+          "approves": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AccountAction": {
+        "enum": [
+          "Refund"
+        ],
+        "type": "string"
+      },
       "AccountDto": {
         "required": [
           "subject",
@@ -8770,7 +9007,8 @@
           "annulled",
           "replays",
           "fxDifferences",
-          "refunds"
+          "refunds",
+          "actions"
         ],
         "type": "object",
         "properties": {
@@ -8850,6 +9088,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RefundView"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountAction"
             }
           }
         }
@@ -9067,6 +9311,17 @@
           }
         }
       },
+      "ApplicationAction": {
+        "enum": [
+          "Edit",
+          "Submit",
+          "Approve",
+          "Reject",
+          "Withdraw",
+          "Conclude"
+        ],
+        "type": "string"
+      },
       "ApplicationCheckDto": {
         "required": [
           "errors",
@@ -9222,7 +9477,8 @@
           "createdAt",
           "updatedAt",
           "ownerUnitId",
-          "createdByPartnerId"
+          "createdByPartnerId",
+          "actions"
         ],
         "type": "object",
         "properties": {
@@ -9304,6 +9560,12 @@
               "integer"
             ],
             "format": "int64"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationAction"
+            }
           }
         }
       },
@@ -9577,6 +9839,27 @@
               "type": "number",
               "format": "double"
             }
+          }
+        }
+      },
+      "AskUnitAccessRequest": {
+        "required": [
+          "unitId",
+          "validTo",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "validTo": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string"
           }
         }
       },
@@ -10789,6 +11072,16 @@
           }
         }
       },
+      "ContractAction": {
+        "enum": [
+          "Activate",
+          "Complete",
+          "BuyOut",
+          "Terminate",
+          "Revise"
+        ],
+        "type": "string"
+      },
       "ContractAsOfDto": {
         "required": [
           "on",
@@ -10915,7 +11208,8 @@
           "draft",
           "concludedAt",
           "concludedByName",
-          "ownerUnitId"
+          "ownerUnitId",
+          "actions"
         ],
         "type": "object",
         "properties": {
@@ -11045,6 +11339,12 @@
           "ownerUnitId": {
             "type": "integer",
             "format": "int64"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractAction"
+            }
           }
         }
       },
@@ -11986,6 +12286,17 @@
           "at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "DecideAccessRequest": {
+        "type": "object",
+        "properties": {
+          "comment": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -14871,6 +15182,13 @@
         ],
         "type": "string"
       },
+      "PartyAction": {
+        "enum": [
+          "Edit",
+          "DecideCompliance"
+        ],
+        "type": "string"
+      },
       "PartyCard": {
         "required": [
           "party",
@@ -14924,7 +15242,8 @@
           "addresses",
           "bankAccounts",
           "compliance",
-          "ownerUnitId"
+          "ownerUnitId",
+          "actions"
         ],
         "type": "object",
         "properties": {
@@ -15001,6 +15320,12 @@
           "ownerUnitId": {
             "type": "integer",
             "format": "int64"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartyAction"
+            }
           }
         }
       },
@@ -15300,6 +15625,14 @@
           }
         }
       },
+      "PaymentAction": {
+        "enum": [
+          "Bind",
+          "Split",
+          "Reverse"
+        ],
+        "type": "string"
+      },
       "PaymentExclusion": {
         "enum": [
           "OtherContractCurrency",
@@ -15439,7 +15772,8 @@
           "source",
           "statementFile",
           "createdAt",
-          "createdByName"
+          "createdByName",
+          "actions"
         ],
         "type": "object",
         "properties": {
@@ -15531,6 +15865,12 @@
               "null",
               "string"
             ]
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentAction"
+            }
           }
         }
       },
@@ -15634,6 +15974,7 @@
           "reversalReason",
           "allocations",
           "reversals",
+          "actions",
           "refunded",
           "source"
         ],
@@ -15751,6 +16092,12 @@
           "reversals": {
             "type": "integer",
             "format": "int32"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentAction"
+            }
           },
           "refunded": {
             "type": "number",
@@ -18872,6 +19219,97 @@
           "Revoked"
         ]
       },
+      "UnitAccessRequestDto": {
+        "required": [
+          "id",
+          "unitId",
+          "unitName",
+          "unitPath",
+          "requestedByName",
+          "requesterUnitName",
+          "validTo",
+          "reason",
+          "state",
+          "requestedAt",
+          "decidedByName",
+          "decidedAt",
+          "comment",
+          "actions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unitId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "unitPath": {
+            "type": "string"
+          },
+          "requestedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requesterUnitName": {
+            "type": "string"
+          },
+          "validTo": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/UnitAccessRequestState"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "decidedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "comment": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessRequestAction"
+            }
+          }
+        }
+      },
+      "UnitAccessRequestState": {
+        "enum": [
+          "Pending",
+          "Approved",
+          "Rejected",
+          "Cancelled"
+        ]
+      },
       "UnitMoveDto": {
         "required": [
           "id",
@@ -18989,7 +19427,8 @@
         "enum": [
           "DealManager",
           "ComplianceOfficer",
-          "Accountant"
+          "Accountant",
+          "Head"
         ]
       },
       "UpdateDictionaryRequest": {
@@ -19286,6 +19725,9 @@
     }
   },
   "tags": [
+    {
+      "name": "AccessRequests"
+    },
     {
       "name": "Parties"
     },

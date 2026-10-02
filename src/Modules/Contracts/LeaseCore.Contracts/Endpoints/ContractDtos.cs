@@ -51,6 +51,7 @@ public sealed record DraftSummaryDto(int Number, RevisionKind Kind, string KindN
 /// <param name="Revision">CTR-5: the revision in force today.</param>
 /// <param name="Schedule">SCH-4: the schedule of <paramref name="Revision"/>.</param>
 /// <param name="Draft">CTR-6: the open draft of a supplementary agreement, if any.</param>
+/// <param name="Actions">ORG-20: what the caller may do with the contract now; the web app shows these buttons only.</param>
 public sealed record ContractDto(
     long Id,
     string Number,
@@ -79,7 +80,8 @@ public sealed record ContractDto(
     DraftSummaryDto? Draft,
     DateTimeOffset ConcludedAt,
     string? ConcludedByName,
-    long OwnerUnitId)
+    long OwnerUnitId,
+    IReadOnlyList<ContractAction> Actions)
 {
     public static ContractDto From(Contract c, Revision current) => new(
         c.Id,
@@ -109,10 +111,24 @@ public sealed record ContractDto(
         c.Draft is not { } draft ? null : new DraftSummaryDto(draft.Number, draft.Kind, RevisionKinds.Name(draft.Kind), draft.LastVersion, draft.CreatedAt, draft.CreatedByName),
         c.ConcludedAt,
         c.ConcludedByName,
-        c.OwnerUnitId);
+        c.OwnerUnitId,
+        []);
 
     /// <summary>What the caller may see of the contract, see <see cref="SnapshotView.For"/>.</summary>
     public ContractDto For(bool canReadSensitive, bool isPartner) => this with { Snapshot = SnapshotView.For(Snapshot, canReadSensitive, isPartner) };
+}
+
+/// <summary>ORG-20: a step the caller may take on a contract; each is one endpoint.</summary>
+public enum ContractAction
+{
+    /// <summary>The asset is handed over (CTR-7).</summary>
+    Activate,
+    Complete,
+    BuyOut,
+    Terminate,
+
+    /// <summary>Open or work on the draft of a supplementary agreement (CTR-6).</summary>
+    Revise,
 }
 
 /// <param name="SignedOn">The date on the paper; the contract date. Today when omitted.</param>

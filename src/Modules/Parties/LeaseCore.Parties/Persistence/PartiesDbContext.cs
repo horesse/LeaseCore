@@ -30,6 +30,8 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
 
     public DbSet<EmployeeUnitRole> EmployeeUnitRoles => Set<EmployeeUnitRole>();
 
+    public DbSet<UnitAccessRequest> UnitAccessRequests => Set<UnitAccessRequest>();
+
     /// <summary>ORG-13: the clients as every employee sees them (a view, read only).</summary>
     public DbSet<ClientDirectoryRow> ClientDirectory => Set<ClientDirectoryRow>();
 
@@ -178,6 +180,26 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
             b.HasIndex(r => r.UnitId);
             b.HasOne<Employee>().WithMany().HasForeignKey(r => r.EmployeeId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<OrgUnit>().WithMany().HasForeignKey(r => r.UnitId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<UnitAccessRequest>(b =>
+        {
+            b.ToTable("unit_access_requests");
+            b.Property(r => r.Id).UseIdentityByDefaultColumn();
+            b.Property(r => r.State).HasConversion<string>().HasMaxLength(20);
+            b.Property(r => r.Reason).HasMaxLength(500);
+            b.Property(r => r.Comment).HasMaxLength(500);
+            b.Property(r => r.RequestedBy).HasMaxLength(64);
+            b.Property(r => r.RequestedByName).HasMaxLength(200);
+            b.Property(r => r.DecidedBy).HasMaxLength(64);
+            b.Property(r => r.DecidedByName).HasMaxLength(200);
+
+            // One pending request of an employee per unit; the approvers read the pending ones by unit.
+            b.HasIndex(r => new { r.EmployeeId, r.UnitId }).IsUnique().HasFilter("state = 'Pending'");
+            b.HasIndex(r => r.UnitId).HasFilter("state = 'Pending'");
+            b.HasOne<Employee>().WithMany().HasForeignKey(r => r.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<OrgUnit>().WithMany().HasForeignKey(r => r.UnitId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<UnitAccessGrant>().WithMany().HasForeignKey(r => r.GrantId).OnDelete(DeleteBehavior.Restrict);
         });
 
         // ORG-13: created by the migration ClientDirectory; EF only reads it.

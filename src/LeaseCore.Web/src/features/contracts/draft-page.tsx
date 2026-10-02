@@ -22,7 +22,6 @@ import { NumberInput } from "@/components/common/number-input";
 import { Breadcrumbs } from "@/components/common/page";
 import { PartyPicker } from "@/components/common/party-picker";
 import { EMPTY, formatDate, formatMoment, formatMoney, formatNumber, today } from "@/lib/format";
-import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { ScheduleLines } from "@/features/applications/schedule-preview";
 import { useEntries } from "@/features/reference/api";
@@ -133,10 +132,11 @@ export function DraftPage({ contractId }: { contractId: number }) {
 
 function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) {
     const navigate = useNavigate();
-    const { has } = useSession();
+    // ORG-20: the draft is worked on by whoever the server lets revise the contract.
+    const mayRevise = contract.actions.includes("Revise");
     // CTR-8: one editor of a draft at a time; the others see who holds it.
-    const { lock, lockedByOther, takeOver } = useEditLock({ api: draftLock, id: contract.id }, has(Roles.DealManager));
-    const canEdit = has(Roles.DealManager) && !lockedByOther;
+    const { lock, lockedByOther, takeOver } = useEditLock({ api: draftLock, id: contract.id }, mayRevise);
+    const canEdit = mayRevise && !lockedByOther;
     const mutations = useDraftMutations(contract.id);
     const [form, setForm] = React.useState<Form>(() => formOf(draft));
     const [saved, setSaved] = React.useState<Form>(() => formOf(draft));
@@ -269,7 +269,7 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                         </div>
                     )}
                     <EditLockBanner lock={lock} onTakeOver={() => void takeOver()} />
-                    {!has(Roles.DealManager) && <p className="text-[13px] text-muted-foreground">Черновик правит менеджер сделки. У вас доступ только на чтение.</p>}
+                    {!mayRevise && <p className="text-[13px] text-muted-foreground">Черновик правит менеджер сделки. У вас доступ только на чтение.</p>}
 
                     <Section id="parties" title="Стороны" locked={!editable.has("Details") && !editable.has("Participants")}>
                         <div className="grid grid-cols-2 gap-4">

@@ -60,6 +60,7 @@ public sealed class E7VisibilityTests(ApiFixture api)
         using var partner = await api.CreateClientAsync("agent.partner");
         using var manager = await api.CreateClientAsync("minsk1.manager");
         using var officer = await api.CreateClientAsync("compliance");
+        using var region = await api.CreateClientAsync("minsk.region.head");
 
         // The agent brings an individual client and makes the application; the branch approves and concludes.
         var person = PartyVisibilityTests.NewPerson(out _);
@@ -68,7 +69,7 @@ public sealed class E7VisibilityTests(ApiFixture api)
         var created = await partner.PostJson("/api/applications", new CreateApplicationRequest(setup.ProductId, setup.Document() with { Client = new ClientRef(clientId) }))
             .Read<ApplicationDto>();
         (await manager.PostJson($"/api/applications/{created.Id}/submit", new StatusActionRequest(null))).EnsureSuccessStatusCode();
-        (await manager.PostJson($"/api/applications/{created.Id}/approve", new StatusActionRequest(null))).EnsureSuccessStatusCode();
+        (await region.PostJson($"/api/applications/{created.Id}/approve", new StatusActionRequest(null))).EnsureSuccessStatusCode();
         (await officer.PostJson($"/api/parties/{clientId}/compliance", new DecideComplianceRequest(Parties.Domain.ComplianceStatus.Approved, null)))
             .EnsureSuccessStatusCode();
         var contract = await manager.PostJson("/api/contracts", new ConcludeContractRequest(created.Id, null)).Read<ContractDto>();

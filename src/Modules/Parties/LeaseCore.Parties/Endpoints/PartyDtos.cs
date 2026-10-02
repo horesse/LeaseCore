@@ -1,6 +1,9 @@
 using FluentValidation;
+using LeaseCore.Infrastructure.Authorization;
 using LeaseCore.Parties.Domain;
 using LeaseCore.SharedKernel.Masking;
+using LeaseCore.SharedKernel.Security;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LeaseCore.Parties.Endpoints;
@@ -36,6 +39,7 @@ public sealed record OrganizationDto(string Name, string LegalForm, string? Head
     internal static OrganizationDto? From(OrganizationDetails? o) => o is null ? null : new(o.Name, o.LegalForm, o.HeadName);
 }
 
+/// <param name="Actions">ORG-20: what the caller may do with the party now; none for the party as it was (PER-4).</param>
 public sealed record PartyDto(
     long Id,
     PartyKind Kind,
@@ -48,11 +52,31 @@ public sealed record PartyDto(
     IReadOnlyList<Address> Addresses,
     IReadOnlyList<BankAccount> BankAccounts,
     [property: Sensitive] ComplianceStatus Compliance,
-    long OwnerUnitId)
+    long OwnerUnitId,
+    IReadOnlyList<PartyAction> Actions)
 {
-    internal static PartyDto From(Party p) => new(
+    /// <param name="http">The request whose caller the actions are for; <c>null</c> for the party as it was.</param>
+    internal static PartyDto From(Party p, HttpContext? http) => new(
         p.Id, p.Kind, p.DisplayName, p.Unp, PersonDto.From(p.Person), OrganizationDto.From(p.Organization),
-        p.Roles, p.Contacts, p.Addresses, p.BankAccounts, p.Compliance, p.OwnerUnitId);
+        p.Roles, p.Contacts, p.Addresses, p.BankAccounts, p.Compliance, p.OwnerUnitId, http is null ? [] : ActionsOf(p, http));
+
+    /// <summary>ORG-20: editing asks a deal manager who reads the sensitive fields (ORG-9); the decision asks compliance.</summary>
+    private static IReadOnlyList<PartyAction> ActionsOf(Party p, HttpContext http)
+    {
+        var path = p.OwnerUnitPath.ToString();
+        return RecordActions.Of(
+            (PartyAction.Edit, RecordActions.May(http, Policies.DealManager, path) && RecordActions.May(http, Policies.PiiRead, path)),
+            (PartyAction.DecideCompliance, RecordActions.May(http, Policies.Compliance, path)));
+    }
+}
+
+/// <summary>ORG-20: a step the caller may take on a party; each is one endpoint.</summary>
+public enum PartyAction
+{
+    Edit,
+
+    /// <summary>Record the compliance decision (PER-6).</summary>
+    DecideCompliance,
 }
 
 /// <param name="HeadName">The organization's head, for the register's second line.</param>

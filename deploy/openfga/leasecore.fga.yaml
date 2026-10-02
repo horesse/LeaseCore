@@ -48,6 +48,12 @@ tuples:
   - { user: "user:former", relation: unit_accountant, object: "company:leasecore" }
   - { user: "user:former", relation: assigned_accountant, object: "org_unit:gomel" }
 
+  # ORG-22: the head of the gomel branch, who works in hq.
+  - { user: "user:chief", relation: employee, object: "company:leasecore" }
+  - { user: "user:chief", relation: member, object: "org_unit:hq" }
+  - { user: "user:chief", relation: unit_head, object: "company:leasecore" }
+  - { user: "user:chief", relation: assigned_head, object: "org_unit:minsk1" }
+
   # A dismissed employee: no `employee` tuple any more, but a grant that was not revoked.
   - user: "user:dismissed"
     relation: delegate
@@ -189,3 +195,31 @@ tests:
       - user: "user:gomel"
         object: "company:leasecore"
         assertions: { accountant: true, company_accountant: true, unit_accountant: false }
+
+  - name: ORG-22 the head of a unit approves access to it and below it; the reference administrator to any unit
+    tuples:
+      - { user: "user:admin", relation: assignee, object: "role:reference-admin" }
+    check:
+      - user: "user:chief"
+        object: "company:leasecore"
+        assertions: { unit_head: true, staff: true, workspace: true, deal_manager: false, pii_reader: false }
+      - user: "user:chief"
+        object: "org_unit:minsk1"
+        assertions: { approve_access: true, viewer: true }
+      - user: "user:chief"
+        object: "org_unit:office3"
+        assertions: { approve_access: true, viewer: true }
+      - user: "user:chief"
+        object: "org_unit:minsk"
+        assertions: { approve_access: false }
+      - user: "user:manager"
+        object: "org_unit:minsk1"
+        assertions: { approve_access: false }
+      - user: "user:admin"
+        object: "org_unit:minsk"
+        assertions: { approve_access: true }
+    list_objects:
+      - user: "user:chief"
+        type: org_unit
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { approve_access: ["org_unit:minsk1", "org_unit:office3"] }

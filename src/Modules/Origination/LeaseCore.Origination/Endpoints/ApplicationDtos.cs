@@ -6,6 +6,22 @@ using LeaseCore.Products.Contracts;
 
 namespace LeaseCore.Origination.Endpoints;
 
+/// <summary>ORG-20: a step the caller may take on an application; each is one endpoint.</summary>
+public enum ApplicationAction
+{
+    /// <summary>Save the document and upload files (APP-3).</summary>
+    Edit,
+    Submit,
+
+    /// <summary>Not offered to the author of the application (ORG-21).</summary>
+    Approve,
+    Reject,
+    Withdraw,
+
+    /// <summary>Conclude the contract (CTR-1).</summary>
+    Conclude,
+}
+
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
 /// <summary>The register's stage cards: visible applications in one status.</summary>
@@ -32,6 +48,7 @@ public sealed record ApplicationFileDto(long Id, string Name, FileKind Kind, lon
 /// <param name="Version">APP-3: the optimistic lock, also sent as the <c>ETag</c> header; send it back as <c>If-Match</c>.</param>
 /// <param name="Files">Files uploaded to the application; the document links the ones that are part of it.</param>
 /// <param name="CreatedByPartnerId">ORG-10: the partner that created the application, the only partner that may edit it.</param>
+/// <param name="Actions">ORG-20: what the caller may do with the application now; the web app shows these buttons only.</param>
 public sealed record ApplicationDto(
     long Id,
     string Number,
@@ -50,7 +67,8 @@ public sealed record ApplicationDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     long OwnerUnitId,
-    long? CreatedByPartnerId)
+    long? CreatedByPartnerId,
+    IReadOnlyList<ApplicationAction> Actions)
 {
     public static ApplicationDto From(Application a) => From(a, a.Files);
 
@@ -72,7 +90,8 @@ public sealed record ApplicationDto(
         a.CreatedAt,
         a.UpdatedAt,
         a.OwnerUnitId,
-        a.CreatedByPartnerId);
+        a.CreatedByPartnerId,
+        []);
 
     /// <summary>ORG-10: what a partner sees: no internal files and no links to them.</summary>
     public static ApplicationDto ForPartner(Application a)

@@ -98,13 +98,17 @@ internal sealed record ApplicationCatalog(
         [],
         null);
 
-    /// <summary>An application with <see cref="Document"/>, submitted and approved by the Minsk-1 manager.</summary>
+    /// <summary>
+    /// An application with <see cref="Document"/>, submitted by the Minsk-1 manager and approved by the region's head
+    /// (ORG-21: not by its author).
+    /// </summary>
     public async Task<ApplicationDto> ApproveApplicationAsync(ApiFixture api)
     {
         using var manager = await api.CreateClientAsync("minsk1.manager");
+        using var region = await api.CreateClientAsync("minsk.region.head");
         var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(ProductId, Document())).Read<ApplicationDto>();
-        var submitted = await manager.PostJson($"/api/applications/{created.Id}/submit", new StatusActionRequest(null)).Read<ApplicationDto>();
-        return await manager.PostJson($"/api/applications/{created.Id}/approve", new StatusActionRequest(null)).Read<ApplicationDto>();
+        await manager.PostJson($"/api/applications/{created.Id}/submit", new StatusActionRequest(null)).Read<ApplicationDto>();
+        return await region.PostJson($"/api/applications/{created.Id}/approve", new StatusActionRequest(null)).Read<ApplicationDto>();
     }
 
     /// <summary>PER-6: the compliance officer approves the client.</summary>
