@@ -1,6 +1,7 @@
 using Hindsight;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.Parties.Directory;
 using LeaseCore.Parties.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,6 +24,16 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
     public DbSet<Party> Parties => Set<Party>();
 
     public DbSet<Employee> Employees => Set<Employee>();
+
+    /// <summary>ORG-18: access of an employee to another unit for a while; OpenFGA holds the active ones.</summary>
+    public DbSet<UnitAccessGrant> UnitAccessGrants => Set<UnitAccessGrant>();
+
+    public DbSet<EmployeeUnitRole> EmployeeUnitRoles => Set<EmployeeUnitRole>();
+
+    public DbSet<UnitAccessRequest> UnitAccessRequests => Set<UnitAccessRequest>();
+
+    /// <summary>ORG-13: the clients as every employee sees them (a view, read only).</summary>
+    public DbSet<ClientDirectoryRow> ClientDirectory => Set<ClientDirectoryRow>();
 
     /// <summary>PER-6: append-only; the party's history of compliance decisions.</summary>
     public DbSet<ComplianceDecision> ComplianceDecisions => Set<ComplianceDecision>();
@@ -137,6 +148,66 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
                 a.HasKey(x => x.Id);
             });
             b.Navigation(e => e.Assignments).HasField("_assignments").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<UnitAccessGrant>(b =>
+        {
+            b.ToTable("unit_access_grants");
+            b.Property(g => g.Id).UseIdentityByDefaultColumn();
+            b.Property(g => g.Reason).HasMaxLength(500);
+            b.Property(g => g.GrantedBy).HasMaxLength(64);
+            b.Property(g => g.GrantedByName).HasMaxLength(200);
+            b.Property(g => g.RevokedBy).HasMaxLength(64);
+            b.Property(g => g.RevokedByName).HasMaxLength(200);
+            b.HasIndex(g => new { g.EmployeeId, g.UnitId });
+            b.HasIndex(g => g.ExpiresAt).HasFilter("revoked_at IS NULL");
+            b.HasOne<Employee>().WithMany().HasForeignKey(g => g.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<OrgUnit>().WithMany().HasForeignKey(g => g.UnitId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<EmployeeUnitRole>(b =>
+        {
+            b.ToTable("employee_unit_roles");
+            b.Property(r => r.Id).UseIdentityByDefaultColumn();
+            b.Property(r => r.Role).HasConversion<string>().HasMaxLength(30);
+            b.Property(r => r.AssignedBy).HasMaxLength(64);
+            b.Property(r => r.AssignedByName).HasMaxLength(200);
+            b.Property(r => r.RevokedBy).HasMaxLength(64);
+            b.Property(r => r.RevokedByName).HasMaxLength(200);
+
+            // One active assignment of a role to a unit per employee.
+            b.HasIndex(r => new { r.EmployeeId, r.UnitId, r.Role }).IsUnique().HasFilter("revoked_at IS NULL");
+            b.HasIndex(r => r.UnitId);
+            b.HasOne<Employee>().WithMany().HasForeignKey(r => r.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<OrgUnit>().WithMany().HasForeignKey(r => r.UnitId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<UnitAccessRequest>(b =>
+        {
+            b.ToTable("unit_access_requests");
+            b.Property(r => r.Id).UseIdentityByDefaultColumn();
+            b.Property(r => r.State).HasConversion<string>().HasMaxLength(20);
+            b.Property(r => r.Reason).HasMaxLength(500);
+            b.Property(r => r.Comment).HasMaxLength(500);
+            b.Property(r => r.RequestedBy).HasMaxLength(64);
+            b.Property(r => r.RequestedByName).HasMaxLength(200);
+            b.Property(r => r.DecidedBy).HasMaxLength(64);
+            b.Property(r => r.DecidedByName).HasMaxLength(200);
+
+            // One pending request of an employee per unit; the approvers read the pending ones by unit.
+            b.HasIndex(r => new { r.EmployeeId, r.UnitId }).IsUnique().HasFilter("state = 'Pending'");
+            b.HasIndex(r => r.UnitId).HasFilter("state = 'Pending'");
+            b.HasOne<Employee>().WithMany().HasForeignKey(r => r.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<OrgUnit>().WithMany().HasForeignKey(r => r.UnitId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<UnitAccessGrant>().WithMany().HasForeignKey(r => r.GrantId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ORG-13: created by the migration ClientDirectory; EF only reads it.
+        modelBuilder.Entity<ClientDirectoryRow>(b =>
+        {
+            b.ToView("client_directory");
+            b.HasKey(r => r.Id);
+            b.Property(r => r.Kind).HasConversion<string>();
         });
     }
 }

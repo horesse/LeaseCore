@@ -107,7 +107,7 @@ public sealed class DocumentTemplatesTests(ApiFixture api)
         document = document with { Participants = [.. document.Participants!, new Participant(ParticipantRole.Agent, 1001)] };
         var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(setup.ProductId, document)).Read<ApplicationDto>();
         await manager.PostJson($"/api/applications/{created.Id}/submit", new StatusActionRequest(null)).Read<ApplicationDto>();
-        await manager.PostJson($"/api/applications/{created.Id}/approve", new StatusActionRequest(null)).Read<ApplicationDto>();
+        await owner.PostJson($"/api/applications/{created.Id}/approve", new StatusActionRequest(null)).Read<ApplicationDto>();
         var contract = await manager.PostJson("/api/contracts", new ConcludeContractRequest(created.Id, null)).Read<ContractDto>();
         var template = await UploadAsync(owner, setup, "Договор", new DateOnly(2020, 1, 1));
         var staffCopy = await manager.PostJson($"/api/contracts/{contract.Id}/documents", new PrintDocumentRequest(DocumentType.Contract))

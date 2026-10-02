@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using LeaseCore.Origination.Endpoints;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -78,7 +79,17 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         await Expect(page.GetByText("На рассмотрении").First).ToBeVisibleAsync();
         await Expect(errors).ToHaveCountAsync(0);
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Одобрить" }).ClickAsync();
+        // ORG-21: своё заявление менеджер не одобряет, кнопки у него нет (ORG-20); одобряет руководитель региона.
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Отклонить" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Одобрить" })).ToHaveCountAsync(0);
+        await Expect(page.GetByTestId("approval-hint")).ToContainTextAsync("одобряет другой менеджер");
+        using (var region = await api.CreateClientAsync("minsk.region.head"))
+        {
+            var id = page.Url.Split('/')[^1].Split('?')[0];
+            (await region.PostJson($"/api/applications/{id}/approve", new StatusActionRequest(null))).EnsureSuccessStatusCode();
+        }
+
+        await page.ReloadAsync();
         await Expect(page.GetByText("Одобрено").First).ToBeVisibleAsync();
         await Expect(page.GetByTestId("application-history")).ToContainTextAsync("Одобрено");
 

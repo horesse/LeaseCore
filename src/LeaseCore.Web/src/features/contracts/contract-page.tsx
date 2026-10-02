@@ -4,7 +4,7 @@ import { AlertCircle, Download, FileText, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, download } from "@/api/client";
 import { useContractGet } from "@/api/generated/contracts/contracts";
-import type { ContractDto as Contract, ContractChange, ContractStatus, EvaluatedFormula, ItemSnapshot, PartyCard, RevisionKind } from "@/api/generated/model";
+import type { ContractDto as Contract, ContractAction as ContractDtoAction, ContractChange, EvaluatedFormula, ItemSnapshot, PartyCard, RevisionKind } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -17,7 +17,7 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { Breadcrumbs } from "@/components/common/page";
 import { EMPTY, formatDate, formatMoment, formatMoney, formatNumber, today } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Roles, useSession } from "@/lib/session";
+import { useSession } from "@/lib/session";
 import { ScheduleLines } from "@/features/applications/schedule-preview";
 import { allocationLabels, scheduleTypeLabels } from "@/features/products/api";
 import { ComplianceBadge } from "@/features/parties/compliance";
@@ -559,12 +559,10 @@ function AsOfPanel({ contract, initial }: { contract: Contract; initial: { on: s
 
 /** CTR-3, CTR-6: a new supplementary agreement starts as a draft of the chosen kind; an open draft is opened instead. */
 function AgreementButton({ contract }: { contract: Contract }) {
-    const { has } = useSession();
     const navigate = useNavigate();
     const { open } = useDraftMutations(contract.id);
     const [choosing, setChoosing] = React.useState(false);
     const [kind, setKind] = React.useState<RevisionKind>("Restructuring");
-    const closed = ["Completed", "Terminated", "BoughtOut"].includes(contract.status);
     const go = () => void navigate({ to: "/contracts/$contractId/draft", params: { contractId: String(contract.id) } });
 
     if (contract.draft) {
@@ -574,7 +572,7 @@ function AgreementButton({ contract }: { contract: Contract }) {
             </Button>
         );
     }
-    if (!has(Roles.DealManager) || closed) return null;
+    if (!contract.actions.includes("Revise")) return null;
 
     const start = async () => {
         try {
@@ -673,34 +671,32 @@ function HistoryTab({ contract }: { contract: Contract }) {
 
 // CTR-7: each step asks for its business date; termination also for the reason.
 
-const actions: Record<ContractAction, { label: string; title: string; date: string; description: string; from: ContractStatus[] }> = {
+const actions: Record<ContractAction, { label: string; title: string; date: string; description: string; allowedBy: ContractDtoAction }> = {
     activate: {
         label: "Передать предмет",
         title: "Передать предмет лизинга?",
         date: "Дата передачи",
         description: "Договор перейдёт в статус «Действует» с даты акта приёма-передачи.",
-        from: ["Signed"],
+        allowedBy: "Activate",
     },
-    buyout: { label: "Выкуп", title: "Оформить выкуп?", date: "Дата выкупа", description: "Клиент выкупил предмет, договор закрывается.", from: ["Active"] },
-    complete: { label: "Завершить", title: "Завершить договор?", date: "Дата завершения", description: "Все платежи по графику внесены, договор закрывается.", from: ["Active"] },
+    buyout: { label: "Выкуп", title: "Оформить выкуп?", date: "Дата выкупа", description: "Клиент выкупил предмет, договор закрывается.", allowedBy: "BuyOut" },
+    complete: { label: "Завершить", title: "Завершить договор?", date: "Дата завершения", description: "Все платежи по графику внесены, договор закрывается.", allowedBy: "Complete" },
     terminate: {
         label: "Расторгнуть",
         title: "Расторгнуть договор?",
         date: "Дата расторжения",
         description: "Договор закрывается досрочно. Причина попадёт в историю договора.",
-        from: ["Signed", "Active"],
+        allowedBy: "Terminate",
     },
 };
 
 function Actions({ contract }: { contract: Contract }) {
-    const { has } = useSession();
     const mutation = useContractAction(contract.id);
     const [open, setOpen] = React.useState<ContractAction | null>(null);
     const [date, setDate] = React.useState<string | null>(today());
     const [comment, setComment] = React.useState("");
-    if (!has(Roles.DealManager)) return null;
-
-    const available = (Object.keys(actions) as ContractAction[]).filter((a) => actions[a].from.includes(contract.status));
+    // ORG-20: the steps the server offers this caller on this contract.
+    const available = (Object.keys(actions) as ContractAction[]).filter((a) => contract.actions.includes(actions[a].allowedBy));
     if (available.length === 0) return null;
     const current = open ? actions[open] : null;
     const conflict = mutation.error instanceof ApiError && mutation.error.status === 409;

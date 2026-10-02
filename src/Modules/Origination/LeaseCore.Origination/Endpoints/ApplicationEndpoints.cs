@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using LeaseCore.Catalog.Contracts;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Documents;
+using LeaseCore.Infrastructure.Authorization;
 using LeaseCore.Infrastructure.EventSourcing;
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.Infrastructure.Locks;
@@ -218,6 +219,7 @@ public static class ApplicationEndpoints
             messages.Add(DraftSaved(application, now));
         }
 
+        scope.EnsureWritable(unitPath.ToString());
         session.Events.StartStream<Application>(application.StreamKey, events);
         OriginationLog.Created(logger, number, id, product.ProductId, product.Number);
         return (TypedResults.Created($"/api/applications/{id}", await ToDtoAsync(application, http.Response, ct)), messages);
@@ -235,6 +237,8 @@ public static class ApplicationEndpoints
         {
             return (TypedResults.NotFound(), []);
         }
+
+        scope.EnsureWritable(application.OwnerUnitPath);
 
         EnsureEditableBy(scope, application);
         var now = clock.GetUtcNow();
@@ -391,9 +395,15 @@ public static class ApplicationEndpoints
         long id, HttpRequest http, IDocumentSession session, UnitScope scope, TimeProvider clock, CancellationToken ct)
     {
         var request = await OptionalBody.ReadAsync<StatusActionRequest>(http, ct);
-        return await ChangeStatusAsync(id, http, session, scope, clock, ct, (application, actor, now) => Task.FromResult<(object, object)>((
-            application.Approve(actor, request?.Comment, now),
-            new ApplicationApproved(application.Id, application.Number, application.ClientId, application.OwnerUnitId, now, actor.Subject, actor.Name))));
+        return await ChangeStatusAsync(id, http, session, scope, clock, ct, (application, actor, now) =>
+        {
+            // ORG-21: the one who prepared the application does not approve it.
+            SeparationOfDuties.Of(http.HttpContext).Ensure(
+                actor.Subject, application.Authors, "Заявление одобряет не тот, кто его готовил: попросите другого менеджера по сделкам.");
+            return Task.FromResult<(object, object)>((
+                application.Approve(actor, request?.Comment, now),
+                new ApplicationApproved(application.Id, application.Number, application.ClientId, application.OwnerUnitId, now, actor.Subject, actor.Name)));
+        });
     }
 
     [WolverinePost("/api/applications/{id:long}/reject")]
@@ -587,6 +597,8 @@ public static class ApplicationEndpoints
             return (TypedResults.NotFound(), []);
         }
 
+        scope.EnsureWritable(application.OwnerUnitPath);
+
         if (ExpectedVersion(http, required: false) is { } expected)
         {
             application.EnsureVersion(expected);
@@ -607,12 +619,33 @@ public static class ApplicationEndpoints
         // ORG-10: a partner sees neither internal files nor links to them.
         var http = response.HttpContext;
         var scope = http.RequestServices.GetRequiredService<UnitScope>();
-        var dto = scope.IsPartner ? ApplicationDto.ForPartner(application) : ApplicationDto.From(application);
+        var dto = (scope.IsPartner ? ApplicationDto.ForPartner(application) : ApplicationDto.From(application)) with
+        {
+            Actions = ActionsOf(application, http, scope),
+        };
 
         // ORG-9: values of sensitive characteristics are masked without pii.read.
         return SensitiveDataMasking.CanReadSensitive(http)
             ? dto
             : dto with { Document = await SensitiveCharacteristics.MaskAsync(http.RequestServices.GetRequiredService<IMessageBus>(), dto.Document, ct) };
+    }
+
+    /// <summary>ORG-20: the steps the endpoints below would accept from the caller now.</summary>
+    private static IReadOnlyList<ApplicationAction> ActionsOf(Application application, HttpContext http, UnitScope scope)
+    {
+        var path = application.OwnerUnitPath;
+        var editable = application.IsEditable && RecordActions.May(http, Policies.Origination, path)
+            && (!scope.IsPartner || application.CreatedByPartnerId == scope.PartnerId);
+        var deciding = RecordActions.May(http, Policies.DealManager, path);
+        var status = application.Status;
+        return RecordActions.Of(
+            (ApplicationAction.Edit, editable),
+            (ApplicationAction.Submit, editable),
+            (ApplicationAction.Approve, deciding && status == ApplicationStatus.UnderReview
+                && SeparationOfDuties.Of(http).Allows(CallerAccess.Of(http).Subject, application.Authors)),
+            (ApplicationAction.Reject, deciding && status == ApplicationStatus.UnderReview),
+            (ApplicationAction.Withdraw, deciding && status is ApplicationStatus.Draft or ApplicationStatus.UnderReview or ApplicationStatus.Approved),
+            (ApplicationAction.Conclude, deciding && status == ApplicationStatus.Approved));
     }
 
     /// <summary>APP-3: the version from <c>If-Match: "7"</c>.</summary>

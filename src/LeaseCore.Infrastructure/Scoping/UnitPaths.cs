@@ -55,6 +55,33 @@ public static class UnitPaths
         return rows;
     }
 
+    /// <summary><paramref name="path"/> is <paramref name="root"/> or below it (<c>1.2</c> and <c>1.2.*</c>, never <c>1.23</c>).</summary>
+    public static bool IsWithin(string path, string root)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(root);
+        return path == root || path.StartsWith(root + ".", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The paths that are not below another one of <paramref name="paths"/>, in order: the units OpenFGA lists for a viewer
+    /// come with their subtrees, and the roots of those subtrees are all a filter on <c>owner_unit_path</c> needs. A pure function.
+    /// </summary>
+    public static IReadOnlyList<string> Roots(IEnumerable<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        var roots = new List<string>();
+        foreach (var path in paths.Distinct().OrderBy(p => p.Count(c => c == '.')).ThenBy(p => p, StringComparer.Ordinal))
+        {
+            if (!roots.Any(root => IsWithin(path, root)))
+            {
+                roots.Add(path);
+            }
+        }
+
+        return roots.Order(StringComparer.Ordinal).ToArray();
+    }
+
     /// <summary><paramref name="path"/> moved from under <paramref name="from"/> to under <paramref name="to"/>.</summary>
     public static string Rebase(string path, string from, string to) =>
         path == from ? to : path.StartsWith(from + ".", StringComparison.Ordinal) ? to + path[from.Length..] : path;

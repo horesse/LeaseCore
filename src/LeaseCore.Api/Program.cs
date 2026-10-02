@@ -7,6 +7,7 @@ using LeaseCore.Catalog;
 using LeaseCore.Contracts;
 using LeaseCore.Informing;
 using LeaseCore.Infrastructure.Auditing;
+using LeaseCore.Infrastructure.Authorization;
 using LeaseCore.Infrastructure.Jobs;
 using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Notifications;
@@ -76,9 +77,10 @@ builder.UseWolverine(opts =>
     // body's FluentValidation validator, as ValidationProblemDetails.
     opts.UseFluentValidationProblemDetail();
 
-    // The request's UnitScope is filled by UseUnitScope before the endpoint runs; built anew by the generated code,
-    // it would point at no unit and the endpoint would see nothing (ORG-4). DbContexts are resolved the same way.
+    // The request's UnitScope and CallerAccess are filled by UseCallerAccess before the endpoint runs; built anew by the
+    // generated code, they would point at no unit and grant nothing (ORG-4, ORG-17). DbContexts are resolved the same way.
     opts.CodeGeneration.AlwaysUseServiceLocationFor<UnitScope>();
+    opts.CodeGeneration.AlwaysUseServiceLocationFor<CallerAccess>();
 
     // The generated code cannot build what a factory builds (typed HTTP clients, the clients Aspire adds) or what a
     // module keeps internal behind a public interface: an endpoint or handler takes those from the container.
@@ -113,7 +115,7 @@ app.UseCorrelationId();
 app.UseExceptionHandler();
 app.UseWebApp();
 app.UseAuthentication();
-app.UseUnitScope();
+app.UseCallerAccess();
 app.UseAuthorization();
 
 app.MapDefaultEndpoints();

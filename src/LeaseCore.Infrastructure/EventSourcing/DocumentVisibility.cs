@@ -35,18 +35,23 @@ public static class DocumentVisibility
             .ToArray();
     }
 
-    /// <summary>The caller's key: their unit's path, or the partner they are (ORG-8). A caller without a unit has a key no document lists.</summary>
-    public static string ViewerKey(this UnitScope scope)
+    /// <summary>
+    /// The caller's keys: the roots of the subtrees they see (a document lists every ancestor of its unit, so a root
+    /// is enough), or the partner they are (ORG-8). A caller who sees nothing has a key no document lists.
+    /// </summary>
+    public static IReadOnlyList<string> ViewerKeys(this UnitScope scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        return scope.PartnerId is { } partner ? PartnerKey(partner) : UnitKey(scope.Path.ToString());
+        return scope.PartnerId is { } partner ? [PartnerKey(partner)]
+            : scope.Paths.Count > 0 ? scope.Paths.Select(p => UnitKey(p.ToString())).ToArray()
+            : [UnitKey(UnitScope.Nowhere.ToString())];
     }
 
     /// <summary>ORG-4, ORG-5, ORG-8 for one document already loaded: a command checks it before it changes anything.</summary>
     public static bool Sees(this UnitScope scope, IVisibleDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return document.Audience.Contains(scope.ViewerKey(), StringComparer.Ordinal);
+        return scope.ViewerKeys().Any(k => document.Audience.Contains(k, StringComparer.Ordinal));
     }
 
     /// <summary>ORG-4, ORG-5, ORG-8: only the documents the caller sees.</summary>
@@ -54,21 +59,32 @@ public static class DocumentVisibility
         where T : IVisibleDocument
     {
         ArgumentNullException.ThrowIfNull(query);
-        return query.ListedFor(scope.ViewerKey());
+        return query.ListedFor(scope.ViewerKeys());
     }
 
-    /// <summary>The documents whose audience lists <paramref name="key"/>.</summary>
-    public static IQueryable<T> ListedFor<T>(this IQueryable<T> query, string key)
+    /// <summary>The documents whose audience lists any of <paramref name="keys"/>: one containment per key, each served by the GIN index.</summary>
+    public static IQueryable<T> ListedFor<T>(this IQueryable<T> query, IReadOnlyList<string> keys)
         where T : IVisibleDocument
     {
         ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(keys);
+        if (keys.Count == 0)
+        {
+            throw new ArgumentException("At least one key.", nameof(keys));
+        }
 
         // Built on the concrete type's property, so Marten maps it like any member of the document.
         var document = Expression.Parameter(typeof(T), "d");
         var audience = Expression.Property(document, typeof(T).GetProperty(nameof(IVisibleDocument.Audience))!);
-        var contains = Expression.Call(typeof(Enumerable), nameof(Enumerable.Contains), [typeof(string)], audience, Expression.Constant(key));
-        return query.Where(Expression.Lambda<Func<T, bool>>(contains, document));
+        var listed = keys
+            .Select(key => (Expression)Expression.Call(typeof(Enumerable), nameof(Enumerable.Contains), [typeof(string)], audience, Expression.Constant(key)))
+            .Aggregate(Expression.OrElse);
+        return query.Where(Expression.Lambda<Func<T, bool>>(listed, document));
     }
+
+    /// <summary>The documents whose audience lists <paramref name="key"/>.</summary>
+    public static IQueryable<T> ListedFor<T>(this IQueryable<T> query, string key)
+        where T : IVisibleDocument => query.ListedFor([key]);
 
     /// <summary>The key of a unit: every document owned by it or below lists it.</summary>
     public static string UnitKey(string path) => $"unit:{path}";

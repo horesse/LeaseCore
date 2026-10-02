@@ -3,14 +3,15 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using LeaseCore.Infrastructure.Authorization;
 using LeaseCore.SharedKernel.Masking;
-using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Http;
 
 namespace LeaseCore.Infrastructure.Security;
 
 /// <summary>
-/// ORG-9: masks <see cref="SensitiveAttribute"/> fields in API answers for a caller without <c>pii.read</c>. A
+/// ORG-9: masks <see cref="SensitiveAttribute"/> fields in API answers for a caller OpenFGA does not give
+/// <c>pii_reader</c> (the <c>pii.read</c> role of an employee, docs/authorization.md). A
 /// System.Text.Json contract modifier on the HTTP serializer options: a string (or JSON) field is replaced by its
 /// mask, any other type (a date, a status) is written as «***». Only answers are masked; requests read as usual, and
 /// what modules store or send each other is serialized with options of their own.
@@ -18,12 +19,12 @@ namespace LeaseCore.Infrastructure.Security;
 public sealed class SensitiveDataMasking(IHttpContextAccessor accessor)
 {
     /// <summary>Whether the current caller reads sensitive data unmasked. Outside a request nothing is shown.</summary>
-    public bool CanRead => accessor.HttpContext?.User.IsInRole(Roles.PiiRead) == true;
+    public bool CanRead => CallerAccess.Of(accessor.HttpContext).Has(AccessModel.CompanyRelations.PiiReader);
 
     public static bool CanReadSensitive(HttpContext http)
     {
         ArgumentNullException.ThrowIfNull(http);
-        return http.User.IsInRole(Roles.PiiRead);
+        return CallerAccess.Of(http).Has(AccessModel.CompanyRelations.PiiReader);
     }
 
     public void Modify(JsonTypeInfo typeInfo)

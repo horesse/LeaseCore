@@ -79,7 +79,7 @@ public static class RevisionEndpoints
                 on,
                 known,
                 RevisionSummaryDto.From(revision),
-                SnapshotView.For(revision.Snapshot, SensitiveDataMasking.CanReadSensitive(http), http.User.IsInRole(Roles.Partner)),
+                SnapshotView.For(revision.Snapshot, SensitiveDataMasking.CanReadSensitive(http), ContractEndpoints.IsPartner(http)),
                 revision.Schedule));
     }
 

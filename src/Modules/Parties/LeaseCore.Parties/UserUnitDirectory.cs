@@ -7,7 +7,11 @@ using Microsoft.Extensions.Caching.Hybrid;
 
 namespace LeaseCore.Parties;
 
-/// <summary>ORG-5: the caller's unit comes from the database by <c>sub</c> and is cached; a partner's unit is its party's (ORG-8).</summary>
+/// <summary>
+/// ORG-5: the caller's unit comes from the database by <c>sub</c> and is cached; a partner's unit is its party's (ORG-8).
+/// The paths of all units are cached the same way and dropped together when a move completes (ORG-11) or a unit is
+/// added, so during a move the filters keep comparing with the paths the records still have.
+/// </summary>
 [SystemHandler("Resolves the caller's unit, which is what the visibility filter needs in the first place.")]
 internal sealed class UserUnitDirectory(PartiesDbContext db, HybridCache cache) : IUserUnitDirectory
 {
@@ -44,6 +48,14 @@ internal sealed class UserUnitDirectory(PartiesDbContext db, HybridCache cache) 
                     ? new UserUnit(party.OwnerUnitId, party.OwnerUnitPath.ToString(), party.Roles.Contains(new PartyRole(PartyRoleKind.Partner, PartnerKind.Agent)))
                     : null;
             },
+            CacheOptions,
+            Tags,
+            cancellationToken);
+
+    public async Task<IReadOnlyDictionary<long, string>> UnitPathsAsync(CancellationToken cancellationToken) =>
+        await cache.GetOrCreateAsync(
+            "parties:unit-paths",
+            async ct => await db.OrgUnits.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.Path.ToString(), ct),
             CacheOptions,
             Tags,
             cancellationToken);

@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using FluentValidation;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Web;
+using LeaseCore.Parties.Access;
 using LeaseCore.Parties.Accounts;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
@@ -12,6 +13,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Wolverine;
 using Wolverine.Attributes;
 using Wolverine.Http;
 
@@ -189,7 +191,7 @@ public static class EmployeeEndpoints
     [NonTransactional]
     [WolverinePost("/api/employees")]
     [Authorize(Policy = Policies.ReferenceAdmin)]
-    public static async Task<Created<HiredEmployeeDto>> Hire(
+    public static async Task<(Created<HiredEmployeeDto>, OutgoingMessages)> Hire(
         HireEmployeeRequest request, PartiesDbContext db, DuplicateCheck duplicates, IUserUnitDirectory directory,
         IAccountDirectory accounts, ILogger<Employee> logger, CancellationToken ct)
     {
@@ -243,9 +245,13 @@ public static class EmployeeEndpoints
             });
 
             await directory.InvalidateAsync(hiredEmployee.AccountSubject, ct);
-            return TypedResults.Created(
-                $"/api/employees/{hiredEmployee.Id}",
-                new HiredEmployeeDto(EmployeeDto.From(hiredEmployee, hiredParty.DisplayName), created?.TemporaryPassword));
+
+            // ORG-17: the account becomes an employee and a member of the unit in OpenFGA.
+            return (
+                TypedResults.Created(
+                    $"/api/employees/{hiredEmployee.Id}",
+                    new HiredEmployeeDto(EmployeeDto.From(hiredEmployee, hiredParty.DisplayName), created?.TemporaryPassword)),
+                [new SyncAccountAccess(hiredEmployee.AccountSubject)]);
         }
         catch when (created is not null)
         {
@@ -260,14 +266,14 @@ public static class EmployeeEndpoints
     [NonTransactional]
     [WolverinePut("/api/employees/{id:long}")]
     [Authorize(Policy = Policies.ReferenceAdmin)]
-    public static async Task<Results<Ok<HiredEmployeeDto>, NotFound>> Update(
+    public static async Task<(Results<Ok<HiredEmployeeDto>, NotFound>, OutgoingMessages)> Update(
         long id, UpdateEmployeeRequest request, PartiesDbContext db, IUserUnitDirectory directory, IAccountDirectory accounts,
         ILogger<Employee> logger, CancellationToken ct)
     {
         var employee = await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct);
         if (employee is null)
         {
-            return TypedResults.NotFound();
+            return (TypedResults.NotFound(), []);
         }
 
         var party = await db.Parties.SingleAsync(p => p.Id == employee.PartyId, ct);
@@ -296,19 +302,27 @@ public static class EmployeeEndpoints
         PartiesLog.EmployeeCorrected(logger, employee.Id);
         await directory.InvalidateAsync(previous, ct);
         await directory.InvalidateAsync(employee.AccountSubject, ct);
-        return TypedResults.Ok(new HiredEmployeeDto(EmployeeDto.From(employee, party.DisplayName), created?.TemporaryPassword));
+
+        // ORG-17: a new account takes over the tuples of the old one, the unit of the first assignment may have changed.
+        OutgoingMessages sync = [new SyncAccountAccess(employee.AccountSubject)];
+        if (previous != employee.AccountSubject)
+        {
+            sync.Add(new SyncAccountAccess(previous));
+        }
+
+        return (TypedResults.Ok(new HiredEmployeeDto(EmployeeDto.From(employee, party.DisplayName), created?.TemporaryPassword)), sync);
     }
 
     [WolverinePost("/api/employees/{id:long}/transfer")]
     [Authorize(Policy = Policies.ReferenceAdmin)]
-    public static async Task<Results<Ok<EmployeeDto>, NotFound>> Transfer(
+    public static async Task<(Results<Ok<EmployeeDto>, NotFound>, OutgoingMessages)> Transfer(
         long id, TransferEmployeeRequest request, PartiesDbContext db, IUserUnitDirectory directory, TimeProvider clock,
         CancellationToken ct)
     {
         var employee = await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct);
         if (employee is null)
         {
-            return TypedResults.NotFound();
+            return (TypedResults.NotFound(), []);
         }
 
         if (request.Date > DateOnly.FromDateTime(clock.GetLocalNow().Date))
@@ -324,19 +338,20 @@ public static class EmployeeEndpoints
         await db.SaveChangesAsync(ct);
         await directory.InvalidateAsync(employee.AccountSubject, ct);
 
-        return TypedResults.Ok(EmployeeDto.From(employee, party.DisplayName));
+        // ORG-17: the account becomes a member of the new unit in OpenFGA and stops being one of the old.
+        return (TypedResults.Ok(EmployeeDto.From(employee, party.DisplayName)), [new SyncAccountAccess(employee.AccountSubject)]);
     }
 
     [WolverinePost("/api/employees/{id:long}/dismiss")]
     [Authorize(Policy = Policies.ReferenceAdmin)]
-    public static async Task<Results<Ok<EmployeeDto>, NotFound>> Dismiss(
+    public static async Task<(Results<Ok<EmployeeDto>, NotFound>, OutgoingMessages)> Dismiss(
         long id, DismissEmployeeRequest request, PartiesDbContext db, IUserUnitDirectory directory, TimeProvider clock,
         CancellationToken ct)
     {
         var employee = await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct);
         if (employee is null)
         {
-            return TypedResults.NotFound();
+            return (TypedResults.NotFound(), []);
         }
 
         if (request.Date > DateOnly.FromDateTime(clock.GetLocalNow().Date))
@@ -349,7 +364,9 @@ public static class EmployeeEndpoints
         await directory.InvalidateAsync(employee.AccountSubject, ct);
 
         var party = await db.Parties.SingleAsync(p => p.Id == employee.PartyId, ct);
-        return TypedResults.Ok(EmployeeDto.From(employee, party.DisplayName));
+
+        // ORG-17: a dismissed account loses every tuple, and with them every staff permission and every unit.
+        return (TypedResults.Ok(EmployeeDto.From(employee, party.DisplayName)), [new SyncAccountAccess(employee.AccountSubject)]);
     }
 
     /// <summary>The account exists in Keycloak, is enabled and is not bound to another employee.</summary>

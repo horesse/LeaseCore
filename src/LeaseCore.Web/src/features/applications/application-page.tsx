@@ -5,6 +5,7 @@ import { AlertCircle, ArrowRight, Check, CircleCheck, Download, Paperclip, X } f
 import { toast } from "sonner";
 import { ApiError, download } from "@/api/client";
 import type {
+    ApplicationAction,
     ApplicationDocument,
     ApplicationDto as Application,
     ApplicationFileDto as ApplicationFile,
@@ -79,17 +80,16 @@ function ApplicationEditor({ application }: { application: Application }) {
     const schema = useFormSchema(application.productVersionId);
     const mutations = useApplicationMutations(application.id);
     const queryClient = useQueryClient();
-    const { has, isPartner, me } = useSession();
-    const isManager = has(Roles.DealManager);
+    const { has, isPartner } = useSession();
+    // ORG-20: the server says which steps the caller may take; the page shows only those buttons.
+    const can = (action: ApplicationAction) => application.actions.includes(action);
     const isCompliance = has(Roles.Compliance);
     const clientId = application.document.client?.partyId ?? undefined;
     const compliance = useCompliance(clientId, application.status !== "Draft");
     const [complianceOpen, setComplianceOpen] = React.useState(false);
     const [concluding, setConcluding] = React.useState(false);
     const contract = useContracts({ application: application.id }, application.status === "Contracted");
-    // ORG-10: a partner edits only the drafts it created itself.
-    const ownDraft = isPartner && application.createdByPartnerId !== null && String(application.createdByPartnerId) === me?.partyId;
-    const mayEdit = application.status === "Draft" && (isManager || ownDraft);
+    const mayEdit = can("Edit");
     // APP-7: one editor at a time; the others see who holds the form.
     const { lock, lockedByOther, takeOver } = useEditLock(`/api/applications/${application.id}/lock`, mayEdit);
     const editable = mayEdit && !lockedByOther;
@@ -380,12 +380,12 @@ function ApplicationEditor({ application }: { application: Application }) {
                         : `Сохранено ${formatMoment(application.updatedAt)}${application.status === "Draft" ? " · черновик можно сохранить неполным" : ""}`}
                 </span>
                 <div className="ml-auto flex items-center gap-2">
-                    {isManager && ["Draft", "UnderReview", "Approved"].includes(application.status) && (
+                    {can("Withdraw") && (
                         <Button variant="ghost" disabled={busy} onClick={() => setDialog("withdraw")}>
                             Отозвать
                         </Button>
                     )}
-                    {editable && (
+                    {editable && can("Submit") && (
                         <>
                             <Button variant="outline" disabled={!dirty || busy} onClick={() => void save().then((s) => s && toast.success("Черновик сохранён"))}>
                                 Сохранить
@@ -400,20 +400,25 @@ function ApplicationEditor({ application }: { application: Application }) {
                             Комплаенс-проверка
                         </Button>
                     )}
-                    {isManager && application.status === "Approved" && (
+                    {can("Conclude") && (
                         <Button disabled={busy} onClick={() => setConcluding(true)}>
                             Заключить договор
                         </Button>
                     )}
-                    {isManager && application.status === "UnderReview" && (
-                        <>
-                            <Button variant="outline" disabled={busy} onClick={() => setDialog("reject")}>
-                                Отклонить
-                            </Button>
-                            <Button disabled={busy} onClick={() => void act("approve")}>
-                                Одобрить
-                            </Button>
-                        </>
+                    {can("Reject") && !can("Approve") && (
+                        <span className="text-[13px] text-muted-foreground" data-testid="approval-hint">
+                            Вы готовили заявление, его одобряет другой менеджер
+                        </span>
+                    )}
+                    {can("Reject") && (
+                        <Button variant="outline" disabled={busy} onClick={() => setDialog("reject")}>
+                            Отклонить
+                        </Button>
+                    )}
+                    {can("Approve") && (
+                        <Button disabled={busy} onClick={() => void act("approve")}>
+                            Одобрить
+                        </Button>
                     )}
                 </div>
             </div>
@@ -421,7 +426,7 @@ function ApplicationEditor({ application }: { application: Application }) {
             {clientId !== undefined && (
                 <CompliancePanel partyId={clientId} partyName={application.clientName ?? "Клиент"} open={complianceOpen} onOpenChange={setComplianceOpen} />
             )}
-            {isManager && application.status === "Approved" && <ConcludeDialog application={application} open={concluding} onOpenChange={setConcluding} />}
+            {can("Conclude") && <ConcludeDialog application={application} open={concluding} onOpenChange={setConcluding} />}
             <ReasonDialog
                 open={dialog === "reject"}
                 title={`Отклонить заявление ${application.number}?`}

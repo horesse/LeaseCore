@@ -6,6 +6,7 @@ using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Domain.Events;
 using LeaseCore.Contracts.Payments;
 using LeaseCore.Contracts.Revisions;
+using LeaseCore.Infrastructure.Authorization;
 using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Infrastructure.EventSourcing;
 using LeaseCore.Infrastructure.Scoping;
@@ -219,6 +220,8 @@ public static class ContractEndpoints
             return (TypedResults.NotFound(), []);
         }
 
+        scope.EnsureWritable(contract.OwnerUnitPath);
+
         if (ExpectedVersion(http) is { } expected)
         {
             contract.EnsureVersion(expected);
@@ -244,7 +247,24 @@ public static class ContractEndpoints
         var revision = Pending(session, contract.Id, current.Id)
             ?? await session.LoadAsync<Revision>(current.Id, ct)
             ?? throw new InvalidOperationException($"Revision {current.Id} of contract {contract.Id} is missing.");
-        return ContractDto.From(contract, revision).For(SensitiveDataMasking.CanReadSensitive(http), http.User.IsInRole(Roles.Partner));
+        var dto = ContractDto.From(contract, revision).For(SensitiveDataMasking.CanReadSensitive(http), IsPartner(http));
+        return dto with { Actions = ActionsOf(contract, http) };
+    }
+
+    /// <summary>ORG-8: the caller is a partner, as OpenFGA says (ORG-17).</summary>
+    internal static bool IsPartner(HttpContext http) => CallerAccess.Of(http).Has(AccessModel.CompanyRelations.Partner);
+
+    /// <summary>ORG-20: the steps the endpoints of the contract would accept from the caller now.</summary>
+    private static IReadOnlyList<ContractAction> ActionsOf(Contract contract, HttpContext http)
+    {
+        var managing = RecordActions.May(http, Policies.DealManager, contract.OwnerUnitPath);
+        var status = contract.Status;
+        return RecordActions.Of(
+            (ContractAction.Activate, managing && status == ContractStatus.Signed),
+            (ContractAction.Complete, managing && status == ContractStatus.Active),
+            (ContractAction.BuyOut, managing && status == ContractStatus.Active),
+            (ContractAction.Terminate, managing && status is ContractStatus.Signed or ContractStatus.Active),
+            (ContractAction.Revise, managing && !contract.IsClosed));
     }
 
     /// <summary>

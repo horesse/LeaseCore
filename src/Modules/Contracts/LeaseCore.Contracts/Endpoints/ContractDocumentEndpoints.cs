@@ -99,5 +99,5 @@ public static class ContractDocumentEndpoints
         http.User.FindFirst("sub")?.Value,
         http.User.FindFirst("name")?.Value ?? http.User.Identity?.Name,
         SensitiveDataMasking.CanReadSensitive(http),
-        http.User.IsInRole(Roles.Partner));
+        ContractEndpoints.IsPartner(http));
 }

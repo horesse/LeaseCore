@@ -53,6 +53,7 @@ const navigation: { title: string; items: NavItem[] }[] = [
         items: [
             { label: "Оргструктура", to: "/admin/org-units" },
             { label: "Сотрудники", to: "/admin/employees" },
+            { label: "Доступ к подразделениям", to: "/admin/access-requests" },
             { label: "Журнал изменений", to: "/admin/audit" },
             { label: "Информирование", to: "/informing", also: ["/informing/"] },
         ],

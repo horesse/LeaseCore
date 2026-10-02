@@ -1,3 +1,4 @@
+using LeaseCore.Infrastructure.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,8 +60,9 @@ public interface IModuleSeeder
 }
 
 /// <summary>
-/// Applies module migrations and runs seeders before the app starts serving requests.
-/// Controlled by <c>Database:Migrate</c> and <c>Database:Seed</c> (both on by default).
+/// Applies module migrations and runs seeders before the app starts serving requests, then brings the tuples of OpenFGA
+/// in line with the data (docs/authorization.md): a new or emptied store would otherwise let nobody see anything.
+/// Controlled by <c>Database:Migrate</c>, <c>Database:Seed</c> and <c>Authorization:ReconcileOnStart</c> (all on by default).
 /// </summary>
 internal sealed partial class DatabaseInitializer(
     IServiceProvider services,
@@ -90,6 +92,11 @@ internal sealed partial class DatabaseInitializer(
             {
                 await seeder.SeedAsync(scope.ServiceProvider, cancellationToken);
             }
+        }
+
+        if (configuration.GetValue("Authorization:ReconcileOnStart", true) && services.GetService<AccessReconciler>() is { } access)
+        {
+            await access.ReconcileAsync(cancellationToken);
         }
     }
 

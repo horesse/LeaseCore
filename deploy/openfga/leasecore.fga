@@ -1,0 +1,91 @@
+model
+  schema 1.1
+
+# Who may do what in LeaseCore (docs/authorization.md). The API writes this model to the OpenFGA store at start
+# (deploy/openfga/leasecore.json is its JSON form, kept in step by AuthorizationModelTests); the tests of the model are
+# in leasecore.fga.yaml. Users are Keycloak accounts by their `sub`.
+type user
+
+# A realm role of Keycloak. Its assignees are never stored: every check passes the caller's token roles as contextual
+# tuples (`user:<sub> assignee role:deal-manager`), so roles are granted where accounts live, in Keycloak.
+type role
+  relations
+    define assignee: [user]
+
+# The leasing company, one object: company:leasecore. A staff role counts only for an employee who works here now, so
+# a dismissed employee loses every staff permission at once, whatever roles their account still has.
+type company
+  relations
+    # An employee who is not dismissed (Parties writes it).
+    define employee: [user]
+
+    define reference_admin: [role#assignee] and employee
+    define product_owner: [role#assignee] and employee
+
+    # The realm role of a deal manager, compliance officer or accountant holds in every unit of the company.
+    define company_deal_manager: [role#assignee] and employee
+    define company_compliance_officer: [role#assignee] and employee
+    define company_accountant: [role#assignee] and employee
+
+    # ORG-19: the role is held in some unit only (Parties writes it beside the unit's tuple). It lets the endpoint's
+    # policy pass; the units where the role is held decide which records may be changed (org_unit#deal_manager…).
+    define unit_deal_manager: [user] and employee
+    define unit_compliance_officer: [user] and employee
+    define unit_accountant: [user] and employee
+
+    # ORG-22: the head of some unit; approves requests for access to it.
+    define unit_head: [user] and employee
+
+    define deal_manager: company_deal_manager or unit_deal_manager
+    define compliance_officer: company_compliance_officer or unit_compliance_officer
+    define accountant: company_accountant or unit_accountant
+
+    # ORG-9: reads sensitive data unmasked; a role held in a unit brings it, as the realm roles do in Keycloak.
+    define pii_reader: ([role#assignee] and employee) or unit_deal_manager or unit_compliance_officer or unit_accountant
+
+    # ORG-8: an external partner (agent or supplier) signs in with an account of the partner realm role.
+    define partner: [role#assignee]
+
+    # What the API's named policies ask (LeaseCore.SharedKernel.Security.Policies).
+    define staff: reference_admin or product_owner or deal_manager or compliance_officer or accountant or unit_head
+    define workspace: staff or partner
+    define originator: deal_manager or partner
+    define informing: reference_admin or product_owner
+
+# An org unit (ORG-1). Its records are seen by its members, by the members of every unit above it, by whoever was
+# given access to it or to a unit above it for a while (ORG-18) and by whoever holds a role in it or above it (ORG-19)
+# or heads it (ORG-22), as long as they work in the company.
+type org_unit
+  relations
+    define company: [company]
+    define parent: [org_unit]
+
+    # The employee's current unit (ORG-2).
+    define member: [user]
+
+    # ORG-18: access to the unit and everything below it, granted for a period (a stand-in, an audit).
+    define delegate: [user with active_grant]
+
+    # ORG-19: a role held in the unit and everything below it (an accountant of one branch).
+    define assigned_deal_manager: [user] or assigned_deal_manager from parent
+    define assigned_compliance_officer: [user] or assigned_compliance_officer from parent
+    define assigned_accountant: [user] or assigned_accountant from parent
+
+    # Who may change the unit's records under the endpoints of the role: the realm role anywhere, or the role here.
+    define deal_manager: (assigned_deal_manager and employee from company) or company_deal_manager from company
+    define compliance_officer: (assigned_compliance_officer and employee from company) or company_compliance_officer from company
+    define accountant: (assigned_accountant and employee from company) or company_accountant from company
+
+    # ORG-22: the head of the unit and everything below it.
+    define assigned_head: [user] or assigned_head from parent
+
+    # ORG-22: who approves a request for access to the unit: its head (or the head of a unit above), or the
+    # reference-data administrator in any unit.
+    define approve_access: (assigned_head and employee from company) or reference_admin from company
+
+    define viewer: (member or delegate or viewer from parent or assigned_deal_manager or assigned_compliance_officer or assigned_accountant or assigned_head) and employee from company
+
+# ORG-18: a grant counts until the end of its last day in the company's time zone.
+condition active_grant(current_time: timestamp, expires_at: timestamp) {
+  current_time < expires_at
+}

@@ -19,16 +19,17 @@ public sealed class RecurringJobTests(ApiFixture api)
 
         var rows = await Eventually.Async(
             () => control.QueryAsync(TestContext.Current.CancellationToken),
-            r => r.Count == 2 && r.All(x => x.NextOccurrence is not null));
+            r => r.Count == 3 && r.All(x => x.NextOccurrence is not null));
 
         // The NBRB import is switched off in the tests (Reference:Nbrb:Enabled), so it is not scheduled at all.
-        Assert.Equal(["billing-ledger", "informing-letters"], rows.Select(r => r.Name).Order());
+        Assert.Equal(["billing-ledger", "informing-letters", "parties-access"], rows.Select(r => r.Name).Order());
         Assert.All(rows, r =>
         {
             Assert.False(r.Paused);
             Assert.True(r.NextOccurrence > DateTimeOffset.UtcNow.AddSeconds(-1));
         });
         Assert.Equal("0 * * * *", rows.Single(r => r.Name == "billing-ledger").CronExpression);
+        Assert.Equal("17 * * * *", rows.Single(r => r.Name == "parties-access").CronExpression);
     }
 
     [Fact]

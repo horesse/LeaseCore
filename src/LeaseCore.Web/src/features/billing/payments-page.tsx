@@ -242,14 +242,18 @@ export function PaymentsPage() {
                                                   </Link>
                                                   {p.matchedBy && <div className="text-[11px] text-muted-foreground">{matchLabels[p.matchedBy]}</div>}
                                               </>
-                                          ) : accountant && p.state === "Unmatched" ? (
+                                          ) : p.actions.includes("Bind") || p.actions.includes("Split") ? (
                                               <div className="flex items-center gap-1.5">
-                                                  <Button variant="outline" size="sm" className="h-7 border-orange-300 bg-orange-50 px-2.5 text-xs text-orange-800 hover:bg-orange-100" onClick={() => setBinding(p)}>
-                                                      Привязать к договору
-                                                  </Button>
-                                                  <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setSplitting(p)}>
-                                                      Разделить
-                                                  </Button>
+                                                  {p.actions.includes("Bind") && (
+                                                      <Button variant="outline" size="sm" className="h-7 border-orange-300 bg-orange-50 px-2.5 text-xs text-orange-800 hover:bg-orange-100" onClick={() => setBinding(p)}>
+                                                          Привязать к договору
+                                                      </Button>
+                                                  )}
+                                                  {p.actions.includes("Split") && (
+                                                      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setSplitting(p)}>
+                                                          Разделить
+                                                      </Button>
+                                                  )}
                                               </div>
                                           ) : (
                                               EMPTY

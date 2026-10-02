@@ -52,13 +52,22 @@ public sealed class ApplicationsTests(ApiFixture api)
         var check = await manager.PostJson($"/api/applications/{created.Id}/check", new { }).Read<ApplicationCheckDto>();
         var underReview = await Post(manager, $"/api/applications/{created.Id}/submit", saved.Version).Read<ApplicationDto>();
         var edit = await Put(manager, underReview, fixedDoc);
-        var approved = await Post(manager, $"/api/applications/{created.Id}/approve", underReview.Version).Read<ApplicationDto>();
+
+        // ORG-21: the author does not approve; ORG-20: so the author is not offered the step, the region's head is.
+        using var region = await api.CreateClientAsync("minsk.region.head");
+        var own = await Post(manager, $"/api/applications/{created.Id}/approve", underReview.Version);
+        var forRegion = await region.GetJson<ApplicationDto>($"/api/applications/{created.Id}");
+        var approved = await Post(region, $"/api/applications/{created.Id}/approve", underReview.Version).Read<ApplicationDto>();
 
         Assert.Empty(check.Errors);
         Assert.Equal(12m, check.Terms![1].Rate.Value);
         Assert.Equal(ApplicationStatus.UnderReview, underReview.Status);
         Assert.Equal(HttpStatusCode.Conflict, edit.StatusCode);
+        Assert.Equal([ApplicationAction.Reject, ApplicationAction.Withdraw], underReview.Actions);
+        Assert.Equal(HttpStatusCode.Forbidden, own.StatusCode);
+        Assert.Equal([ApplicationAction.Approve, ApplicationAction.Reject, ApplicationAction.Withdraw], forRegion.Actions);
         Assert.Equal(ApplicationStatus.Approved, approved.Status);
+        Assert.Equal([ApplicationAction.Withdraw, ApplicationAction.Conclude], approved.Actions);
         Assert.Equal(
             [ApplicationStatus.Draft, ApplicationStatus.UnderReview, ApplicationStatus.Approved],
             approved.History.Select(h => h.Status));

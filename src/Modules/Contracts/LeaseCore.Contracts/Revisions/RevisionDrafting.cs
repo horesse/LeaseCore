@@ -259,7 +259,14 @@ public sealed class RevisionDrafting(IMessageBus bus, UnitScope scope, ILogger<R
     private async Task<IEventStream<Contract>> FetchAsync(IDocumentSession session, long contractId, CancellationToken ct)
     {
         var stream = await session.Events.FetchForWriting<Contract>(ModuleEventStore.StreamKey(contractId), ct);
-        return stream.Aggregate is { } contract && scope.Sees(contract) ? stream : throw new NotFoundException($"Договор {contractId} не найден.");
+        if (stream.Aggregate is not { } contract || !scope.Sees(contract))
+        {
+            throw new NotFoundException($"Договор {contractId} не найден.");
+        }
+
+        // ORG-19: a revision changes the contract, so the role must hold in its unit.
+        scope.EnsureWritable(contract.OwnerUnitPath);
+        return stream;
     }
 
     private async Task<(IEventStream<Contract> Stream, DraftState State)> FetchDraftAsync(

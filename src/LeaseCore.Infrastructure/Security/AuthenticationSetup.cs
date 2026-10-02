@@ -29,7 +29,7 @@ public static class AuthenticationSetup
                 options.TokenValidationParameters.RoleClaimType = "roles";
             });
 
-        builder.Services.AddLeaseCoreAuthorization();
+        builder.AddLeaseCoreAuthorization();
         return builder;
     }
 }

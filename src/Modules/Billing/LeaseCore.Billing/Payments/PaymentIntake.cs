@@ -4,6 +4,7 @@ using LeaseCore.Billing.Domain;
 using LeaseCore.Billing.Ledger;
 using LeaseCore.Billing.Persistence;
 using LeaseCore.Contracts.Contracts;
+using LeaseCore.Infrastructure.Authorization;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Payments;
@@ -41,7 +42,8 @@ public sealed record ManualPayment(
 /// </summary>
 [SystemHandler("Statement import: a payment is matched against every contract account of the tenant, whatever unit the accountant is in.")]
 public sealed partial class PaymentIntake(
-    BillingDbContext db, ContractLedger ledger, UnitScope scope, IMessageBus bus, TimeProvider clock, ILogger<PaymentIntake> logger)
+    BillingDbContext db, ContractLedger ledger, UnitScope scope, IMessageBus bus, TimeProvider clock, SeparationOfDuties duties,
+    ILogger<PaymentIntake> logger)
 {
     private readonly OutgoingMessages _outgoing = [];
 
@@ -133,6 +135,8 @@ public sealed partial class PaymentIntake(
     public async Task<Payment> ReverseAsync(long paymentId, string reason, Actor actor, CancellationToken ct)
     {
         var payment = await db.Payments.SingleOrDefaultAsync(p => p.Id == paymentId, ct) ?? throw new NotFoundException($"Платёж {paymentId} не найден.");
+        // ORG-21: the one who registered the payment does not reverse it.
+        duties.Ensure(actor.Subject, [payment.CreatedBy], "Платёж сторнирует не тот, кто его зарегистрировал: попросите другого бухгалтера.");
         var now = clock.GetUtcNow();
         payment.Reverse(reason, actor.Name, now);
         var account = payment.AccountId is { } accountId ? await db.Accounts.IgnoreQueryFilters().SingleAsync(a => a.Id == accountId, ct) : null;

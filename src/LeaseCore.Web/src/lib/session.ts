@@ -12,9 +12,11 @@ export const Roles = {
     Partner: "partner",
     /** ORG-9: sees sensitive data unmasked. */
     PiiRead: "pii.read",
+    /** ORG-22: heads a unit and approves requests for access to it; not a Keycloak role. */
+    UnitHead: "unit-head",
 } as const;
 
-const staff: string[] = [Roles.ReferenceAdmin, Roles.ProductOwner, Roles.DealManager, Roles.Compliance, Roles.Accountant];
+const staff: string[] = [Roles.ReferenceAdmin, Roles.ProductOwner, Roles.DealManager, Roles.Compliance, Roles.Accountant, Roles.UnitHead];
 
 /** Who is signed in: roles from the token (via /api/me) and the employee card for «табельный – ФИО». */
 export function useSession() {

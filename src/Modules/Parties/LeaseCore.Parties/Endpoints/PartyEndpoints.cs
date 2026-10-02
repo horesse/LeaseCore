@@ -162,7 +162,7 @@ public static class PartyEndpoints
     [WolverineGet("/api/parties/{id:long}")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<Ok<PartyDto>, NotFound>> Get(
-        long id, DateTimeOffset? asOf, PartiesDbContext db, CancellationToken ct)
+        long id, DateTimeOffset? asOf, PartiesDbContext db, HttpContext http, CancellationToken ct)
     {
         // PER-4: the party as it was stored at a moment. Hindsight's AsOf does not apply global query
         // filters, so visibility (ORG-4) is checked against the current record first, as for history.
@@ -173,7 +173,7 @@ public static class PartyEndpoints
 
         var source = asOf is { } at ? db.Parties.AsOf(at) : db.Parties.AsNoTracking();
         var party = await source.SingleOrDefaultAsync(p => p.Id == id, ct);
-        return party is null ? TypedResults.NotFound() : TypedResults.Ok(PartyDto.From(party));
+        return party is null ? TypedResults.NotFound() : TypedResults.Ok(PartyDto.From(party, asOf is null ? http : null));
     }
 
     [NonTransactional]
@@ -213,7 +213,7 @@ public static class PartyEndpoints
     [WolverinePost("/api/parties")]
     [Authorize(Policy = Policies.Origination)]
     public static async Task<Created<PartyDto>> Create(
-        SavePartyRequest request, PartiesDbContext db, DuplicateCheck duplicates, UnitScope scope, CancellationToken ct)
+        SavePartyRequest request, PartiesDbContext db, DuplicateCheck duplicates, UnitScope scope, HttpContext http, CancellationToken ct)
     {
         // ORG-8: an agent brings in clients only; the client goes to the agent's unit and the agent sees it.
         scope.EnsureNotSupplierPartner();
@@ -240,7 +240,7 @@ public static class PartyEndpoints
 
         db.Parties.Add(party);
         await db.SaveChangesAsync(ct);
-        return TypedResults.Created($"/api/parties/{party.Id}", PartyDto.From(party));
+        return TypedResults.Created($"/api/parties/{party.Id}", PartyDto.From(party, http));
     }
 
     // ORG-9: a caller without pii.read sees the sensitive fields masked, so it could only send the masks back.
@@ -248,7 +248,7 @@ public static class PartyEndpoints
     [Authorize(Policy = Policies.DealManager)]
     [Authorize(Policy = Policies.PiiRead)]
     public static async Task<(Results<Ok<PartyDto>, NotFound>, OutgoingMessages)> Update(
-        long id, SavePartyRequest request, PartiesDbContext db, DuplicateCheck duplicates, TimeProvider clock, CancellationToken ct)
+        long id, SavePartyRequest request, PartiesDbContext db, DuplicateCheck duplicates, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
         var party = await db.Parties.SingleOrDefaultAsync(p => p.Id == id, ct);
         if (party is null)
@@ -271,7 +271,7 @@ public static class PartyEndpoints
         OutgoingMessages messages = Emails(party).Except(emails, StringComparer.OrdinalIgnoreCase).Any()
             ? [new PartyEmailAdded(party.Id, clock.GetUtcNow())]
             : [];
-        return (TypedResults.Ok(PartyDto.From(party)), messages);
+        return (TypedResults.Ok(PartyDto.From(party, http)), messages);
     }
 
     private static List<string> Emails(Party party) =>

@@ -114,6 +114,11 @@ public sealed class Application : IAuditedStream
     [JsonIgnore]
     public bool IsEditable => Status == ApplicationStatus.Draft;
 
+    /// <summary>ORG-21: who prepared the application: its creator and whoever sent it to review.</summary>
+    [JsonIgnore]
+    public IEnumerable<string?> Authors =>
+        History.Where(h => h.Status == ApplicationStatus.UnderReview).Select(h => h.By).Prepend(CreatedBy);
+
     // ---- Deciders: the rules of each step; they return the event and change nothing.
 
     /// <summary>APP-3: the optimistic lock. <paramref name="expected"/> is the version the client read.</summary>

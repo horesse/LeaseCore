@@ -143,21 +143,32 @@ public static class ContractQuery
         };
     }
 
-    /// <summary>ORG-6: the path itself or below it (<c>1.2</c> and <c>1.2.*</c>, never <c>1.23</c>); ORG-8: a partner by its id.</summary>
-    public static JsonObject Visibility(Viewer viewer) => viewer.PartnerId is { } partner
-        ? Term("partnerIds", partner)
-        : new JsonObject
+    /// <summary>
+    /// ORG-6: a root the employee sees or below it (<c>1.2</c> and <c>1.2.*</c>, never <c>1.23</c>), for each root
+    /// (ORG-18 adds roots); ORG-8: a partner by its id. Without roots nothing matches.
+    /// </summary>
+    public static JsonObject Visibility(Viewer viewer)
+    {
+        ArgumentNullException.ThrowIfNull(viewer);
+        if (viewer.PartnerId is { } partner)
         {
-            ["bool"] = new JsonObject
-            {
-                ["should"] = new JsonArray
-                {
-                    Term("ownerUnitPath", viewer.UnitPath),
-                    new JsonObject { ["prefix"] = new JsonObject { ["ownerUnitPath"] = viewer.UnitPath + "." } },
-                },
-                ["minimum_should_match"] = 1,
-            },
-        };
+            return Term("partnerIds", partner);
+        }
+
+        if (viewer.VisiblePaths.Count == 0)
+        {
+            return new JsonObject { ["match_none"] = new JsonObject() };
+        }
+
+        var should = new JsonArray();
+        foreach (var root in viewer.VisiblePaths)
+        {
+            should.Add(Term("ownerUnitPath", root));
+            should.Add(new JsonObject { ["prefix"] = new JsonObject { ["ownerUnitPath"] = root + "." } });
+        }
+
+        return new JsonObject { ["bool"] = new JsonObject { ["should"] = should, ["minimum_should_match"] = 1 } };
+    }
 
     private static JsonObject FullText(string q)
     {

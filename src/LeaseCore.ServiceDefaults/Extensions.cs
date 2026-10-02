@@ -46,7 +46,7 @@ public static class Extensions
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation()
                 // Wolverine names its meter after the service ("Wolverine:LeaseCore.Api").
-                .AddMeter("Wolverine:*", "Marten"))
+                .AddMeter("Wolverine:*", "Marten", "OpenFga.Sdk", "LeaseCore.Authorization"))
             .WithTracing(tracing => tracing
                 .AddSource(builder.Environment.ApplicationName)
                 .AddSource("Wolverine")

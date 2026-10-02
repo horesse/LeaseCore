@@ -359,7 +359,7 @@ public static class SubscriptionEndpoints
     {
         await CheckAsync(db, request, ct, preview: true);
         var contract = (await bus.InvokeAsync<InformingContracts>(new GetInformingContracts([], [number?.Trim() ?? string.Empty]), ct)).Contracts.SingleOrDefault();
-        if (contract is null || !Visible(contract.OwnerUnitPath, scope.Path.ToString()))
+        if (contract is null || !scope.Sees(contract.OwnerUnitPath))
         {
             throw new NotFoundException($"Договор «{number}» не найден.");
         }
@@ -430,8 +430,4 @@ public static class SubscriptionEndpoints
     private static PreviewDto Empty(InformingContract contract, EventDefinition definition, SubscriptionRequest request, string? problem) => new(
         contract.Id, contract.Number, contract.ClientName, true, null, ConditionFormula.Describe(request.Conditions ?? [], request.Formula, definition),
         null, null, null, null, null, null, [], [], problem);
-
-    /// <summary>ORG-4: is a unit path at or below the user's.</summary>
-    internal static bool Visible(string path, string userPath) =>
-        path == userPath || path.StartsWith(userPath + ".", StringComparison.Ordinal);
 }

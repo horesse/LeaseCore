@@ -9,7 +9,7 @@ public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page,
 /// <summary>A page of the payments register; <see cref="Unmatched"/> counts the queue for the tab's badge.</summary>
 public sealed record PaymentPage(IReadOnlyList<PaymentRow> Items, int Total, int Page, int PageSize, int Unmatched);
 
-/// <summary>A row of the payments register (PAY-2, SRC-1).</summary>
+/// <summary>A row of the payments register (PAY-2, SRC-1); <c>Actions</c> are what the caller may do with it now (ORG-20).</summary>
 public sealed record PaymentRow(
     long Id,
     DateOnly ValueDate,
@@ -28,7 +28,21 @@ public sealed record PaymentRow(
     PaymentSource Source,
     string? StatementFile,
     DateTimeOffset CreatedAt,
-    string? CreatedByName);
+    string? CreatedByName,
+    IReadOnlyList<PaymentAction> Actions);
+
+/// <summary>ORG-20: a step the caller may take on a payment; each is one endpoint.</summary>
+public enum PaymentAction
+{
+    /// <summary>Bind to a contract from the queue (PAY-2).</summary>
+    Bind,
+
+    /// <summary>Split between contracts of one client (PAY-10).</summary>
+    Split,
+
+    /// <summary>Reverse (PAY-7); not offered to the one who registered the payment (ORG-21).</summary>
+    Reverse,
+}
 
 /// <summary>
 /// PAY-8: the contract's «Платежи» tab: the account, its balance on the date, charges and payments. PAY-6: the scheduled
@@ -51,7 +65,15 @@ public sealed record AccountView(
     IReadOnlyList<AnnulledChargeView> Annulled,
     IReadOnlyList<ReplayView> Replays,
     IReadOnlyList<FxDifference> FxDifferences,
-    IReadOnlyList<RefundView> Refunds);
+    IReadOnlyList<RefundView> Refunds,
+    IReadOnlyList<AccountAction> Actions);
+
+/// <summary>ORG-20: a step the caller may take on a contract's account; none on the ledger as it stood (PAY-6).</summary>
+public enum AccountAction
+{
+    /// <summary>Return an overpayment to the client (PAY-10).</summary>
+    Refund,
+}
 
 /// <summary>PAY-10: an overpayment returned to the client.</summary>
 public sealed record RefundView(long Id, DateOnly Date, decimal Amount, decimal BynAmount, string Reason, DateTimeOffset CreatedAt, string? CreatedByName);
@@ -153,6 +175,7 @@ public sealed record PaymentView(
     string? ReversalReason,
     IReadOnlyList<AllocationView> Allocations,
     int Reversals,
+    IReadOnlyList<PaymentAction> Actions,
     decimal Refunded = 0,
     PaymentSource Source = PaymentSource.Manual);
 

@@ -18,7 +18,6 @@ import { NumberInput } from "@/components/common/number-input";
 import { PAGE_SIZE, Pagination, paginate } from "@/components/common/pagination";
 import { formatDate, formatMoment, formatMoney, formatNumber, today } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Roles, useSession } from "@/lib/session";
 import { getReconciliationDocxUrl, getReconciliationPdfUrl } from "@/api/generated/billing/billing";
 import type { AccountView, AllocationView, AnnulledChargeView, ChargeState, ChargeView, FxDifference, PaymentView, ReplayView } from "@/api/generated/model";
 import { describeCharge, useAccount, usePaymentMutations, useReconciliation } from "./api";
@@ -237,7 +236,6 @@ interface PanelProps {
 
 function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps) {
     const { balance } = account;
-    const { has } = useSession();
     const history = account.knownOn !== null;
     const [reversing, setReversing] = React.useState<PaymentView | null>(null);
     const [refunding, setRefunding] = React.useState(false);
@@ -346,7 +344,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                         </div>
                     ))}
                 </div>
-                {has(Roles.Accountant) && !history && on === null && balance.advance > 0 && (
+                {account.actions.includes("Refund") && !history && on === null && balance.advance > 0 && (
                     <Button variant="outline" size="sm" className="self-start" onClick={() => setRefunding(true)}>
                         Вернуть переплату
                     </Button>
@@ -417,7 +415,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                                             {kind.label}
                                         </Badge>
                                     </button>
-                                    {has(Roles.Accountant) && !p.reversedAt && !history && (
+                                    {p.actions.includes("Reverse") && !history && (
                                         <DropdownMenu>
                                             <DropdownMenuTrigger asChild>
                                                 <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" aria-label="Действия с платежом">
