@@ -8,6 +8,9 @@ public enum AuditAction
     Added = 1,
     Modified = 2,
     Deleted = 3,
+
+    /// <summary>An event appended to the stream of an event-sourced aggregate (docs/marten.md): the change is the event.</summary>
+    Recorded = 4,
 }
 
 /// <summary>

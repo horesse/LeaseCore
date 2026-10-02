@@ -425,7 +425,7 @@ export function useLetterMutations() {
     const invalidate = () => client.invalidateQueries({ queryKey: ["informing"] });
     return {
         resend: useMutation({ mutationFn: (id: number) => post<void>(`/api/informing/letters/${id}/resend`), onSuccess: invalidate }),
-        sendQueue: useMutation({ mutationFn: () => post<{ released: number; handled: number }>("/api/informing/queue/send"), onSuccess: invalidate }),
+        sendQueue: useMutation({ mutationFn: () => post<{ released: number }>("/api/informing/queue/send"), onSuccess: invalidate }),
     };
 }
 

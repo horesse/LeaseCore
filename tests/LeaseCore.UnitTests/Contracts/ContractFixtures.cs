@@ -2,6 +2,8 @@ using System.Text.Json.Nodes;
 using LeaseCore.Catalog.Contracts;
 using LeaseCore.Contracts.Conclusion;
 using LeaseCore.Contracts.Contracts;
+using LeaseCore.Contracts.Domain;
+using LeaseCore.Contracts.Domain.Events;
 using LeaseCore.Contracts.Schedules;
 using LeaseCore.Origination.Contracts;
 using LeaseCore.Parties.Contracts;
@@ -15,6 +17,35 @@ internal static class ContractFixtures
 {
     public static readonly DateOnly ApplicationDate = new(2026, 9, 20);
     public static readonly DateOnly SignedOn = new(2026, 9, 25);
+
+    public static readonly Actor Manager = new("m1", "Менеджер");
+
+    /// <summary>The E3 contract as its stream folds it: concluded and its first revision signed.</summary>
+    public static (Contract Contract, Revision Initial) Concluded(DateTimeOffset now, Func<RevisionSnapshot, RevisionSnapshot>? adjust = null)
+    {
+        var inputs = Inputs();
+        var schedule = Schedule(inputs);
+        var snapshot = SnapshotBuilder.Build(inputs, schedule, SignedOn);
+        snapshot = adjust?.Invoke(snapshot) ?? snapshot;
+        var concluded = Contract.Conclude(1, "AGRO-2026-000001", snapshot, SignedOn, 7, "hq.minsk.minsk1", [], Manager, now);
+        var initial = Contract.Initial(10, snapshot, schedule, SignedOn, Manager, now);
+        return (Contract.Create(concluded).After(initial), Revision.From(1, initial));
+    }
+
+    /// <summary>
+    /// A supplementary agreement of <paramref name="kind"/> from <paramref name="base"/>: open, save, sign, as the
+    /// endpoints append them; returns the contract after it and the signed revision.
+    /// </summary>
+    public static (Contract Contract, Revision Revision) Supplementary(
+        Contract contract, Revision @base, RevisionKind kind, DateOnly signedOn, DateOnly effectiveFrom, DateTimeOffset at, string? basis = null, DateOnly? today = null)
+    {
+        var payload = LeaseCore.Contracts.Revisions.RevisionDrafting.PayloadOf(@base) with { SignedOn = signedOn, EffectiveFrom = effectiveFrom, Basis = basis };
+        var draftId = 100 + contract.Revisions.Count;
+        var opened = contract.After(contract.OpenDraft(draftId, @base, kind, Manager, at));
+        var saved = opened.After(opened.Draft!.Save(payload, Manager, at));
+        var events = saved.SignDraft(10 + contract.Revisions.Count, payload, Manager, at, today ?? signedOn);
+        return (saved.After(events), Revision.From(contract.Id, (RevisionRecorded)events[0]));
+    }
 
     public static ApplicationForContract Application(ApplicationState status = ApplicationState.Approved) => new(
         1,

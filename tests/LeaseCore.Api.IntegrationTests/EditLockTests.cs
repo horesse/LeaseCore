@@ -4,7 +4,7 @@ using System.Net.Http.Json;
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Endpoints;
 using LeaseCore.Contracts.Revisions;
-using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.Infrastructure.Locks;
 using LeaseCore.Origination.Endpoints;
 
 namespace LeaseCore.Api.IntegrationTests;

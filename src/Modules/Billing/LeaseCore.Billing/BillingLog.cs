@@ -25,4 +25,7 @@ internal static partial class BillingLog
 
     [LoggerMessage(EventId = 5007, Level = LogLevel.Information, Message = "Payment {PaymentId} in {Currency} left unidentified: contract {Contract} accepts its own currency only")]
     public static partial void ForeignCurrencyNotAccepted(ILogger logger, long paymentId, string currency, string contract);
+
+    [LoggerMessage(EventId = 5008, Level = LogLevel.Information, Message = "Ledger job through {Today}: {Count} accounts queued")]
+    public static partial void LedgerJobStarted(ILogger logger, DateOnly today, int count);
 }

@@ -27,17 +27,22 @@ public sealed class AuditTests(ApiFixture api)
         var history = await manager.GetJson<List<AuditEntryDto>>($"/api/contracts/{contract.Id}/audit");
         var hidden = await gomel.GetAsync($"/api/contracts/{contract.Id}/audit", TestContext.Current.CancellationToken);
 
-        var concluded = Assert.Single(history, e => e is { Entity: "contracts.Contract", Action: AuditAction.Added });
+        // Every event of the contract's stream is an entry: its name first, then its fields (docs/marten.md).
+        var concluded = Assert.Single(history, e => e.Action == AuditAction.Recorded && Event(e) == "Договор заключён");
         Assert.Equal("Менеджер Минск-1", concluded.UserName);
         Assert.Contains(concluded.Changes, c => c.Field == "Number" && c.New == contract.Number);
-        Assert.Contains(history, e => e is { Entity: "contracts.Revision", Action: AuditAction.Added } && e.RootId == contract.Id);
+        Assert.Contains(history, e => e.Action == AuditAction.Recorded && Event(e) == "Подписана редакция" && e.RootId == contract.Id);
+        Assert.All(history, e => Assert.Equal(("contracts.Contract", (long?)contract.Id), (e.Entity, e.EntityId)));
 
-        var activated = Assert.Single(history, e => e is { Entity: "contracts.Contract", Action: AuditAction.Modified } && e.CorrelationId == trace);
+        var activated = Assert.Single(history, e => e.Action == AuditAction.Recorded && e.CorrelationId == trace);
+        Assert.Equal("Изменён статус", Event(activated));
         var status = Assert.Single(activated.Changes, c => c.Field == nameof(Contract.Status));
-        Assert.Equal((nameof(ContractStatus.Signed), nameof(ContractStatus.Active)), (status.Old, status.New));
+        Assert.Equal(nameof(ContractStatus.Active), status.New);
         Assert.True(activated.OccurredAt > concluded.OccurredAt);
         Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
     }
+
+    private static string? Event(AuditEntryDto entry) => entry.Changes.FirstOrDefault(c => c.Field == "Событие")?.New;
 
     [Fact]
     public async Task Journal_hides_other_branches_and_masks_sensitive_fields_without_pii_read()

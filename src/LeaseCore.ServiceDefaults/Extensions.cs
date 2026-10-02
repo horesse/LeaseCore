@@ -44,10 +44,13 @@ public static class Extensions
             .WithMetrics(metrics => metrics
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
-                .AddRuntimeInstrumentation())
+                .AddRuntimeInstrumentation()
+                // Wolverine names its meter after the service ("Wolverine:LeaseCore.Api").
+                .AddMeter("Wolverine:*", "Marten"))
             .WithTracing(tracing => tracing
                 .AddSource(builder.Environment.ApplicationName)
                 .AddSource("Wolverine")
+                .AddSource("Marten")
                 .AddAspNetCoreInstrumentation(o => o.Filter = ctx =>
                     !ctx.Request.Path.StartsWithSegments(HealthEndpointPath)
                     && !ctx.Request.Path.StartsWithSegments(AlivenessEndpointPath))

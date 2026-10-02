@@ -1,13 +1,14 @@
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
-using LeaseCore.Contracts.Persistence;
+using LeaseCore.Infrastructure.EventSourcing;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.Products.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Payments;
 using LeaseCore.SharedKernel.Scoping;
-using Microsoft.EntityFrameworkCore;
+using Marten;
 using Wolverine;
+using Wolverine.Marten;
 
 namespace LeaseCore.Contracts.Payments;
 
@@ -32,7 +33,7 @@ public sealed class ContractPaymentResolver(IMessageBus bus)
     public async Task<ContractPaymentMethods> ResolveAsync(Contract contract, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(contract);
-        var unit = await bus.InvokeAsync<UnitPaymentSettingsResult>(new GetUnitPaymentSettings(contract.OwnerUnitPath.ToString()), ct);
+        var unit = await bus.InvokeAsync<UnitPaymentSettingsResult>(new GetUnitPaymentSettings(contract.OwnerUnitPath), ct);
         var product = await bus.InvokeAsync<ProductPaymentRules>(new GetProductPaymentRules(contract.ProductId), ct);
         return new ContractPaymentMethods(
             contract.Id,
@@ -50,13 +51,14 @@ public sealed class ContractPaymentResolver(IMessageBus bus)
 
 /// <summary>PRD-8: Billing asks whether a payment in another currency may go to the contract.</summary>
 [SystemHandler("Billing matches a statement against every contract of the tenant, whatever unit the accountant is in.")]
+[MartenStore(typeof(IContractsStore))]
 public static class ContractForeignCurrencyRuleHandler
 {
-    public static async Task<ContractForeignCurrencyRule> Handle(GetContractForeignCurrencyRule query, ContractsDbContext db, IMessageBus bus, CancellationToken ct)
+    public static async Task<ContractForeignCurrencyRule> Handle(GetContractForeignCurrencyRule query, IQuerySession session, IMessageBus bus, CancellationToken ct)
     {
-        var productId = await db.Contracts.IgnoreQueryFilters().Where(c => c.Id == query.ContractId).Select(c => (long?)c.ProductId).SingleOrDefaultAsync(ct)
+        var contract = await session.LoadAsync<Contract>(ModuleEventStore.StreamKey(query.ContractId), ct)
             ?? throw new NotFoundException($"Договор {query.ContractId} не найден.");
-        var rules = await bus.InvokeAsync<ProductPaymentRules>(new GetProductPaymentRules(productId), ct);
+        var rules = await bus.InvokeAsync<ProductPaymentRules>(new GetProductPaymentRules(contract.ProductId), ct);
         return new ContractForeignCurrencyRule(query.ContractId, rules.ForeignCurrency);
     }
 }

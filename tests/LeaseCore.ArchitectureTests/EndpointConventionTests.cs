@@ -4,6 +4,7 @@ using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Wolverine.Attributes;
 using Wolverine.Http;
+using Wolverine.Marten;
 
 namespace LeaseCore.ArchitectureTests;
 
@@ -54,20 +55,77 @@ public sealed class EndpointConventionTests
     }
 
     /// <summary>
-    /// An endpoint saves through its DbContext or a service that opens its own transaction (the outbox, the locks), as it
-    /// did in Minimal API. Wolverine's AutoApplyTransactions would wrap it in one more transaction, so it is turned off
-    /// for the HTTP side.
+    /// A read opens no transaction (docs/endpoints.md): a GET either takes a Marten query session, or is marked
+    /// <c>[NonTransactional]</c> when it reads a DbContext. AutoApplyTransactions would otherwise wrap every read of a
+    /// DbContext or a document session in a transaction it does not need.
     /// </summary>
     [Fact]
-    public void Endpoint_classes_are_not_transactional()
+    public void Reads_open_no_transaction()
     {
         var violations = EndpointTypes
-            .Where(t => t.GetCustomAttribute<NonTransactionalAttribute>() is null)
-            .Select(t => t.FullName)
+            .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Where(m => m.GetCustomAttribute<WolverineGetAttribute>() is not null)
+            .Where(m => m.GetCustomAttribute<NonTransactionalAttribute>() is null && m.DeclaringType!.GetCustomAttribute<NonTransactionalAttribute>() is null)
+            .Where(m => m.GetParameters().Any(p => OpensTransaction(p.ParameterType)))
+            .Select(m => $"{m.DeclaringType!.FullName}.{m.Name}")
             .ToList();
 
-        Assert.True(violations.Count == 0, "Mark [NonTransactional]: " + string.Join(", ", violations));
+        Assert.True(violations.Count == 0, "Mark [NonTransactional] or read through IQuerySession: " + string.Join(", ", violations));
     }
+
+    /// <summary>
+    /// A write leaves its transaction to Wolverine: it changes the DbContext or appends events and returns the messages it
+    /// cascades, and the data and the outbox commit together (docs/endpoints.md). <c>[NonTransactional]</c> on a class
+    /// would silently take that away from every write added to it later, so it goes on reads only.
+    /// </summary>
+    [Fact]
+    public void Writes_are_transactional()
+    {
+        var violations = EndpointTypes
+            .Where(t => t.GetCustomAttribute<NonTransactionalAttribute>() is not null)
+            .Select(t => t.FullName)
+            .Concat(EndpointTypes
+                .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+                .Where(m => m.GetCustomAttribute<WolverineHttpMethodAttribute>() is not (null or WolverineGetAttribute))
+                .Where(m => m.GetCustomAttribute<NonTransactionalAttribute>() is not null)
+                .Select(m => $"{m.DeclaringType!.Name}.{m.Name}")
+                .Where(name => !OwnTheirTransaction.Contains(name)))
+            .ToList();
+
+        Assert.True(violations.Count == 0, "Writes outside Wolverine's transaction: " + string.Join(", ", violations));
+    }
+
+    /// <summary>
+    /// Writes that must know whether the commit went through before they answer: each creates an account in Keycloak
+    /// and deletes it again when the save fails.
+    /// </summary>
+    private static readonly HashSet<string> OwnTheirTransaction = ["EmployeeEndpoints.Hire", "EmployeeEndpoints.Update"];
+
+    /// <summary>
+    /// Messages leave with the transaction as cascading messages (a returned event or <c>OutgoingMessages</c>), not
+    /// through <c>IDbContextOutbox</c>: one way to publish, and the handler stays a function of its input.
+    /// </summary>
+    [Fact]
+    public void Nothing_publishes_through_the_DbContext_outbox()
+    {
+        var violations = WithEndpoints
+            .SelectMany(a => a.GetTypes())
+            .SelectMany(t => t.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).Cast<MethodBase>()
+                .Concat(t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                .Where(m => m.GetParameters().Any(p => IsDbContextOutbox(p.ParameterType)))
+                .Select(m => $"{t.FullName}.{m.Name}"))
+            .ToList();
+
+        Assert.True(violations.Count == 0, "Return cascading messages instead of IDbContextOutbox: " + string.Join(", ", violations));
+    }
+
+    private static bool IsDbContextOutbox(Type type) =>
+        type.FullName?.StartsWith("Wolverine.EntityFrameworkCore.IDbContextOutbox", StringComparison.Ordinal) == true;
+
+    private static bool OpensTransaction(Type type) =>
+        typeof(Microsoft.EntityFrameworkCore.DbContext).IsAssignableFrom(type)
+        || type == typeof(Marten.IDocumentSession)
+        || (type.IsGenericType && type.GetGenericTypeDefinition().FullName == "Wolverine.EntityFrameworkCore.IDbContextOutbox`1");
 
     /// <summary>Routes are not mapped with Minimal API any more: a <c>MapGet</c> next to Wolverine would bypass its rules.</summary>
     [Fact]

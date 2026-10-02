@@ -3,7 +3,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 // PostgreSQL 17: one database, one schema per module (ltree for org-unit paths).
 var postgres = builder.AddPostgres("postgres")
     .WithImageTag("17")
-    .WithDataVolume("leasecore-postgres");
+    .WithDataVolume("leasecore-postgres")
+    // A browser over the database in the dashboard: Marten's event streams (origination.mt_events, contracts.mt_events),
+    // the deal sagas (deals.mt_doc_deal) and Wolverine's outbox next to the EF tables of the modules.
+    .WithPgWeb();
 var database = postgres.AddDatabase("leasecore");
 
 // CritterWatch, the console of Wolverine (docs/jobs.md): jobs, queues, dead letters. It talks to the API through two

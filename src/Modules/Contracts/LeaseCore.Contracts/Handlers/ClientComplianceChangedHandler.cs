@@ -1,9 +1,10 @@
 using LeaseCore.Contracts.Contracts;
-using LeaseCore.Contracts.Persistence;
+using LeaseCore.Contracts.Domain;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.SharedKernel.Scoping;
-using Microsoft.EntityFrameworkCore;
+using Marten;
 using Wolverine;
+using Wolverine.Marten;
 
 namespace LeaseCore.Contracts.Handlers;
 
@@ -12,20 +13,24 @@ namespace LeaseCore.Contracts.Handlers;
 /// decisions from the outbox; the lifecycle of the contract does not change with it.
 /// </summary>
 [SystemHandler("An outbox event has no caller: every contract of the client follows its status, whatever unit owns it.")]
+[MartenStore(typeof(IContractsStore))]
 public static class ClientComplianceChangedHandler
 {
     /// <returns>SRC-1: a <see cref="ContractChanged"/> per changed contract, sent through the outbox with the change.</returns>
-    public static async Task<OutgoingMessages> Handle(ClientComplianceChanged message, ContractsDbContext db, CancellationToken ct)
+    public static async Task<OutgoingMessages> Handle(ClientComplianceChanged message, IDocumentSession session, CancellationToken ct)
     {
-        var contracts = await db.Contracts.IgnoreQueryFilters().Where(c => c.ClientId == message.PartyId).ToListAsync(ct);
-        var changed = contracts.Where(c => c.FollowCompliance(message.Status, message.DecidedAt)).ToList();
-        if (changed.Count > 0)
+        var keys = await session.Query<Contract>().Where(c => c.ClientId == message.PartyId).Select(c => c.StreamKey).ToListAsync(ct);
+        var messages = new OutgoingMessages();
+        foreach (var key in keys)
         {
-            await db.SaveChangesAsync(ct);
+            var stream = await session.Events.FetchForWriting<Contract>(key, ct);
+            if (stream.Aggregate?.FollowCompliance(message.Status, message.DecidedAt) is { } followed)
+            {
+                stream.AppendOne(followed);
+                messages.Add(new ContractChanged(stream.Aggregate.Id));
+            }
         }
 
-        var messages = new OutgoingMessages();
-        messages.AddRange(changed.Select(c => new ContractChanged(c.Id)));
         return messages;
     }
 }

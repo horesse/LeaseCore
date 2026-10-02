@@ -12,10 +12,25 @@ public sealed record RevisionSigned(long ContractId, long RevisionId) : IIntegra
 
 /// <summary>
 /// CTR-1: a contract was concluded from an application; saved in the same transaction as the contract (outbox).
-/// Origination marks the application «договор заключён» (APP-5).
+/// Origination marks the application «договор заключён» (APP-5); the deal waits for the first payment (DEAL-4).
 /// </summary>
+/// <param name="FirstPaymentDue">The date of the schedule's first line with something to pay (the advance, or the first lease payment).</param>
+/// <param name="FirstPaymentAmount">What that line asks, in <paramref name="Currency"/>.</param>
 public sealed record ContractConcluded(
-    long ContractId, string Number, long ApplicationId, long RevisionId, DateOnly SignedOn, DateTimeOffset ConcludedAt, string? By, string? ByName) : IIntegrationEvent;
+    long ContractId,
+    string Number,
+    long ApplicationId,
+    long RevisionId,
+    DateOnly SignedOn,
+    DateTimeOffset ConcludedAt,
+    string? By,
+    string? ByName,
+    long ClientId = 0,
+    string? Currency = null,
+    decimal Cost = 0,
+    DateOnly? FirstPaymentDue = null,
+    decimal? FirstPaymentAmount = null,
+    string? OwnerUnitPath = null) : IIntegrationEvent;
 
 /// <summary>
 /// SRC-1, ORG-6: something the contract register shows has changed (status, compliance); saved with the change

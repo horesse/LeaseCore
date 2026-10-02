@@ -69,9 +69,9 @@ public sealed class SaveDraftRequestValidator : AbstractValidator<SaveDraftReque
 
 /// <summary>CHR-2 asset types with inheritance, CHR-3 schema versions, CHR-4 validation of values.</summary>
 [Tags("Catalog")]
-[NonTransactional]
 public static class AssetTypeEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/asset-types")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<IEnumerable<AssetTypeDto>> List(CatalogDbContext db, CancellationToken ct)
@@ -106,21 +106,16 @@ public static class AssetTypeEndpoints
             throw new ConflictException($"Вид имущества с кодом «{type.Code}» уже есть.");
         }
 
-        // The type and its first draft are one unit of work; the draft needs the type's id.
-        var strategy = db.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async () =>
-        {
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            db.AssetTypes.Add(type);
-            await db.SaveChangesAsync(ct);
-            db.SchemaVersions.Add(AssetSchemaVersion.Draft(type, 1, [], new Dictionary<long, CharacteristicDefinition>()));
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
-        });
+        // The draft needs the type's id; both saves are in the request's transaction.
+        db.AssetTypes.Add(type);
+        await db.SaveChangesAsync(ct);
+        db.SchemaVersions.Add(AssetSchemaVersion.Draft(type, 1, [], new Dictionary<long, CharacteristicDefinition>()));
+        await db.SaveChangesAsync(ct);
 
         return TypedResults.Created($"/api/asset-types/{type.Id}", new AssetTypeDto(type.Id, type.Code, type.Name, type.ParentId, null, null, true));
     }
 
+    [NonTransactional]
     [WolverineGet("/api/asset-types/{id:long}/versions")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<List<SchemaVersionDto>> Versions(long id, CatalogDbContext db, CancellationToken ct)
@@ -129,6 +124,7 @@ public static class AssetTypeEndpoints
         return await ToDtosAsync(versions, db, ct);
     }
 
+    [NonTransactional]
     [WolverineGet("/api/asset-types/{id:long}/versions/{number:int}")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<Ok<SchemaVersionDto>, NotFound>> GetVersion(
@@ -197,6 +193,7 @@ public static class AssetTypeEndpoints
     }
 
     // Objects keep the schema version id they were filled in by (CHR-3), so the schema is also served by id.
+    [NonTransactional]
     [WolverineGet("/api/asset-schemas/{versionId:long}")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<Ok<SchemaVersionDto>, NotFound>> GetSchema(

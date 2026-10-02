@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 using LeaseCore.Contracts.Contracts;
-using LeaseCore.Infrastructure.Auditing;
+using LeaseCore.Contracts.Domain.Events;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.Products.Contracts;
 
@@ -39,105 +39,81 @@ public enum RevisionKind
     RateChange,
 }
 
-/// <summary>
-/// A legally significant state of a contract: the first contract or a supplementary agreement. A revision is a row
-/// with the full snapshot, not a delta, and a signed revision never changes. <see cref="SignedAt"/> is when we
-/// learned of it and <see cref="EffectiveFrom"/> the date it applies from (CTR-4); the schedule belongs to the
-/// revision (SCH-4).
-/// </summary>
-public sealed class Revision : IAuditedPart
+/// <summary>The dates that place a revision on the contract's timeline (CTR-4, CTR-5).</summary>
+public interface IRevisionDates
 {
-    Type IAuditedPart.AuditRootType => typeof(Contract);
+    long Id { get; }
 
-    long IAuditedPart.AuditRootId => ContractId;
+    int Number { get; }
 
-    private Revision()
-    {
-    }
+    RevisionKind Kind { get; }
 
-    public long Id { get; private set; }
+    DateOnly SignedOn { get; }
 
-    public long ContractId { get; private set; }
+    DateTimeOffset SignedAt { get; }
+
+    DateOnly EffectiveFrom { get; }
+}
+
+/// <summary>
+/// A legally significant state of a contract: the first contract or a supplementary agreement, with the full snapshot,
+/// not a delta. A document projected from <see cref="RevisionRecorded"/> (docs/marten.md); the event is the truth, and a
+/// signed revision never changes. <see cref="SignedAt"/> is when we learned of it and <see cref="EffectiveFrom"/> the
+/// date it applies from (CTR-4); the schedule belongs to the revision (SCH-4).
+/// </summary>
+public sealed class Revision : IRevisionDates
+{
+    public long Id { get; init; }
+
+    public long ContractId { get; init; }
 
     /// <summary>1 for the first contract, then one per supplementary agreement.</summary>
-    public int Number { get; private set; }
+    public int Number { get; init; }
 
-    public RevisionKind Kind { get; private set; }
+    public RevisionKind Kind { get; init; }
 
     /// <summary>The date on the paper.</summary>
-    public DateOnly SignedOn { get; private set; }
+    public DateOnly SignedOn { get; init; }
 
     /// <summary>CTR-4: the moment the signed revision was recorded, «when we learned».</summary>
-    public DateTimeOffset SignedAt { get; private set; }
+    public DateTimeOffset SignedAt { get; init; }
 
-    public DateOnly EffectiveFrom { get; private set; }
+    public DateOnly EffectiveFrom { get; init; }
 
-    public RevisionSnapshot Snapshot { get; private set; } = null!;
+    public RevisionSnapshot Snapshot { get; init; } = null!;
 
-    public PaymentSchedule Schedule { get; private set; } = null!;
+    public PaymentSchedule Schedule { get; init; } = null!;
 
-    public string? SignedBy { get; private set; }
+    public string? SignedBy { get; init; }
 
-    public string? SignedByName { get; private set; }
+    public string? SignedByName { get; init; }
 
     /// <summary>CTR-3: the ground of a supplementary agreement (the client's letter, the reason for termination).</summary>
-    public string? Basis { get; private set; }
+    public string? Basis { get; init; }
 
-    /// <summary>CTR-6: the draft the revision was signed from; <c>null</c> for the first one.</summary>
-    public long? DraftId { get; private set; }
+    /// <summary>CTR-6: the draft the revision was signed from; <c>null</c> for the first one and the system's.</summary>
+    public long? DraftId { get; init; }
 
-    /// <summary>CTR-1: the first revision, effective from the signing date.</summary>
-    public static Revision Initial(Contract contract, RevisionSnapshot snapshot, PaymentSchedule schedule, DateOnly signedOn, Actor actor, DateTimeOffset now) => new()
+    public static Revision From(long contractId, RevisionRecorded e)
     {
-        ContractId = contract.Id,
-        Number = 1,
-        Kind = RevisionKind.Initial,
-        SignedOn = signedOn,
-        SignedAt = now,
-        EffectiveFrom = signedOn,
-        Snapshot = snapshot,
-        Schedule = schedule,
-        SignedBy = actor.Subject,
-        SignedByName = actor.Name,
-    };
-
-    /// <summary>
-    /// CTR-3, CTR-4: a supplementary agreement signed from a draft. <paramref name="now"/> is when we learned of it,
-    /// <paramref name="effectiveFrom"/> may be in the past.
-    /// </summary>
-    public static Revision Supplementary(
-        RevisionDraft draft, DraftPayload payload, Actor actor, DateTimeOffset now) => new()
-    {
-        ContractId = draft.ContractId,
-        Number = draft.Number,
-        Kind = draft.Kind,
-        SignedOn = payload.SignedOn,
-        SignedAt = now,
-        EffectiveFrom = payload.EffectiveFrom,
-        Snapshot = payload.Snapshot,
-        Schedule = payload.Schedule,
-        SignedBy = actor.Subject,
-        SignedByName = actor.Name,
-        Basis = payload.Basis,
-        DraftId = draft.Id,
-    };
-
-    /// <summary>SCH-6: the system's revision after a new index value; signed «today» and effective from the value's date.</summary>
-    public static Revision RateChange(
-        long contractId, int number, DateOnly signedOn, DateOnly effectiveFrom, RevisionSnapshot snapshot, PaymentSchedule schedule, string basis, DateTimeOffset now) => new()
-    {
-        ContractId = contractId,
-        Number = number,
-        Kind = RevisionKind.RateChange,
-        SignedOn = signedOn,
-        SignedAt = now,
-        EffectiveFrom = effectiveFrom,
-        Snapshot = snapshot,
-        Schedule = schedule,
-        SignedBy = null,
-        SignedByName = "Система",
-        Basis = basis,
-    };
+        ArgumentNullException.ThrowIfNull(e);
+        return new()
+        {
+            Id = e.RevisionId,
+            ContractId = contractId,
+            Number = e.Number,
+            Kind = e.Kind,
+            SignedOn = e.SignedOn,
+            SignedAt = e.At,
+            EffectiveFrom = e.EffectiveFrom,
+            Snapshot = e.Snapshot,
+            Schedule = e.Schedule,
+            SignedBy = e.By.Subject,
+            SignedByName = e.By.Name,
+            Basis = e.Basis,
+            DraftId = e.DraftId,
+        };
+    }
 }
 
 // CTR-1: the snapshot of a revision. Everything the contract says is copied here when it is signed, including the

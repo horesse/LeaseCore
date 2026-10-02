@@ -29,6 +29,10 @@
     <Project Path="src/Modules/Informing/LeaseCore.Informing.Contracts/LeaseCore.Informing.Contracts.csproj" />
     <Project Path="src/Modules/Informing/LeaseCore.Informing/LeaseCore.Informing.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Deals/">
+    <Project Path="src/Modules/Deals/LeaseCore.Deals.Contracts/LeaseCore.Deals.Contracts.csproj" />
+    <Project Path="src/Modules/Deals/LeaseCore.Deals/LeaseCore.Deals.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Origination/">
     <Project Path="src/Modules/Origination/LeaseCore.Origination.Contracts/LeaseCore.Origination.Contracts.csproj" />
     <Project Path="src/Modules/Origination/LeaseCore.Origination/LeaseCore.Origination.csproj" />

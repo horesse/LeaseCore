@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="WolverineFx.Marten" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\LeaseCore.Infrastructure\LeaseCore.Infrastructure.csproj" />
+    <ProjectReference Include="..\LeaseCore.Deals.Contracts\LeaseCore.Deals.Contracts.csproj" />
+    <ProjectReference Include="..\..\Origination\LeaseCore.Origination.Contracts\LeaseCore.Origination.Contracts.csproj" />
+    <ProjectReference Include="..\..\Contracts\LeaseCore.Contracts.Contracts\LeaseCore.Contracts.Contracts.csproj" />
+    <ProjectReference Include="..\..\Billing\LeaseCore.Billing.Contracts\LeaseCore.Billing.Contracts.csproj" />
+    <ProjectReference Include="..\..\Parties\LeaseCore.Parties.Contracts\LeaseCore.Parties.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LeaseCore.UnitTests" />
+  </ItemGroup>
+</Project>

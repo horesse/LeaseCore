@@ -43,9 +43,9 @@ public sealed class SaveUnitPaymentRequestValidator : AbstractValidator<SaveUnit
 /// administrator sets own methods or returns the unit to those of its ancestor.
 /// </summary>
 [Tags("Org units")]
-[NonTransactional]
 public static class UnitPaymentEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/org-units/{id:long}/payment")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<Results<Ok<UnitPaymentDto>, NotFound>> Get(

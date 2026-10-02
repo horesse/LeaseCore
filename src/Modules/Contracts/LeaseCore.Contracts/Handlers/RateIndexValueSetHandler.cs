@@ -1,15 +1,16 @@
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Endpoints;
-using LeaseCore.Contracts.Persistence;
 using LeaseCore.Contracts.Revisions;
 using LeaseCore.Contracts.Schedules;
+using LeaseCore.Infrastructure.EventSourcing;
 using LeaseCore.Reference.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Scoping;
-using Microsoft.EntityFrameworkCore;
+using Marten;
 using Microsoft.Extensions.Logging;
 using Wolverine;
+using Wolverine.Marten;
 
 namespace LeaseCore.Contracts.Handlers;
 
@@ -20,14 +21,15 @@ namespace LeaseCore.Contracts.Handlers;
 /// revision like any other: charges from the date are replaced and payments re-allocated (PAY-6).
 /// </summary>
 [SystemHandler("An index is tenant-wide: every floating-rate contract follows it, whatever unit owns it.")]
+[MartenStore(typeof(IContractsStore))]
 public static class RateIndexValueSetHandler
 {
     public static async Task<OutgoingMessages> Handle(
-        RateIndexValueSet message, ContractsDbContext db, IMessageBus bus, TimeProvider clock, ILogger<Contract> logger, CancellationToken ct)
+        RateIndexValueSet message, IDocumentSession session, IMessageBus bus, TimeProvider clock, ILogger<Contract> logger, CancellationToken ct)
     {
         var messages = new OutgoingMessages();
         var marker = $"[index.{message.IndexCode}]";
-        var contracts = await db.Contracts.IgnoreQueryFilters()
+        var contracts = await session.Query<Contract>()
             .Where(c => c.Status != ContractStatus.Completed && c.Status != ContractStatus.Terminated && c.Status != ContractStatus.BoughtOut)
             .ToListAsync(ct);
         if (contracts.Count == 0)
@@ -35,15 +37,12 @@ public static class RateIndexValueSetHandler
             return messages;
         }
 
-        var ids = contracts.Select(c => c.Id).ToList();
-        var revisions = (await db.Revisions.IgnoreQueryFilters().AsNoTracking().Where(r => ids.Contains(r.ContractId)).ToListAsync(ct))
-            .ToLookup(r => r.ContractId);
+        var revisions = (await session.LoadManyAsync<Revision>(ct, contracts.Select(c => RevisionTimeline.Latest(c.Revisions).Id))).ToDictionary(r => r.Id);
         var today = ContractEndpoints.Today(clock);
         var now = clock.GetUtcNow();
         foreach (var contract in contracts)
         {
-            var own = revisions[contract.Id].ToList();
-            var latest = RevisionTimeline.Latest(own);
+            var latest = revisions[RevisionTimeline.Latest(contract.Revisions).Id];
             if (!latest.Snapshot.Items.Any(i => i.Rate.Expression?.Contains(marker, StringComparison.Ordinal) == true))
             {
                 continue;
@@ -68,15 +67,11 @@ public static class RateIndexValueSetHandler
                 continue;
             }
 
-            var number = own.Max(r => r.Number) + 1;
-            var draft = await db.RevisionDrafts.IgnoreQueryFilters().SingleOrDefaultAsync(d => d.ContractId == contract.Id && d.Status == DraftStatus.Open, ct);
-            draft?.Renumber(number + 1);
-            var revision = Revision.RateChange(contract.Id, number, today, effectiveFrom, change.Snapshot, change.Schedule, change.Basis, now);
-            db.Revisions.Add(revision);
-            await db.SaveChangesAsync(ct);
-            contract.Follow(revision, new Actor(null, "Система"), now, today);
-            await db.SaveChangesAsync(ct);
-            messages.Add(new RevisionSigned(contract.Id, revision.Id));
+            // The stream's version is checked on commit: a contract changed meanwhile fails the message, which is retried.
+            var stream = await session.Events.FetchForWriting<Contract>(contract.StreamKey, contract.Version, ct);
+            var revisionId = await session.NextIdAsync(ContractsModule.RevisionIds, ct);
+            stream.AppendMany(contract.ChangeRate(revisionId, today, effectiveFrom, change.Snapshot, change.Schedule, change.Basis, now));
+            messages.Add(new RevisionSigned(contract.Id, revisionId));
             messages.Add(new ContractChanged(contract.Id));
         }
 

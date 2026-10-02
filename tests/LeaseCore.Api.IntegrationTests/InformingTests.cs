@@ -95,7 +95,7 @@ public sealed class InformingTests(ApiFixture api)
         Assert.True(queued.SendAt > api.Clock.GetUtcNow());
 
         var released = await admin.PostJson("/api/informing/queue/send", new { }).Read<SendQueueDto>();
-        var letter = await admin.GetJson<LetterDto>($"/api/informing/letters/{queued.Id}");
+        var letter = await Eventually.Async(() => admin.GetJson<LetterDto>($"/api/informing/letters/{queued.Id}"), l => l.Status != LetterStatus.Queued);
 
         Assert.True(released.Released >= 1);
         Assert.Equal(LetterStatus.Sent, letter.Status);

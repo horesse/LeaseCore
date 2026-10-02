@@ -88,9 +88,9 @@ public sealed class SaveProductDraftRequestValidator : AbstractValidator<SavePro
 
 /// <summary>PRD-1 products, PRD-2 form, PRD-3 rules, PRD-4 versions. Managed by the product owner.</summary>
 [Tags("Products")]
-[NonTransactional]
 public static class ProductEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/products")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<IEnumerable<ProductDto>> List(ProductsDbContext db, TimeProvider clock, CancellationToken ct)
@@ -118,17 +118,11 @@ public static class ProductEndpoints
             throw new ConflictException($"Продукт с кодом «{product.Code}» уже есть.");
         }
 
-        // The product and its first draft are one unit of work; the draft needs the product's id.
-        var strategy = db.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async () =>
-        {
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            db.Products.Add(product);
-            await db.SaveChangesAsync(ct);
-            db.Versions.Add(ProductVersion.Draft(product, 1, null));
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
-        });
+        // The draft needs the product's id; both saves are in the request's transaction.
+        db.Products.Add(product);
+        await db.SaveChangesAsync(ct);
+        db.Versions.Add(ProductVersion.Draft(product, 1, null));
+        await db.SaveChangesAsync(ct);
 
         return TypedResults.Created($"/api/products/{product.Id}", new ProductDto(product.Id, product.Code, product.Name, null, null, true));
     }
@@ -148,21 +142,16 @@ public static class ProductEndpoints
             throw new ConflictException($"Продукт с кодом «{product.Code}» уже есть.");
         }
 
-        var strategy = db.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async () =>
-        {
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            db.Products.Add(product);
-            await db.SaveChangesAsync(ct);
-            db.Versions.Add(ProductVersion.Draft(product, 1, source));
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
-        });
+        db.Products.Add(product);
+        await db.SaveChangesAsync(ct);
+        db.Versions.Add(ProductVersion.Draft(product, 1, source));
+        await db.SaveChangesAsync(ct);
 
         return TypedResults.Created($"/api/products/{product.Id}", new ProductDto(product.Id, product.Code, product.Name, null, null, true));
     }
 
     // PRD-6: what changed between two versions.
+    [NonTransactional]
     [WolverineGet("/api/products/{id:long}/diff")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<IReadOnlyList<VersionChange>> Diff(
@@ -184,6 +173,7 @@ public static class ProductEndpoints
         return TypedResults.NoContent();
     }
 
+    [NonTransactional]
     [WolverineGet("/api/products/{id:long}/versions")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<IEnumerable<ProductVersionDto>> Versions(long id, ProductsDbContext db, CancellationToken ct)
@@ -192,6 +182,7 @@ public static class ProductEndpoints
         return versions.Select(v => ToDto(v, new Dictionary<string, string[]>()));
     }
 
+    [NonTransactional]
     [WolverineGet("/api/products/{id:long}/versions/{number:int}")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<Ok<ProductVersionDto>, NotFound>> GetVersion(
@@ -202,6 +193,7 @@ public static class ProductEndpoints
     }
 
     // APP-1: the version an application created on the date is bound to.
+    [NonTransactional]
     [WolverineGet("/api/products/{id:long}/versions/active")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<Ok<ProductVersionDto>, NotFound>> ActiveVersion(

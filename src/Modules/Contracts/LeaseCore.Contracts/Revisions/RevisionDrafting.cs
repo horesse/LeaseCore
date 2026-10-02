@@ -1,21 +1,21 @@
 using System.Text.Json.Nodes;
+using JasperFx.Events;
 using LeaseCore.Catalog.Contracts;
 using LeaseCore.Contracts.Conclusion;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
-using LeaseCore.Contracts.Persistence;
+using LeaseCore.Contracts.Domain.Events;
 using LeaseCore.Contracts.Schedules;
+using LeaseCore.Infrastructure.EventSourcing;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.Products.Contracts;
 using LeaseCore.Reference.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Masking;
-using Microsoft.EntityFrameworkCore;
+using Marten;
 using Microsoft.Extensions.Logging;
-using Npgsql;
 using Wolverine;
-using Wolverine.EntityFrameworkCore;
 
 namespace LeaseCore.Contracts.Revisions;
 
@@ -55,21 +55,22 @@ public sealed record DraftItemInput(int Index, JsonObject Values);
 public sealed record DraftParticipantInput(string Role, long PartyId);
 
 /// <summary>A draft with what its page needs.</summary>
-public sealed record DraftState(Contract Contract, Revision Base, RevisionDraft Draft, IReadOnlyList<RevisionDraftVersion> Versions)
+public sealed record DraftState(Contract Contract, Revision Base, OpenDraft Draft, IReadOnlyList<DraftVersion> Versions)
 {
-    public RevisionDraftVersion Latest => Versions.MaxBy(v => v.Number)!;
+    public DraftVersion Latest => Versions.MaxBy(v => v.Number)!;
 
     public DraftPayload BasePayload => RevisionDrafting.PayloadOf(Base);
 }
 
 /// <summary>
-/// CTR-3, CTR-4, CTR-6, SCH-4: supplementary agreements. A draft of a kind is opened from the latest signed revision;
-/// each save rebuilds the full snapshot and the schedule from the form and stores them as a version; the fields the
-/// kind may not change are refused; a rollback saves an old version as a new one; signing makes the revision and
-/// tells Billing (<see cref="RevisionSigned"/>) and the register (<see cref="ContractChanged"/>) through the outbox.
-/// Parties, schemas and dictionary names are read with the caller's visibility, on the signing date.
+/// CTR-3, CTR-4, CTR-6, SCH-4: supplementary agreements, as events of the contract's stream (docs/marten.md). A draft of a
+/// kind is opened from the latest signed revision; each save rebuilds the full snapshot and the schedule from the form
+/// and appends them as a version; the fields the kind may not change are refused; a rollback saves an old version as a
+/// new one; signing appends the revision, and the caller cascades <see cref="RevisionSigned"/> to Billing and
+/// <see cref="ContractChanged"/> to the register. The stream's version is checked on commit, so two saves at once get
+/// one version and a 409. Parties, schemas and dictionary names are read with the caller's visibility, on the signing date.
 /// </summary>
-public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox, IMessageBus bus, UnitScope scope, ILogger<RevisionDrafting> logger)
+public sealed class RevisionDrafting(IMessageBus bus, UnitScope scope, ILogger<RevisionDrafting> logger)
 {
     private static readonly Dictionary<string, string> RoleNames = new(StringComparer.Ordinal)
     {
@@ -78,53 +79,42 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
         ["Agent"] = "Агент",
     };
 
-    private ContractsDbContext Db => outbox.DbContext;
-
     public static DraftPayload PayloadOf(Revision revision)
     {
         ArgumentNullException.ThrowIfNull(revision);
         return new DraftPayload(revision.SignedOn, revision.EffectiveFrom, revision.Basis, revision.Snapshot, revision.Schedule);
     }
 
-    /// <returns><c>null</c> when the contract is not visible; a state with no draft is not returned.</returns>
-    public async Task<DraftState?> FindAsync(long contractId, CancellationToken ct)
+    /// <summary>The open draft of a contract the caller sees; <c>null</c> when it has none.</summary>
+    public static async Task<DraftState?> FindAsync(IQuerySession session, Contract contract, CancellationToken ct)
     {
-        var contract = await Db.Contracts.SingleOrDefaultAsync(c => c.Id == contractId, ct);
-        if (contract is null)
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(contract);
+        if (contract.Draft is not { } draft)
         {
             return null;
         }
 
-        var draft = await Db.RevisionDrafts.SingleOrDefaultAsync(d => d.ContractId == contractId && d.Status == DraftStatus.Open, ct);
-        if (draft is null)
-        {
-            return null;
-        }
-
-        var @base = await Db.Revisions.AsNoTracking().SingleAsync(r => r.Id == draft.BaseRevisionId, ct);
-        var versions = await Db.RevisionDraftVersions.AsNoTracking().Where(v => v.DraftId == draft.Id).OrderBy(v => v.Number).ToListAsync(ct);
-        return new DraftState(contract, @base, draft, versions);
+        var @base = await session.LoadAsync<Revision>(draft.BaseRevisionId, ct)
+            ?? throw new InvalidOperationException($"Revision {draft.BaseRevisionId} of contract {contract.Id} is missing.");
+        var versions = await session.LoadManyAsync<DraftVersion>(ct, draft.Versions.Select(v => DraftVersion.Key(draft.DraftId, v.Number)));
+        return new DraftState(contract, @base, draft, versions.OrderBy(v => v.Number).ToList());
     }
 
-    public async Task<DraftState> RequireAsync(long contractId, CancellationToken ct)
-    {
-        _ = await Db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == contractId, ct) ?? throw new NotFoundException($"Договор {contractId} не найден.");
-        return await FindAsync(contractId, ct) ?? throw new NotFoundException("У договора нет черновика допсоглашения.");
-    }
+    /// <summary>The draft of contract <paramref name="contractId"/>: a 404 when the contract is not visible (ORG-4) or has no draft.</summary>
+    public async Task<DraftState> RequireAsync(IQuerySession session, long contractId, CancellationToken ct) =>
+        await FindAsync(session, await VisibleAsync(session, contractId, ct), ct) ?? throw new NotFoundException("У договора нет черновика допсоглашения.");
 
     /// <summary>CTR-6: opens the contract's only draft; its first version is the revision it is made from, with today's dates.</summary>
-    public async Task<DraftState> OpenAsync(long contractId, RevisionKind kind, Actor actor, DateTimeOffset now, DateOnly today, CancellationToken ct)
+    public async Task<DraftState> OpenAsync(IDocumentSession session, long contractId, RevisionKind kind, Actor actor, DateTimeOffset now, DateOnly today, CancellationToken ct)
     {
-        var contract = await Db.Contracts.SingleOrDefaultAsync(c => c.Id == contractId, ct) ?? throw new NotFoundException($"Договор {contractId} не найден.");
-        if (await Db.RevisionDrafts.AnyAsync(d => d.ContractId == contractId && d.Status == DraftStatus.Open, ct))
-        {
-            throw new ConflictException($"У договора {contract.Number} уже есть черновик допсоглашения: у договора он может быть только один.");
-        }
-
-        var revisions = await Db.Revisions.AsNoTracking().Where(r => r.ContractId == contractId).ToListAsync(ct);
-        var @base = RevisionTimeline.Latest(revisions);
-        var draft = RevisionDraft.Open(contract, @base, kind, revisions.Max(r => r.Number) + 1, actor, now);
+        var stream = await FetchAsync(session, contractId, ct);
+        var contract = stream.Aggregate!;
+        var @base = await session.LoadAsync<Revision>(RevisionTimeline.Latest(contract.Revisions).Id, ct)
+            ?? throw new InvalidOperationException($"The latest revision of contract {contract.Id} is missing.");
+        var opened = contract.OpenDraft(await session.NextIdAsync(ContractsModule.DraftIds, ct), @base, kind, actor, now);
         var effectiveFrom = today < @base.EffectiveFrom ? @base.EffectiveFrom : today;
+
         // SCH-7: a new restructuring starts from the calculated schedule, a manual one of the base does not fit its dates.
         var start = PayloadOf(@base) with { SignedOn = today, EffectiveFrom = effectiveFrom, Basis = null };
         if (kind == RevisionKind.Restructuring)
@@ -132,98 +122,71 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
             start = start with { Snapshot = start.Snapshot with { Terms = start.Snapshot.Terms with { ManualPrincipal = null } } };
         }
 
-        var payload = await RebuildAsync(draft, @base, start, ct);
-
-        await using var transaction = await Db.Database.BeginTransactionAsync(ct);
-        try
-        {
-            Db.RevisionDrafts.Add(draft);
-            await Db.SaveChangesAsync(ct);
-            Db.RevisionDraftVersions.Add(draft.Save(payload, actor, now));
-            await Db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            throw new ConflictException($"У договора {contract.Number} уже есть черновик допсоглашения: у договора он может быть только один.");
-        }
-
-        return (await FindAsync(contractId, ct))!;
+        var first = new DraftSaved(opened.DraftId, 1, await RebuildAsync(kind, @base, start, ct), null, actor, now);
+        stream.AppendMany(opened, first);
+        var next = contract.After(opened, first);
+        return new DraftState(next, @base, next.Draft!, [DraftVersion.From(contract.Id, first)]);
     }
 
     /// <summary>CTR-6: every save is a new version, validated against the kind (CTR-3) and the dates (CTR-4).</summary>
-    public async Task<DraftState> SaveAsync(long contractId, DraftInput input, int? expectedVersion, Actor actor, DateTimeOffset now, DateOnly today, CancellationToken ct)
+    public async Task<DraftState> SaveAsync(
+        IDocumentSession session, long contractId, DraftInput input, int? expectedVersion, Actor actor, DateTimeOffset now, DateOnly today, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var state = await RequireAsync(contractId, ct);
-        if (expectedVersion is { } expected)
-        {
-            state.Draft.EnsureVersion(expected);
-        }
-
+        var (stream, state) = await FetchDraftAsync(session, contractId, expectedVersion, ct);
         var payload = await ApplyAsync(state, input, today, ct);
-        Db.RevisionDraftVersions.Add(state.Draft.Save(payload, actor, now));
-        await SaveVersionAsync(ct);
-        return await RequireAsync(contractId, ct);
+        return Append(stream, state, state.Draft.Save(payload, actor, now));
     }
 
     /// <summary>CTR-6: the payload of version <paramref name="number"/> becomes the latest version; nothing is lost.</summary>
-    public async Task<DraftState> RollbackAsync(long contractId, int number, int? expectedVersion, Actor actor, DateTimeOffset now, CancellationToken ct)
+    public async Task<DraftState> RollbackAsync(
+        IDocumentSession session, long contractId, int number, int? expectedVersion, Actor actor, DateTimeOffset now, CancellationToken ct)
     {
-        var state = await RequireAsync(contractId, ct);
-        if (expectedVersion is { } expected)
-        {
-            state.Draft.EnsureVersion(expected);
-        }
-
+        var (stream, state) = await FetchDraftAsync(session, contractId, expectedVersion, ct);
         var version = state.Versions.SingleOrDefault(v => v.Number == number) ?? throw new NotFoundException($"Версии {number} у черновика нет.");
-        Db.RevisionDraftVersions.Add(state.Draft.Save(version.Payload, actor, now, number));
-        await SaveVersionAsync(ct);
-        return await RequireAsync(contractId, ct);
+        return Append(stream, state, state.Draft.Save(version.Payload, actor, now, number));
     }
 
-    public async Task DiscardAsync(long contractId, DateTimeOffset now, CancellationToken ct)
+    public async Task DiscardAsync(IDocumentSession session, long contractId, Actor actor, DateTimeOffset now, CancellationToken ct)
     {
-        var state = await RequireAsync(contractId, ct);
-        state.Draft.Discard(now);
-        await Db.SaveChangesAsync(ct);
+        var stream = await FetchAsync(session, contractId, ct);
+        stream.AppendOne(stream.Aggregate!.DiscardDraft(actor, now));
     }
 
-    /// <summary>CTR-3, CTR-4: signs the latest version as a new revision; a termination also terminates the contract (CTR-7).</summary>
-    public async Task<Contract> SignAsync(long contractId, int? expectedVersion, Actor actor, DateTimeOffset now, DateOnly today, CancellationToken ct)
+    /// <summary>
+    /// CTR-3, CTR-4: signs the latest version as a new revision; a termination also terminates the contract (CTR-7).
+    /// Returns the contract after it and the messages to cascade.
+    /// </summary>
+    public async Task<(Contract Contract, IReadOnlyList<object> Messages)> SignAsync(
+        IDocumentSession session, long contractId, int? expectedVersion, Actor actor, DateTimeOffset now, DateOnly today, CancellationToken ct)
     {
-        var state = await RequireAsync(contractId, ct);
-        if (expectedVersion is { } expected)
-        {
-            state.Draft.EnsureVersion(expected);
-        }
-
+        var (stream, state) = await FetchDraftAsync(session, contractId, expectedVersion, ct);
         if (Problems(state, today) is { Count: > 0 } problems)
         {
             throw new DomainException($"Допсоглашение не подписать. {string.Join(" ", problems)}");
         }
 
         // SCH-6: a revision the system signed after the draft was opened would be lost by signing the draft over it.
-        var latest = RevisionTimeline.Latest(await Db.Revisions.AsNoTracking().Where(r => r.ContractId == contractId).ToListAsync(ct));
+        var latest = RevisionTimeline.Latest(state.Contract.Revisions);
         if (latest.Id != state.Base.Id)
         {
             throw new ConflictException(
                 $"После открытия черновика подписана редакция {latest.Number} ({RevisionKinds.Name(latest.Kind)}). Удалите черновик и откройте новый: он возьмёт её условия.");
         }
 
-        var payload = state.Latest.Payload;
-        var contract = state.Contract;
-        await using var transaction = await Db.Database.BeginTransactionAsync(ct);
-        var revision = Revision.Supplementary(state.Draft, payload, actor, now);
-        Db.Revisions.Add(revision);
-        await Db.SaveChangesAsync(ct);
-        state.Draft.Signed(revision.Id, now);
-        contract.Follow(revision, actor, now, today);
-        await outbox.PublishAsync(new RevisionSigned(contract.Id, revision.Id));
-        await outbox.PublishAsync(new ContractChanged(contract.Id));
-        await outbox.SaveChangesAndFlushMessagesAsync(ct);
-        ContractsLog.RevisionSigned(logger, contract.Number, contract.Id, revision.Number, revision.Kind.ToString(), revision.EffectiveFrom);
-        return contract;
+        var revisionId = await session.NextIdAsync(ContractsModule.RevisionIds, ct);
+        var events = state.Contract.SignDraft(revisionId, state.Latest.Payload, actor, now, today);
+        stream.AppendMany(events);
+        var contract = state.Contract.After(events);
+        var signed = contract.Revisions.Single(r => r.Id == revisionId);
+        ContractsLog.RevisionSigned(logger, contract.Number, contract.Id, signed.Number, signed.Kind.ToString(), signed.EffectiveFrom);
+        var messages = new List<object> { new RevisionSigned(contract.Id, revisionId), new ContractChanged(contract.Id) };
+        if (contract.Status != state.Contract.Status)
+        {
+            messages.Add(new ContractStatusChanged(contract.Id, contract.Status.ToString(), contract.History[^1].On));
+        }
+
+        return (contract, messages);
     }
 
     /// <summary>Why the latest version cannot be signed today; empty when it can.</summary>
@@ -231,7 +194,7 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
     {
         ArgumentNullException.ThrowIfNull(state);
         var payload = state.Latest.Payload;
-        var problems = DateErrors(state.Draft, state.Contract, state.Base, payload, today).SelectMany(e => e.Value).ToList();
+        var problems = DateErrors(state.Draft.Kind, state.Contract, state.Base, payload, today).SelectMany(e => e.Value).ToList();
         var changes = RevisionDiff.Compare(state.BasePayload, payload);
         if (RevisionKinds.RequiresChange(state.Draft.Kind) && !changes.Any(c => c.Group != FieldGroup.Revision))
         {
@@ -244,9 +207,8 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
     }
 
     /// <summary>CTR-4 rules of the dates: none in the future except the effective date, none before the contract or the previous revision.</summary>
-    public static Dictionary<string, string[]> DateErrors(RevisionDraft draft, Contract contract, Revision @base, DraftPayload payload, DateOnly today)
+    public static Dictionary<string, string[]> DateErrors(RevisionKind kind, Contract contract, IRevisionDates @base, DraftPayload payload, DateOnly today)
     {
-        ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(@base);
         ArgumentNullException.ThrowIfNull(payload);
@@ -268,12 +230,12 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
         {
             errors["effectiveFrom"] = [$"Редакция не может действовать раньше договора ({contract.SignedOn:dd.MM.yyyy})."];
         }
-        else if (draft.Kind == RevisionKind.Termination && payload.EffectiveFrom > today)
+        else if (kind == RevisionKind.Termination && payload.EffectiveFrom > today)
         {
             errors["effectiveFrom"] = ["Расторжение оформляется датой не позже сегодняшней."];
         }
 
-        if (draft.Kind == RevisionKind.Termination && string.IsNullOrWhiteSpace(payload.Basis))
+        if (kind == RevisionKind.Termination && string.IsNullOrWhiteSpace(payload.Basis))
         {
             errors["basis"] = ["Укажите причину расторжения."];
         }
@@ -281,20 +243,36 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
         return errors;
     }
 
-    private async Task SaveVersionAsync(CancellationToken ct)
+    private static DraftState Append(IEventStream<Contract> stream, DraftState state, DraftSaved saved)
     {
-        try
+        stream.AppendOne(saved);
+        var next = state.Contract.After(saved);
+        return state with { Contract = next, Draft = next.Draft!, Versions = [.. state.Versions, DraftVersion.From(next.Id, saved)] };
+    }
+
+    private async Task<Contract> VisibleAsync(IQuerySession session, long contractId, CancellationToken ct)
+    {
+        var contract = await session.LoadAsync<Contract>(ModuleEventStore.StreamKey(contractId), ct);
+        return contract is not null && scope.Sees(contract) ? contract : throw new NotFoundException($"Договор {contractId} не найден.");
+    }
+
+    private async Task<IEventStream<Contract>> FetchAsync(IDocumentSession session, long contractId, CancellationToken ct)
+    {
+        var stream = await session.Events.FetchForWriting<Contract>(ModuleEventStore.StreamKey(contractId), ct);
+        return stream.Aggregate is { } contract && scope.Sees(contract) ? stream : throw new NotFoundException($"Договор {contractId} не найден.");
+    }
+
+    private async Task<(IEventStream<Contract> Stream, DraftState State)> FetchDraftAsync(
+        IDocumentSession session, long contractId, int? expectedVersion, CancellationToken ct)
+    {
+        var stream = await FetchAsync(session, contractId, ct);
+        var state = await FindAsync(session, stream.Aggregate!, ct) ?? throw new NotFoundException("У договора нет черновика допсоглашения.");
+        if (expectedVersion is { } expected)
         {
-            await Db.SaveChangesAsync(ct);
+            state.Draft.EnsureVersion(expected);
         }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new ConflictException("Черновик уже сохранили. Обновите страницу.");
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            throw new ConflictException("Черновик уже сохранили. Обновите страницу.");
-        }
+
+        return (stream, state);
     }
 
     /// <summary>The form on top of the latest version, with the other modules' data re-read on the signing date.</summary>
@@ -329,7 +307,7 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
 
         var payload = new DraftPayload(
             input.SignedOn, input.EffectiveFrom, string.IsNullOrWhiteSpace(input.Basis) ? null : input.Basis.Trim(), snapshot with { Dictionaries = dictionaries }, state.Base.Schedule);
-        foreach (var (path, messages) in DateErrors(state.Draft, state.Contract, state.Base, payload, today))
+        foreach (var (path, messages) in DateErrors(state.Draft.Kind, state.Contract, state.Base, payload, today))
         {
             errors[path] = messages;
         }
@@ -345,11 +323,11 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
             throw new DomainValidationException("Черновик не сохранён: проверьте поля.", errors);
         }
 
-        return await RebuildAsync(state.Draft, state.Base, payload, ct);
+        return await RebuildAsync(state.Draft.Kind, state.Base, payload, ct);
     }
 
     /// <summary>SCH-4: the schedule of the payload from the base revision's schedule, the kind and the effective date.</summary>
-    private async Task<DraftPayload> RebuildAsync(RevisionDraft draft, Revision @base, DraftPayload payload, CancellationToken ct)
+    private async Task<DraftPayload> RebuildAsync(RevisionKind kind, Revision @base, DraftPayload payload, CancellationToken ct)
     {
         var snapshot = payload.Snapshot;
         var terms = snapshot.Terms;
@@ -358,13 +336,13 @@ public sealed class RevisionDrafting(IDbContextOutbox<ContractsDbContext> outbox
         var calendar = await WorkingCalendar.LoadAsync(bus, start, months, ct);
         var schedule = RevisionSchedule.Rebuild(
             @base.Schedule,
-            draft.Kind,
+            kind,
             payload.EffectiveFrom,
             snapshot.Items.Select(i => i.Cost).ToList(),
             new RestructuringTerms(terms.ScheduleType, terms.TermMonths, terms.PaymentDay, terms.BuyoutPercent, terms.SeasonalCoefficients, snapshot.Items.Select(i => i.Rate.Value ?? 0m).ToList()),
             terms.VatPercent,
             calendar);
-        if (draft.Kind == RevisionKind.Restructuring && terms.ManualPrincipal is { } manual)
+        if (kind == RevisionKind.Restructuring && terms.ManualPrincipal is { } manual)
         {
             schedule = IndividualSchedule.Apply(schedule, payload.EffectiveFrom, manual, terms.VatPercent);
         }

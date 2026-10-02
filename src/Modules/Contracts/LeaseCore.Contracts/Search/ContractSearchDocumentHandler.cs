@@ -3,30 +3,37 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
-using LeaseCore.Contracts.Persistence;
 using LeaseCore.Contracts.Revisions;
 using LeaseCore.SharedKernel.Scoping;
-using Microsoft.EntityFrameworkCore;
+using Marten;
+using Wolverine.Marten;
 
 namespace LeaseCore.Contracts.Search;
 
 /// <summary>SRC-1, SRC-2: the projection of a contract for the register in Elasticsearch.</summary>
 [SystemHandler("The search index holds every contract with its unit path; the register filters by the path (ORG-6).")]
+[MartenStore(typeof(IContractsStore))]
 public static class ContractSearchDocumentHandler
 {
-    public static async Task<ContractSearchDocuments> Handle(GetContractSearchDocuments query, ContractsDbContext db, CancellationToken ct)
+    public static async Task<ContractSearchDocuments> Handle(GetContractSearchDocuments query, IQuerySession session, CancellationToken ct)
     {
-        var contracts = db.Contracts.IgnoreQueryFilters().AsNoTracking();
-        contracts = query.Ids is { } ids
-            ? contracts.Where(c => ids.Contains(c.Id))
-            : contracts.Where(c => c.Id > query.AfterId).OrderBy(c => c.Id).Take(Math.Clamp(query.Take, 1, 2000));
-        var page = await contracts.ToListAsync(ct);
-        var pageIds = page.Select(c => c.Id).ToList();
-        var revisions = (await db.Revisions.IgnoreQueryFilters().AsNoTracking().Where(r => pageIds.Contains(r.ContractId)).ToListAsync(ct))
-            .ToLookup(r => r.ContractId);
+        var contracts = session.Query<Contract>();
+        IReadOnlyList<Contract> page;
+        if (query.Ids is { } ids)
+        {
+            var wanted = ids.ToArray();
+            page = await contracts.Where(c => wanted.Contains(c.Id)).ToListAsync(ct);
+        }
+        else
+        {
+            page = await contracts.Where(c => c.Id > query.AfterId).OrderBy(c => c.Id).Take(Math.Clamp(query.Take, 1, 2000)).ToListAsync(ct);
+        }
+
+        var revisions = await session.LoadManyAsync<Revision>(ct, page.Select(c => RevisionTimeline.Latest(c.Revisions).Id));
+        var byId = revisions.ToDictionary(r => r.Id);
         return new ContractSearchDocuments(page
             .OrderBy(c => c.Id)
-            .Select(c => ToDocument(c, RevisionTimeline.Latest([.. revisions[c.Id]])))
+            .Select(c => ToDocument(c, byId[RevisionTimeline.Latest(c.Revisions).Id]))
             .ToList());
     }
 
@@ -53,7 +60,7 @@ public static class ContractSearchDocumentHandler
             contract.ConcludedBy,
             contract.ConcludedByName,
             contract.OwnerUnitId,
-            contract.OwnerUnitPath.ToString(),
+            contract.OwnerUnitPath,
             contract.PartnerIds,
             snapshot.Items.Select(i => i.AssetTypeName).Distinct(StringComparer.Ordinal).ToList(),
             snapshot.Items

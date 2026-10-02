@@ -24,6 +24,7 @@ const navigation: { title: string; items: NavItem[] }[] = [
     {
         title: "Работа",
         items: [
+            { label: "Сделки", to: "/deals", partner: true },
             { label: "Заявления", to: "/applications", partner: true },
             { label: "Договоры", to: "/contracts", partner: true },
             { label: "Платежи", to: "/payments" },

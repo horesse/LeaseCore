@@ -77,9 +77,9 @@ public sealed class CreateEntryRequestValidator : AbstractValidator<CreateEntryR
 /// archiving and deleting a user dictionary are вне ТЗ.
 /// </summary>
 [Tags("Reference data")]
-[NonTransactional]
 public static class DictionaryEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/dictionaries")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<IEnumerable<DictionaryDto>> List(ReferenceDbContext db, CancellationToken ct) =>
@@ -101,6 +101,7 @@ public static class DictionaryEndpoints
         return TypedResults.Created($"/api/dictionaries/{dictionary.Code}", DictionaryDto.From(dictionary));
     }
 
+    [NonTransactional]
     [WolverineGet("/api/dictionaries/{code}")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<Ok<DictionaryDto>, NotFound>> Get(string code, ReferenceDbContext db, CancellationToken ct) =>
@@ -125,6 +126,7 @@ public static class DictionaryEndpoints
         return TypedResults.Ok(DictionaryDto.From(dictionary));
     }
 
+    [NonTransactional]
     [WolverineGet("/api/dictionaries/{code}/usage")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<Ok<DictionaryUsageDto>, NotFound>> Usage(
@@ -164,8 +166,7 @@ public static class DictionaryEndpoints
             .. usage.Products.Select(p => $"формулы продукта «{p.Name}»"),
         ]);
 
-        // Children first: an entry's parent is an entry of the same dictionary.
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Children first: an entry's parent is an entry of the same dictionary. All saves share the request's transaction.
         var entries = await db.Entries.Where(e => e.DictionaryId == dictionary.Id).ToListAsync(ct);
         foreach (var level in Levels(entries).Reverse())
         {
@@ -175,11 +176,11 @@ public static class DictionaryEndpoints
 
         db.Dictionaries.Remove(dictionary);
         await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
         return TypedResults.NoContent();
     }
 
     // Entries valid on a date (default: all periods). The date filter is what forms and validation (CHR-4) use.
+    [NonTransactional]
     [WolverineGet("/api/dictionaries/{code}/entries")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<Ok<List<EntryDto>>, NotFound>> Entries(

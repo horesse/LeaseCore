@@ -1,7 +1,5 @@
 using LeaseCore.Contracts.Conclusion;
 using LeaseCore.Contracts.Domain;
-using LeaseCore.Infrastructure.Scoping;
-using Microsoft.EntityFrameworkCore;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.Reference.Contracts;
 using LeaseCore.SharedKernel.Errors;
@@ -14,14 +12,8 @@ public sealed class ContractLifecycleTests
 {
     private static readonly DateOnly Today = new(2026, 9, 26);
     private static readonly DateTimeOffset Now = new(2026, 9, 26, 10, 0, 0, TimeSpan.FromHours(3));
-    private static readonly Actor Manager = new("m1", "Менеджер");
 
-    private static Contract Signed()
-    {
-        var inputs = Inputs();
-        var snapshot = SnapshotBuilder.Build(inputs, Schedule(inputs), SignedOn);
-        return Contract.Conclude("AGRO-2026-000001", snapshot, SignedOn, 7, new LTree("hq.minsk.minsk1"), [], Manager, Now);
-    }
+    private static Contract Signed() => Concluded(Now).Contract;
 
     [Fact]
     public void Concluded_contract_is_signed_with_the_application_in_its_history()
@@ -41,13 +33,13 @@ public sealed class ContractLifecycleTests
     {
         var contract = Signed();
 
-        contract.Activate(SignedOn.AddDays(1), "Акт передачи", Manager, Now, Today);
-        contract.BuyOut(Today, null, Manager, Now, Today);
+        contract = contract.After(contract.Activate(SignedOn.AddDays(1), "Акт передачи", Manager, Now, Today));
+        contract = contract.After(contract.BuyOut(Today, null, Manager, Now, Today));
 
         Assert.Equal(ContractStatus.BoughtOut, contract.Status);
         Assert.Equal(SignedOn.AddDays(1), contract.ActivatedOn);
         Assert.Equal(Today, contract.ClosedOn);
-        Assert.Equal(3, contract.Version);
+        Assert.Equal(3, contract.DocumentVersion);
         Assert.Equal([ContractStatus.Signed, ContractStatus.Active, ContractStatus.BoughtOut], contract.History.Select(h => h.Status));
         Assert.Throws<ConflictException>(() => contract.Complete(Today, null, Manager, Now, Today));
     }
@@ -64,7 +56,7 @@ public sealed class ContractLifecycleTests
         var contract = Signed();
 
         Assert.Throws<DomainException>(() => contract.Terminate(Today, " ", Manager, Now, Today));
-        contract.Terminate(Today, "Отказ клиента", Manager, Now, Today);
+        contract = contract.After(contract.Terminate(Today, "Отказ клиента", Manager, Now, Today));
 
         Assert.Equal(ContractStatus.Terminated, contract.Status);
         Assert.Equal("Отказ клиента", contract.History[^1].Comment);
@@ -77,17 +69,18 @@ public sealed class ContractLifecycleTests
 
         Assert.Throws<DomainException>(() => contract.Activate(SignedOn.AddDays(-1), null, Manager, Now, Today));
         Assert.Throws<DomainException>(() => contract.Activate(Today.AddDays(1), null, Manager, Now, Today));
-        contract.Activate(Today, null, Manager, Now, Today);
+        contract = contract.After(contract.Activate(Today, null, Manager, Now, Today));
         Assert.Throws<DomainException>(() => contract.Complete(SignedOn, null, Manager, Now, Today));
     }
 
     [Fact]
     public void Stale_version_is_a_conflict()
     {
-        var contract = Signed();
-        contract.Activate(Today, null, Manager, Now, Today);
+        var signed = Signed();
+        var contract = signed.After(signed.Activate(Today, null, Manager, Now, Today));
 
         Assert.Throws<ConflictException>(() => contract.EnsureVersion(1));
+        Assert.Equal(ContractStatus.Signed, signed.Status);
         contract.EnsureVersion(2);
     }
 
@@ -96,8 +89,10 @@ public sealed class ContractLifecycleTests
     {
         var contract = Signed();
 
-        Assert.True(contract.FollowCompliance(ClientComplianceStatus.Rejected, Now.AddHours(2)));
-        Assert.False(contract.FollowCompliance(ClientComplianceStatus.Approved, Now.AddHours(1)));
+        var rejected = contract.FollowCompliance(ClientComplianceStatus.Rejected, Now.AddHours(2));
+        Assert.NotNull(rejected);
+        contract = contract.After(rejected);
+        Assert.Null(contract.FollowCompliance(ClientComplianceStatus.Approved, Now.AddHours(1)));
 
         Assert.Equal(ClientComplianceStatus.Rejected, contract.Compliance);
         Assert.Equal(ContractStatus.Signed, contract.Status);

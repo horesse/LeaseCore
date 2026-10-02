@@ -35,13 +35,19 @@ public sealed record ManualPayment(
 /// number in its purpose, else by the payer's UNP when it is the client of exactly one account; what is not found
 /// waits in the queue for an accountant. Matching looks at every account of the tenant (the statement is the whole
 /// bank's), so an accountant of one unit can bind a payment of another; the payment then belongs to the account's
-/// unit. Each change replays the touched ledgers in the same transaction (PAY-3–5) and tells the registers through
-/// the outbox.
+/// unit. Each change replays the touched ledgers in the same transaction (PAY-3–5); what the registers and the deal
+/// must hear about collects in <see cref="Outgoing"/>, and the endpoint returns it as cascading messages, so it leaves
+/// with the transaction of the change (Wolverine's transactional middleware).
 /// </summary>
 [SystemHandler("Statement import: a payment is matched against every contract account of the tenant, whatever unit the accountant is in.")]
 public sealed partial class PaymentIntake(
-    IDbContextOutbox<BillingDbContext> outbox, ContractLedger ledger, UnitScope scope, IMessageBus bus, TimeProvider clock, ILogger<PaymentIntake> logger)
+    BillingDbContext db, ContractLedger ledger, UnitScope scope, IMessageBus bus, TimeProvider clock, ILogger<PaymentIntake> logger)
 {
+    private readonly OutgoingMessages _outgoing = [];
+
+    /// <summary>The events and notifications of the changes made so far, for the endpoint to cascade.</summary>
+    public OutgoingMessages Outgoing => _outgoing;
+
     public async Task<StatementImport> ImportAsync(string fileName, string text, Actor actor, CancellationToken ct)
     {
         var parsed = StatementCsv.Parse(text);
@@ -54,7 +60,6 @@ public sealed partial class PaymentIntake(
             throw new DomainValidationException($"Выписка {fileName} не загружена: {string.Join(" ", errors)}", new Dictionary<string, string[]> { ["file"] = [.. errors] });
         }
 
-        var db = outbox.DbContext;
         var ids = parsed.Lines.Select(l => l.ExternalId).Distinct().ToList();
         var known = (await db.Payments.IgnoreQueryFilters().Where(p => p.ExternalId != null && ids.Contains(p.ExternalId)).Select(p => p.ExternalId!).ToListAsync(ct))
             .ToHashSet(StringComparer.Ordinal);
@@ -62,7 +67,6 @@ public sealed partial class PaymentIntake(
 
         var (unitId, unitPath) = scope.RequireUnit();
         var now = clock.GetUtcNow();
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var payments = fresh
             .Select(l => Payment.Receive(
                 PaymentSource.Statement, fileName, l.ExternalId, l.Date, l.Amount, l.Currency, l.Payer, l.PayerUnp, l.Purpose, l.Document, unitId, unitPath,
@@ -89,11 +93,9 @@ public sealed partial class PaymentIntake(
     public async Task<Payment> EnterAsync(ManualPayment request, Actor actor, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var db = outbox.DbContext;
         var today = Today();
         var now = clock.GetUtcNow();
         var (unitId, unitPath) = scope.RequireUnit();
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var payment = Payment.Receive(
             PaymentSource.Manual, null, null, request.ValueDate, request.Amount, request.Currency, request.PayerName, request.PayerUnp, request.Purpose ?? "",
             null, unitId, unitPath, actor.Subject, actor.Name, now, today);
@@ -119,8 +121,6 @@ public sealed partial class PaymentIntake(
     /// <summary>PAY-2: an accountant binds a payment from the queue to a contract.</summary>
     public async Task<Payment> AssignAsync(long paymentId, long contractId, long? targetChargeId, CancellationToken ct)
     {
-        var db = outbox.DbContext;
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var payment = await db.Payments.SingleOrDefaultAsync(p => p.Id == paymentId, ct) ?? throw new NotFoundException($"Платёж {paymentId} не найден.");
         var account = await VisibleAccountAsync(db, contractId, ct);
         payment.Bind(account, PaymentMatch.Manual, await TargetAsync(db, account, targetChargeId, ct));
@@ -132,8 +132,6 @@ public sealed partial class PaymentIntake(
     /// <summary>PAY-7: reverses a payment; its allocations are reversed by new rows and the ledger replayed from its date.</summary>
     public async Task<Payment> ReverseAsync(long paymentId, string reason, Actor actor, CancellationToken ct)
     {
-        var db = outbox.DbContext;
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var payment = await db.Payments.SingleOrDefaultAsync(p => p.Id == paymentId, ct) ?? throw new NotFoundException($"Платёж {paymentId} не найден.");
         var now = clock.GetUtcNow();
         payment.Reverse(reason, actor.Name, now);
@@ -148,8 +146,6 @@ public sealed partial class PaymentIntake(
     public async Task<IReadOnlyList<Payment>> SplitAsync(long paymentId, IReadOnlyList<SplitPart> parts, Actor actor, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(parts);
-        var db = outbox.DbContext;
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var payment = await db.Payments.SingleOrDefaultAsync(p => p.Id == paymentId, ct) ?? throw new NotFoundException($"Платёж {paymentId} не найден.");
         var accounts = new List<(Account Account, decimal Amount)>();
         foreach (var part in parts)
@@ -185,10 +181,8 @@ public sealed partial class PaymentIntake(
             throw new DomainValidationException("Возврат не оформлен.", new Dictionary<string, string[]> { ["amount"] = ["Сумма больше нуля, с точностью до копейки."] });
         }
 
-        var db = outbox.DbContext;
         var today = Today();
         var now = clock.GetUtcNow();
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var account = await VisibleAccountAsync(db, contractId, ct);
         await ledger.ReconcileAsync(db, account, today, now, new ReplayReason(ReplayCause.Payment), ct);
         if (amount > account.Advance)
@@ -302,35 +296,34 @@ public sealed partial class PaymentIntake(
             : throw new DomainException($"Начисление {id} не относится к договору {account.ContractNumber}.");
     }
 
-    /// <summary>Replays the touched ledgers, puts <see cref="AccountChanged"/> into the outbox and commits.</summary>
+    /// <summary>Replays the touched ledgers and collects <see cref="AccountChanged"/> and the rest for <see cref="Outgoing"/>.</summary>
     /// <param name="received">PAY-2: the payments this call bound to a contract; Informing hears of each.</param>
     private async Task SaveAsync(
         IEnumerable<Account> accounts, IEnumerable<Payment> received, DateOnly today, DateTimeOffset now, ReplayReason reason, CancellationToken ct)
     {
-        var db = outbox.DbContext;
         await db.SaveChangesAsync(ct);
         foreach (var payment in received.Where(p => p.ContractId is not null))
         {
-            await outbox.PublishAsync(new PaymentReceived(payment.ContractId!.Value, payment.Id, payment.Amount, payment.Currency, payment.ValueDate));
+            _outgoing.Add(new PaymentReceived(payment.ContractId!.Value, payment.Id, payment.Amount, payment.Currency, payment.ValueDate));
         }
 
         foreach (var account in accounts)
         {
             var overdueSince = account.OverdueSince;
             await ledger.ReconcileAsync(db, account, today, now, reason, ct);
-            await outbox.PublishAsync(new AccountChanged(account.ContractId));
+            _outgoing.Add(new AccountChanged(account.ContractId));
             if (OverdueNotice.For(account, overdueSince, now) is { } notice)
             {
-                await outbox.PublishAsync(notice);
+                _outgoing.Add(notice);
             }
 
             if (OverdueNotice.Event(account, overdueSince) is { } overdue)
             {
-                await outbox.PublishAsync(overdue);
+                _outgoing.Add(overdue);
             }
         }
 
-        await outbox.SaveChangesAndFlushMessagesAsync(ct);
+        await db.SaveChangesAsync(ct);
     }
 
     private DateOnly Today() => DateOnly.FromDateTime(clock.GetLocalNow().Date);

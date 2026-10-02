@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Wolverine;
 using Wolverine.Attributes;
 using Wolverine.EntityFrameworkCore;
 using Wolverine.Http;
@@ -60,9 +61,9 @@ public sealed class UpdateOrgUnitRequestValidator : AbstractValidator<UpdateOrgU
 
 /// <summary>ORG-1: the org tree is shared by the tenant, so every employee can read it.</summary>
 [Tags("Org units")]
-[NonTransactional]
 public static class OrgUnitEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/org-units")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<IEnumerable<OrgUnitDto>> List(PartiesDbContext db, CancellationToken ct)
@@ -140,15 +141,13 @@ public static class OrgUnitEndpoints
     // ORG-11: the tree moves in this request; the records of every module follow in a background job (UnitMoved).
     [WolverinePost("/api/org-units/{id:long}/move")]
     [Authorize(Policy = Policies.ReferenceAdmin)]
-    public static async Task<Results<Accepted<UnitMoveDto>, NotFound>> Move(
-        long id, MoveOrgUnitRequest request, IDbContextOutbox<PartiesDbContext> outbox, ClaimsPrincipal user, TimeProvider clock,
-        CancellationToken ct)
+    public static async Task<(Results<Accepted<UnitMoveDto>, NotFound>, OutgoingMessages)> Move(
+        long id, MoveOrgUnitRequest request, PartiesDbContext db, ClaimsPrincipal user, TimeProvider clock, CancellationToken ct)
     {
-        var db = outbox.DbContext;
         var unit = await db.OrgUnits.FindAsync([id], ct);
         if (unit is null)
         {
-            return TypedResults.NotFound();
+            return (TypedResults.NotFound(), []);
         }
 
         var parent = await db.OrgUnits.FindAsync([request.ParentId], ct) ?? throw new NotFoundException($"Подразделение {request.ParentId} не найдено.");
@@ -169,11 +168,13 @@ public static class OrgUnitEndpoints
 
         var move = UnitMove.Start(unit, from, user.FindFirst("sub")?.Value, user.FindFirst("name")?.Value ?? user.Identity?.Name, now);
         db.UnitMoves.Add(move);
-        await outbox.PublishAsync(new UnitMoved(from, to));
-        await outbox.SaveChangesAndFlushMessagesAsync(ct);
-        return TypedResults.Accepted($"/api/org-units/moves/{move.Id}", UnitMoveDto.From(move));
+        await db.SaveChangesAsync(ct);
+
+        // The tree and the event commit together (Wolverine's transactional middleware): the modules follow only a saved move.
+        return (TypedResults.Accepted($"/api/org-units/moves/{move.Id}", UnitMoveDto.From(move)), [new UnitMoved(from, to)]);
     }
 
+    [NonTransactional]
     [WolverineGet("/api/org-units/moves")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<IEnumerable<UnitMoveDto>> Moves(PartiesDbContext db, CancellationToken ct) =>

@@ -1,21 +1,28 @@
 using LeaseCore.Contracts.Contracts;
-using LeaseCore.Contracts.Persistence;
+using LeaseCore.Contracts.Domain;
+using LeaseCore.Infrastructure.EventSourcing;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Scoping;
-using Microsoft.EntityFrameworkCore;
+using Marten;
+using Wolverine.Marten;
 
 namespace LeaseCore.Contracts.Billing;
 
 /// <summary>PAY-1, PAY-6: what Billing opens a contract account with, or replaces its charges with, from a signed revision.</summary>
 [SystemHandler("Billing asks from an outbox event, which has no caller: the account follows every contract, whatever unit owns it.")]
+[MartenStore(typeof(IContractsStore))]
 public static class RevisionForBillingHandler
 {
-    public static async Task<RevisionForBilling> Handle(GetRevisionForBilling query, ContractsDbContext db, CancellationToken ct)
+    public static async Task<RevisionForBilling> Handle(GetRevisionForBilling query, IQuerySession session, CancellationToken ct)
     {
-        var contract = await db.Contracts.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(c => c.Id == query.ContractId, ct)
+        var contract = await session.LoadAsync<Contract>(ModuleEventStore.StreamKey(query.ContractId), ct)
             ?? throw new NotFoundException($"Договор {query.ContractId} не найден.");
-        var revision = await db.Revisions.AsNoTracking().SingleOrDefaultAsync(r => r.Id == query.RevisionId && r.ContractId == query.ContractId, ct)
-            ?? throw new NotFoundException($"Редакция {query.RevisionId} договора {contract.Number} не найдена.");
+        var revision = await session.LoadAsync<Revision>(query.RevisionId, ct);
+        if (revision is null || revision.ContractId != query.ContractId)
+        {
+            throw new NotFoundException($"Редакция {query.RevisionId} договора {contract.Number} не найдена.");
+        }
+
         var snapshot = revision.Snapshot;
 
         // PRD-1: the commission is a share of the financed amount, set per item by the product (FRM-6); rounded once.
@@ -40,6 +47,6 @@ public static class RevisionForBillingHandler
             commission,
             revision.Schedule.Lines,
             contract.OwnerUnitId,
-            contract.OwnerUnitPath.ToString());
+            contract.OwnerUnitPath);
     }
 }

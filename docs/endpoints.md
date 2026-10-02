@@ -8,14 +8,23 @@
 
 ```csharp
 [Tags("Rate indexes")]
-[NonTransactional]
 public static class RateIndexEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/rate-indexes/{code}/values")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<List<RateIndexValueDto>> Values(string code, ReferenceDbContext db, CancellationToken ct)
     {
         ...
+    }
+
+    [WolverinePut("/api/rate-indexes/{code}/values")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<(RateIndexValueDto, RateIndexValueSet)> SetValue(
+        string code, SetRateIndexValueRequest request, ReferenceDbContext db, CancellationToken ct)
+    {
+        ... // меняет db, SaveChanges не обязателен
+        return (new RateIndexValueDto(row.Date, row.Value), new RateIndexValueSet(index.Code, row.Date, row.Value));
     }
 }
 ```
@@ -37,16 +46,17 @@ public static class RateIndexEndpoints
 | Сервисы | Берутся из scope запроса (`ServiceProviderSource.FromHttpContextRequestServices`), где уже отработали аутентификация и `UseUnitScope`. `UnitScope`, DbContext, сервисы из фабрик (типизированные `HttpClient`, клиенты Aspire) и внутренние реализации публичных интерфейсов генерированный код берёт из контейнера, остальное создаёт сам |
 | Неразбираемый query | `?page=abc` для числового параметра даёт 400 с ProblemDetails, как в Minimal API (`RejectUnparseableQueryValues`), а не запрос с `page = 0` |
 | Компиляция | Код всех эндпоинтов генерируется и компилируется при старте (`RouteWarmup.Eager`). Ошибка генерации роняет старт, а не первый запрос |
-| Транзакции | Эндпоинты помечены `[NonTransactional]`. Они сохраняют через DbContext или сервис, который сам открывает транзакцию (outbox, блокировки), как раньше. `AutoApplyTransactions` остаётся для обработчиков сообщений |
+| Транзакции | Запись идёт в транзакции Wolverine (`AutoApplyTransactions`, EF в режиме Eager): транзакция открывается до первого запроса, в конце middleware вызывает `SaveChangesAsync` и фиксирует данные вместе с исходящими сообщениями. Промежуточный `SaveChangesAsync` (нужен id новой строки) идёт в той же транзакции. Свою транзакцию эндпоинт не открывает. Чтение помечено `[NonTransactional]` на методе |
+| Сообщения | Эндпоинт возвращает их каскадом: вторым элементом кортежа (`(IResult, ContractChanged)`) или `OutgoingMessages`, если их несколько или они условны. Сервис, который пишет за эндпоинт (`PaymentIntake`), собирает сообщения у себя, эндпоинт их возвращает. `IDbContextOutbox` и `bus.PublishAsync` из эндпоинта не используются |
 
 ## Что проверяют тесты
 
-- `EndpointConventionTests` (архтест): метод с атрибутом маршрута публичный и лежит в публичном классе `*Endpoints`, у каждого публичного метода такого класса есть маршрут, у класса есть `[NonTransactional]`, и никто не вызывает `MapGet`, `MapGroup` и другие методы Minimal API. Wolverine молча пропускает непубличный класс или метод, поэтому без этого теста эндпоинт просто исчез бы.
+- `EndpointConventionTests` (архтест): метод с атрибутом маршрута публичный и лежит в публичном классе `*Endpoints`, у каждого публичного метода такого класса есть маршрут, чтение помечено `[NonTransactional]` или читает через `IQuerySession`, запись идёт в транзакции Wolverine (`[NonTransactional]` на классе запрещён, на записи разрешён только по списку `OwnTheirTransaction` с причиной: приём и правка сотрудника удаляют созданную учётную запись Keycloak, если сохранение не прошло), сообщения не публикуются через `IDbContextOutbox`, и никто не вызывает `MapGet`, `MapGroup` и другие методы Minimal API. Wolverine молча пропускает непубличный класс или метод, поэтому без этого теста эндпоинт просто исчез бы.
 - `EndpointPolicyTests` (интеграционный): у каждого маршрута есть именованная политика, анонимны только `/health` и `/alive`.
 
 ## Новый эндпоинт
 
-1. Добавьте метод в класс `*Endpoints` своего модуля, или создайте новый `public static class XEndpoints` с `[Tags]` и `[NonTransactional]`.
-2. Поставьте атрибут маршрута и `[Authorize(Policy = Policies.X)]`.
+1. Добавьте метод в класс `*Endpoints` своего модуля, или создайте новый `public static class XEndpoints` с `[Tags]`.
+2. Поставьте атрибут маршрута и `[Authorize(Policy = Policies.X)]`. На чтение добавьте `[NonTransactional]`, запись оставьте транзакционной и верните её события каскадом.
 3. Если у тела запроса есть правила, опишите `AbstractValidator<TRequest>`. Модуль регистрирует валидаторы своей сборки в `AddXModule`, Wolverine подключит его сам.
 4. Запустите API или любой интеграционный тест: если сгенерированный код не компилируется, старт упадёт с исключением, в котором есть этот код.

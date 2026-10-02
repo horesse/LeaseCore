@@ -10,7 +10,7 @@
 транзакция модуля ── commit ──► outbox (PostgreSQL, схема wolverine) ──► Kafka-топик ──► inbox (PostgreSQL) ──► обработчик
 ```
 
-- Публикация идёт через `IDbContextOutbox<T>`: событие уходит тогда и только тогда, когда транзакция модуля зафиксирована.
+- Событие публикуется каскадом: эндпоинт или обработчик возвращает его (или `OutgoingMessages`), транзакционное middleware Wolverine сохраняет его в outbox в той же транзакции, что и данные модуля (EF или Marten). Событие уходит тогда и только тогда, когда транзакция зафиксирована. `IDbContextOutbox` не используется, это проверяет архтест.
 - Продюсер идемпотентный, `acks=all`, сжатие zstd. Брокер подтверждает запись, когда она есть минимум на двух репликах (`min.insync.replicas=2`).
 - Потребитель Wolverine сохраняет сообщение в inbox в PostgreSQL и только потом сдвигает offset. Повтор из outbox после сбоя отсекается по идентификатору сообщения.
 - Доставка at-least-once, обработчики это учитывают (`RevisionSignedHandler` пропускает уже применённую редакцию, `NotifyHandler` пишет по уникальному ключу).
@@ -26,11 +26,16 @@
 |-------|---------:|---------|------|-------|
 | `leasecore.parties.events` | 6 | `PartyChanged` | `PartyId` | объявлено, пока не публикуется |
 | | | `ClientComplianceChanged` | `PartyId` | решение комплаенса по клиенту (PER-6) |
-| `leasecore.origination.events` | 3 | `ApplicationApproved` | `ApplicationId` | заявление одобрено (APP-5) |
+| `leasecore.origination.events` | 3 | `ApplicationStarted` | `ApplicationId` | заявление создано (DEAL-1) |
+| | | `ApplicationDraftSaved` | `ApplicationId` | черновик сохранён: клиент и сумма (DEAL-1, DEAL-2) |
+| | | `ApplicationSubmitted` | `ApplicationId` | передано на рассмотрение (APP-5, DEAL-1) |
+| | | `ApplicationApproved` | `ApplicationId` | заявление одобрено (APP-5) |
+| | | `ApplicationRejected`, `ApplicationWithdrawn`, `ApplicationExpired` | `ApplicationId` | заявление закрыто человеком или сделкой (DEAL-2, DEAL-3) |
 | `leasecore.contracts.events` | 6 | `ContractConcluded` | `ContractId` | договор заключён (CTR-1, INF-1) |
 | | | `ContractChanged` | `ContractId` | изменилось то, что показывает реестр: статус, комплаенс (SRC-1) |
 | | | `RevisionSigned` | `ContractId` | подписана редакция (PAY-1, PAY-6, INF-1) |
 | | | `ContractStatusChanged` | `ContractId` | договор сменил статус: действует, завершён, выкуплен, расторгнут (INF-1) |
+| `leasecore.deals.events` | 3 | `DealWon`, `DealLost` | `DealId` | итог сделки: первый платёж или закрытие без договора (DEAL-4) |
 | `leasecore.billing.events` | 6 | `AccountChanged` | `ContractId` | изменился лицевой счёт: просрочка, аванс (SRC-1) |
 | | | `PaymentReceived` | `ContractId` | платёж клиента привязан к договору (INF-1) |
 | | | `AccountWentOverdue` | `ContractId` | счёт перешёл из «без долга» в просрочку (INF-1) |

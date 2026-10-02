@@ -2,7 +2,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { get } from "@/api/client";
 import { PAGE_SIZE } from "@/components/common/pagination";
 
-export type AuditAction = "Added" | "Modified" | "Deleted";
+/** Recorded: an event of an event-sourced aggregate (applications, contracts); its name is the first change, «Событие». */
+export type AuditAction = "Added" | "Modified" | "Deleted" | "Recorded";
 
 /** CMN-3: one field of an audit entry; masked by the API for a caller without pii.read (ORG-9). */
 export interface AuditChange {
@@ -45,7 +46,14 @@ export interface AuditSearch {
     page?: number;
 }
 
-export const actionLabels: Record<AuditAction, string> = { Added: "Создание", Modified: "Изменение", Deleted: "Удаление" };
+export const actionLabels: Record<AuditAction, string> = { Added: "Создание", Modified: "Изменение", Deleted: "Удаление", Recorded: "Событие" };
+
+/** The field that names the event of a Recorded entry. */
+export const EVENT_FIELD = "Событие";
+
+/** What the entry did: the event's own name for an event, the action otherwise. */
+export const describeAction = (e: AuditEntry) =>
+    e.action === "Recorded" ? (e.changes.find((c) => c.field === EVENT_FIELD)?.new ?? actionLabels.Recorded) : actionLabels[e.action];
 
 /** Module schema and entity as the journal names them, in the words of the menu. */
 export const entityLabels: Record<string, string> = {

@@ -10,9 +10,9 @@ public sealed record CurrentUser(string? Subject, string? UserName, string? Part
 
 /// <summary>Who the caller is, as the token says: the web app reads its roles from here.</summary>
 [Tags("Account")]
-[NonTransactional]
 public static class AccountEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/me", OperationId = "GetCurrentUser")]
     [Authorize(Policy = Policies.Authenticated)]
     public static Ok<CurrentUser> GetCurrentUser(HttpContext http) => TypedResults.Ok(new CurrentUser(

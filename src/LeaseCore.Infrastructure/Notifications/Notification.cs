@@ -12,6 +12,12 @@ public enum NotificationKind
 
     /// <summary>A contract account went overdue.</summary>
     Overdue,
+
+    /// <summary>DEAL-2–DEAL-4: a deal waits too long at its step, or its client failed the compliance check.</summary>
+    DealReminder,
+
+    /// <summary>DEAL-2, DEAL-3: the deal closed an application it waited for too long.</summary>
+    DealClosed,
 }
 
 /// <summary>

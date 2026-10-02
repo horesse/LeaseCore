@@ -29,9 +29,9 @@ public sealed class SaveProductPaymentRequestValidator : AbstractValidator<SaveP
 
 /// <summary>PRD-8: the «Оплата» tab of a product. Read by everyone who sees the product, changed by the product owner.</summary>
 [Tags("Products")]
-[NonTransactional]
 public static class ProductPaymentEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/products/{id:long}/payment")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<Ok<ProductPaymentRules>, NotFound>> Get(

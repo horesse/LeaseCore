@@ -36,6 +36,12 @@ public sealed record RevisionSummaryDto(
         ArgumentNullException.ThrowIfNull(r);
         return new(r.Id, r.Number, r.Kind, RevisionKinds.Name(r.Kind), r.SignedOn, r.SignedAt, r.EffectiveFrom, r.SignedByName, r.Basis);
     }
+
+    public static RevisionSummaryDto From(RevisionHeader r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        return new(r.Id, r.Number, r.Kind, RevisionKinds.Name(r.Kind), r.SignedOn, r.SignedAt, r.EffectiveFrom, r.SignedByName, r.Basis);
+    }
 }
 
 /// <summary>CTR-6: the open draft of a supplementary agreement, for the contract card.</summary>
@@ -75,12 +81,12 @@ public sealed record ContractDto(
     string? ConcludedByName,
     long OwnerUnitId)
 {
-    public static ContractDto From(Contract c, Revision current, IEnumerable<Revision> revisions, RevisionDraft? draft = null) => new(
+    public static ContractDto From(Contract c, Revision current) => new(
         c.Id,
         c.Number,
         c.SignedOn,
         c.Status,
-        c.Version,
+        c.DocumentVersion,
         c.Compliance,
         c.ApplicationId,
         c.ApplicationNumber,
@@ -96,19 +102,17 @@ public sealed record ContractDto(
         c.ActivatedOn,
         c.ClosedOn,
         c.History,
-        Summary(current),
+        RevisionSummaryDto.From(current),
         current.Snapshot,
         current.Schedule,
-        revisions.OrderBy(r => r.Number).Select(Summary).ToList(),
-        draft is null ? null : new DraftSummaryDto(draft.Number, draft.Kind, RevisionKinds.Name(draft.Kind), draft.LastVersion, draft.CreatedAt, draft.CreatedByName),
+        c.Revisions.OrderBy(r => r.Number).Select(RevisionSummaryDto.From).ToList(),
+        c.Draft is not { } draft ? null : new DraftSummaryDto(draft.Number, draft.Kind, RevisionKinds.Name(draft.Kind), draft.LastVersion, draft.CreatedAt, draft.CreatedByName),
         c.ConcludedAt,
         c.ConcludedByName,
         c.OwnerUnitId);
 
     /// <summary>What the caller may see of the contract, see <see cref="SnapshotView.For"/>.</summary>
     public ContractDto For(bool canReadSensitive, bool isPartner) => this with { Snapshot = SnapshotView.For(Snapshot, canReadSensitive, isPartner) };
-
-    private static RevisionSummaryDto Summary(Revision r) => RevisionSummaryDto.From(r);
 }
 
 /// <param name="SignedOn">The date on the paper; the contract date. Today when omitted.</param>

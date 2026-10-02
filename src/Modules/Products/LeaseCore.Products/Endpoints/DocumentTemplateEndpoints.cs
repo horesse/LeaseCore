@@ -44,9 +44,9 @@ public sealed record UpdateDocumentTemplateRequest(string Name, bool ForPartner)
 
 /// <summary>DOC-1 templates of printed documents and DOC-3 their check against the tag catalog. Managed by the product owner.</summary>
 [Tags("Document templates")]
-[NonTransactional]
 public static class DocumentTemplateEndpoints
 {
+    [NonTransactional]
     [WolverineGet("/api/document-templates")]
     [Authorize(Policy = Policies.ProductOwner)]
     public static async Task<IEnumerable<DocumentTemplateDto>> List(
@@ -145,6 +145,7 @@ public static class DocumentTemplateEndpoints
         return TypedResults.Ok(ToDto(template, products, Today(clock)));
     }
 
+    [NonTransactional]
     [WolverineGet("/api/document-templates/{id:long}/file")]
     [Authorize(Policy = Policies.ProductOwner)]
     public static async Task<Results<FileStreamHttpResult, NotFound>> DownloadFile(
@@ -161,6 +162,7 @@ public static class DocumentTemplateEndpoints
     }
 
     // DOC-2: the catalog the template author picks tags from.
+    [NonTransactional]
     [WolverineGet("/api/document-tags")]
     [Authorize(Policy = Policies.ProductOwner)]
     public static async Task<IReadOnlyList<DocumentTag>> Tags(DocumentType documentType, IMessageBus bus, CancellationToken ct) =>

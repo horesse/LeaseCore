@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { get, post } from "@/api/client";
 
-export type NotificationKind = "ApplicationUnderReview" | "Overdue";
+/** DealReminder: a deal waits too long at its step; DealClosed: the deal closed an application by its deadline (DEAL-2–DEAL-4). */
+export type NotificationKind = "ApplicationUnderReview" | "Overdue" | "DealReminder" | "DealClosed";
 
 export interface AppNotification {
     id: number;
