@@ -7,6 +7,8 @@ using LeaseCore.Informing.Contracts;
 using LeaseCore.Informing.Domain;
 using LeaseCore.Informing.Endpoints;
 using LeaseCore.Informing.Planning;
+using LeaseCore.Parties.Domain;
+using LeaseCore.Parties.Endpoints;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LeaseCore.Api.IntegrationTests;
@@ -163,6 +165,49 @@ public sealed class InformingTests(ApiFixture api)
             Assert.Equal(letter.Event, subscription.Event);
             Assert.Equal(letter.Name, templates.Single(t => t.Id == subscription.TemplateId).Name);
         }
+    }
+
+    [Fact]
+    public async Task A_letter_skipped_for_want_of_an_email_goes_by_itself_once_the_client_gets_one()
+    {
+        var setup = await ApplicationCatalog.ArrangeAsync(api);
+        using var admin = await api.CreateClientAsync("hq.admin");
+        var template = await admin.PostJson("/api/informing/templates", new TemplateRequest(
+            $"Без адреса {TestJson.Unique(6)}", "Договор {{contract.number}} заключён", "Договор {{contract.number}} заключён.")).Read<TemplateDto>();
+        var subscription = await admin.PostJson("/api/informing/subscriptions", Subscription(
+            "Договор заключён", InformingEvent.ContractConcluded, template.Id, setup.ProductId)).Read<SubscriptionDto>();
+
+        var contract = await ConcludeAsync(setup);
+        var skipped = (await Eventually.Async(
+            () => admin.GetJson<LetterPage>($"/api/informing/letters?contractId={contract.Id}"),
+            p => p.Items.Any(l => l.Status == LetterStatus.Skipped))).Items.Single();
+        Assert.True(skipped.AwaitingEmail);
+        Assert.Contains(skipped.Id, (await admin.GetJson<LetterPage>($"/api/informing/letters?awaitingEmail=true&subscriptionId={subscription.Id}")).Items.Select(l => l.Id));
+
+        // «Отправить снова» while there is still no address: skipped again, still waiting.
+        (await admin.PostJson($"/api/informing/letters/{skipped.Id}/resend", new { })).EnsureSuccessStatusCode();
+        await Eventually.Async(
+            () => admin.GetJson<LetterDto>($"/api/informing/letters/{skipped.Id}"),
+            l => l.Status == LetterStatus.Skipped && l.History.Count(h => h.Text.StartsWith("Пропущено", StringComparison.Ordinal)) == 2);
+
+        // The manager adds an e-mail to the client: the letter goes by itself, composed now, to the new address.
+        var email = $"client{TestJson.Unique(8)}@example.by";
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        var client = setup.Client;
+        (await manager.PutJson($"/api/parties/{client.Id}", new SavePartyRequest(
+            client.Kind, null, client.Organization, client.Unp, client.Roles, [.. client.Contacts, new Contact(ContactKind.Email, email)], client.Addresses,
+            client.BankAccounts))).EnsureSuccessStatusCode();
+
+        var sent = await Eventually.Async(
+            () => admin.GetJson<LetterDto>($"/api/informing/letters/{skipped.Id}"),
+            l => l.Status == LetterStatus.Sent);
+        Assert.Equal((email, false), (sent.Recipient, sent.AwaitingEmail));
+        Assert.Contains(sent.History, h => h.Text.StartsWith("У клиента появился адрес", StringComparison.Ordinal));
+        Assert.Equal($"Договор {contract.Number} заключён", (string)Assert.Single(await MailsToAsync(email))["Subject"]!);
+
+        // A letter that was not skipped for want of an address is not resent.
+        var resend = await admin.PostJson($"/api/informing/letters/{skipped.Id}/resend", new { });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, resend.StatusCode);
     }
 
     private static SubscriptionRequest Subscription(

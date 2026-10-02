@@ -25,4 +25,10 @@ internal static partial class InformingLog
 
     [LoggerMessage(EventId = 9007, Level = LogLevel.Information, Message = "{Count} letters older than {Months} months removed from the journal")]
     public static partial void Purged(ILogger logger, int count, int months);
+
+    [LoggerMessage(EventId = 9008, Level = LogLevel.Information, Message = "{Count} letters of client {ClientId} requeued: the client got an e-mail")]
+    public static partial void Requeued(ILogger logger, int count, long clientId);
+
+    [LoggerMessage(EventId = 9009, Level = LogLevel.Information, Message = "Letter {LetterId} of {Event} skipped: the client has no e-mail, it waits for one")]
+    public static partial void AwaitingEmail(ILogger logger, long letterId, string @event);
 }

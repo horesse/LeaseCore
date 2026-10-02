@@ -25,6 +25,7 @@
 | Топик | Партиции | Событие | Ключ | Когда |
 |-------|---------:|---------|------|-------|
 | `leasecore.parties.events` | 6 | `PartyChanged` | `PartyId` | объявлено, пока не публикуется |
+| | | `PartyEmailAdded` | `PartyId` | у лица появился email, которого не было (INF-5); адреса в событии нет |
 | | | `ClientComplianceChanged` | `PartyId` | решение комплаенса по клиенту (PER-6) |
 | `leasecore.origination.events` | 3 | `ApplicationStarted` | `ApplicationId` | заявление создано (DEAL-1) |
 | | | `ApplicationDraftSaved` | `ApplicationId` | черновик сохранён: клиент и сумма (DEAL-1, DEAL-2) |

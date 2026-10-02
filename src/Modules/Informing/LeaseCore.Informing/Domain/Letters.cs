@@ -152,6 +152,10 @@ public sealed class Letter : IUnitScoped
     /// <summary>Why it was skipped or failed, or the last failed attempt.</summary>
     public string? Reason { get; private set; }
 
+    /// <summary>Skipped because the client had no e-mail: it goes again once the client gets one (automatically within
+    /// <see cref="InformingSettings.AwaitEmailDays"/>, or by hand from the journal).</summary>
+    public bool AwaitingEmail { get; private set; }
+
     public int Attempts { get; private set; }
 
     public DateTimeOffset? NextAttemptAt { get; private set; }
@@ -225,6 +229,13 @@ public sealed class Letter : IUnitScoped
         Step(now, $"Пропущено: {reason}");
     }
 
+    /// <summary>The client has no e-mail: skipped, and waits for one.</summary>
+    public void SkipForNoEmail(DateTimeOffset now)
+    {
+        Skip("у клиента нет адреса электронной почты", now);
+        AwaitingEmail = true;
+    }
+
     public void Fail(string reason, DateTimeOffset now)
     {
         Status = LetterStatus.Failed;
@@ -260,19 +271,41 @@ public sealed class Letter : IUnitScoped
         Step(now, $"Принято почтовым сервером, попытка {Attempts}");
     }
 
-    /// <summary>«Отправить снова»: a failed letter is queued at once with fresh attempts; what was composed stays.</summary>
+    /// <summary>
+    /// «Отправить снова»: a failed letter, or one skipped for want of an e-mail, is queued at once with fresh attempts.
+    /// What was composed stays; a letter that never was is composed when it goes, with its condition checked again.
+    /// </summary>
     public void Resend(string? by, DateTimeOffset now)
     {
-        if (Status != LetterStatus.Failed)
+        if (Status != LetterStatus.Failed && !(Status == LetterStatus.Skipped && AwaitingEmail))
         {
-            throw new DomainException("Отправить снова можно только письмо с ошибкой.");
+            throw new DomainException("Отправить снова можно письмо с ошибкой или пропущенное из-за отсутствия email.");
         }
 
+        Requeue(now);
+        Step(now, $"Отправка повторена{(by is null ? string.Empty : $": {by}")}");
+    }
+
+    /// <summary>The client got an e-mail: a letter that waited for one goes now.</summary>
+    public void EmailAppeared(DateTimeOffset now)
+    {
+        if (Status != LetterStatus.Skipped || !AwaitingEmail)
+        {
+            return;
+        }
+
+        Requeue(now);
+        Step(now, "У клиента появился адрес электронной почты, письмо поставлено в очередь снова");
+    }
+
+    private void Requeue(DateTimeOffset now)
+    {
         Status = LetterStatus.Queued;
+        AwaitingEmail = false;
+        Reason = null;
         Attempts = 0;
         NextAttemptAt = null;
         SendAt = now;
-        Step(now, $"Отправка повторена{(by is null ? string.Empty : $": {by}")}");
     }
 
     /// <summary>«Отправить очередь сейчас»: a letter waiting for a batch goes now.</summary>
@@ -328,6 +361,12 @@ public sealed class InformingSettings
 
     public int RetentionMonths { get; private set; }
 
+    /// <summary>
+    /// A letter skipped for want of an e-mail goes by itself when the client gets one within this many days of its send
+    /// date; 0 means only by hand from the journal. Later the text may be out of date («срок платежа завтра»).
+    /// </summary>
+    public int AwaitEmailDays { get; private set; }
+
     public DateTimeOffset UpdatedAt { get; private set; }
 
     public string? UpdatedByName { get; private set; }
@@ -344,6 +383,7 @@ public sealed class InformingSettings
         RetryMinutes = 5,
         MaxAttachmentsMb = 10,
         RetentionMonths = 24,
+        AwaitEmailDays = 7,
         UpdatedAt = now,
     };
 
@@ -360,6 +400,7 @@ public sealed class InformingSettings
         RetryMinutes = draft.RetryMinutes;
         MaxAttachmentsMb = draft.MaxAttachmentsMb;
         RetentionMonths = draft.RetentionMonths;
+        AwaitEmailDays = draft.AwaitEmailDays;
         UpdatedAt = now;
         UpdatedByName = by;
     }
@@ -375,4 +416,5 @@ public sealed record InformingSettingsDraft(
     int MaxAttempts,
     int RetryMinutes,
     int MaxAttachmentsMb,
-    int RetentionMonths);
+    int RetentionMonths,
+    int AwaitEmailDays);
