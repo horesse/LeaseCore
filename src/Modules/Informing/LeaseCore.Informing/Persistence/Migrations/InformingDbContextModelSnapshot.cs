@@ -76,6 +76,10 @@ namespace LeaseCore.Informing.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("id");
 
+                    b.Property<int>("AwaitEmailDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("await_email_days");
+
                     b.PrimitiveCollection<string[]>("BatchTimes")
                         .IsRequired()
                         .HasColumnType("text[]")
@@ -151,6 +155,10 @@ namespace LeaseCore.Informing.Persistence.Migrations
                     b.Property<int>("Attempts")
                         .HasColumnType("integer")
                         .HasColumnName("attempts");
+
+                    b.Property<bool>("AwaitingEmail")
+                        .HasColumnType("boolean")
+                        .HasColumnName("awaiting_email");
 
                     b.Property<string>("Body")
                         .HasColumnType("text")

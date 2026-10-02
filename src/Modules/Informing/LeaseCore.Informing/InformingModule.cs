@@ -58,5 +58,6 @@ internal sealed class InformingQueue : IWolverineExtension
     {
         options.PublishMessage<LetterOccurrence>().ToLocalQueue(InformingModule.Queue);
         options.PublishMessage<SendDueLetters>().ToLocalQueue(InformingModule.Queue);
+        options.PublishMessage<ClientEmailAppeared>().ToLocalQueue(InformingModule.Queue);
     }
 }

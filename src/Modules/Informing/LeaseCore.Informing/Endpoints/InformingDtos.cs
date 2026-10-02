@@ -144,7 +144,8 @@ public sealed record LetterRow(
     int Attempts,
     string? Reason,
     int Files,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    bool AwaitingEmail);
 
 public sealed record LetterPage(IReadOnlyList<LetterRow> Items, int Total, IReadOnlyDictionary<string, int> Counts);
 
@@ -176,7 +177,8 @@ public sealed record LetterDto(
     string? Reason,
     IReadOnlyList<LetterFileDto> Files,
     IReadOnlyList<LetterStep> History,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    bool AwaitingEmail);
 
 public sealed record SendQueueDto(int Released);
 
@@ -191,6 +193,7 @@ public sealed record SettingsDto(
     int RetryMinutes,
     int MaxAttachmentsMb,
     int RetentionMonths,
+    int AwaitEmailDays,
     string? SmtpServer,
     DateTimeOffset UpdatedAt,
     string? UpdatedByName);
@@ -205,6 +208,7 @@ public sealed record SettingsRequest(
     int MaxAttempts,
     int RetryMinutes,
     int MaxAttachmentsMb,
-    int RetentionMonths);
+    int RetentionMonths,
+    int AwaitEmailDays = 7);
 
 public sealed record SmtpCheckDto(bool Ok, string? Server, string Message);

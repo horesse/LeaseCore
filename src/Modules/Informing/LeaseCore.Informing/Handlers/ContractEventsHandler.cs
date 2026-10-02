@@ -2,6 +2,7 @@ using LeaseCore.Billing.Contracts;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Informing.Contracts;
 using LeaseCore.Informing.Letters;
+using LeaseCore.Parties.Contracts;
 
 namespace LeaseCore.Informing.Handlers;
 
@@ -35,6 +36,8 @@ public static class ContractEventsHandler
     public static LetterOccurrence Handle(AccountWentOverdue message) =>
         new(InformingEvent.AccountWentOverdue, $"overdue:{message.ContractId}:{OccurrenceData.Date(message.Since)}", message.ContractId, message.Since,
             new Dictionary<string, string> { [OccurrenceData.On] = OccurrenceData.Date(message.Since) });
+
+    public static ClientEmailAppeared Handle(PartyEmailAdded message) => new(message.PartyId, message.At);
 
     private static Dictionary<string, string> Empty() => [];
 }

@@ -121,7 +121,8 @@ public sealed partial class LetterDispatcher(IServiceScopeFactory scopes, IMailS
         var recipient = read.Emails.FirstOrDefault(e => MailboxAddress.TryParse(e, out _));
         if (recipient is null)
         {
-            Skip(letter, "у клиента нет адреса электронной почты", now);
+            letter.SkipForNoEmail(now);
+            InformingLog.AwaitingEmail(logger, letter.Id, letter.Event.ToString());
             return null;
         }
 

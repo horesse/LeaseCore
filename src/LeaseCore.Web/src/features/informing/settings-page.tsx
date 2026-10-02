@@ -52,6 +52,7 @@ function SettingsForm({ settings }: { settings: Settings }) {
         retryMinutes: settings.retryMinutes,
         maxAttachmentsMb: settings.maxAttachmentsMb,
         retentionMonths: settings.retentionMonths,
+        awaitEmailDays: settings.awaitEmailDays,
     });
     const [time, setTime] = React.useState("");
     const errors = save.error instanceof ApiError ? save.error.fieldErrors : {};
@@ -138,6 +139,14 @@ function SettingsForm({ settings }: { settings: Settings }) {
                     </Field>
                     <Field label="Хранить письма в журнале, мес." htmlFor="retention" error={errors.retentionMonths}>
                         <Input id="retention" inputMode="numeric" value={value.retentionMonths} disabled={disabled} onChange={num("retentionMonths")} />
+                    </Field>
+                    <Field
+                        label="Отправить само, если email появился в течение, дней"
+                        htmlFor="await-email"
+                        error={errors.awaitEmailDays}
+                        hint="Письмо, пропущенное из-за отсутствия email у клиента. 0 — только кнопкой в журнале."
+                    >
+                        <Input id="await-email" inputMode="numeric" value={value.awaitEmailDays} disabled={disabled} onChange={num("awaitEmailDays")} />
                     </Field>
                 </div>
             </Block>

@@ -4,6 +4,7 @@ using LeaseCore.Documents;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
 using LeaseCore.Infrastructure.Web;
+using LeaseCore.Parties.Contracts;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.SharedKernel.Errors;
@@ -246,13 +247,13 @@ public static class PartyEndpoints
     [WolverinePut("/api/parties/{id:long}")]
     [Authorize(Policy = Policies.DealManager)]
     [Authorize(Policy = Policies.PiiRead)]
-    public static async Task<Results<Ok<PartyDto>, NotFound>> Update(
-        long id, SavePartyRequest request, PartiesDbContext db, DuplicateCheck duplicates, CancellationToken ct)
+    public static async Task<(Results<Ok<PartyDto>, NotFound>, OutgoingMessages)> Update(
+        long id, SavePartyRequest request, PartiesDbContext db, DuplicateCheck duplicates, TimeProvider clock, CancellationToken ct)
     {
         var party = await db.Parties.SingleOrDefaultAsync(p => p.Id == id, ct);
         if (party is null)
         {
-            return TypedResults.NotFound();
+            return (TypedResults.NotFound(), []);
         }
 
         if (party.Kind != request.Kind)
@@ -261,12 +262,20 @@ public static class PartyEndpoints
         }
 
         await EnsureNoDuplicateAsync(duplicates, request, exceptPartyId: id, ct);
+        var emails = Emails(party);
         party.UpdateDetails(request.Person?.ToDomain(), request.Organization?.ToDomain(), request.Unp);
         Apply(party, request);
 
+        // The event commits with the party: letters that waited for an e-mail go only once it is saved.
         await db.SaveChangesAsync(ct);
-        return TypedResults.Ok(PartyDto.From(party));
+        OutgoingMessages messages = Emails(party).Except(emails, StringComparer.OrdinalIgnoreCase).Any()
+            ? [new PartyEmailAdded(party.Id, clock.GetUtcNow())]
+            : [];
+        return (TypedResults.Ok(PartyDto.From(party)), messages);
     }
+
+    private static List<string> Emails(Party party) =>
+        [.. party.Contacts.Where(c => c.Kind == ContactKind.Email && !string.IsNullOrWhiteSpace(c.Value)).Select(c => c.Value.Trim())];
 
     // PER-5, ORG-7: the answer names only the serving unit; the party itself only when the caller already sees it.
     [WolverinePost("/api/parties/check-duplicate")]

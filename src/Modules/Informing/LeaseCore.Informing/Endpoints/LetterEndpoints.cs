@@ -27,12 +27,15 @@ public static partial class LetterEndpoints
 {
     public const int MaxPageSize = 200;
 
+    /// <summary>The key of <see cref="LetterPage.Counts"/> with the letters skipped for want of an e-mail.</summary>
+    public const string AwaitingEmailCount = "AwaitingEmail";
+
     [NonTransactional]
     [WolverineGet("/api/informing/letters")]
     [Authorize(Policy = Policies.Staff)]
     public static async Task<LetterPage> List(
         InformingDbContext db, LetterStatus? status, long? subscriptionId, long? contractId, InformingEvent? @event, string? q, int? page,
-        int? size, CancellationToken ct)
+        int? size, bool? awaitingEmail, CancellationToken ct)
     {
         var query = db.Letters.AsNoTracking();
         if (subscriptionId is not null)
@@ -58,9 +61,15 @@ public static partial class LetterEndpoints
         }
 
         var counts = await query.GroupBy(l => l.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+        var awaiting = await query.CountAsync(l => l.Status == LetterStatus.Skipped && l.AwaitingEmail, ct);
         if (status is not null)
         {
             query = query.Where(l => l.Status == status);
+        }
+
+        if (awaitingEmail is true)
+        {
+            query = query.Where(l => l.Status == LetterStatus.Skipped && l.AwaitingEmail);
         }
 
         var take = Math.Clamp(size ?? 50, 1, MaxPageSize);
@@ -70,9 +79,9 @@ public static partial class LetterEndpoints
         return new LetterPage(
             [.. rows.Select(l => new LetterRow(
                 l.Id, l.Status, l.Event, l.SubscriptionId, l.SubscriptionName, l.ContractId, l.ContractNumber, l.ClientName, l.Recipient, l.Subject, l.Mode,
-                l.Repeat, l.EventDate, l.SendAt, l.SentAt, l.Attempts, l.Reason, l.Files.Count, l.CreatedAt))],
+                l.Repeat, l.EventDate, l.SendAt, l.SentAt, l.Attempts, l.Reason, l.Files.Count, l.CreatedAt, l.AwaitingEmail))],
             total,
-            counts.ToDictionary(c => c.Key.ToString(), c => c.Count));
+            counts.Select(c => (Key: c.Key.ToString(), c.Count)).Append((Key: AwaitingEmailCount, Count: awaiting)).ToDictionary(c => c.Key, c => c.Count));
     }
 
     [NonTransactional]
@@ -84,7 +93,8 @@ public static partial class LetterEndpoints
         return new LetterDto(
             l.Id, l.Status, l.Event, EventCatalog.Describe(l.Event), l.OccurrenceKey, l.SubscriptionId, l.SubscriptionName, l.ContractId, l.ContractNumber,
             l.ClientId, l.ClientName, l.Recipient, l.Subject, l.Body, l.Mode, l.Repeat, l.EventDate, l.SendAt, l.ComposedAt, l.SentAt, l.Attempts,
-            l.NextAttemptAt, l.Reason, [.. l.Files.Select((f, i) => new LetterFileDto(i + 1, f.Name, f.Size, f.ContentType))], l.History, l.CreatedAt);
+            l.NextAttemptAt, l.Reason, [.. l.Files.Select((f, i) => new LetterFileDto(i + 1, f.Name, f.Size, f.ContentType))], l.History, l.CreatedAt,
+            l.AwaitingEmail);
     }
 
     [NonTransactional]
@@ -147,7 +157,7 @@ public static partial class LetterEndpoints
         settings.Update(
             new InformingSettingsDraft(
                 request.BatchTimes, request.TimeZone, request.SkipDaysOff, request.SenderName, request.SenderAddress, request.ReplyTo,
-                request.MaxAttempts, request.RetryMinutes, request.MaxAttachmentsMb, request.RetentionMonths),
+                request.MaxAttempts, request.RetryMinutes, request.MaxAttachmentsMb, request.RetentionMonths, request.AwaitEmailDays),
             SubscriptionEndpoints.Author(user),
             now);
         await db.SaveChangesAsync(ct);
@@ -174,7 +184,7 @@ public static partial class LetterEndpoints
 
     private static SettingsDto ToDto(InformingSettings s, IMailSender mail) => new(
         s.BatchTimes, s.TimeZone, s.SkipDaysOff, s.SenderName, s.SenderAddress, s.ReplyTo, s.MaxAttempts, s.RetryMinutes, s.MaxAttachmentsMb,
-        s.RetentionMonths, Server(mail), s.UpdatedAt, s.UpdatedByName);
+        s.RetentionMonths, s.AwaitEmailDays, Server(mail), s.UpdatedAt, s.UpdatedByName);
 
     /// <summary>The server without a password someone may have put into the address.</summary>
     private static string? Server(IMailSender mail) => mail.Server is { } server ? Credentials().Replace(server, "//") : null;
@@ -229,6 +239,11 @@ public static partial class LetterEndpoints
         if (r.RetentionMonths is < 1 or > 120)
         {
             errors["retentionMonths"] = ["От 1 до 120 месяцев."];
+        }
+
+        if (r.AwaitEmailDays is < 0 or > 90)
+        {
+            errors["awaitEmailDays"] = ["От 0 до 90 дней."];
         }
 
         if (errors.Count > 0)

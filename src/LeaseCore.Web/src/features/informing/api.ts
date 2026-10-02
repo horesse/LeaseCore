@@ -204,12 +204,15 @@ export interface LetterRow {
     reason: string | null;
     files: number;
     createdAt: string;
+    /** Skipped for want of an e-mail: goes again when the client gets one. */
+    awaitingEmail: boolean;
 }
 
 export interface LetterPage {
     items: LetterRow[];
     total: number;
-    counts: Partial<Record<LetterStatus, number>>;
+    /** By status, and `AwaitingEmail`: the skipped letters that wait for the client's e-mail. */
+    counts: Partial<Record<LetterStatus | "AwaitingEmail", number>>;
 }
 
 export interface Letter {
@@ -239,6 +242,7 @@ export interface Letter {
     files: { index: number; name: string; size: number; contentType: string }[];
     history: { at: string; text: string }[];
     createdAt: string;
+    awaitingEmail: boolean;
 }
 
 export interface Settings {
@@ -252,6 +256,7 @@ export interface Settings {
     retryMinutes: number;
     maxAttachmentsMb: number;
     retentionMonths: number;
+    awaitEmailDays: number;
     smtpServer: string | null;
     updatedAt: string;
     updatedByName: string | null;
@@ -394,6 +399,7 @@ export function useFileMutations() {
 
 export interface LettersSearch {
     status?: LetterStatus;
+    awaitingEmail?: boolean;
     subscription?: number;
     event?: InformingEvent;
     q?: string;
@@ -403,6 +409,7 @@ export interface LettersSearch {
 export function useLetters(search: LettersSearch & { contractId?: number }, size = 50) {
     const params = new URLSearchParams();
     if (search.status) params.set("status", search.status);
+    if (search.awaitingEmail) params.set("awaitingEmail", "true");
     if (search.subscription) params.set("subscriptionId", String(search.subscription));
     if (search.contractId) params.set("contractId", String(search.contractId));
     if (search.event) params.set("event", search.event);
