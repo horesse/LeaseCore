@@ -10,7 +10,7 @@
 | `informing-letters` | `RunInformingJob` → `InformingJob` | планирует датированные письма, отправляет срочные и пакетные, чистит журнал (INF-1) | `* * * * *`, раз в минуту | `Informing:Job:Enabled`, `Informing:Job:Cron` |
 | `reference-nbrb-rates` | `ImportNbrbRates` → `NbrbImportJob` | загружает курсы НБ РБ за дни без курса: последние `BackfillDays` дней и завтра (REF-3) | `0 */6 * * *`, раз в 6 часов | `Reference:Nbrb:Enabled`, `Reference:Nbrb:Cron`, `Reference:Nbrb:BackfillDays` |
 
-Cron в формате из 5 полей (минута, час, день, месяц, день недели) или из 6 с секундами впереди. Время считается в поясе `Jobs:TimeZone`, по умолчанию `Europe/Minsk`. Джоба с `Enabled=false` не объявляется вовсе. Так интеграционные тесты выключают импорт курсов.
+Cron в формате из 5 полей (минута, час, день, месяц, день недели) или из 6 с секундами впереди. Время считается в поясе `Jobs:TimeZone`, без него в поясе компании `Business:TimeZone` (по умолчанию `Europe/Minsk`). Джоба с `Enabled=false` не объявляется вовсе. Так интеграционные тесты выключают импорт курсов.
 
 Перестройка индекса договоров при старте (`ContractIndexRebuild`) не джоба: это одноразовый шаг старта без расписания.
 

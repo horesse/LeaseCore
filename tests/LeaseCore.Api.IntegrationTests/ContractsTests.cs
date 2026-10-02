@@ -33,10 +33,10 @@ public sealed partial class ContractsTests(ApiFixture api)
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, early.StatusCode);
         Assert.Contains(preview.Problems, p => p.Contains("не проверен", StringComparison.Ordinal));
-        Assert.Equal($"{setup.ProductCode.ToUpperInvariant()}-{DateTime.Today.Year}-······", preview.NumberPattern);
+        Assert.Equal($"{setup.ProductCode.ToUpperInvariant()}-{api.Clock.Today.Year}-······", preview.NumberPattern);
 
         // CTR-2: the product's default mask; CTR-7: signed, with the client's compliance as a field of its own.
-        Assert.Equal($"{setup.ProductCode.ToUpperInvariant()}-{DateTime.Today.Year}-000001", contract.Number);
+        Assert.Equal($"{setup.ProductCode.ToUpperInvariant()}-{api.Clock.Today.Year}-000001", contract.Number);
         Assert.Equal((ContractStatus.Signed, ClientComplianceStatus.Approved, application.Number), (contract.Status, contract.Compliance, contract.ApplicationNumber));
 
         // CTR-1: the snapshot names the client, the guarantor and the supplier, and every characteristic with its dictionary name.
@@ -115,7 +115,7 @@ public sealed partial class ContractsTests(ApiFixture api)
         await admin.PostJson($"/api/products/{setup.ProductId}/draft", new { }).Read<ProductVersionDto>();
         (await admin.PutJson($"/api/products/{setup.ProductId}/draft", new SaveProductDraftRequest(v1.Terms with { Rate = Pricing.Fixed(11.5m) }, v1.Form, v1.Rules)))
             .EnsureSuccessStatusCode();
-        (await admin.PostJson($"/api/products/{setup.ProductId}/draft/publish", new PublishProductRequest(DateOnly.FromDateTime(DateTime.Today), null)))
+        (await admin.PostJson($"/api/products/{setup.ProductId}/draft/publish", new PublishProductRequest(api.Clock.Today, null)))
             .EnsureSuccessStatusCode();
 
         var contract = await manager.GetJson<ContractDto>($"/api/contracts/{concluded.Id}");

@@ -24,6 +24,9 @@ public sealed class Browser : IAsyncDisposable
         {
             BaseURL = api.WebAddress,
             Locale = "ru-RU",
+
+            // The users work in the company's zone: the SPA's «today» is the API's (BusinessTimeProvider).
+            TimezoneId = LeaseCore.Infrastructure.Time.BusinessTimeProvider.DefaultTimeZone,
             ViewportSize = new ViewportSize { Width = 1440, Height = 900 },
         });
         context.SetDefaultTimeout(15_000);
