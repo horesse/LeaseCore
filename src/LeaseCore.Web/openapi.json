@@ -7098,6 +7098,13 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "awaitingEmail",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -13529,7 +13536,8 @@
           "reason",
           "files",
           "history",
-          "createdAt"
+          "createdAt",
+          "awaitingEmail"
         ],
         "type": "object",
         "properties": {
@@ -13649,6 +13657,9 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "awaitingEmail": {
+            "type": "boolean"
           }
         }
       },
@@ -13724,7 +13735,8 @@
           "attempts",
           "reason",
           "files",
-          "createdAt"
+          "createdAt",
+          "awaitingEmail"
         ],
         "type": "object",
         "properties": {
@@ -13806,6 +13818,9 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "awaitingEmail": {
+            "type": "boolean"
           }
         }
       },
@@ -17229,6 +17244,7 @@
           "retryMinutes",
           "maxAttachmentsMb",
           "retentionMonths",
+          "awaitEmailDays",
           "smtpServer",
           "updatedAt",
           "updatedByName"
@@ -17272,6 +17288,10 @@
             "format": "int32"
           },
           "retentionMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "awaitEmailDays": {
             "type": "integer",
             "format": "int32"
           },
@@ -17346,6 +17366,11 @@
           "retentionMonths": {
             "type": "integer",
             "format": "int32"
+          },
+          "awaitEmailDays": {
+            "type": "integer",
+            "format": "int32",
+            "default": 7
           }
         }
       },
