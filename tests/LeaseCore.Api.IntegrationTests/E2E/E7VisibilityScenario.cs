@@ -16,7 +16,7 @@ namespace LeaseCore.Api.IntegrationTests.E2E;
 /// <summary>
 /// Acceptance scenario E7 in the browser. A contract of «Гомель-1» is not seen from «Минск-1» in the register, in the
 /// Ctrl+K search or by a direct link; the head of the Minsk region sees the Minsk branch and not Gomel, the head office
-/// sees both. The agent partner makes its application in the form, sees it and its contract, the client's document as
+/// sees both; a Gomel client opens from Minsk as a card only (ORG-13). The agent partner makes its application in the form, sees it and its contract, the client's document as
 /// a mask and no payments at all (ORG-4, ORG-6, ORG-8, ORG-9). The same through the API: <see cref="E7VisibilityTests"/>.
 /// </summary>
 public sealed class E7VisibilityScenario(ApiFixture api, Browser browser)
@@ -75,14 +75,16 @@ public sealed class E7VisibilityScenario(ApiFixture api, Browser browser)
         using var hqApi = await api.CreateClientAsync("hq.admin");
         await Eventually.Async(() => SearchAsync(hqApi, setup.ProductId), r => r.Total == 2);
 
-        // «Минск-1»: its contract in the register; the Gomel one is not in the register, not in Ctrl+K, and 404 by link.
+        // «Минск-1»: its contract in the register; the Gomel one is not in the register, not in Ctrl+K, and 404 by link. The
+        // Gomel client opens by link as a card only (ORG-13): who it is and who serves it, nothing of the full card.
         var branch = await browser.SignInAsync(api, "minsk1.manager");
         await ExpectRegisterAsync(branch, setup.ProductId, sees: [agentContract], doesNotSee: [gomelContract]);
         await ExpectSearchFindsNothingAsync(branch, gomelContract.Number);
         await branch.GotoAsync($"/contracts/{gomelContract.Id}");
         await Expect(branch.GetByRole(AriaRole.Alert)).ToHaveTextAsync(NotFound);
         await branch.GotoAsync($"/parties/{gomelClient.Id}");
-        await Expect(branch.GetByRole(AriaRole.Alert)).ToHaveTextAsync(NotFound);
+        await Expect(branch.GetByText("Это визитка клиента", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(branch.GetByRole(AriaRole.Navigation, new() { Name = "Разделы лица" })).ToHaveCountAsync(0);
 
         // The head of the Minsk region: the Minsk branch, not Gomel. The head office: both.
         var region = await browser.SignInAsync(api, "minsk.region.head");
