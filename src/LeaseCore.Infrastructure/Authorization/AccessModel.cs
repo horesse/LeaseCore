@@ -1,0 +1,107 @@
+using System.Globalization;
+using LeaseCore.SharedKernel.Security;
+
+namespace LeaseCore.Infrastructure.Authorization;
+
+/// <summary>
+/// The names of the authorization model in OpenFGA (deploy/openfga/leasecore.fga, docs/authorization.md): object types,
+/// relations, the one company object and how a Keycloak realm role becomes a relation of the company.
+/// </summary>
+public static class AccessModel
+{
+    /// <summary>The leasing company: every company-wide permission is a relation of this object.</summary>
+    public const string Company = "company:leasecore";
+
+    /// <summary>The condition of a grant that ends (ORG-18): the tuple carries <c>expires_at</c>, a check passes <c>current_time</c>.</summary>
+    public const string GrantCondition = "active_grant";
+
+    public const string UnitType = "org_unit";
+
+    /// <summary>Relations of <c>company</c>: the employee, the roles and what the API's named policies ask.</summary>
+    public static class CompanyRelations
+    {
+        public const string Employee = "employee";
+        public const string ReferenceAdmin = "reference_admin";
+        public const string ProductOwner = "product_owner";
+        public const string DealManager = "deal_manager";
+        public const string ComplianceOfficer = "compliance_officer";
+        public const string Accountant = "accountant";
+        public const string PiiReader = "pii_reader";
+        public const string Partner = "partner";
+        public const string Staff = "staff";
+        public const string Workspace = "workspace";
+        public const string Originator = "originator";
+        public const string Informing = "informing";
+    }
+
+    /// <summary>Relations of <c>org_unit</c>.</summary>
+    public static class UnitRelations
+    {
+        public const string Company = "company";
+        public const string Parent = "parent";
+        public const string Member = "member";
+        public const string Delegate = "delegate";
+        public const string Viewer = "viewer";
+    }
+
+    /// <summary>A Keycloak realm role and the company relation it means; the token's roles come to every check as contextual tuples.</summary>
+    public static readonly IReadOnlyDictionary<string, string> RoleRelations = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [Roles.ReferenceAdmin] = CompanyRelations.ReferenceAdmin,
+        [Roles.ProductOwner] = CompanyRelations.ProductOwner,
+        [Roles.DealManager] = CompanyRelations.DealManager,
+        [Roles.ComplianceOfficer] = CompanyRelations.ComplianceOfficer,
+        [Roles.Accountant] = CompanyRelations.Accountant,
+        [Roles.PiiRead] = CompanyRelations.PiiReader,
+        [Roles.Partner] = CompanyRelations.Partner,
+    };
+
+    /// <summary>The named policy of an endpoint and the relation of the company it asks (<see cref="Policies"/>).</summary>
+    public static readonly IReadOnlyDictionary<string, string> PolicyRelations = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [Policies.Staff] = CompanyRelations.Staff,
+        [Policies.Workspace] = CompanyRelations.Workspace,
+        [Policies.Origination] = CompanyRelations.Originator,
+        [Policies.ReferenceAdmin] = CompanyRelations.ReferenceAdmin,
+        [Policies.ProductOwner] = CompanyRelations.ProductOwner,
+        [Policies.DealManager] = CompanyRelations.DealManager,
+        [Policies.Compliance] = CompanyRelations.ComplianceOfficer,
+        [Policies.Accountant] = CompanyRelations.Accountant,
+        [Policies.PiiRead] = CompanyRelations.PiiReader,
+        [Policies.Informing] = CompanyRelations.Informing,
+    };
+
+    /// <summary>Every company relation a caller is checked for once per request: the roles and the policies.</summary>
+    public static readonly IReadOnlyList<string> CallerRelations = RoleRelations.Values.Concat(PolicyRelations.Values).Distinct().Order(StringComparer.Ordinal).ToArray();
+
+    public static string User(string subject) => $"user:{subject}";
+
+    public static string Role(string role) => $"role:{role}";
+
+    public static string RoleAssignees(string role) => $"role:{role}#assignee";
+
+    public static string Unit(long id) => $"{UnitType}:{id.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>The id of <c>org_unit:17</c>; <c>null</c> for anything else.</summary>
+    public static long? UnitId(string @object) =>
+        @object.StartsWith(UnitType + ":", StringComparison.Ordinal)
+        && long.TryParse(@object.AsSpan(UnitType.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+            ? id
+            : null;
+
+    /// <summary>The subject of <c>user:…</c>; <c>null</c> for a userset or another type.</summary>
+    public static string? Subject(string user) => user.StartsWith("user:", StringComparison.Ordinal) ? user["user:".Length..] : null;
+
+    /// <summary>The model in OpenFGA's JSON form, embedded from deploy/openfga/leasecore.json.</summary>
+    public static string Json()
+    {
+        using var stream = typeof(AccessModel).Assembly.GetManifestResourceStream("LeaseCore.Authorization.Model.json")
+            ?? throw new InvalidOperationException("The authorization model is not embedded.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>What the API writes next to the model: a realm role in the token means the company relation.</summary>
+    public static IReadOnlyList<AccessTuple> RoleWiring() =>
+        RoleRelations.Select(r => new AccessTuple(RoleAssignees(r.Key), r.Value, Company)).ToArray();
+}

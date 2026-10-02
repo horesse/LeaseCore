@@ -1,0 +1,143 @@
+# Tests of the authorization model (docs/authorization.md): `fga model test --tests leasecore.fga.yaml`, run by
+# AuthorizationModelTests in the openfga/cli container. The tree is the demo one: hq → minsk → minsk1 → office3, hq → gomel.
+name: LeaseCore
+model_file: ./leasecore.fga
+
+tuples:
+  # What the API writes at start: a realm role means the company role.
+  - { user: "role:reference-admin#assignee", relation: reference_admin, object: "company:leasecore" }
+  - { user: "role:product-owner#assignee", relation: product_owner, object: "company:leasecore" }
+  - { user: "role:deal-manager#assignee", relation: deal_manager, object: "company:leasecore" }
+  - { user: "role:compliance-officer#assignee", relation: compliance_officer, object: "company:leasecore" }
+  - { user: "role:accountant#assignee", relation: accountant, object: "company:leasecore" }
+  - { user: "role:pii.read#assignee", relation: pii_reader, object: "company:leasecore" }
+  - { user: "role:partner#assignee", relation: partner, object: "company:leasecore" }
+
+  # The tree (Parties).
+  - { user: "company:leasecore", relation: company, object: "org_unit:hq" }
+  - { user: "company:leasecore", relation: company, object: "org_unit:minsk" }
+  - { user: "company:leasecore", relation: company, object: "org_unit:minsk1" }
+  - { user: "company:leasecore", relation: company, object: "org_unit:office3" }
+  - { user: "company:leasecore", relation: company, object: "org_unit:gomel" }
+  - { user: "org_unit:hq", relation: parent, object: "org_unit:minsk" }
+  - { user: "org_unit:minsk", relation: parent, object: "org_unit:minsk1" }
+  - { user: "org_unit:minsk1", relation: parent, object: "org_unit:office3" }
+  - { user: "org_unit:hq", relation: parent, object: "org_unit:gomel" }
+
+  # Employees (Parties): admin in hq, a manager in minsk1, a regional head in minsk, a manager in gomel.
+  - { user: "user:admin", relation: employee, object: "company:leasecore" }
+  - { user: "user:admin", relation: member, object: "org_unit:hq" }
+  - { user: "user:manager", relation: employee, object: "company:leasecore" }
+  - { user: "user:manager", relation: member, object: "org_unit:minsk1" }
+  - { user: "user:head", relation: employee, object: "company:leasecore" }
+  - { user: "user:head", relation: member, object: "org_unit:minsk" }
+  - { user: "user:gomel", relation: employee, object: "company:leasecore" }
+  - { user: "user:gomel", relation: member, object: "org_unit:gomel" }
+
+  # ORG-18: the gomel manager stands in for minsk1 until 2026-10-15 (the end of the day in Minsk is 21:00 UTC).
+  - user: "user:gomel"
+    relation: delegate
+    object: "org_unit:minsk1"
+    condition: { name: active_grant, context: { expires_at: "2026-10-15T21:00:00Z" } }
+
+  # A dismissed employee: no `employee` tuple any more, but a grant that was not revoked.
+  - user: "user:dismissed"
+    relation: delegate
+    object: "org_unit:hq"
+    condition: { name: active_grant, context: { expires_at: "2030-01-01T00:00:00Z" } }
+
+tests:
+  - name: ORG-4 an employee sees their unit and everything below it, nothing beside it
+    check:
+      - user: "user:manager"
+        object: "org_unit:minsk1"
+        assertions: { viewer: true }
+      - user: "user:manager"
+        object: "org_unit:office3"
+        assertions: { viewer: true }
+      - user: "user:manager"
+        object: "org_unit:minsk"
+        assertions: { viewer: false }
+      - user: "user:manager"
+        object: "org_unit:gomel"
+        assertions: { viewer: false }
+    list_objects:
+      - user: "user:manager"
+        type: org_unit
+        assertions: { viewer: ["org_unit:minsk1", "org_unit:office3"] }
+      - user: "user:head"
+        type: org_unit
+        assertions: { viewer: ["org_unit:minsk", "org_unit:minsk1", "org_unit:office3"] }
+      - user: "user:admin"
+        type: org_unit
+        assertions: { viewer: ["org_unit:hq", "org_unit:minsk", "org_unit:minsk1", "org_unit:office3", "org_unit:gomel"] }
+
+  - name: ORG-18 a grant opens the unit and its subtree until it expires
+    check:
+      - user: "user:gomel"
+        object: "org_unit:office3"
+        context: { current_time: "2026-10-15T20:59:59Z" }
+        assertions: { viewer: true }
+      - user: "user:gomel"
+        object: "org_unit:office3"
+        context: { current_time: "2026-10-15T21:00:00Z" }
+        assertions: { viewer: false }
+      - user: "user:gomel"
+        object: "org_unit:minsk"
+        context: { current_time: "2026-10-01T00:00:00Z" }
+        assertions: { viewer: false }
+    list_objects:
+      - user: "user:gomel"
+        type: org_unit
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { viewer: ["org_unit:gomel", "org_unit:minsk1", "org_unit:office3"] }
+      - user: "user:gomel"
+        type: org_unit
+        context: { current_time: "2026-10-16T00:00:00Z" }
+        assertions: { viewer: ["org_unit:gomel"] }
+
+  - name: A dismissed employee sees no unit, even with a grant left over
+    list_objects:
+      - user: "user:dismissed"
+        type: org_unit
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { viewer: [] }
+
+  # The API passes the token roles as contextual tuples; the model tests add them as tuples of the test.
+  - name: CMN-1 a staff role from the token counts for an employee only
+    tuples:
+      - { user: "user:manager", relation: assignee, object: "role:deal-manager" }
+      - { user: "user:dismissed", relation: assignee, object: "role:deal-manager" }
+      - { user: "user:dismissed", relation: assignee, object: "role:pii.read" }
+    check:
+      - user: "user:manager"
+        object: "company:leasecore"
+        assertions: { deal_manager: true, staff: true, workspace: true, originator: true, reference_admin: false, pii_reader: false, informing: false }
+      - user: "user:dismissed"
+        object: "company:leasecore"
+        assertions: { deal_manager: false, staff: false, workspace: false, pii_reader: false }
+      - user: "user:head"
+        object: "company:leasecore"
+        assertions: { deal_manager: false, staff: false, workspace: false }
+
+  - name: ORG-8 a partner works in the workspace and originates, sees no unit
+    tuples:
+      - { user: "user:agent", relation: assignee, object: "role:partner" }
+    check:
+      - user: "user:agent"
+        object: "company:leasecore"
+        assertions: { partner: true, workspace: true, originator: true, staff: false, deal_manager: false, pii_reader: false }
+    list_objects:
+      - user: "user:agent"
+        type: org_unit
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { viewer: [] }
+
+  - name: Informing is kept by reference administrators and product owners
+    tuples:
+      - { user: "user:admin", relation: assignee, object: "role:product-owner" }
+      - { user: "user:admin", relation: assignee, object: "role:pii.read" }
+    check:
+      - user: "user:admin"
+        object: "company:leasecore"
+        assertions: { informing: true, product_owner: true, pii_reader: true, reference_admin: false, staff: true }

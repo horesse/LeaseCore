@@ -8,6 +8,12 @@ public interface IUserUnitDirectory
     /// <summary>ORG-8: a partner is attached to the unit that owns its party; <c>null</c> unless the party is a partner.</summary>
     Task<UserUnit?> FindPartnerAsync(long partyId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Paths of all org units by id, as the records know them: during a move (ORG-11) the old ones, until the records
+    /// of every module have followed. Turns the units OpenFGA lists into the paths the filters compare with.
+    /// </summary>
+    Task<IReadOnlyDictionary<long, string>> UnitPathsAsync(CancellationToken cancellationToken);
+
     /// <summary>Drops the cached unit after a transfer (ORG-2).</summary>
     Task InvalidateAsync(string subject, CancellationToken cancellationToken);
 }

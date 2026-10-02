@@ -7,6 +7,9 @@ import {
     useEmployeeHire,
     useEmployeeTransfer,
     useEmployeeUpdate,
+    useUnitAccessGet,
+    useUnitAccessGrant,
+    useUnitAccessRevoke,
 } from "@/api/generated/employees/employees";
 import { useOrgUnitCreate, useOrgUnitList, useOrgUnitMove, useOrgUnitMoves, useOrgUnitUpdate } from "@/api/generated/org-units/org-units";
 import type { EmployeeAccountsParams, OrgUnitDto } from "@/api/generated/model";
@@ -60,4 +63,16 @@ export function useEmployeeMutations() {
         transfer: useEmployeeTransfer({ mutation }),
         dismiss: useEmployeeDismiss({ mutation }),
     };
+}
+
+/** ORG-17, ORG-18: what the employee sees as OpenFGA answers, and the grants to other units. */
+export function useEmployeeAccess(id: number | undefined) {
+    return useUnitAccessGet(id ?? 0, { query: { enabled: id !== undefined } });
+}
+
+export function useUnitAccessMutations() {
+    const invalidate = useInvalidate();
+    // OpenFGA gets the tuple after the commit: the card asks again a moment later to show what it answers then.
+    const mutation = { onSuccess: () => (invalidate("/api/employees"), setTimeout(() => invalidate("/api/employees"), 1_500)) };
+    return { grant: useUnitAccessGrant({ mutation }), revoke: useUnitAccessRevoke({ mutation }) };
 }

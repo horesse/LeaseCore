@@ -1,0 +1,278 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using OpenFga.Sdk.Client;
+using OpenFga.Sdk.Client.Model;
+using OpenFga.Sdk.Configuration;
+using OpenFga.Sdk.Model;
+
+namespace LeaseCore.Infrastructure.Authorization;
+
+/// <summary>Where the OpenFGA server is and which store the API works in (docs/authorization.md).</summary>
+/// <param name="ApiUrl"><c>ConnectionStrings:openfga</c>, e.g. <c>http://localhost:8080</c>.</param>
+/// <param name="ApiToken"><c>Authorization:OpenFga:ApiToken</c>: a preshared key of the server, none in tests.</param>
+/// <param name="StoreName"><c>Authorization:OpenFga:Store</c>: the store found by name, or created, at start.</param>
+/// <param name="StoreId"><c>Authorization:OpenFga:StoreId</c>: a fixed store, which is then never looked up or created.</param>
+public sealed record AccessSettings(Uri ApiUrl, string? ApiToken, string StoreName, string? StoreId)
+{
+    public const string ConnectionName = "openfga";
+
+    public static AccessSettings From(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var url = configuration.GetConnectionString(ConnectionName)
+            ?? throw new InvalidOperationException($"Connection string '{ConnectionName}' (the OpenFGA server) is not configured.");
+        var section = configuration.GetSection("Authorization:OpenFga");
+        return new AccessSettings(
+            new Uri(url),
+            NullIfEmpty(section["ApiToken"]),
+            NullIfEmpty(section["Store"]) ?? "leasecore",
+            NullIfEmpty(section["StoreId"]));
+    }
+
+    private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+}
+
+/// <summary>
+/// The API's door to OpenFGA: the store and the model (<see cref="EnsureReadyAsync"/>, at start), the tuples
+/// (<see cref="ReadAsync"/>, <see cref="ApplyAsync"/>) and the questions (<see cref="CompanyRelationsAsync"/>,
+/// <see cref="VisibleUnitsAsync"/>). Every question is asked of the model this API wrote, so a newer API that changed
+/// the model does not change the answers of an older one running next to it.
+/// </summary>
+public sealed partial class AccessStore(AccessSettings settings, IHttpClientFactory http, ILogger<AccessStore> logger)
+{
+    /// <summary>OpenFGA's limit of tuples in one write.</summary>
+    private const int WriteChunk = 100;
+
+    private readonly SemaphoreSlim _ready = new(1, 1);
+
+    private OpenFgaClient? _client;
+
+    public string? StoreId { get; private set; }
+
+    public string? ModelId { get; private set; }
+
+    /// <summary>
+    /// Finds the store by name (creates it the first time) and writes the model when the latest one in the store differs
+    /// from <see cref="AccessModel.Json"/>. Runs once per process; every call after the first returns at once.
+    /// </summary>
+    public async Task EnsureReadyAsync(CancellationToken ct)
+    {
+        if (_client is not null)
+        {
+            return;
+        }
+
+        await _ready.WaitAsync(ct);
+        try
+        {
+            if (_client is not null)
+            {
+                return;
+            }
+
+            var client = new OpenFgaClient(Configuration(settings.StoreId), http.CreateClient(AccessSettings.ConnectionName));
+            var storeId = settings.StoreId ?? await FindOrCreateStoreAsync(client, ct);
+            client.StoreId = storeId;
+
+            var wanted = WriteAuthorizationModelRequest.FromJson(AccessModel.Json());
+            var latest = (await LatestModelAsync(client, ct))?.AuthorizationModel;
+            var modelId = latest is not null && SameModel(latest, wanted)
+                ? latest.Id
+                : (await client.WriteAuthorizationModel(
+                    new ClientWriteAuthorizationModelRequest { SchemaVersion = wanted.SchemaVersion, TypeDefinitions = wanted.TypeDefinitions, Conditions = wanted.Conditions },
+                    cancellationToken: ct)).AuthorizationModelId;
+            if (latest?.Id != modelId)
+            {
+                ModelWritten(logger, storeId, modelId);
+            }
+
+            client.AuthorizationModelId = modelId;
+            (StoreId, ModelId, _client) = (storeId, modelId, client);
+        }
+        finally
+        {
+            _ready.Release();
+        }
+    }
+
+    /// <summary>The tuples that match: an object (<c>org_unit:3</c>) or a type (<c>org_unit:</c>, then with a user), a relation, a user; nothing for all of them.</summary>
+    public async Task<IReadOnlyList<AccessTuple>> ReadAsync(string? user, string? relation, string? @object, CancellationToken ct)
+    {
+        var client = await ClientAsync(ct);
+        var request = user is null && relation is null && @object is null
+            ? new ClientReadRequest()
+            : new ClientReadRequest { User = user, Relation = relation, Object = @object };
+        var tuples = new List<AccessTuple>();
+        string? continuation = null;
+        do
+        {
+            var page = await client.Read(request, new ClientReadOptions { PageSize = 100, ContinuationToken = continuation }, ct);
+            tuples.AddRange(page.Tuples.Select(t => FromKey(t.Key)));
+            continuation = string.IsNullOrEmpty(page.ContinuationToken) ? null : page.ContinuationToken;
+        }
+        while (continuation is not null);
+
+        return tuples;
+    }
+
+    /// <summary>Deletes, then writes, in chunks OpenFGA accepts. A tuple already gone or already there is not an error: a retried message applies again harmlessly.</summary>
+    public async Task ApplyAsync(AccessChanges changes, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        var client = await ClientAsync(ct);
+        var options = new ClientWriteOptions
+        {
+            Conflict = new ConflictOptions { OnDuplicateWrites = OnDuplicateWrites.Ignore, OnMissingDeletes = OnMissingDeletes.Ignore },
+        };
+
+        // A tuple whose expiry moved is deleted and written again; OpenFGA refuses both in one request.
+        foreach (var chunk in changes.Deletes.Chunk(WriteChunk))
+        {
+            await client.Write(
+                new ClientWriteRequest { Deletes = chunk.Select(t => new ClientTupleKeyWithoutCondition { User = t.User, Relation = t.Relation, Object = t.Object }).ToList() },
+                options,
+                ct);
+        }
+
+        foreach (var chunk in changes.Writes.Chunk(WriteChunk))
+        {
+            await client.Write(new ClientWriteRequest { Writes = chunk.Select(ToKey).ToList() }, options, ct);
+        }
+    }
+
+    /// <summary>
+    /// The company relations <paramref name="subject"/> has (<see cref="AccessModel.CallerRelations"/>), with the realm
+    /// roles of their token as contextual tuples: one batch check for all of them.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> CompanyRelationsAsync(string subject, IEnumerable<string> roles, CancellationToken ct)
+    {
+        var client = await ClientAsync(ct);
+        var user = AccessModel.User(subject);
+        var contextual = roles.Where(AccessModel.RoleRelations.ContainsKey).Distinct()
+            .Select(r => new TupleKey(user, "assignee", AccessModel.Role(r)))
+            .ToList();
+        var checks = AccessModel.CallerRelations.Select(relation => new ClientBatchCheckItem
+        {
+            User = user,
+            Relation = relation,
+            Object = AccessModel.Company,
+            CorrelationId = relation.Replace('_', '-'),
+            ContextualTuples = new ContextualTupleKeys(contextual),
+        }).ToList();
+        var response = await client.BatchCheck(new ClientBatchCheckRequest { Checks = checks }, cancellationToken: ct);
+        if (response.Result.FirstOrDefault(r => r.Error is not null) is { } failed)
+        {
+            throw new InvalidOperationException($"OpenFGA could not check {failed.Request.Relation}: {failed.Error!.Message}");
+        }
+
+        return response.Result.Where(r => r.Allowed).Select(r => r.Request.Relation).Order(StringComparer.Ordinal).ToArray();
+    }
+
+    /// <summary>The org units <paramref name="subject"/> is a viewer of at <paramref name="now"/> (ORG-4, ORG-18): their ids.</summary>
+    public async Task<IReadOnlyList<long>> VisibleUnitsAsync(string subject, DateTimeOffset now, CancellationToken ct)
+    {
+        var client = await ClientAsync(ct);
+        var response = await client.ListObjects(
+            new ClientListObjectsRequest
+            {
+                User = AccessModel.User(subject),
+                Relation = AccessModel.UnitRelations.Viewer,
+                Type = AccessModel.UnitType,
+                Context = new Dictionary<string, object> { ["current_time"] = Timestamp(now) },
+            },
+            cancellationToken: ct);
+        return response.Objects.Select(AccessModel.UnitId).OfType<long>().Order().ToArray();
+    }
+
+    private ClientConfiguration Configuration(string? storeId) => new()
+    {
+        // The SDK wants the URL without a trailing slash.
+        ApiUrl = settings.ApiUrl.ToString().TrimEnd('/'),
+        StoreId = storeId,
+        Credentials = settings.ApiToken is { } token
+            ? new Credentials { Method = CredentialsMethod.ApiToken, Config = new CredentialsConfig { ApiToken = token } }
+            : null,
+    };
+
+    private async Task<OpenFgaClient> ClientAsync(CancellationToken ct)
+    {
+        await EnsureReadyAsync(ct);
+        return _client!;
+    }
+
+    private async Task<string> FindOrCreateStoreAsync(OpenFgaClient client, CancellationToken ct)
+    {
+        var existing = await FindStoreAsync(client, ct);
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        var created = await client.CreateStore(new ClientCreateStoreRequest { Name = settings.StoreName }, cancellationToken: ct);
+        StoreCreated(logger, settings.StoreName, created.Id);
+
+        // Two APIs starting on an empty server may both create one; each then takes the older, so both use the same.
+        return await FindStoreAsync(client, ct) ?? created.Id;
+    }
+
+    private async Task<string?> FindStoreAsync(OpenFgaClient client, CancellationToken ct)
+    {
+        var stores = new List<Store>();
+        string? continuation = null;
+        do
+        {
+            var page = await client.ListStores(null, new ClientListStoresOptions { PageSize = 100, ContinuationToken = continuation }, ct);
+            stores.AddRange(page.Stores);
+            continuation = string.IsNullOrEmpty(page.ContinuationToken) ? null : page.ContinuationToken;
+        }
+        while (continuation is not null);
+
+        return stores.Where(s => s.Name == settings.StoreName).OrderBy(s => s.CreatedAt).ThenBy(s => s.Id, StringComparer.Ordinal).FirstOrDefault()?.Id;
+    }
+
+    private static async Task<ReadAuthorizationModelResponse?> LatestModelAsync(OpenFgaClient client, CancellationToken ct)
+    {
+        var models = await client.ReadAuthorizationModels(new ClientReadAuthorizationModelsOptions { PageSize = 1 }, ct);
+        return models.AuthorizationModels.Count == 0 ? null : await client.ReadLatestAuthorizationModel(cancellationToken: ct);
+    }
+
+    /// <summary>Compared in the SDK's own serialization of both, so field order and defaults do not count.</summary>
+    private static bool SameModel(AuthorizationModel stored, WriteAuthorizationModelRequest wanted)
+    {
+        var have = new WriteAuthorizationModelRequest(stored.TypeDefinitions, stored.SchemaVersion, stored.Conditions ?? []);
+        return JsonNode.DeepEquals(JsonNode.Parse(have.ToJson()), JsonNode.Parse(wanted.ToJson()));
+    }
+
+    private static ClientTupleKey ToKey(AccessTuple tuple) => new()
+    {
+        User = tuple.User,
+        Relation = tuple.Relation,
+        Object = tuple.Object,
+        Condition = tuple.ExpiresAt is { } at
+            ? new RelationshipCondition { Name = AccessModel.GrantCondition, Context = new Dictionary<string, object> { ["expires_at"] = Timestamp(at) } }
+            : null,
+    };
+
+    private static AccessTuple FromKey(TupleKey key)
+    {
+        DateTimeOffset? expires = null;
+        if (key.Condition is { Name: AccessModel.GrantCondition, Context: { } context }
+            && JsonSerializer.SerializeToNode(context)?["expires_at"]?.GetValue<string>() is { } value)
+        {
+            expires = DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
+        }
+
+        return new AccessTuple(key.User, key.Relation, key.Object, expires);
+    }
+
+    private static string Timestamp(DateTimeOffset at) => at.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "OpenFGA store {Store} created: {StoreId}")]
+    private static partial void StoreCreated(ILogger logger, string store, string storeId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Authorization model written to OpenFGA store {StoreId}: {ModelId}")]
+    private static partial void ModelWritten(ILogger logger, string storeId, string modelId);
+}

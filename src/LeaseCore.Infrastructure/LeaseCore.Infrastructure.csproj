@@ -17,9 +17,14 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Marten" />
+    <PackageReference Include="OpenFga.Sdk" />
     <PackageReference Include="WolverineFx.Kafka" />
     <PackageReference Include="WolverineFx.Marten" />
     <PackageReference Include="WolverineFx.Http" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The authorization model the API writes to OpenFGA at start (docs/authorization.md). -->
+    <EmbeddedResource Include="..\..\deploy\openfga\leasecore.json" LogicalName="LeaseCore.Authorization.Model.json" Link="Authorization\leasecore.json" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\LeaseCore.Documents\LeaseCore.Documents.csproj" />

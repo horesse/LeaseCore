@@ -2,6 +2,7 @@ using System.Security.Claims;
 using FluentValidation;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Web;
+using LeaseCore.Parties.Access;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.SharedKernel.Errors;
@@ -74,7 +75,7 @@ public static class OrgUnitEndpoints
 
     [WolverinePost("/api/org-units")]
     [Authorize(Policy = Policies.ReferenceAdmin)]
-    public static async Task<Created<OrgUnitDto>> Create(CreateOrgUnitRequest request, PartiesDbContext db, CancellationToken ct)
+    public static async Task<(Created<OrgUnitDto>, OutgoingMessages)> Create(CreateOrgUnitRequest request, PartiesDbContext db, CancellationToken ct)
     {
         OrgUnit unit;
         if (request.ParentId is { } parentId)
@@ -99,7 +100,9 @@ public static class OrgUnitEndpoints
 
         db.OrgUnits.Add(unit);
         await db.SaveChangesAsync(ct);
-        return TypedResults.Created($"/api/org-units/{unit.Id}", OrgUnitDto.From(unit));
+
+        // ORG-17: the unit enters OpenFGA under its parent once it is committed.
+        return (TypedResults.Created($"/api/org-units/{unit.Id}", OrgUnitDto.From(unit)), [new SyncUnitAccess(unit.Id)]);
     }
 
     // Вне ТЗ: rename and set the period; a unit closes after its children and once nobody works in it.
@@ -171,7 +174,8 @@ public static class OrgUnitEndpoints
         await db.SaveChangesAsync(ct);
 
         // The tree and the event commit together (Wolverine's transactional middleware): the modules follow only a saved move.
-        return (TypedResults.Accepted($"/api/org-units/moves/{move.Id}", UnitMoveDto.From(move)), [new UnitMoved(from, to)]);
+        // OpenFGA hangs the unit under its new parent at once (ORG-17); the paths the filters compare with follow the records.
+        return (TypedResults.Accepted($"/api/org-units/moves/{move.Id}", UnitMoveDto.From(move)), [new UnitMoved(from, to), new SyncUnitAccess(unit.Id)]);
     }
 
     [NonTransactional]

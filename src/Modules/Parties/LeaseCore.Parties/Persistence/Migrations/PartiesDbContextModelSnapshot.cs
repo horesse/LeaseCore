@@ -506,6 +506,81 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     b.HasAnnotation("Hindsight:IsHistoryTable", true);
                 });
 
+            modelBuilder.Entity("LeaseCore.Parties.Domain.UnitAccessGrant", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("EmployeeId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("employee_id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTimeOffset>("GrantedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("granted_at");
+
+                    b.Property<string>("GrantedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("granted_by");
+
+                    b.Property<string>("GrantedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("granted_by_name");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("RevokedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("revoked_by");
+
+                    b.Property<string>("RevokedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("revoked_by_name");
+
+                    b.Property<long>("UnitId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("unit_id");
+
+                    b.Property<DateOnly>("ValidTo")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_to");
+
+                    b.HasKey("Id")
+                        .HasName("pk_unit_access_grants");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_unit_access_grants_expires_at")
+                        .HasFilter("revoked_at IS NULL");
+
+                    b.HasIndex("UnitId")
+                        .HasDatabaseName("ix_unit_access_grants_unit_id");
+
+                    b.HasIndex("EmployeeId", "UnitId")
+                        .HasDatabaseName("ix_unit_access_grants_employee_id_unit_id");
+
+                    b.ToTable("unit_access_grants", "parties");
+                });
+
             modelBuilder.Entity("LeaseCore.Parties.Domain.UnitMove", b =>
                 {
                     b.Property<long>("Id")
@@ -682,6 +757,23 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_org_units_org_units_parent_id");
+                });
+
+            modelBuilder.Entity("LeaseCore.Parties.Domain.UnitAccessGrant", b =>
+                {
+                    b.HasOne("LeaseCore.Parties.Domain.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_unit_access_grants_employees_employee_id");
+
+                    b.HasOne("LeaseCore.Parties.Domain.OrgUnit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_unit_access_grants_org_units_unit_id");
                 });
 
             modelBuilder.Entity("LeaseCore.Parties.Domain.UnitPaymentSettings", b =>

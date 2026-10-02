@@ -4,21 +4,22 @@ using Microsoft.EntityFrameworkCore;
 namespace LeaseCore.Infrastructure.Scoping;
 
 /// <summary>
-/// The caller's place in the org tree for the current request. Visibility filters read <see cref="Path"/> and
-/// <see cref="PartnerId"/>; until the caller is resolved it points at no unit, so nothing is visible. A partner
+/// The caller's place in the org tree for the current request. Visibility filters read <see cref="Paths"/> and
+/// <see cref="PartnerId"/>; until the caller is resolved there are no paths, so nothing is visible. The paths are the
+/// roots of the subtrees OpenFGA says the employee sees: their own unit, or wider by a grant (ORG-4, ORG-18). A partner
 /// (ORG-8) is attached to a unit for the records it creates, but filters see it by participation only.
 /// </summary>
 public sealed class UnitScope
 {
-    /// <summary>A path no record can have: callers without a unit see nothing.</summary>
+    /// <summary>A path no record can have: a document query for a caller without paths looks for it.</summary>
     public static readonly LTree Nowhere = new("nowhere");
 
     private LTree _unitPath = Nowhere;
 
     public long? UnitId { get; private set; }
 
-    /// <summary>What the unit filter compares with: the employee's unit, <see cref="Nowhere"/> for a partner.</summary>
-    public LTree Path { get; private set; } = Nowhere;
+    /// <summary>Roots of the subtrees the caller sees, none for a partner; a record of a root or below one is visible.</summary>
+    public IReadOnlyList<LTree> Paths { get; private set; } = [];
 
     /// <summary>ORG-8: the partner's party id; <c>null</c> for an employee.</summary>
     public long? PartnerId { get; private set; }
@@ -30,11 +31,13 @@ public sealed class UnitScope
 
     public bool IsPartner => PartnerId is not null;
 
-    public void Set(long unitId, LTree path)
+    /// <summary>An employee of <paramref name="unitId"/> who sees the subtrees of <paramref name="visible"/>.</summary>
+    public void Set(long unitId, LTree unitPath, IReadOnlyList<LTree> visible)
     {
+        ArgumentNullException.ThrowIfNull(visible);
         UnitId = unitId;
-        _unitPath = path;
-        Path = path;
+        _unitPath = unitPath;
+        Paths = visible;
         PartnerId = null;
         IsAgent = false;
     }
@@ -45,7 +48,7 @@ public sealed class UnitScope
         IsAgent = isAgent;
         UnitId = unitId;
         _unitPath = unitPath;
-        Path = Nowhere;
+        Paths = [];
         PartnerId = partnerId;
     }
 
@@ -58,9 +61,12 @@ public sealed class UnitScope
         }
         else
         {
-            Set(viewer.UnitId, new LTree(viewer.UnitPath));
+            Set(viewer.UnitId, new LTree(viewer.UnitPath), viewer.VisiblePaths.Select(p => new LTree(p)).ToArray());
         }
     }
+
+    /// <summary>ORG-4 for one record already loaded: its unit is one of <see cref="Paths"/> or below one.</summary>
+    public bool Sees(string ownerUnitPath) => Paths.Any(p => UnitPaths.IsWithin(ownerUnitPath, p.ToString()));
 
     /// <summary>Unit of the caller, required for creating unit-owned records (ORG-3, ORG-8).</summary>
     public (long UnitId, LTree Path) RequireUnit() => UnitId is { } id
@@ -80,6 +86,6 @@ public sealed class UnitScope
     public Viewer RequireViewer()
     {
         var (unitId, path) = RequireUnit();
-        return new Viewer(unitId, path.ToString(), PartnerId);
+        return new Viewer(unitId, path.ToString(), Paths.Select(p => p.ToString()).ToArray(), PartnerId);
     }
 }

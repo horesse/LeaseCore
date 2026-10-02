@@ -20,6 +20,28 @@ var jasperFxLicense = builder.Configuration["JasperFx:LicenseKey"];
 
 var redis = builder.AddRedis("redis");
 
+// OpenFGA decides who may do what (ReBAC, docs/authorization.md): the API writes the model from deploy/openfga at start and
+// keeps the tuples in step with the org structure. Its data lives in a database of its own on the same PostgreSQL server;
+// `openfga migrate` creates its tables and exits, and the server starts after it. The API talks to it with a preshared key.
+var openfgaDatabase = postgres.AddDatabase("openfga-db", "openfga");
+var openfgaKey = builder.AddParameter("openfga-key", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
+var openfgaMigrate = builder.AddContainer("openfga-migrate", "openfga/openfga", OpenFgaTag)
+    .WithArgs("migrate")
+    .WithEnvironment("OPENFGA_DATASTORE_ENGINE", "postgres")
+    .WithEnvironment("OPENFGA_DATASTORE_URI", openfgaDatabase.Resource.UriExpression)
+    .WaitFor(openfgaDatabase);
+var openfga = builder.AddContainer("openfga", "openfga/openfga", OpenFgaTag)
+    .WithArgs("run")
+    .WithHttpEndpoint(targetPort: 8080, name: "http")
+    .WithEnvironment("OPENFGA_DATASTORE_ENGINE", "postgres")
+    .WithEnvironment("OPENFGA_DATASTORE_URI", openfgaDatabase.Resource.UriExpression)
+    .WithEnvironment("OPENFGA_AUTHN_METHOD", "preshared")
+    .WithEnvironment("OPENFGA_AUTHN_PRESHARED_KEYS", openfgaKey)
+    .WithEnvironment("OPENFGA_PLAYGROUND_ENABLED", "false")
+    .WithEnvironment("OPENFGA_LOG_FORMAT", "json")
+    .WithHttpHealthCheck("/healthz", endpointName: "http")
+    .WaitForCompletion(openfgaMigrate);
+
 // Kafka carries the integration events between modules: a 3-broker cluster; the API creates the topics the modules declare
 // at start, so it waits until all three brokers are in the cluster (see KafkaCluster.cs and docs/kafka.md).
 var kafkaBrokers = builder.AddKafkaCluster();
@@ -81,6 +103,8 @@ var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WithReference(elasticsearch)
     .WithEnvironment("CritterWatch__Enabled", "true")
     .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
+    .WithEnvironment("ConnectionStrings__openfga", openfga.GetEndpoint("http"))
+    .WithEnvironment("Authorization__OpenFga__ApiToken", openfgaKey)
     .WithEnvironment("ConnectionStrings__kafka", KafkaCluster.HostBootstrapServers)
     .WithEnvironment("Kafka__ReplicationFactor", KafkaCluster.ReplicationFactor.ToString(System.Globalization.CultureInfo.InvariantCulture))
     // Employee accounts (вне ТЗ): the confidential client of the realm that checks and creates Keycloak users. The secret
@@ -95,6 +119,7 @@ var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WithEnvironment("ConnectionStrings__smtp", ReferenceExpression.Create($"smtp://{mailpit.GetEndpoint("smtp").Property(EndpointProperty.HostAndPort)}"))
     .WaitFor(database)
     .WaitFor(redis)
+    .WaitFor(openfga)
     .WaitFor(elasticsearch)
     .WaitFor(keycloak)
     .WaitFor(rustfs)
@@ -134,3 +159,9 @@ builder.AddViteApp("web", "../LeaseCore.Web")
     .WaitFor(api);
 
 builder.Build().Run();
+
+internal partial class Program
+{
+    /// <summary>The OpenFGA server; the tests start the same version (ApiFixture).</summary>
+    private const string OpenFgaTag = "v1.21.0";
+}

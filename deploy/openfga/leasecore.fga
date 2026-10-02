@@ -1,0 +1,58 @@
+model
+  schema 1.1
+
+# Who may do what in LeaseCore (docs/authorization.md). The API writes this model to the OpenFGA store at start
+# (deploy/openfga/leasecore.json is its JSON form, kept in step by AuthorizationModelTests); the tests of the model are
+# in leasecore.fga.yaml. Users are Keycloak accounts by their `sub`.
+type user
+
+# A realm role of Keycloak. Its assignees are never stored: every check passes the caller's token roles as contextual
+# tuples (`user:<sub> assignee role:deal-manager`), so roles are granted where accounts live, in Keycloak.
+type role
+  relations
+    define assignee: [user]
+
+# The leasing company, one object: company:leasecore. A staff role counts only for an employee who works here now, so
+# a dismissed employee loses every staff permission at once, whatever roles their account still has.
+type company
+  relations
+    # An employee who is not dismissed (Parties writes it).
+    define employee: [user]
+
+    define reference_admin: [role#assignee] and employee
+    define product_owner: [role#assignee] and employee
+    define deal_manager: [role#assignee] and employee
+    define compliance_officer: [role#assignee] and employee
+    define accountant: [role#assignee] and employee
+
+    # ORG-9: reads sensitive data unmasked.
+    define pii_reader: [role#assignee] and employee
+
+    # ORG-8: an external partner (agent or supplier) signs in with an account of the partner realm role.
+    define partner: [role#assignee]
+
+    # What the API's named policies ask (LeaseCore.SharedKernel.Security.Policies).
+    define staff: reference_admin or product_owner or deal_manager or compliance_officer or accountant
+    define workspace: staff or partner
+    define originator: deal_manager or partner
+    define informing: reference_admin or product_owner
+
+# An org unit (ORG-1). Its records are seen by its members, by the members of every unit above it, and by whoever was
+# given access to it or to a unit above it for a while (ORG-18), as long as they work in the company.
+type org_unit
+  relations
+    define company: [company]
+    define parent: [org_unit]
+
+    # The employee's current unit (ORG-2).
+    define member: [user]
+
+    # ORG-18: access to the unit and everything below it, granted for a period (a stand-in, an audit).
+    define delegate: [user with active_grant]
+
+    define viewer: (member or delegate or viewer from parent) and employee from company
+
+# ORG-18: a grant counts until the end of its last day in the company's time zone.
+condition active_grant(current_time: timestamp, expires_at: timestamp) {
+  current_time < expires_at
+}

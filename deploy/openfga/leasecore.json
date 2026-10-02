@@ -1,0 +1,379 @@
+{
+  "schema_version": "1.1",
+  "type_definitions": [
+    {
+      "type": "user"
+    },
+    {
+      "metadata": {
+        "relations": {
+          "assignee": {
+            "directly_related_user_types": [
+              {
+                "type": "user"
+              }
+            ]
+          }
+        }
+      },
+      "relations": {
+        "assignee": {
+          "this": {}
+        }
+      },
+      "type": "role"
+    },
+    {
+      "metadata": {
+        "relations": {
+          "accountant": {
+            "directly_related_user_types": [
+              {
+                "relation": "assignee",
+                "type": "role"
+              }
+            ]
+          },
+          "compliance_officer": {
+            "directly_related_user_types": [
+              {
+                "relation": "assignee",
+                "type": "role"
+              }
+            ]
+          },
+          "deal_manager": {
+            "directly_related_user_types": [
+              {
+                "relation": "assignee",
+                "type": "role"
+              }
+            ]
+          },
+          "employee": {
+            "directly_related_user_types": [
+              {
+                "type": "user"
+              }
+            ]
+          },
+          "informing": {},
+          "originator": {},
+          "partner": {
+            "directly_related_user_types": [
+              {
+                "relation": "assignee",
+                "type": "role"
+              }
+            ]
+          },
+          "pii_reader": {
+            "directly_related_user_types": [
+              {
+                "relation": "assignee",
+                "type": "role"
+              }
+            ]
+          },
+          "product_owner": {
+            "directly_related_user_types": [
+              {
+                "relation": "assignee",
+                "type": "role"
+              }
+            ]
+          },
+          "reference_admin": {
+            "directly_related_user_types": [
+              {
+                "relation": "assignee",
+                "type": "role"
+              }
+            ]
+          },
+          "staff": {},
+          "workspace": {}
+        }
+      },
+      "relations": {
+        "accountant": {
+          "intersection": {
+            "child": [
+              {
+                "this": {}
+              },
+              {
+                "computedUserset": {
+                  "relation": "employee"
+                }
+              }
+            ]
+          }
+        },
+        "compliance_officer": {
+          "intersection": {
+            "child": [
+              {
+                "this": {}
+              },
+              {
+                "computedUserset": {
+                  "relation": "employee"
+                }
+              }
+            ]
+          }
+        },
+        "deal_manager": {
+          "intersection": {
+            "child": [
+              {
+                "this": {}
+              },
+              {
+                "computedUserset": {
+                  "relation": "employee"
+                }
+              }
+            ]
+          }
+        },
+        "employee": {
+          "this": {}
+        },
+        "informing": {
+          "union": {
+            "child": [
+              {
+                "computedUserset": {
+                  "relation": "reference_admin"
+                }
+              },
+              {
+                "computedUserset": {
+                  "relation": "product_owner"
+                }
+              }
+            ]
+          }
+        },
+        "originator": {
+          "union": {
+            "child": [
+              {
+                "computedUserset": {
+                  "relation": "deal_manager"
+                }
+              },
+              {
+                "computedUserset": {
+                  "relation": "partner"
+                }
+              }
+            ]
+          }
+        },
+        "partner": {
+          "this": {}
+        },
+        "pii_reader": {
+          "intersection": {
+            "child": [
+              {
+                "this": {}
+              },
+              {
+                "computedUserset": {
+                  "relation": "employee"
+                }
+              }
+            ]
+          }
+        },
+        "product_owner": {
+          "intersection": {
+            "child": [
+              {
+                "this": {}
+              },
+              {
+                "computedUserset": {
+                  "relation": "employee"
+                }
+              }
+            ]
+          }
+        },
+        "reference_admin": {
+          "intersection": {
+            "child": [
+              {
+                "this": {}
+              },
+              {
+                "computedUserset": {
+                  "relation": "employee"
+                }
+              }
+            ]
+          }
+        },
+        "staff": {
+          "union": {
+            "child": [
+              {
+                "computedUserset": {
+                  "relation": "reference_admin"
+                }
+              },
+              {
+                "computedUserset": {
+                  "relation": "product_owner"
+                }
+              },
+              {
+                "computedUserset": {
+                  "relation": "deal_manager"
+                }
+              },
+              {
+                "computedUserset": {
+                  "relation": "compliance_officer"
+                }
+              },
+              {
+                "computedUserset": {
+                  "relation": "accountant"
+                }
+              }
+            ]
+          }
+        },
+        "workspace": {
+          "union": {
+            "child": [
+              {
+                "computedUserset": {
+                  "relation": "staff"
+                }
+              },
+              {
+                "computedUserset": {
+                  "relation": "partner"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "type": "company"
+    },
+    {
+      "metadata": {
+        "relations": {
+          "company": {
+            "directly_related_user_types": [
+              {
+                "type": "company"
+              }
+            ]
+          },
+          "delegate": {
+            "directly_related_user_types": [
+              {
+                "condition": "active_grant",
+                "type": "user"
+              }
+            ]
+          },
+          "member": {
+            "directly_related_user_types": [
+              {
+                "type": "user"
+              }
+            ]
+          },
+          "parent": {
+            "directly_related_user_types": [
+              {
+                "type": "org_unit"
+              }
+            ]
+          },
+          "viewer": {}
+        }
+      },
+      "relations": {
+        "company": {
+          "this": {}
+        },
+        "delegate": {
+          "this": {}
+        },
+        "member": {
+          "this": {}
+        },
+        "parent": {
+          "this": {}
+        },
+        "viewer": {
+          "intersection": {
+            "child": [
+              {
+                "union": {
+                  "child": [
+                    {
+                      "computedUserset": {
+                        "relation": "member"
+                      }
+                    },
+                    {
+                      "computedUserset": {
+                        "relation": "delegate"
+                      }
+                    },
+                    {
+                      "tupleToUserset": {
+                        "computedUserset": {
+                          "relation": "viewer"
+                        },
+                        "tupleset": {
+                          "relation": "parent"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "tupleToUserset": {
+                  "computedUserset": {
+                    "relation": "employee"
+                  },
+                  "tupleset": {
+                    "relation": "company"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "type": "org_unit"
+    }
+  ],
+  "conditions": {
+    "active_grant": {
+      "expression": "current_time < expires_at",
+      "name": "active_grant",
+      "parameters": {
+        "current_time": {
+          "type_name": "TYPE_NAME_TIMESTAMP"
+        },
+        "expires_at": {
+          "type_name": "TYPE_NAME_TIMESTAMP"
+        }
+      }
+    }
+  }
+}

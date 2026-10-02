@@ -24,6 +24,9 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
 
     public DbSet<Employee> Employees => Set<Employee>();
 
+    /// <summary>ORG-18: access of an employee to another unit for a while; OpenFGA holds the active ones.</summary>
+    public DbSet<UnitAccessGrant> UnitAccessGrants => Set<UnitAccessGrant>();
+
     /// <summary>PER-6: append-only; the party's history of compliance decisions.</summary>
     public DbSet<ComplianceDecision> ComplianceDecisions => Set<ComplianceDecision>();
 
@@ -137,6 +140,21 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
                 a.HasKey(x => x.Id);
             });
             b.Navigation(e => e.Assignments).HasField("_assignments").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<UnitAccessGrant>(b =>
+        {
+            b.ToTable("unit_access_grants");
+            b.Property(g => g.Id).UseIdentityByDefaultColumn();
+            b.Property(g => g.Reason).HasMaxLength(500);
+            b.Property(g => g.GrantedBy).HasMaxLength(64);
+            b.Property(g => g.GrantedByName).HasMaxLength(200);
+            b.Property(g => g.RevokedBy).HasMaxLength(64);
+            b.Property(g => g.RevokedByName).HasMaxLength(200);
+            b.HasIndex(g => new { g.EmployeeId, g.UnitId });
+            b.HasIndex(g => g.ExpiresAt).HasFilter("revoked_at IS NULL");
+            b.HasOne<Employee>().WithMany().HasForeignKey(g => g.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<OrgUnit>().WithMany().HasForeignKey(g => g.UnitId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

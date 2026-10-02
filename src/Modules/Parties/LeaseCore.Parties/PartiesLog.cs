@@ -19,4 +19,13 @@ internal static partial class PartiesLog
 
     [LoggerMessage(EventId = 2005, Level = LogLevel.Information, Message = "Org unit {UnitId}: own payment methods {Count}, 0 means inherited")]
     public static partial void UnitPaymentChanged(ILogger logger, long unitId, int count);
+
+    [LoggerMessage(EventId = 2006, Level = LogLevel.Information, Message = "OpenFGA tuples synced for one {Kind}: {Written} written, {Deleted} deleted")]
+    public static partial void AccessSynced(ILogger logger, string kind, int written, int deleted);
+
+    [LoggerMessage(EventId = 2007, Level = LogLevel.Information, Message = "Employee {EmployeeId}: access {GrantId} to unit {UnitId} granted until {ValidTo}")]
+    public static partial void AccessGranted(ILogger logger, long employeeId, long grantId, long unitId, DateOnly validTo);
+
+    [LoggerMessage(EventId = 2008, Level = LogLevel.Information, Message = "Employee {EmployeeId}: access {GrantId} revoked")]
+    public static partial void AccessRevoked(ILogger logger, long employeeId, long grantId);
 }

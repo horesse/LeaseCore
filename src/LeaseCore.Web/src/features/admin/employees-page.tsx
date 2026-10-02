@@ -29,6 +29,7 @@ import { useEntries } from "@/features/reference/api";
 import { useParties } from "@/features/parties/api";
 import { AccountField, TemporaryPasswordDialog, accountBody, accountReady, newAccountChoice, type AccountChoice } from "./account-field";
 import { depthOf, useAccount, useAssignments, useEmployeeMutations, useOrgUnits } from "./api";
+import { UnitAccessSection } from "./unit-access-section";
 
 /** The hire form: the unit is chosen in it, so it may be missing until then. */
 type HireForm = Omit<HireEmployeeRequest, "unitId"> & { unitId: number | null };
@@ -155,6 +156,7 @@ export function EmployeesPage() {
             <EmployeeSheet
                 employee={opened}
                 unitName={unitName}
+                manageAccess={canEdit}
                 onEdit={canEdit ? (e) => (setOpened(null), setEditing(e)) : undefined}
                 onClose={() => setOpened(null)}
             />
@@ -334,11 +336,14 @@ const emptyHire = (unitId: number | null): HireForm => ({
 function EmployeeSheet({
     employee,
     unitName,
+    manageAccess,
     onEdit,
     onClose,
 }: {
     employee: Employee | null;
     unitName: (id: number) => string;
+    /** ORG-18: the reference-data administrator sees and grants access to other units. */
+    manageAccess: boolean;
     onEdit?: (e: Employee) => void;
     onClose: () => void;
 }) {
@@ -408,6 +413,7 @@ function EmployeeSheet({
                                 </TableBody>
                             </Table>
                         )}
+                        {manageAccess && <UnitAccessSection employee={employee} units={units.data ?? []} />}
                     </SheetBody>
                 )}
                 <SheetFooter>

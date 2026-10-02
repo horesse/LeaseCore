@@ -24,6 +24,7 @@ LeaseCore — back-office лизинговой компании, который 
 ## Инварианты, которые нельзя нарушать
 
 - Деньги: только `decimal` и `Money`. Округление до 0,01 AwayFromZero и только в итоговых строках, остаток уходит в последний платёж.
+- Авторизация (ORG-17): политики, `pii.read` и видимые подразделения решает OpenFGA (`docs/authorization.md`, модель в `deploy/openfga`). Права из ролей токена напрямую не читаем, только через `CallerAccess`; кортежи пишет Parties каскадом `Sync*Access`, после правки модели гоняем `AuthorizationModelTests`.
 - Видимость (ORG-4, ORG-5): скоупленные сущности реализуют `IUnitScoped`. `IgnoreQueryFilters` можно звать только в типах с `[SystemHandler]`.
 - Маскирование чувствительных данных только на бэкенде (ORG-9).
 - Каждый эндпоинт требует именованную политику из `Policies`. Анонимны только `/health` и `/alive`.
@@ -40,10 +41,10 @@ dotnet test LeaseCore.slnx                                 # юнит, архт�
 dotnet run --project src/LeaseCore.AppHost                 # всё окружение + дашборд Aspire и консоль CritterWatch
 ```
 
-Интеграционные тесты поднимают PostgreSQL 17, Kafka и Keycloak с realm из `deploy/keycloak` через Testcontainers.
+Интеграционные тесты поднимают PostgreSQL 17, Kafka, OpenFGA и Keycloak с realm из `deploy/keycloak` через Testcontainers.
 
 ## Стек
 
-.NET 10, Wolverine (сообщения и HTTP-эндпоинты, `docs/endpoints.md`), EF Core 10 и Npgsql, PostgreSQL 17 (`ltree`, `jsonb`), Kafka (KRaft, 3 брокера), Redis (HybridCache), Elasticsearch 8, RustFS (S3), Keycloak, NCalc (`LeaseCore.Formulas`), DocumentFormat.OpenXml, Hindsight (история лиц и НСИ, https://github.com/horesse/hindsight-efcore), CritterWatch (консоль Wolverine).
+.NET 10, Wolverine (сообщения и HTTP-эндпоинты, `docs/endpoints.md`), EF Core 10 и Npgsql, PostgreSQL 17 (`ltree`, `jsonb`), Kafka (KRaft, 3 брокера), Redis (HybridCache), Elasticsearch 8, RustFS (S3), Keycloak, OpenFGA (ReBAC), NCalc (`LeaseCore.Formulas`), DocumentFormat.OpenXml, Hindsight (история лиц и НСИ, https://github.com/horesse/hindsight-efcore), CritterWatch (консоль Wolverine).
 Фронтенд (с дня 5): React, TypeScript, Vite, TanStack Query и Router, shadcn/ui. API-клиент, типы, Zod-схемы и хуки генерирует orval из `src/LeaseCore.Web/openapi.json`, руками типы ответов не пишем (`docs/web-api-client.md`).
 Тесты: xunit.v3, Testcontainers, CsCheck, Playwright.

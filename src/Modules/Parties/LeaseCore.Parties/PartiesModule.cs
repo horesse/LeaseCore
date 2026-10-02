@@ -1,14 +1,19 @@
 using FluentValidation;
+using LeaseCore.Infrastructure.Authorization;
+using LeaseCore.Infrastructure.Jobs;
 using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.Parties.Access;
 using LeaseCore.Parties.Accounts;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.Parties.Endpoints;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.Parties.Seeding;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Wolverine;
 
 namespace LeaseCore.Parties;
 
@@ -35,6 +40,15 @@ public static class PartiesModule
         builder.Services.AddScoped<DuplicateCheck>();
         builder.Services.AddHttpClient<IAccountDirectory, KeycloakAccounts>();
         builder.Services.AddScoped<IModuleSeeder, PartiesSeeder>();
+
+        // ORG-17, ORG-18: the org structure keeps its tuples in OpenFGA; the job repairs what a lost message left behind.
+        builder.Services.AddSingleton<IAccessTupleSource, PartiesAccessSource>();
+        builder.Services.AddWolverineExtension<PartiesAccessQueue>();
+        if (builder.Configuration.GetSection("Parties:AccessJob") is var job && job.GetValue("Enabled", true))
+        {
+            builder.AddRecurringJob<ReconcileAccess>("parties-access", job["Cron"] ?? "17 * * * *");
+        }
+
         builder.Services.AddValidatorsFromAssemblyContaining<SavePartyRequestValidator>(includeInternalTypes: true);
         return builder;
     }

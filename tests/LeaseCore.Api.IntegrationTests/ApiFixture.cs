@@ -34,6 +34,9 @@ public sealed class ApiFixture : IAsyncLifetime
     /// <summary>The realm's client for employee accounts (deploy/keycloak).</summary>
     public const string AdminClientSecret = "leasecore-api-admin-dev-secret";
 
+    /// <summary>The OpenFGA server of the AppHost; <see cref="AuthorizationModelTests"/> runs the CLI of the same line.</summary>
+    public const string OpenFgaImage = "openfga/openfga:v1.21.0";
+
     private const string StorageAccessKey = "leasecore";
     private const string StorageSecretKey = "leasecore-test-secret";
 
@@ -77,6 +80,13 @@ public sealed class ApiFixture : IAsyncLifetime
         .WithPortBinding(1025, true)
         .WithPortBinding(8025, true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8025).ForPath("/livez")))
+        .Build();
+
+    // ORG-17: OpenFGA, the version the AppHost runs, with its in-memory store: the API creates the store and writes the model at start.
+    private readonly IContainer _openfga = new ContainerBuilder(OpenFgaImage)
+        .WithCommand("run")
+        .WithPortBinding(8080, true)
+        .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8080).ForPath("/healthz")))
         .Build();
 
     // Picked before Keycloak starts: the realm must list the SPA's redirect URI on this port.
@@ -127,7 +137,7 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), _kafka.StartAsync(), _mailpit.StartAsync());
+        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), _kafka.StartAsync(), _mailpit.StartAsync(), _openfga.StartAsync());
 
         // Program reads configuration while building, so pass it through the environment.
         Environment.SetEnvironmentVariable("ConnectionStrings__leasecore", _postgres.GetConnectionString());
@@ -140,6 +150,7 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Storage__AccessKey", StorageAccessKey);
         Environment.SetEnvironmentVariable("Storage__SecretKey", StorageSecretKey);
         Environment.SetEnvironmentVariable("ConnectionStrings__kafka", KafkaBootstrapServers);
+        Environment.SetEnvironmentVariable("ConnectionStrings__openfga", OpenFgaAddress.ToString());
         Environment.SetEnvironmentVariable("Kafka__ReplicationFactor", "1");
         Environment.SetEnvironmentVariable("ConnectionStrings__gotenberg", $"http://{_gotenberg.Hostname}:{_gotenberg.GetMappedPublicPort(3000)}");
         Environment.SetEnvironmentVariable("ConnectionStrings__elasticsearch", $"http://{_elasticsearch.Hostname}:{_elasticsearch.GetMappedPublicPort(9200)}");
@@ -153,6 +164,9 @@ public sealed class ApiFixture : IAsyncLifetime
 
     /// <summary>Mailpit's API (<c>/api/v1/messages</c>): the letters the API sent.</summary>
     public Uri MailpitAddress => new($"http://{_mailpit.Hostname}:{_mailpit.GetMappedPublicPort(8025)}/");
+
+    /// <summary>The OpenFGA server: the tests read the tuples the API wrote.</summary>
+    public Uri OpenFgaAddress => new($"http://{_openfga.Hostname}:{_openfga.GetMappedPublicPort(8080)}");
 
     /// <summary>The test broker as the API and the tests dial it.</summary>
     public string KafkaBootstrapServers => $"localhost:{_kafkaPort}";
@@ -191,6 +205,32 @@ public sealed class ApiFixture : IAsyncLifetime
         return token?.AccessToken ?? throw new InvalidOperationException("Keycloak returned no access token.");
     }
 
+    /// <summary>
+    /// Gives an account the API created (with a temporary password) the dev password for good, so a test signs in as it:
+    /// the realm's admin client resets it through Keycloak's admin API.
+    /// </summary>
+    public async Task ActivateAccountAsync(string subject)
+    {
+        using var http = new HttpClient();
+        using var token = await http.PostAsync(
+            $"{Authority}/protocol/openid-connect/token",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "client_credentials",
+                ["client_id"] = "leasecore-api-admin",
+                ["client_secret"] = AdminClientSecret,
+            }));
+        token.EnsureSuccessStatusCode();
+        var admin = (await token.Content.ReadFromJsonAsync<TokenResponse>())!.AccessToken;
+
+        using var reset = new HttpRequestMessage(HttpMethod.Put, new Uri(new Uri(_keycloak.GetBaseAddress()), $"admin/realms/{Realm}/users/{subject}/reset-password"))
+        {
+            Content = JsonContent.Create(new { type = "password", value = DevPassword, temporary = false }),
+        };
+        reset.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin);
+        (await http.SendAsync(reset)).EnsureSuccessStatusCode();
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_factory is not null)
@@ -204,6 +244,7 @@ public sealed class ApiFixture : IAsyncLifetime
         await _gotenberg.DisposeAsync();
         await _kafka.DisposeAsync();
         await _mailpit.DisposeAsync();
+        await _openfga.DisposeAsync();
         await _postgres.DisposeAsync();
     }
 

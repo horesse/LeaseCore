@@ -1065,6 +1065,152 @@
         ]
       }
     },
+    "/api/employees/{id}/access": {
+      "get": {
+        "tags": [
+          "Employees"
+        ],
+        "operationId": "unitAccessGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeAccessDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/employees/{id}/access-grants": {
+      "post": {
+        "tags": [
+          "Employees"
+        ],
+        "operationId": "unitAccessGrant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantUnitAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitAccessGrantDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/employees/{id}/access-grants/{grantId}/revoke": {
+      "post": {
+        "tags": [
+          "Employees"
+        ],
+        "operationId": "unitAccessRevoke",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "grantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitAccessGrantDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/org-units/{id}/payment": {
       "get": {
         "tags": [
@@ -12336,6 +12482,32 @@
           }
         }
       },
+      "EmployeeAccessDto": {
+        "required": [
+          "employeeId",
+          "sees",
+          "grants"
+        ],
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisibleUnitDto"
+            }
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitAccessGrantDto"
+            }
+          }
+        }
+      },
       "EmployeeDto": {
         "required": [
           "id",
@@ -13082,6 +13254,27 @@
           "difference": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "GrantUnitAccessRequest": {
+        "required": [
+          "unitId",
+          "validTo",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "validTo": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string"
           }
         }
       },
@@ -18252,6 +18445,78 @@
           }
         }
       },
+      "UnitAccessGrantDto": {
+        "required": [
+          "id",
+          "unitId",
+          "unitName",
+          "unitPath",
+          "validTo",
+          "reason",
+          "grantedByName",
+          "grantedAt",
+          "revokedAt",
+          "revokedByName",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unitId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "unitPath": {
+            "type": "string"
+          },
+          "validTo": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "grantedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "grantedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "revokedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/UnitAccessGrantState"
+          }
+        }
+      },
+      "UnitAccessGrantState": {
+        "enum": [
+          "Active",
+          "Expired",
+          "Revoked"
+        ]
+      },
       "UnitMoveDto": {
         "required": [
           "id",
@@ -18618,6 +18883,26 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "VisibleUnitDto": {
+        "required": [
+          "id",
+          "name",
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
           }
         }
       }

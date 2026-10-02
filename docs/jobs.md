@@ -7,6 +7,7 @@
 | Джоба | Сообщение и обработчик | Что делает | Cron по умолчанию | Настройки |
 |-------|------------------------|------------|-------------------|-----------|
 | `billing-ledger` | `RunLedgerJob` → `ReconcileAccount` на каждый отставший счёт | доводит лицевые счета до сегодня: пени (PAY-5), платежи, которые ждали курса (PAY-3) | `0 * * * *`, раз в час | `Billing:Ledger:Enabled`, `Billing:Ledger:Cron` |
+| `parties-access` | `ReconcileAccess` → `ReconcileAccessHandler` | сверяет кортежи OpenFGA с ролями, оргструктурой, работниками и доступами на срок, чинит то, что оставило потерянное сообщение (ORG-17, `docs/authorization.md`) | `17 * * * *`, раз в час | `Parties:AccessJob:Enabled`, `Parties:AccessJob:Cron` |
 | `informing-letters` | `RunInformingJob` → `InformingJob` | планирует датированные письма, отправляет срочные и пакетные, чистит журнал (INF-1) | `* * * * *`, раз в минуту | `Informing:Job:Enabled`, `Informing:Job:Cron` |
 | `reference-nbrb-rates` | `ImportNbrbRates` → `NbrbImportJob` | загружает курсы НБ РБ за дни без курса: последние `BackfillDays` дней и завтра (REF-3) | `0 */6 * * *`, раз в 6 часов | `Reference:Nbrb:Enabled`, `Reference:Nbrb:Cron`, `Reference:Nbrb:BackfillDays` |
 

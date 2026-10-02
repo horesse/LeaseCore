@@ -52,8 +52,8 @@ public sealed class AuditLog(AuditDbContext db, UnitScope scope, SensitiveDataMa
     public async Task<AuditPage> SearchAsync(AuditFilter filter, int page, int pageSize, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(filter);
-        var path = scope.Path;
-        var query = db.Entries.AsNoTracking().Where(e => e.OwnerUnitPath == null || e.OwnerUnitPath.Value.IsDescendantOf(path));
+        LTree[] paths = [.. scope.Paths];
+        var query = db.Entries.AsNoTracking().Where(e => e.OwnerUnitPath == null || paths.Any(p => p.IsAncestorOf(e.OwnerUnitPath.Value)));
         if (!string.IsNullOrWhiteSpace(filter.Entity))
         {
             var entity = filter.Entity.Trim();
