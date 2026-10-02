@@ -10,7 +10,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
 import { formatMoment } from "@/lib/format";
-import { useSettings, useSettingsMutations, useSummary, type Settings, type SettingsInput } from "./api";
+import { useLetterGetSettings, useSubscriptionSummary } from "@/api/generated/informing/informing";
+import type { SettingsDto, SettingsRequest } from "@/api/generated/model";
+import { useSettingsMutations } from "./api";
 import { InformingHeader } from "./layout";
 import { useCanManageInforming } from "./subscriptions-page";
 
@@ -25,7 +27,7 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
 
 /** Informing → Настройки: the batch windows, the sender, attempts and limits; the SMTP server is the environment's. */
 export function InformingSettingsPage() {
-    const settings = useSettings();
+    const settings = useLetterGetSettings();
     return (
         <>
             <InformingHeader crumbs={[{ label: "Настройки" }]} title="Настройки информирования" />
@@ -37,11 +39,11 @@ export function InformingSettingsPage() {
     );
 }
 
-function SettingsForm({ settings }: { settings: Settings }) {
+function SettingsForm({ settings }: { settings: SettingsDto }) {
     const canManage = useCanManageInforming();
-    const summary = useSummary();
+    const summary = useSubscriptionSummary();
     const { save, check } = useSettingsMutations();
-    const [value, setValue] = React.useState<SettingsInput>({
+    const [value, setValue] = React.useState<SettingsRequest>({
         batchTimes: settings.batchTimes,
         timeZone: settings.timeZone,
         skipDaysOff: settings.skipDaysOff,
@@ -56,8 +58,8 @@ function SettingsForm({ settings }: { settings: Settings }) {
     });
     const [time, setTime] = React.useState("");
     const errors = save.error instanceof ApiError ? save.error.fieldErrors : {};
-    const set = (patch: Partial<SettingsInput>) => setValue((v) => ({ ...v, ...patch }));
-    const num = (key: keyof SettingsInput) => (e: React.ChangeEvent<HTMLInputElement>) => set({ [key]: Number(e.target.value.replace(/\D/g, "")) || 0 } as Partial<SettingsInput>);
+    const set = (patch: Partial<SettingsRequest>) => setValue((v) => ({ ...v, ...patch }));
+    const num = (key: keyof SettingsRequest) => (e: React.ChangeEvent<HTMLInputElement>) => set({ [key]: Number(e.target.value.replace(/\D/g, "")) || 0 } as Partial<SettingsRequest>);
     const disabled = !canManage;
 
     return (
@@ -66,7 +68,7 @@ function SettingsForm({ settings }: { settings: Settings }) {
                 <ErrorBanner error={save.error} />
                 <span />
                 {canManage && (
-                    <Button pending={save.isPending} onClick={() => save.mutate(value, { onSuccess: () => toast.success("Настройки сохранены") })}>
+                    <Button pending={save.isPending} onClick={() => save.mutate({ data: value }, { onSuccess: () => toast.success("Настройки сохранены") })}>
                         Сохранить
                     </Button>
                 )}

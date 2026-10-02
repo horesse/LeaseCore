@@ -2,7 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EMPTY, formatMoment } from "@/lib/format";
-import { EVENT_FIELD, describeAction, entityLabel, type AuditAction, type AuditChange, type AuditEntry } from "./api";
+import type { AuditAction, AuditChange, AuditEntryDto as AuditEntry } from "@/api/generated/model";
+import { EVENT_FIELD, describeAction, entityLabel } from "./api";
 
 const actionTones: Record<AuditAction, string> = {
     Added: "bg-green-100 text-green-800",

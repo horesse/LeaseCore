@@ -1,4 +1,4 @@
-import type { RevisionSummary } from "@/api/types";
+import type { RevisionSummaryDto as RevisionSummary } from "@/api/generated/model";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 

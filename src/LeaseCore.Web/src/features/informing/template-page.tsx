@@ -13,7 +13,9 @@ import { Breadcrumbs } from "@/components/common/page";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
 import { cn } from "@/lib/utils";
-import { useCatalog, useSettings, useTemplate, useTemplateMutations, type InformingEvent, type TemplateInput } from "./api";
+import { useLetterGetSettings } from "@/api/generated/informing/informing";
+import type { InformingEvent, TemplateRequest } from "@/api/generated/model";
+import { useCatalog, useTemplate, useTemplateMutations } from "./api";
 import { useCanManageInforming } from "./subscriptions-page";
 
 const tagPattern = /\{\{\s*([A-Za-z][A-Za-z0-9_.]*)\s*\}\}/g;
@@ -39,7 +41,7 @@ export function TemplatePage({ templateId }: { templateId?: number }) {
             </div>
         );
     }
-    const initial: TemplateInput = stored.data
+    const initial: TemplateRequest = stored.data
         ? { name: stored.data.name, subject: stored.data.subject, body: stored.data.body }
         : {
               name: "",
@@ -57,11 +59,11 @@ export function TemplatePage({ templateId }: { templateId?: number }) {
     );
 }
 
-function TemplateEditor({ id, initial, usedBy, usedEvent }: { id?: number; initial: TemplateInput; usedBy: { id: number; name: string }[]; usedEvent?: InformingEvent }) {
+function TemplateEditor({ id, initial, usedBy, usedEvent }: { id?: number; initial: TemplateRequest; usedBy: { id: number; name: string }[]; usedEvent?: InformingEvent }) {
     const navigate = useNavigate();
     const canManage = useCanManageInforming();
     const catalog = useCatalog();
-    const settings = useSettings();
+    const settings = useLetterGetSettings();
     const { create, update, remove } = useTemplateMutations();
     const [value, setValue] = React.useState(initial);
     const [event, setEvent] = React.useState<InformingEvent>(usedEvent ?? "PaymentDue");
@@ -91,11 +93,11 @@ function TemplateEditor({ id, initial, usedBy, usedEvent }: { id?: number; initi
 
     const submit = () => {
         if (id === undefined) {
-            create.mutate(value, {
+            create.mutate({ data: value }, {
                 onSuccess: (t) => (toast.success(`Шаблон «${t.name}» создан`), void navigate({ to: "/informing/templates/$templateId", params: { templateId: String(t.id) } })),
             });
         } else {
-            update.mutate({ ...value, id }, { onSuccess: (t) => toast.success(`Шаблон «${t.name}» сохранён`) });
+            update.mutate({ id, data: value }, { onSuccess: (t) => toast.success(`Шаблон «${t.name}» сохранён`) });
         }
     };
 
@@ -240,7 +242,7 @@ function TemplateEditor({ id, initial, usedBy, usedEvent }: { id?: number; initi
                         <Button
                             variant="destructive"
                             pending={remove.isPending}
-                            onClick={() => remove.mutate(id!, { onSuccess: () => (toast.success("Шаблон удалён"), void navigate({ to: "/informing/templates" })) })}
+                            onClick={() => remove.mutate({ id: id! }, { onSuccess: () => (toast.success("Шаблон удалён"), void navigate({ to: "/informing/templates" })) })}
                         >
                             Удалить
                         </Button>

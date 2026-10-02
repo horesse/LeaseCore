@@ -41,7 +41,7 @@ public static class RateIndexEndpoints
 | Что | Как теперь |
 |-----|-----------|
 | Валидация тела | Валидатор FluentValidation для типа тела запускается сам (`UseFluentValidationProblemDetailMiddleware`), ответ 400 с `ValidationProblemDetails` по полям. Фильтр `.Validate<T>()` удалён |
-| Необязательное тело | Wolverine не связывает `T? request` как необязательное тело: пустой запрос получил бы 415. Такой эндпоинт берёт `HttpRequest` и читает тело через `OptionalBody.ReadAsync<T>`, пустое тело даёт `null` |
+| Необязательное тело | Wolverine не связывает `T? request` как необязательное тело: пустой запрос получил бы 415. Такой эндпоинт берёт `HttpRequest`, читает тело через `OptionalBody.ReadAsync<T>` (пустое тело даёт `null`) и помечается `[OptionalBody<T>]`, чтобы тело попало в OpenAPI-документ |
 | `[AsParameters]` | Каждому члену нужен явный источник, например `[FromQuery]` (см. `PartyFilter`). Без атрибута Wolverine молча его пропускает |
 | Сервисы | Берутся из scope запроса (`ServiceProviderSource.FromHttpContextRequestServices`), где уже отработали аутентификация и `UseUnitScope`. `UnitScope`, DbContext, сервисы из фабрик (типизированные `HttpClient`, клиенты Aspire) и внутренние реализации публичных интерфейсов генерированный код берёт из контейнера, остальное создаёт сам |
 | Неразбираемый query | `?page=abc` для числового параметра даёт 400 с ProblemDetails, как в Minimal API (`RejectUnparseableQueryValues`), а не запрос с `page = 0` |
@@ -60,3 +60,4 @@ public static class RateIndexEndpoints
 2. Поставьте атрибут маршрута и `[Authorize(Policy = Policies.X)]`. На чтение добавьте `[NonTransactional]`, запись оставьте транзакционной и верните её события каскадом.
 3. Если у тела запроса есть правила, опишите `AbstractValidator<TRequest>`. Модуль регистрирует валидаторы своей сборки в `AddXModule`, Wolverine подключит его сам.
 4. Запустите API или любой интеграционный тест: если сгенерированный код не компилируется, старт упадёт с исключением, в котором есть этот код.
+5. Прогоните `OpenApiDocumentTests`: он запишет изменившийся OpenAPI-документ в `src/LeaseCore.Web/openapi.json`, из которого фронт генерирует клиент (`docs/web-api-client.md`). Закоммитьте файл вместе с эндпоинтом.

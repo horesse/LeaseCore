@@ -1,6 +1,29 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, download, get, post, upload } from "@/api/client";
-import type { Application, ApplicationCheck, ApplicationDocument, ApplicationFile, ApplicationListItem, ApplicationStatus, FileKind, Paged, ParticipantRole, SchedulePreview } from "@/api/types";
+import { download, upload } from "@/api/client";
+import {
+    applicationApprove,
+    applicationCheck,
+    applicationReject,
+    applicationSchedule,
+    applicationSubmit,
+    applicationUpdate,
+    applicationWithdraw,
+    getApplicationExportXlsxUrl,
+    getApplicationGetQueryKey,
+    useApplicationCreate,
+    useApplicationList,
+    useApplicationStages as useApplicationStageCounts,
+} from "@/api/generated/origination/origination";
+import type {
+    ApplicationDocument,
+    ApplicationDto,
+    ApplicationExportXlsxParams,
+    ApplicationFileDto,
+    ApplicationStatus,
+    FileKind,
+    ParticipantRole,
+} from "@/api/generated/model";
+import { apiKey, useInvalidate } from "@/api/query";
 import { PAGE_SIZE } from "@/components/common/pagination";
 
 export const statusLabels: Record<ApplicationStatus, string> = {
@@ -10,9 +33,10 @@ export const statusLabels: Record<ApplicationStatus, string> = {
     Rejected: "Отклонено",
     Contracted: "Договор заключён",
     Withdrawn: "Отозвано клиентом",
+    Expired: "Одобрение истекло",
 };
 
-export const participantRoleLabels: Record<ParticipantRole, string> = { Guarantor: "Поручитель", CoLessee: "Солизингополучатель", Agent: "Агент" };
+export const participantRoleLabels: Record<NonNullable<ParticipantRole>, string> = { Guarantor: "Поручитель", CoLessee: "Солизингополучатель", Agent: "Агент" };
 
 export const fileKindLabels: Record<FileKind, string> = { Pdf: "PDF", Jpeg: "JPG", Png: "PNG", Docx: "DOCX", Xlsx: "XLSX" };
 
@@ -23,7 +47,7 @@ export type ApplicationSort = "number" | "date" | "client" | "product" | "cost" 
 
 /**
  * The register's stage cards (вне ТЗ). No stage means the applications without a contract yet
- * (draft, under review, approved); "closed" is rejected and withdrawn together.
+ * (draft, under review, approved); "closed" is rejected, withdrawn and expired together.
  */
 export type ApplicationStage = "all" | "closed" | "Draft" | "UnderReview" | "Approved" | "Contracted";
 
@@ -40,53 +64,39 @@ export interface ApplicationsFilter {
     page?: number;
 }
 
-function applicationParams(filter: ApplicationsFilter) {
-    const params = new URLSearchParams({ page: String(filter.page ?? 1), pageSize: String(PAGE_SIZE) });
-    if (filter.number) params.set("number", filter.number);
-    if (filter.client) params.set("client", filter.client);
-    if (filter.product) params.set("productId", String(filter.product));
-    if (filter.stage === undefined) params.set("stage", "open");
-    else if (filter.stage === "closed") params.set("stage", "closed");
-    else if (filter.stage !== "all") params.set("status", filter.stage);
-    if (filter.sort) params.set("sort", filter.sort);
-    if (filter.asc) params.set("desc", "false");
-    return params;
+/** The register's filters and order as the API reads them, without the page. */
+function applicationParams(filter: ApplicationsFilter): ApplicationExportXlsxParams {
+    return {
+        number: filter.number || undefined,
+        client: filter.client || undefined,
+        productId: filter.product || undefined,
+        stage: filter.stage === undefined ? "open" : filter.stage === "closed" ? "closed" : undefined,
+        status: filter.stage === undefined || filter.stage === "closed" || filter.stage === "all" ? undefined : filter.stage,
+        sort: filter.sort,
+        desc: filter.asc ? false : undefined,
+    };
 }
 
 /** SRC-4: the register with the current filters and order, as xlsx. */
-export const exportApplications = (filter: ApplicationsFilter) => download(`/api/applications/export?${applicationParams(filter)}`);
+export const exportApplications = (filter: ApplicationsFilter) => download(getApplicationExportXlsxUrl(applicationParams(filter)));
 
 export function useApplications(filter: ApplicationsFilter) {
-    const params = applicationParams(filter);
-    return useQuery({
-        queryKey: ["applications", "list", params.toString()],
-        queryFn: () => get<Paged<ApplicationListItem>>(`/api/applications?${params}`),
-        placeholderData: keepPreviousData,
-    });
+    return useApplicationList({ ...applicationParams(filter), page: filter.page ?? 1, pageSize: PAGE_SIZE }, { query: { placeholderData: keepPreviousData } });
 }
 
 /** How many visible applications each status holds under the register's other filters. */
 export function useApplicationStages(filter: ApplicationsFilter) {
-    const params = new URLSearchParams();
-    if (filter.number) params.set("number", filter.number);
-    if (filter.client) params.set("client", filter.client);
-    if (filter.product) params.set("productId", String(filter.product));
-    return useQuery({
-        queryKey: ["applications", "stages", params.toString()],
-        queryFn: () => get<{ status: ApplicationStatus; count: number }[]>(`/api/applications/stages?${params}`),
-        placeholderData: keepPreviousData,
-    });
-}
-
-export function useApplication(id: number) {
-    return useQuery({ queryKey: ["applications", id], queryFn: () => get<Application>(`/api/applications/${id}`) });
+    return useApplicationStageCounts(
+        { number: filter.number || undefined, client: filter.client || undefined, productId: filter.product || undefined },
+        { query: { placeholderData: keepPreviousData } },
+    );
 }
 
 /** APP-4: what stops the application from going to review, and the product's terms for the summary. */
 export function useApplicationCheck(id: number, version: number | undefined) {
     return useQuery({
-        queryKey: ["applications", id, "check", version],
-        queryFn: () => post<ApplicationCheck>(`/api/applications/${id}/check`),
+        queryKey: [...apiKey`/api/applications/${id}/check`, version],
+        queryFn: ({ signal }) => applicationCheck(id, { signal }),
         enabled: version !== undefined,
         staleTime: Infinity,
     });
@@ -95,34 +105,38 @@ export function useApplicationCheck(id: number, version: number | undefined) {
 /** APP-6: the schedule of the form as it is on the screen, saved or not. */
 export function useSchedulePreview(id: number) {
     return useMutation({
-        mutationFn: (document: ApplicationDocument) => post<SchedulePreview>(`/api/applications/${id}/schedule`, { document }),
+        mutationFn: (document: ApplicationDocument) => applicationSchedule(id, { document }),
     });
 }
 
 /** APP-3: every change sends the version it was made on; a stale one is a 409. */
-const ifMatch = (version: number) => ({ "If-Match": `"${version}"` });
+const ifMatch = (version: number) => ({ headers: { "If-Match": `"${version}"` } });
+
+/** The status actions; the API describes their answer as untyped, so the application is read again after one. */
+const actions = {
+    submit: (id: number, version: number) => applicationSubmit(id, ifMatch(version)),
+    approve: (id: number, version: number, comment?: string) => applicationApprove(id, { comment: comment ?? null }, ifMatch(version)),
+    reject: (id: number, version: number, comment?: string) => applicationReject(id, { comment: comment ?? null }, ifMatch(version)),
+    withdraw: (id: number, version: number, comment?: string) => applicationWithdraw(id, { comment: comment ?? null }, ifMatch(version)),
+};
 
 export function useApplicationMutations(id?: number) {
     const client = useQueryClient();
-    const store = (application: Application) => {
-        client.setQueryData(["applications", application.id], application);
-        void client.invalidateQueries({ queryKey: ["applications", "list"] });
+    const invalidate = useInvalidate();
+    const store = (application: ApplicationDto) => {
+        client.setQueryData(getApplicationGetQueryKey(application.id), application);
+        void invalidate("/api/applications");
     };
-    const action = (name: string) =>
+    const action = (name: keyof typeof actions) =>
         useMutation({
-            mutationFn: ({ version, comment }: { version: number; comment?: string }) =>
-                api<Application>(`/api/applications/${id}/${name}`, { method: "POST", body: { comment: comment ?? null }, headers: ifMatch(version) }),
-            onSuccess: store,
+            mutationFn: ({ version, comment }: { version: number; comment?: string }) => actions[name](id!, version, comment),
+            onSuccess: () => invalidate("/api/applications"),
         });
 
     return {
-        create: useMutation({
-            mutationFn: (body: { productId: number; document: ApplicationDocument }) => post<Application>("/api/applications", body),
-            onSuccess: store,
-        }),
+        create: useApplicationCreate({ mutation: { onSuccess: store } }),
         save: useMutation({
-            mutationFn: ({ version, document }: { version: number; document: ApplicationDocument }) =>
-                api<Application>(`/api/applications/${id}`, { method: "PUT", body: { document }, headers: ifMatch(version) }),
+            mutationFn: ({ version, document }: { version: number; document: ApplicationDocument }) => applicationUpdate(id!, { document }, ifMatch(version)),
             onSuccess: store,
         }),
         submit: action("submit"),
@@ -131,7 +145,7 @@ export function useApplicationMutations(id?: number) {
         withdraw: action("withdraw"),
         upload: useMutation({
             mutationFn: ({ file, internal }: { file: File; internal: boolean }) =>
-                upload<ApplicationFile>(`/api/applications/${id}/files${internal ? "?internal=true" : ""}`, file),
+                upload<ApplicationFileDto>(`/api/applications/${id}/files${internal ? "?internal=true" : ""}`, file),
         }),
     };
 }

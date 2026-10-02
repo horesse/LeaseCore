@@ -55,7 +55,7 @@ Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трё
 
 Realm импортируется из [`deploy/keycloak/leasecore-realm.json`](deploy/keycloak/leasecore-realm.json). У всех пользователей пароль `dev`. Это только локальный стенд.
 
-Справочник API: http://localhost:5080/scalar (Scalar, ссылка есть и у ресурса `api` в дашборде Aspire). Кнопка Authorize входит в тот же realm по коду с PKCE (публичный клиент `leasecore-scalar`), после чего «Test Request» ходит в API с токеном выбранного пользователя. Документ OpenAPI: `/openapi/v1.json`. Страница и документ включаются настройкой `OpenApi:Enabled`, её ставят AppHost и профиль `http`; без неё их нет, как и в тестах.
+Справочник API: http://localhost:5080/scalar (Scalar, ссылка есть и у ресурса `api` в дашборде Aspire). Кнопка Authorize входит в тот же realm по коду с PKCE (публичный клиент `leasecore-scalar`), после чего «Test Request» ходит в API с токеном выбранного пользователя. Документ OpenAPI: `/openapi/v1.json`. Страница и документ включаются настройкой `OpenApi:Enabled`, её ставят AppHost и профиль `http`; без неё их нет, как и в тестах. Копия документа лежит в `src/LeaseCore.Web/openapi.json`, из неё orval генерирует клиент фронта (`docs/web-api-client.md`).
 
 | Логин | Роли | Подразделение |
 |-------|------|---------------|

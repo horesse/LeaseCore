@@ -3,7 +3,15 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, Info, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import type { AssetType, Characteristic, CharacteristicType, SchemaItem, SchemaVersion } from "@/api/types";
+import { useAssetTypeList } from "@/api/generated/catalog/catalog";
+import type {
+    AssetTypeDto as AssetType,
+    CharacteristicDto as Characteristic,
+    CharacteristicType,
+    DraftItemRequest as DraftItem,
+    SchemaItemDto as SchemaItem,
+    SchemaVersionDto as SchemaVersion,
+} from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,7 +29,7 @@ import { SearchInput } from "@/components/common/search-input";
 import { formatMoment } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { flattenTree, typeLabels, useAssetTypeMutations, useAssetTypes, useCharacteristics, useSchemaVersions, type DraftItem } from "./api";
+import { flattenTree, typeLabels, useAssetTypeMutations, useCharacteristics, useSchemaVersions } from "./api";
 import { CharacteristicSheet } from "./characteristics-page";
 
 interface AssetTypesSearch {
@@ -32,7 +40,7 @@ interface AssetTypesSearch {
 /** CHR-2 types with inheritance, CHR-3 schema versions (mockup «E1: вид имущества»). */
 export function AssetTypesPage({ typeId }: { typeId?: number }) {
     const search = useSearch({ strict: false }) as AssetTypesSearch;
-    const types = useAssetTypes();
+    const types = useAssetTypeList();
     const selected = types.data?.find((t) => t.id === typeId);
 
     return (
@@ -136,7 +144,7 @@ function CreateTypeSheet({ open, onOpenChange, types }: { open: boolean; onOpenC
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         create.mutate(
-            { code: form.code, name: form.name, parentId: form.parentId ? Number(form.parentId) : null },
+            { data: { code: form.code, name: form.name, parentId: form.parentId ? Number(form.parentId) : null } },
             {
                 onSuccess: (t) => {
                     toast.success(`Вид «${t.name}» создан, схема в черновике`);
@@ -328,11 +336,11 @@ function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]
             formula: r.formula?.trim() || null,
             dependsOn: r.dependsOn || null,
         }));
-    const save = () => saveDraft.mutateAsync({ id: type.id, items: items() });
+    const save = () => saveDraft.mutateAsync({ id: type.id, data: { items: items() } });
     const doPublish = async () => {
         try {
             if (dirty) await save();
-            const version = await publish.mutateAsync(type.id);
+            const version = await publish.mutateAsync({ id: type.id });
             toast.success(`Схема v${version.number} опубликована: вид доступен в продуктах`);
         } catch {
             // Shown in the banner.
@@ -379,7 +387,7 @@ function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]
                             <Button
                                 variant="outline"
                                 pending={newDraft.isPending}
-                                onClick={() => newDraft.mutate(type.id, { onSuccess: (v) => toast.success(`Создан черновик схемы v${v.number}`) })}
+                                onClick={() => newDraft.mutate({ id: type.id }, { onSuccess: (v) => toast.success(`Создан черновик схемы v${v.number}`) })}
                             >
                                 Изменить схему
                             </Button>

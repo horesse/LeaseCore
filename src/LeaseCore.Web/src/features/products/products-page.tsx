@@ -14,11 +14,11 @@ import { Field } from "@/components/common/field";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { Pagination, paginate } from "@/components/common/pagination";
 import { SearchInput } from "@/components/common/search-input";
-import type { Pricing, ProductTerms } from "@/api/types";
+import type { Pricing } from "@/api/generated/model";
 import { EMPTY, formatDate, formatNumber } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
-import { useAssetTypes } from "@/features/catalog/api";
-import { clientTypeLabels, useProductMutations, useProducts } from "./api";
+import { useAssetTypeList } from "@/api/generated/catalog/catalog";
+import { clientTypeLabels, completeTerms, useProductMutations, useProducts, type Terms as ProductTerms } from "./api";
 
 interface ProductsSearch {
     q?: string;
@@ -34,11 +34,13 @@ export function ProductsPage() {
     const navigate = useNavigate();
     const { has } = useSession();
     const products = useProducts();
-    const types = useAssetTypes();
+    const types = useAssetTypeList();
     const typeNames = new Map((types.data ?? []).map((t) => [t.id, t.name]));
     const [creating, setCreating] = React.useState(false);
     const term = (search.q ?? "").trim().toLowerCase();
-    const rows = (products.data ?? []).filter((p) => !term || p.name.toLowerCase().includes(term) || p.code.toLowerCase().includes(term));
+    const rows = (products.data ?? [])
+        .map((p) => ({ ...p, terms: p.terms ? completeTerms(p.terms) : null }))
+        .filter((p) => !term || p.name.toLowerCase().includes(term) || p.code.toLowerCase().includes(term));
     const page = search.page ?? 1;
     const setSearch = (patch: Partial<ProductsSearch>) =>
         void navigate({ to: ".", search: ((s: ProductsSearch) => ({ ...s, page: undefined, ...patch })) as never, replace: true });
@@ -173,7 +175,7 @@ function CreateProductSheet({ open, onOpenChange }: { open: boolean; onOpenChang
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        create.mutate(form, {
+        create.mutate({ data: form }, {
             onSuccess: (p) => {
                 toast.success(`Продукт «${p.name}» создан, версия 1 в черновике`);
                 onOpenChange(false);

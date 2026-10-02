@@ -3,13 +3,13 @@ import { Link } from "@tanstack/react-router";
 import { Download, Package } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, download } from "@/api/client";
-import type { Contract } from "@/api/types";
+import { useContractDocumentList } from "@/api/generated/contracts/contracts";
+import type { ContractDto as Contract } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EMPTY, formatDate, formatMoment, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAccount, type AccountView } from "@/features/billing/api";
-import { useContractDocuments } from "@/features/documents/api";
 import { useContractPayment } from "@/features/payments/api";
 import { HowToPay } from "@/features/payments/how-to-pay";
 
@@ -282,7 +282,7 @@ function ContractHowToPay({ contractId }: { contractId: number }) {
 
 /** The documents printed for the contract and those the application brought, each one click from download. */
 function Documents({ contract }: { contract: Contract }) {
-    const documents = useContractDocuments(contract.id);
+    const documents = useContractDocumentList(contract.id);
     const printed = [...(documents.data?.printed ?? [])].sort((a, b) => (a.printedAt < b.printedAt ? 1 : -1)).slice(0, 3);
     const files = contract.snapshot.files;
     return (

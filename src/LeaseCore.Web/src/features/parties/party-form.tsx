@@ -2,7 +2,7 @@ import * as React from "react";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import type { Address, BankAccount, Contact, Party, PartyKind, PartyRole, Person } from "@/api/types";
+import type { Address, BankAccount, Contact, PartyDto as Party, PartyKind, PartyRole, PersonDto as Person } from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -209,8 +209,8 @@ export function PartyForm({
                 onSaved(party);
             },
         };
-        if (initial) update.mutate({ ...body, id: initial.id }, done);
-        else create.mutate(body, done);
+        if (initial) update.mutate({ id: initial.id, data: body }, done);
+        else create.mutate({ data: body }, done);
     };
 
     const list = <T,>(items: T[], key: "contacts" | "addresses" | "bankAccounts", index: number, patch: Partial<T>) =>

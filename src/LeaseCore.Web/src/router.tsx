@@ -36,7 +36,7 @@ import { LetterPage } from "@/features/informing/letter-page";
 import { InformingSettingsPage } from "@/features/informing/settings-page";
 import type { InformingEvent, LetterStatus, LettersSearch } from "@/features/informing/api";
 import type { PaymentSort, PaymentState, PaymentsSearch } from "@/features/billing/api";
-import type { ComplianceStatus, ContractStatus, PartyRoleKind } from "@/api/types";
+import type { ComplianceStatus, ContractStatus, PartyRoleKind } from "@/api/generated/model";
 import type { PartiesFilter, PartySort } from "@/features/parties/api";
 import { applicationStages, type ApplicationSort, type ApplicationStage, type ApplicationsFilter } from "@/features/applications/api";
 

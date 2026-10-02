@@ -4,7 +4,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, ArrowRight, Check, CircleCheck, Download, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, download } from "@/api/client";
-import type { Application, ApplicationDocument, ApplicationFile, FormSchema, FormSchemaSection, ItemTerms, ParticipantRole, PartyKind, SchedulePreview } from "@/api/types";
+import type {
+    ApplicationDocument,
+    ApplicationDto as Application,
+    ApplicationFileDto as ApplicationFile,
+    ItemTerms,
+    ParticipantRole,
+    PartyKind,
+    SchedulePreviewDto as SchedulePreview,
+} from "@/api/generated/model";
+import { getApplicationGetQueryKey, useApplicationGet } from "@/api/generated/origination/origination";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -24,7 +33,7 @@ import { Roles, useSession } from "@/lib/session";
 import { useFormSchema } from "@/features/products/api";
 import { StatusBadge } from "./applications-page";
 import { DealStrip } from "@/features/deals/deal-strip";
-import { fileKindLabels, fileLimits, statusLabels, useApplication, useApplicationCheck, useApplicationMutations, useSchedulePreview } from "./api";
+import { fileKindLabels, fileLimits, statusLabels, useApplicationCheck, useApplicationMutations, useSchedulePreview } from "./api";
 import { SchedulePreviewSection } from "./schedule-preview";
 import { ComplianceBadge, CompliancePanel, useCompliance } from "@/features/parties/compliance";
 import { ConcludeDialog } from "@/features/contracts/conclude-dialog";
@@ -32,6 +41,9 @@ import { useContracts } from "@/features/contracts/api";
 
 type Json = Record<string, unknown>;
 type Errors = Record<string, string[]>;
+/** The product version's form as the products feature reads it (the API does not describe its shape). */
+type FormSchema = NonNullable<ReturnType<typeof useFormSchema>["data"]>;
+type FormSchemaSection = FormSchema["ui"]["sections"][number];
 
 /** The document as the form edits it: no nulls, lists always present. */
 function toForm(document: ApplicationDocument): FormValue {
@@ -41,7 +53,7 @@ function toForm(document: ApplicationDocument): FormValue {
 
 /** APP-1–5: the application on its own page (design «E3 · 2. Заявление»). */
 export function ApplicationPage({ applicationId }: { applicationId: number }) {
-    const application = useApplication(applicationId);
+    const application = useApplicationGet(applicationId);
     if (application.error) {
         return (
             <>
@@ -175,7 +187,7 @@ function ApplicationEditor({ application }: { application: Application }) {
 
     const reload = async () => {
         setActionError(null);
-        await queryClient.invalidateQueries({ queryKey: ["applications", application.id] });
+        await queryClient.invalidateQueries({ queryKey: getApplicationGetQueryKey(application.id) });
     };
 
     const extensions: SchemaFormExtensions = {

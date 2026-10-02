@@ -1,8 +1,9 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
-import { post } from "@/api/client";
-import type { EligibilityRule, SandboxResult, Variable, VariableCatalog } from "@/api/types";
+import { productVersionRunSandbox } from "@/api/generated/products/products";
+import type { EligibilityRule, VariableDto as Variable, VariableCatalogDto as VariableCatalog } from "@/api/generated/model";
+import { apiKey } from "@/api/query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -205,8 +206,8 @@ function RuleEditor({
 
 function useFormula(versionId: number, expression: string | null | undefined, values: Record<string, unknown>) {
     return useQuery({
-        queryKey: ["sandbox", versionId, expression, values],
-        queryFn: () => post<SandboxResult>(`/api/product-versions/${versionId}/sandbox`, { expression, resultType: "Boolean", values }),
+        queryKey: [...apiKey`/api/product-versions/${versionId}/sandbox`, expression, values],
+        queryFn: ({ signal }) => productVersionRunSandbox(versionId, { expression: expression ?? "", resultType: "Boolean", values }, { signal }),
         enabled: !!expression?.trim(),
         staleTime: Infinity,
     });

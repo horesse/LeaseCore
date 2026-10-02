@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { ProductVersion } from "@/api/types";
+import type { ProductVersionDto as ProductVersion } from "@/api/generated/model";
 import { Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

@@ -2,28 +2,37 @@ import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Lock, Mail, Phone } from "lucide-react";
-import { ApiError, get, post } from "@/api/client";
-import type { ApplicationListItem, ApplicationStatus, Paged, Party, PartyVersion } from "@/api/types";
+import { billingGetContract, getBillingGetContractQueryKey } from "@/api/generated/billing/billing";
+import { useEmployeeList } from "@/api/generated/employees/employees";
+import { searchSearchContracts } from "@/api/generated/search/search";
+import type {
+    AccountView,
+    ApplicationListItem,
+    ApplicationStatus,
+    ContractHit,
+    ContractSearchRequest,
+    PartyDto as Party,
+    PartyVersionDto as PartyVersion,
+} from "@/api/generated/model";
+import { apiKey, orNull } from "@/api/query";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EMPTY, formatDate, formatMoment, formatMoney, today } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
-import { useEmployees } from "@/features/admin/api";
 import { statusLabels as applicationStatusLabels } from "@/features/applications/api";
-import type { AccountView } from "@/features/billing/api";
 import { contractStatusLabels } from "@/features/contracts/api";
-import type { ContractHit } from "@/features/search/api";
-import { complianceLabels, useCompliance } from "./compliance";
+import { complianceLabel, useCompliance } from "./compliance";
 import { addressKindLabels, contactKindLabels } from "./api";
 import { Facts, useNames } from "./party-form";
 import { describeChange } from "./party-history";
 
 /** The client's contracts from the register index (SRC-1), with the viewer's visibility (ORG-6). */
 export function usePartyContracts(clientId: number, enabled: boolean) {
+    const body: ContractSearchRequest = { clientId, page: 1, pageSize: 200, descending: true };
     return useQuery({
-        queryKey: ["contracts", "search", "client", clientId],
-        queryFn: () => post<Paged<ContractHit>>("/api/search/contracts", { clientId, page: 1, pageSize: 200, descending: true }),
+        queryKey: [...apiKey("/api/search/contracts"), body],
+        queryFn: ({ signal }) => searchSearchContracts(body, { signal }),
         enabled,
     });
 }
@@ -33,15 +42,9 @@ function useAccounts(contracts: ContractHit[] | undefined) {
     const { isStaff } = useSession();
     const results = useQueries({
         queries: (isStaff ? (contracts ?? []) : []).map((c) => ({
-            queryKey: ["billing", c.id, null, null],
-            queryFn: async () => {
-                try {
-                    return await get<AccountView>(`/api/billing/contracts/${c.id}`);
-                } catch (error) {
-                    if (error instanceof ApiError && error.status === 404) return null;
-                    throw error;
-                }
-            },
+            queryKey: getBillingGetContractQueryKey(c.id),
+            // An account not opened yet (or not visible) is no error here.
+            queryFn: ({ signal }) => orNull(billingGetContract(c.id, undefined, { signal })),
         })),
     });
     const byContract = new Map<number, AccountView>();
@@ -51,6 +54,9 @@ function useAccounts(contracts: ContractHit[] | undefined) {
 
 const inWork: ApplicationStatus[] = ["Draft", "UnderReview", "Approved"];
 const live = (c: ContractHit) => c.status === "Signed" || c.status === "Active";
+
+/** The search index answers the status as a plain string, so an unknown one is shown as it came. */
+const contractStatusLabel = (status: string) => (contractStatusLabels as Record<string, string | undefined>)[status] ?? status;
 
 /** Sums per currency: «119 000,00 EUR · 3 000,00 USD». */
 function byCurrency(items: { currency: string; amount: number }[]): string {
@@ -227,7 +233,7 @@ function ContractsTable({ contracts, accounts, showMoney }: { contracts?: Contra
                             </TableCell>
                             <TableCell>Лизингополучатель</TableCell>
                             <TableCell>
-                                <Badge variant={live(c) ? "secondary" : "outline"}>{contractStatusLabels[c.status]}</Badge>
+                                <Badge variant={live(c) ? "secondary" : "outline"}>{contractStatusLabel(c.status)}</Badge>
                             </TableCell>
                             {showMoney && <TableCell className="tabular text-right">{account ? `${formatMoney(account.balance.debt)} ${c.currency}` : EMPTY}</TableCell>}
                             <TableCell className={`tabular text-right ${(c.overdue ?? 0) > 0 ? "font-medium text-orange-700" : ""}`}>
@@ -293,7 +299,7 @@ function RequisitesSummary({ party }: { party: Party }) {
 function PersonPanels({ party }: { party: Party }) {
     const { has, isStaff } = useSession();
     const documents = useNames("document-types");
-    const employees = useEmployees();
+    const employees = useEmployeeList();
     const p = party.person!;
     const residence = party.addresses.find((a) => a.kind === "Residence");
     const phone = party.contacts.find((c) => c.kind === "Phone");
@@ -373,7 +379,7 @@ function ComplianceCard({ partyId }: { partyId: number }) {
             ) : (
                 <>
                     <span>
-                        <b className="font-medium">{status && status in complianceLabels ? complianceLabels[status] : status}</b>
+                        <b className="font-medium">{status && complianceLabel(status)}</b>
                         {last && ` · ${formatDate(last.decidedAt)}`}
                     </span>
                     {last?.decidedByName && <span className="text-muted-foreground">{last.decidedByName}</span>}

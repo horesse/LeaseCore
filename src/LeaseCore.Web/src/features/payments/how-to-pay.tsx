@@ -3,7 +3,8 @@ import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { formatIban, type ContractPayment, type ResolvedPaymentMethod } from "./api";
+import type { ContractPaymentMethods, ResolvedPaymentMethod } from "@/api/generated/model";
+import { formatIban } from "./api";
 
 const tabLabel = (m: ResolvedPaymentMethod) =>
     m.method.title ?? (m.method.kind === "Erip" ? "ЕРИП" : `Перевод в ${m.method.currency}`);
@@ -12,7 +13,7 @@ const tabLabel = (m: ResolvedPaymentMethod) =>
  * PRD-8: «Как оплатить» a contract: what the client is offered, each value one click from the clipboard. The same card
  * is the product's «Так увидит клиент» and, later, the portal's.
  */
-export function HowToPay({ payment, className }: { payment: ContractPayment; className?: string }) {
+export function HowToPay({ payment, className }: { payment: ContractPaymentMethods; className?: string }) {
     const offered = payment.methods.filter((m) => !m.excluded);
     const [index, setIndex] = React.useState(0);
     const current = offered[Math.min(index, offered.length - 1)];

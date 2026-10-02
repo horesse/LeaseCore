@@ -19,20 +19,9 @@ import { PAGE_SIZE, Pagination, paginate } from "@/components/common/pagination"
 import { formatDate, formatMoment, formatMoney, formatNumber, today } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Roles, useSession } from "@/lib/session";
-import {
-    describeCharge,
-    useAccount,
-    usePaymentMutations,
-    useReconciliation,
-    type AccountView,
-    type AllocationView,
-    type AnnulledChargeView,
-    type ChargeState,
-    type ChargeView,
-    type FxDifference,
-    type PaymentView,
-    type ReplayView,
-} from "./api";
+import { getReconciliationDocxUrl, getReconciliationPdfUrl } from "@/api/generated/billing/billing";
+import type { AccountView, AllocationView, AnnulledChargeView, ChargeState, ChargeView, FxDifference, PaymentView, ReplayView } from "@/api/generated/model";
+import { describeCharge, useAccount, usePaymentMutations, useReconciliation } from "./api";
 
 const DAY = 86_400_000;
 const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
@@ -392,7 +381,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                     {payments.map((p) => {
                         const allocations = p.allocations.filter((a) => a.date <= date);
                         const lines = allocationLines(allocations, charges, paidAfter, account.penaltyRatePerDay);
-                        const advance = p.reversedAt || p.contractAmount === null ? 0 : cents(p.contractAmount - p.refunded - allocations.reduce((s, a) => s + a.amount, 0));
+                        const advance = p.reversedAt || p.contractAmount === null ? 0 : cents(p.contractAmount - (p.refunded ?? 0) - allocations.reduce((s, a) => s + a.amount, 0));
                         const kind = paymentKind(p, allocations);
                         const open = p.id === picked;
                         return (
@@ -459,7 +448,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                                                     <td className="tabular pr-4 pl-2 text-right font-medium">{formatMoney(l.amount)}</td>
                                                 </tr>
                                             ))}
-                                            {p.refunded > 0 && (
+                                            {p.refunded !== undefined && p.refunded > 0 && (
                                                 <tr className="h-9 border-b border-zinc-100" data-testid="allocation-line">
                                                     <td className="w-5 pl-4 text-zinc-400">↳</td>
                                                     <td className="px-2">Возвращено клиенту</td>
@@ -688,7 +677,7 @@ function ReverseDialog({ payment, onClose }: { payment: PaymentView | null; onCl
                         variant="destructive"
                         disabled={!reason.trim()}
                         pending={reverse.isPending}
-                        onClick={() => payment && reverse.mutate({ id: payment.id, reason: reason.trim() }, { onSuccess: () => (toast.success("Платёж сторнирован"), onClose()) })}
+                        onClick={() => payment && reverse.mutate({ id: payment.id, data: { reason: reason.trim() } }, { onSuccess: () => (toast.success("Платёж сторнирован"), onClose()) })}
                     >
                         Сторнировать
                     </Button>
@@ -787,7 +776,7 @@ function RefundDialog({ open, account, onClose }: { open: boolean; account: Acco
                         onClick={() =>
                             amount !== null &&
                             refund.mutate(
-                                { contractId: account.contractId, amount, reason },
+                                { contractId: account.contractId, data: { amount, reason } },
                                 { onSuccess: () => (toast.success(`Возврат ${formatMoney(amount)} ${account.currency} оформлен`), onClose()) },
                             )
                         }
@@ -811,10 +800,8 @@ function ReconciliationDialog({ open, account, onClose }: { open: boolean; accou
         if (!from || !to || !act.data) return;
         setBusy(true);
         try {
-            await download(
-                `/api/billing/contracts/${account.contractId}/reconciliation.${format}?from=${from}&to=${to}`,
-                `Акт сверки ${account.contractNumber} ${formatDate(from)}–${formatDate(to)}.${format}`,
-            );
+            const url = format === "docx" ? getReconciliationDocxUrl(account.contractId, { from, to }) : getReconciliationPdfUrl(account.contractId, { from, to });
+            await download(url, `Акт сверки ${account.contractNumber} ${formatDate(from)}–${formatDate(to)}.${format}`);
         } catch (e) {
             toast.error(e instanceof Error ? e.message : "Не удалось скачать акт");
         } finally {

@@ -3,7 +3,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { AlertCircle, Info, Lock, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import type { Contract, Draft, DraftInput, FieldChange, ItemSnapshot, ParticipantRole, ScheduleType } from "@/api/types";
+import { revisionReleaseDraftLock, revisionTakeDraftLock, useContractGet } from "@/api/generated/contracts/contracts";
+import type { ContractDto as Contract, DraftDto as Draft, DraftInput, FieldChange, ItemSnapshot, ParticipantRole, ScheduleType } from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -25,7 +26,6 @@ import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { ScheduleLines } from "@/features/applications/schedule-preview";
 import { useEntries } from "@/features/reference/api";
-import { useContract } from "./api";
 import { useDraft, useDraftDiff, useDraftMutations } from "./revisions-api";
 
 // CTR-3, CTR-4, CTR-6, SCH-4: the draft of a supplementary agreement on a page of its own (design «Договор: правка на
@@ -45,7 +45,8 @@ interface Form {
     /** SCH-7: the reimbursement by payment number, or null for the calculated schedule. */
     manual: Record<number, number | null> | null;
     items: { index: number; values: Record<string, unknown> }[];
-    participants: { role: ParticipantRole; partyId: number | null }[];
+    /** The snapshot and the draft input carry the role as a string. */
+    participants: { role: string; partyId: number | null }[];
 }
 
 function formOf(draft: Draft): Form {
@@ -72,7 +73,7 @@ const scheduleTypes: { value: ScheduleType; label: string }[] = [
     { value: "Seasonal", label: "Сезонный" },
 ];
 
-const roles: { value: ParticipantRole; label: string }[] = [
+const roles: { value: NonNullable<ParticipantRole>; label: string }[] = [
     { value: "Guarantor", label: "Поручитель" },
     { value: "CoLessee", label: "Солизингополучатель" },
     { value: "Agent", label: "Агент" },
@@ -87,10 +88,13 @@ const sections = [
     { id: "dates", title: "Даты редакции", prefixes: ["signedOn", "effectiveFrom", "basis"] },
 ];
 
+/** CTR-8: the lock of a contract's draft. */
+const draftLock = { take: revisionTakeDraftLock, release: revisionReleaseDraftLock };
+
 const sectionOf = (path: string) => sections.find((s) => s.prefixes.some((p) => path.startsWith(p)) && !(s.id === "asset" && path.endsWith(".rate")))?.id ?? (path.endsWith(".rate") ? "terms" : "dates");
 
 export function DraftPage({ contractId }: { contractId: number }) {
-    const contract = useContract(contractId);
+    const contract = useContractGet(contractId);
     const draft = useDraft(contractId);
     const crumbs = [{ label: "Договоры", to: "/contracts" }, { label: contract.data?.number ?? "Договор" }, { label: "Новая редакция" }];
     if (contract.error || draft.error) {
@@ -131,7 +135,7 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
     const navigate = useNavigate();
     const { has } = useSession();
     // CTR-8: one editor of a draft at a time; the others see who holds it.
-    const { lock, lockedByOther, takeOver } = useEditLock(`/api/contracts/${contract.id}/draft/lock`, has(Roles.DealManager));
+    const { lock, lockedByOther, takeOver } = useEditLock({ api: draftLock, id: contract.id }, has(Roles.DealManager));
     const canEdit = has(Roles.DealManager) && !lockedByOther;
     const mutations = useDraftMutations(contract.id);
     const [form, setForm] = React.useState<Form>(() => formOf(draft));
@@ -212,7 +216,7 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
     };
 
     const discard = async () => {
-        await mutations.discard.mutateAsync();
+        await mutations.discard.mutateAsync({ id: contract.id });
         toast.success("Черновик удалён");
         void navigate({ to: "/contracts/$contractId", params: { contractId: String(contract.id) }, search: { tab: "revisions" } });
     };
@@ -517,7 +521,7 @@ function Participants({
             {errors.participants && <p className="text-xs text-destructive">{errors.participants.join(" ")}</p>}
             {value.map((p, i) => (
                 <div key={i} className="grid grid-cols-[200px_1fr_auto] items-start gap-3">
-                    <NativeSelect aria-label={`Роль участника ${i + 1}`} value={p.role} disabled={disabled} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, role: e.target.value as ParticipantRole } : x)))}>
+                    <NativeSelect aria-label={`Роль участника ${i + 1}`} value={p.role} disabled={disabled} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, role: e.target.value } : x)))}>
                         {roles.map((r) => (
                             <option key={r.value} value={r.value}>
                                 {r.label}

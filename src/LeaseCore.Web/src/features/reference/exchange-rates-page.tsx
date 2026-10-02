@@ -17,8 +17,9 @@ import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { Pagination, paginate } from "@/components/common/pagination";
 import { formatDate, formatNumber, today } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
-import type { ExchangeRate } from "@/api/types";
-import { useEntries, useExchangeRates, useRateMutations } from "./api";
+import { useExchangeRateList } from "@/api/generated/exchange-rates/exchange-rates";
+import type { ExchangeRateRow as ExchangeRate } from "@/api/generated/model";
+import { useEntries, useRateMutations } from "./api";
 
 interface RatesSearch {
     currency?: string;
@@ -32,7 +33,7 @@ export function ExchangeRatesPage() {
     const search = useSearch({ from: "/reference/rates" }) as RatesSearch;
     const navigate = useNavigate();
     const { has } = useSession();
-    const rates = useExchangeRates({ currency: search.currency, from: search.from, to: search.to });
+    const rates = useExchangeRateList({ currency: search.currency, from: search.from, to: search.to });
     const currencies = useEntries("currencies");
     const [editing, setEditing] = React.useState(false);
     const { importNbrb } = useRateMutations();
@@ -51,7 +52,7 @@ export function ExchangeRatesPage() {
                             variant="outline"
                             pending={importNbrb.isPending}
                             onClick={() =>
-                                importNbrb.mutate(today(), {
+                                importNbrb.mutate({ data: { date: today() } }, {
                                     onSuccess: (r) => toast.success(importSummary(r)),
                                     onError: (e) => toast.error(e instanceof ApiError ? e.summary : "Не удалось загрузить курсы"),
                                 })
@@ -187,7 +188,7 @@ function CurrentRates({ names }: { names: Map<string, string> }) {
         d.setDate(d.getDate() - 31);
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     }, []);
-    const recent = useExchangeRates({ from, to: today() });
+    const recent = useExchangeRateList({ from, to: today() });
     const latest = React.useMemo(() => {
         const rows = recent.data ?? [];
         const changes = rateChanges(rows);
@@ -244,7 +245,7 @@ function RateSheet({ open, onOpenChange, currencies }: { open: boolean; onOpenCh
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         set.mutate(
-            { currencyCode: form.currencyCode, date: form.date, rate: form.rate ?? 0, scale: form.scale ?? 1 },
+            { data: { currencyCode: form.currencyCode, date: form.date, rate: form.rate ?? 0, scale: form.scale ?? 1 } },
             { onSuccess: () => (toast.success("Курс сохранён"), onOpenChange(false)) },
         );
     };

@@ -1,4 +1,5 @@
 import * as React from "react";
+import { keepPreviousData } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { AlarmClock, CircleCheck, CircleX, Clock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -14,7 +15,9 @@ import { formatDate, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useDebounced } from "@/lib/use-debounced";
 import { useProducts } from "@/features/products/api";
-import { elapsed, outcomeLabels, relative, stageHints, stageLabels, useDealBoard, type DealCard, type DealStage, type DealsFilter } from "./api";
+import type { DealCard, DealStage } from "@/api/generated/model";
+import { useDealBoard } from "@/api/generated/deals/deals";
+import { elapsed, outcomeLabels, relative, stageHints, stageLabels, type DealsFilter } from "./api";
 
 /** The open stages are columns; won and lost deals of the last 30 days share the last one. */
 const columns: { key: string; title: string; hint: string; stages: DealStage[]; dot: string }[] = [
@@ -38,7 +41,10 @@ export function DealsPage() {
         if (debounced !== (search.q ?? "")) setSearch({ q: debounced || undefined });
     }, [debounced]);
 
-    const board = useDealBoard(search);
+    const board = useDealBoard(
+        { q: search.q || undefined, productId: search.product || undefined, stalled: search.stalled || undefined },
+        { query: { placeholderData: keepPreviousData, refetchInterval: 60_000 } },
+    );
     const items = board.data?.items ?? [];
     const open = items.filter((d) => d.stage !== "Won" && d.stage !== "Lost");
     const stalled = board.data?.columns.reduce((n, c) => n + c.stalled, 0) ?? 0;

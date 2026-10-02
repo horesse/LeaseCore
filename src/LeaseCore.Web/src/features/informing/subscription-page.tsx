@@ -19,6 +19,8 @@ import { Field } from "@/components/common/field";
 import { useProducts } from "@/features/products/api";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { useTemplateList, useTemplateListFiles } from "@/api/generated/informing/informing";
+import type { AttachmentKind, ConditionRow, EventDto, FieldDto, InformingEvent, PreviewDto } from "@/api/generated/model";
 import {
     attachmentLabels,
     describeWhen,
@@ -27,24 +29,16 @@ import {
     plural,
     useCatalog,
     useFileMutations,
-    useFiles,
     useSubscription,
     useSubscriptionMutations,
-    useTemplates,
-    type AttachmentKind,
     type ConditionOp,
-    type ConditionRow,
-    type EventDefinition,
-    type EventField,
-    type InformingEvent,
-    type Preview,
-    type SubscriptionInput,
+    type SubscriptionForm,
 } from "./api";
 import { useCanManageInforming } from "./subscriptions-page";
 
 const ops: ConditionOp[] = ["eq", "ne", "gt", "ge", "lt", "le"];
 
-function blank(definition: EventDefinition | undefined): SubscriptionInput {
+function blank(definition: EventDto | undefined): SubscriptionForm {
     return {
         name: "",
         event: definition?.event ?? "PaymentDue",
@@ -63,21 +57,23 @@ function blank(definition: EventDefinition | undefined): SubscriptionInput {
     };
 }
 
+const symbols: Record<string, string> = { eq: "=", ne: "!=", gt: ">", ge: ">=", lt: "<", le: "<=" } satisfies Record<ConditionOp, string>;
+
 /** The builder's line as the formula engine reads it; the same text the server builds (ConditionFormula). */
-function line(row: ConditionRow, field: EventField | undefined): string {
-    const op = { eq: "=", ne: "!=", gt: ">", ge: ">=", lt: "<", le: "<=" }[row.op];
+function line(row: ConditionRow, field: FieldDto | undefined): string {
+    const op = symbols[row.op];
     const value = field?.type === "String" ? `'${row.value.replace(/'/g, "\\'")}'` : field?.type === "Decimal" ? row.value.replace(",", ".") : row.value;
     return `([${row.field}] ${op} ${value})`;
 }
 
-function valueText(row: ConditionRow, field: EventField | undefined): string {
+function valueText(row: ConditionRow, field: FieldDto | undefined): string {
     if (!field) return row.value;
     if (field.type === "Boolean") return row.value === "true" ? "да" : "нет";
     return field.options?.find((o) => o.code === row.value)?.name ?? row.value;
 }
 
 /** «Читается так»: the subscription in one sentence. */
-function readout(value: SubscriptionInput, definition: EventDefinition | undefined, templateName: string | undefined, productNames: Map<number, string>): string {
+function readout(value: SubscriptionForm, definition: EventDto | undefined, templateName: string | undefined, productNames: Map<number, string>): string {
     if (!definition) return "";
     const parts = [describeWhen(definition, value.offsetDays, value.workingDaysOnly && definition.timing === "Dated")];
     parts.push(value.productIds.length === 0 ? "по договорам всех продуктов" : `по договорам продуктов ${value.productIds.map((id) => `«${productNames.get(id) ?? id}»`).join(", ")}`);
@@ -141,7 +137,7 @@ function ConditionEditor({
     onRemove,
 }: {
     row: ConditionRow;
-    definition: EventDefinition;
+    definition: EventDto;
     error?: string[];
     disabled: boolean;
     onChange: (row: ConditionRow) => void;
@@ -172,7 +168,7 @@ function ConditionEditor({
                         </optgroup>
                     ))}
                 </NativeSelect>
-                <NativeSelect aria-label="Сравнение" className="w-36" value={row.op} disabled={disabled} onChange={(e) => onChange({ ...row, op: e.target.value as ConditionOp })}>
+                <NativeSelect aria-label="Сравнение" className="w-36" value={row.op} disabled={disabled} onChange={(e) => onChange({ ...row, op: e.target.value })}>
                     {allowed.map((op) => (
                         <option key={op} value={op}>
                             {opLabels[op]}
@@ -217,12 +213,12 @@ function ConditionEditor({
     );
 }
 
-function PreviewPanel({ value, errors, disabled }: { value: SubscriptionInput; errors: Record<string, string[]>; disabled: boolean }) {
+function PreviewPanel({ value, errors, disabled }: { value: SubscriptionForm; errors: Record<string, string[]>; disabled: boolean }) {
     const { preview, test } = useSubscriptionMutations();
     const { me } = useSession();
     const [contract, setContract] = React.useState("");
     const [email, setEmail] = React.useState("");
-    const [result, setResult] = React.useState<Preview | null>(null);
+    const [result, setResult] = React.useState<PreviewDto | null>(null);
     const [full, setFull] = React.useState(false);
     const valueKey = JSON.stringify(value);
     React.useEffect(() => setResult(null), [valueKey]);
@@ -288,7 +284,7 @@ function PreviewPanel({ value, errors, disabled }: { value: SubscriptionInput; e
                             onSubmit={(e) => {
                                 e.preventDefault();
                                 test.mutate(
-                                    { subscription: value, contract: contract.trim(), email: email.trim() },
+                                    { data: { subscription: value, contract: contract.trim(), email: email.trim() } },
                                     { onSuccess: () => toast.success(`Тестовое письмо отправлено на ${email.trim()}`) },
                                 );
                             }}
@@ -334,16 +330,16 @@ export function SubscriptionPage({ subscriptionId, productId }: { subscriptionId
     return <SubscriptionEditor key={`${subscriptionId ?? "new"}:${stored.data?.version ?? 0}`} id={subscriptionId} initial={initial} events={catalog.data.events} />;
 }
 
-function SubscriptionEditor({ id, initial, events }: { id?: number; initial: SubscriptionInput; events: EventDefinition[] }) {
+function SubscriptionEditor({ id, initial, events }: { id?: number; initial: SubscriptionForm; events: EventDto[] }) {
     const navigate = useNavigate();
     const canManage = useCanManageInforming();
     const readOnly = !canManage;
-    const [value, setValue] = React.useState<SubscriptionInput>(initial);
+    const [value, setValue] = React.useState<SubscriptionForm>(initial);
     const [formulaMode, setFormulaMode] = React.useState(!!initial.formula);
     const [deleting, setDeleting] = React.useState(false);
     const { create, update, remove } = useSubscriptionMutations();
-    const templates = useTemplates();
-    const files = useFiles();
+    const templates = useTemplateList();
+    const files = useTemplateListFiles();
     const { upload } = useFileMutations();
     const products = useProducts();
     const functions = useCatalog().data?.functions ?? [];
@@ -353,7 +349,7 @@ function SubscriptionEditor({ id, initial, events }: { id?: number; initial: Sub
     const errors = save.error instanceof ApiError ? save.error.fieldErrors : {};
     const productNames = new Map((products.data ?? []).map((p) => [p.id, p.name]));
     const template = templates.data?.find((t) => t.id === value.templateId);
-    const set = (patch: Partial<SubscriptionInput>) => setValue((v) => ({ ...v, ...patch }));
+    const set = (patch: Partial<SubscriptionForm>) => setValue((v) => ({ ...v, ...patch }));
     const dated = definition.timing === "Dated";
     const before = value.offsetDays < 0 ? "before" : value.offsetDays > 0 ? "after" : "on";
 
@@ -374,14 +370,14 @@ function SubscriptionEditor({ id, initial, events }: { id?: number; initial: Sub
     const submit = () => {
         const body = { ...value, formula: formulaMode ? value.formula : null };
         if (id === undefined) {
-            create.mutate(body, {
+            create.mutate({ data: body }, {
                 onSuccess: (s) => {
                     toast.success(`Подписка «${s.name}» создана`);
                     void navigate({ to: "/informing/subscriptions/$subscriptionId", params: { subscriptionId: String(s.id) } });
                 },
             });
         } else {
-            update.mutate({ ...body, id }, { onSuccess: (s) => toast.success(`Подписка «${s.name}» сохранена`) });
+            update.mutate({ id, data: body }, { onSuccess: (s) => toast.success(`Подписка «${s.name}» сохранена`) });
         }
     };
 
@@ -819,7 +815,7 @@ function SubscriptionEditor({ id, initial, events }: { id?: number; initial: Sub
                         <Button
                             variant="destructive"
                             pending={remove.isPending}
-                            onClick={() => remove.mutate(id!, { onSuccess: () => (toast.success("Подписка удалена"), void navigate({ to: "/informing" })) })}
+                            onClick={() => remove.mutate({ id: id! }, { onSuccess: () => (toast.success("Подписка удалена"), void navigate({ to: "/informing" })) })}
                         >
                             Удалить
                         </Button>

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { AlertTriangle, RefreshCw, X } from "lucide-react";
-import type { PaymentSchedule, ScheduleLine, SchedulePreview } from "@/api/types";
+import type { PaymentSchedule, ScheduleLine, SchedulePreviewDto as SchedulePreview } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Pagination, paginate } from "@/components/common/pagination";

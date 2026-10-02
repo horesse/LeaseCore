@@ -45,7 +45,7 @@ export function NewApplicationPage() {
                         disabled={!productId || create.isPending}
                         onClick={() =>
                             create.mutate(
-                                { productId: productId!, document: { client: { partyId: clientId }, items: [], participants: [], files: [] } },
+                                { data: { productId: productId!, document: { client: { partyId: clientId }, items: [], terms: null, participants: [], files: [], extra: null } } },
                                 { onSuccess: (a) => void navigate({ to: "/applications/$applicationId", params: { applicationId: String(a.id) } }) },
                             )
                         }

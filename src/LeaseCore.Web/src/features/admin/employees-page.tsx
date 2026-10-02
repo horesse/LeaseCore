@@ -3,7 +3,8 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import type { Employee, OrgUnit, Person } from "@/api/types";
+import { useEmployeeList } from "@/api/generated/employees/employees";
+import type { EmployeeDto as Employee, HiredEmployeeDto, HireEmployeeRequest, OrgUnitDto as OrgUnit, PersonDto as Person } from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -27,7 +28,10 @@ import { useDebounced } from "@/lib/use-debounced";
 import { useEntries } from "@/features/reference/api";
 import { useParties } from "@/features/parties/api";
 import { AccountField, TemporaryPasswordDialog, accountBody, accountReady, newAccountChoice, type AccountChoice } from "./account-field";
-import { depthOf, useAccount, useAssignments, useEmployeeMutations, useEmployees, useOrgUnits, type HireEmployee, type SavedEmployee } from "./api";
+import { depthOf, useAccount, useAssignments, useEmployeeMutations, useOrgUnits } from "./api";
+
+/** The hire form: the unit is chosen in it, so it may be missing until then. */
+type HireForm = Omit<HireEmployeeRequest, "unitId"> & { unitId: number | null };
 
 interface EmployeesSearch {
     q?: string;
@@ -42,7 +46,7 @@ export function EmployeesPage() {
     const navigate = useNavigate();
     const { has } = useSession();
     const canEdit = has(Roles.ReferenceAdmin);
-    const employees = useEmployees();
+    const employees = useEmployeeList();
     const units = useOrgUnits();
     const [hiring, setHiring] = React.useState(false);
     const [opened, setOpened] = React.useState<Employee | null>(null);
@@ -50,7 +54,7 @@ export function EmployeesPage() {
     const [dismissing, setDismissing] = React.useState<Employee | null>(null);
     const [editing, setEditing] = React.useState<Employee | null>(null);
     const [created, setCreated] = React.useState<{ login: string; password: string } | null>(null);
-    const saved = (e: SavedEmployee, login: string) => e.temporaryPassword && setCreated({ login, password: e.temporaryPassword });
+    const saved = (e: HiredEmployeeDto, login: string) => e.temporaryPassword && setCreated({ login, password: e.temporaryPassword });
 
     const setSearch = (patch: Partial<EmployeesSearch>) =>
         void navigate({ to: ".", search: ((s: EmployeesSearch) => ({ ...s, page: undefined, ...patch })) as never, replace: true });
@@ -182,12 +186,12 @@ function HireSheet({
     open: boolean;
     units: OrgUnit[];
     onClose: () => void;
-    onSaved: (e: SavedEmployee, login: string) => void;
+    onSaved: (e: HiredEmployeeDto, login: string) => void;
 }) {
     const { hire } = useEmployeeMutations();
     const documents = useEntries("document-types");
     const [existing, setExisting] = React.useState(false);
-    const [form, setForm] = React.useState<HireEmployee>(emptyHire(null));
+    const [form, setForm] = React.useState<HireForm>(emptyHire(null));
     const [account, setAccount] = React.useState<AccountChoice>(newAccountChoice());
     const [find, setFind] = React.useState("");
     const term = useDebounced(find.trim());
@@ -208,11 +212,12 @@ function HireSheet({
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        const base: HireEmployee = { ...form, ...accountBody(account) };
-        const body: HireEmployee = existing
+        if (form.unitId === null) return;
+        const base: HireEmployeeRequest = { ...form, unitId: form.unitId, ...accountBody(account) };
+        const body: HireEmployeeRequest = existing
             ? { ...base, person: null }
             : { ...base, partyId: null, person: { ...person, middleName: person.middleName || null } };
-        hire.mutate(body, {
+        hire.mutate({ data: body }, {
             onSuccess: (x) => (toast.success(`${x.fullName} принят(а), табельный ${x.personnelNumber}`), onClose(), onSaved(x, account.account.login.trim())),
         });
     };
@@ -304,7 +309,7 @@ function HireSheet({
                         <Button variant="outline" onClick={onClose}>
                             Отмена
                         </Button>
-                        <Button type="submit" pending={hire.isPending} disabled={!accountReady(account)}>
+                        <Button type="submit" pending={hire.isPending} disabled={form.unitId === null || !accountReady(account)}>
                             Принять
                         </Button>
                     </SheetFooter>
@@ -314,7 +319,7 @@ function HireSheet({
     );
 }
 
-const emptyHire = (unitId: number | null): HireEmployee => ({
+const emptyHire = (unitId: number | null): HireForm => ({
     partyId: null,
     person: emptyPerson,
     personnelNumber: "",
@@ -426,7 +431,7 @@ function EditEmployeeSheet({
     employee: Employee | null;
     units: OrgUnit[];
     onClose: () => void;
-    onSaved: (e: SavedEmployee, login: string) => void;
+    onSaved: (e: HiredEmployeeDto, login: string) => void;
 }) {
     const { update } = useEmployeeMutations();
     const assignments = useAssignments(employee?.id);
@@ -454,11 +459,13 @@ function EditEmployeeSheet({
         update.mutate(
             {
                 id: employee.id,
-                personnelNumber: form.personnelNumber.trim(),
-                position: form.position.trim(),
-                hiredOn: form.hiredOn,
-                unitId: unitEditable ? form.unitId : null,
-                ...accountBody(account),
+                data: {
+                    personnelNumber: form.personnelNumber.trim(),
+                    position: form.position.trim(),
+                    hiredOn: form.hiredOn,
+                    unitId: unitEditable ? form.unitId : null,
+                    ...accountBody(account),
+                },
             },
             { onSuccess: (x) => (toast.success(`Карточка ${x.personnelNumber} сохранена`), onClose(), onSaved(x, account.account.login.trim())) },
         );
@@ -545,7 +552,7 @@ function TransferSheet({ employee, units, onClose }: { employee: Employee | null
                     onSubmit={(e) => {
                         e.preventDefault();
                         if (employee && unitId && date)
-                            transfer.mutate({ id: employee.id, unitId, date }, { onSuccess: (x) => (toast.success(`${x.fullName} переведён(а)`), onClose()) });
+                            transfer.mutate({ id: employee.id, data: { unitId, date } }, { onSuccess: (x) => (toast.success(`${x.fullName} переведён(а)`), onClose()) });
                     }}
                 >
                     <SheetHeader>
@@ -604,7 +611,7 @@ function DismissDialog({ employee, onClose }: { employee: Employee | null; onClo
                         variant="destructive"
                         pending={dismiss.isPending}
                         disabled={!date}
-                        onClick={() => employee && date && dismiss.mutate({ id: employee.id, date }, { onSuccess: () => (toast.success("Сотрудник уволен"), onClose()) })}
+                        onClick={() => employee && date && dismiss.mutate({ id: employee.id, data: { date } }, { onSuccess: () => (toast.success("Сотрудник уволен"), onClose()) })}
                     >
                         Уволить
                     </Button>

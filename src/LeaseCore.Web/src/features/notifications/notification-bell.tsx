@@ -4,7 +4,9 @@ import { AlertTriangle, Bell, FileClock, AlarmClock, CircleX } from "lucide-reac
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatMoment } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useMarkRead, useNotifications, type AppNotification, type NotificationKind } from "./api";
+import type { NotificationKind, NotificationView as AppNotification } from "@/api/generated/model";
+import { useNotificationList } from "@/api/generated/notifications/notifications";
+import { useMarkRead } from "./api";
 
 const kinds: Record<NotificationKind, { Icon: typeof Bell; tone: string }> = {
     ApplicationUnderReview: { Icon: FileClock, tone: "text-zinc-500" },
@@ -16,14 +18,15 @@ const kinds: Record<NotificationKind, { Icon: typeof Bell; tone: string }> = {
 /** CMN-4: the bell next to the logo: unread count, the latest twenty, a click opens the record and marks it read. */
 export function NotificationBell() {
     const [open, setOpen] = React.useState(false);
-    const notifications = useNotifications(true);
+    // The latest notifications and how many are unread; asked again every half a minute.
+    const notifications = useNotificationList({ query: { refetchInterval: 30_000 } });
     const mark = useMarkRead();
     const navigate = useNavigate();
     const unread = notifications.data?.unread ?? 0;
     const items = notifications.data?.items ?? [];
 
     const openItem = (n: AppNotification) => {
-        if (!n.read) mark.one.mutate(n.id);
+        if (!n.read) mark.one.mutate({ id: n.id });
         setOpen(false);
         void navigate({ href: n.link });
     };

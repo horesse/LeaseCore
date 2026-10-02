@@ -4,7 +4,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Field } from "@/components/common/field";
-import { currencies, emptyMethod, type PaymentMethod, type PaymentMethodKind } from "./api";
+import type { PaymentMethod, PaymentMethodKind } from "@/api/generated/model";
+import { currencies, emptyMethod } from "./api";
 
 /**
  * ORG-16, PRD-8: a list of ways to pay, one card each. Errors come from the API keyed as «methods[0].account»:

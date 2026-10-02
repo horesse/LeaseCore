@@ -1,4 +1,4 @@
-import type { Variable } from "@/api/types";
+import type { VariableDto as Variable } from "@/api/generated/model";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";

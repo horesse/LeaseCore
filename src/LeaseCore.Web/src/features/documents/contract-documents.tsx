@@ -7,19 +7,21 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { EMPTY, formatDate, formatMoment } from "@/lib/format";
-import { useContractDocuments, usePrintDocument, type PrintedDocument } from "./api";
+import { getContractDocumentDownloadFileUrl, getContractDocumentDownloadPdfUrl, useContractDocumentList } from "@/api/generated/contracts/contracts";
+import type { PrintedDocumentDto as PrintedDocument } from "@/api/generated/model";
+import { usePrintDocument } from "./api";
 
 // DOC-4: the PDF is converted from the stored docx on request.
 const save = (contractId: number, d: PrintedDocument, format: "docx" | "pdf" = "docx") =>
     download(
-        `/api/contracts/${contractId}/documents/${d.id}/${format === "pdf" ? "pdf" : "file"}`,
+        format === "pdf" ? getContractDocumentDownloadPdfUrl(contractId, d.id) : getContractDocumentDownloadFileUrl(contractId, d.id),
         format === "pdf" ? d.fileName.replace(/\.docx$/i, "") + ".pdf" : d.fileName,
     ).catch((error: unknown) => toast.error(error instanceof ApiError ? error.summary : "Не удалось скачать файл."));
 
 /** DOC-3: the contract's «Документы» tab (design «E3: печать docx»): what can be printed now and what was printed. */
 export function ContractDocuments({ contractId }: { contractId: number }) {
-    const documents = useContractDocuments(contractId);
-    const print = usePrintDocument(contractId);
+    const documents = useContractDocumentList(contractId);
+    const print = usePrintDocument();
 
     if (documents.isLoading) return <Skeleton className="h-64" />;
 
@@ -47,7 +49,7 @@ export function ContractDocuments({ contractId }: { contractId: number }) {
                                 disabled={disabled}
                                 aria-label={`Сформировать: ${d.name}`}
                                 onClick={() =>
-                                    print.mutate(d.type, {
+                                    print.mutate({ id: contractId, data: { type: d.type } }, {
                                         onSuccess: (printed) =>
                                             toast.success(`${printed.name} сформирован`, { action: { label: "Скачать", onClick: () => void save(contractId, printed) } }),
                                     })

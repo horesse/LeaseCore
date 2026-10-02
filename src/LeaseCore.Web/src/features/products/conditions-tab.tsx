@@ -1,12 +1,13 @@
 import * as React from "react";
-import type { AllocationStrategy, ClientType, NumberRange, ProductTerms, ScheduleType } from "@/api/types";
+import type { AllocationStrategy, ClientType, NumberRange, ScheduleType } from "@/api/generated/model";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { NumberInput } from "@/components/common/number-input";
 import { formatNumber } from "@/lib/format";
-import { useEntries, useRateIndexes } from "@/features/reference/api";
-import { allocationLabels, clientTypeLabels, scheduleTypeLabels } from "./api";
+import { useRateIndexList as useRateIndexes } from "@/api/generated/rate-indexes/rate-indexes";
+import { useEntries } from "@/features/reference/api";
+import { allocationLabels, clientTypeLabels, scheduleTypeLabels, type Terms } from "./api";
 import type { EditorProps } from "./product-page";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -65,7 +66,7 @@ export const conditionsLabels: Record<ConditionsSection, string> = {
 /** PRD-1 terms of the version other than the price, one section at a time («Цена и условия»). */
 export function ConditionsTab({ section, value, onChange, readOnly, problems }: EditorProps & { section: ConditionsSection }) {
     const terms = value.terms;
-    const set = (patch: Partial<ProductTerms>) => onChange({ ...value, terms: { ...terms, ...patch } });
+    const set = (patch: Partial<Terms>) => onChange({ ...value, terms: { ...terms, ...patch } });
     const currencies = useEntries("currencies");
 
     return (

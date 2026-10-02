@@ -1,6 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { del, get, post, put } from "@/api/client";
-import type { AssetType, Characteristic, CharacteristicType, SaveCharacteristic, SchemaVersion } from "@/api/types";
+import { useMutation } from "@tanstack/react-query";
+import {
+    characteristicArchive,
+    characteristicRestore,
+    useAssetTypeCreate,
+    useAssetTypeOpenDraft,
+    useAssetTypePublishDraft,
+    useAssetTypeSaveDraft,
+    useAssetTypeVersions,
+    useCharacteristicCreate,
+    useCharacteristicDelete,
+    useCharacteristicList,
+    useCharacteristicUpdate,
+} from "@/api/generated/catalog/catalog";
+import type { AssetTypeDto as AssetType, CharacteristicType } from "@/api/generated/model";
+import { useInvalidate } from "@/api/query";
 
 export const typeLabels: Record<CharacteristicType, string> = {
     String: "Строка",
@@ -13,70 +26,39 @@ export const typeLabels: Record<CharacteristicType, string> = {
     Money: "Деньги",
 };
 
+/** CHR-1: the catalog of characteristics, with the archived ones on request. */
 export function useCharacteristics(includeArchived = false) {
-    return useQuery({
-        queryKey: ["characteristics", includeArchived],
-        queryFn: () => get<Characteristic[]>(`/api/characteristics${includeArchived ? "?includeArchived=true" : ""}`),
-    });
+    return useCharacteristicList(includeArchived ? { includeArchived } : undefined);
 }
 
 export function useCharacteristicMutations() {
-    const client = useQueryClient();
-    const invalidate = () => client.invalidateQueries({ queryKey: ["characteristics"] });
+    const invalidate = useInvalidate();
+    const mutation = { onSuccess: () => invalidate("/api/characteristics") };
     return {
-        create: useMutation({ mutationFn: (body: SaveCharacteristic) => post<Characteristic>("/api/characteristics", body), onSuccess: invalidate }),
-        update: useMutation({
-            mutationFn: ({ id, ...body }: SaveCharacteristic & { id: number }) => put<Characteristic>(`/api/characteristics/${id}`, body),
-            onSuccess: invalidate,
-        }),
-        remove: useMutation({ mutationFn: (id: number) => del<void>(`/api/characteristics/${id}`), onSuccess: invalidate }),
+        create: useCharacteristicCreate({ mutation }),
+        update: useCharacteristicUpdate({ mutation }),
+        remove: useCharacteristicDelete({ mutation }),
+        /** Archives or restores: one action of the UI, two endpoints. */
         archive: useMutation({
-            mutationFn: ({ id, archived }: { id: number; archived: boolean }) =>
-                post<Characteristic>(`/api/characteristics/${id}/${archived ? "archive" : "restore"}`),
-            onSuccess: invalidate,
+            mutationFn: ({ id, archived }: { id: number; archived: boolean }) => (archived ? characteristicArchive(id) : characteristicRestore(id)),
+            ...mutation,
         }),
     };
 }
 
-export function useAssetTypes() {
-    return useQuery({ queryKey: ["asset-types"], queryFn: () => get<AssetType[]>("/api/asset-types") });
-}
-
+/** CHR-3: the schema versions of a type; waits for the type. */
 export function useSchemaVersions(typeId: number | undefined) {
-    return useQuery({
-        queryKey: ["asset-types", typeId, "versions"],
-        queryFn: () => get<SchemaVersion[]>(`/api/asset-types/${typeId}/versions`),
-        enabled: !!typeId,
-    });
-}
-
-export interface DraftItem {
-    characteristicId: number;
-    required: boolean;
-    group: string | null;
-    /** CHR-6: Boolean formula over [item.chr.*] and [app.date]. */
-    visibleWhen?: string | null;
-    requiredWhen?: string | null;
-    /** CHR-8: computed value. */
-    formula?: string | null;
-    /** CHR-6: code of the parent dictionary characteristic. */
-    dependsOn?: string | null;
+    return useAssetTypeVersions(typeId ?? 0, { query: { enabled: !!typeId } });
 }
 
 export function useAssetTypeMutations() {
-    const client = useQueryClient();
-    const invalidate = () => Promise.all([client.invalidateQueries({ queryKey: ["asset-types"] }), client.invalidateQueries({ queryKey: ["characteristics"] })]);
+    const invalidate = useInvalidate();
+    const mutation = { onSuccess: () => invalidate("/api/asset-types", "/api/characteristics") };
     return {
-        create: useMutation({
-            mutationFn: (body: { code: string; name: string; parentId: number | null }) => post<AssetType>("/api/asset-types", body),
-            onSuccess: invalidate,
-        }),
-        newDraft: useMutation({ mutationFn: (id: number) => post<SchemaVersion>(`/api/asset-types/${id}/draft`), onSuccess: invalidate }),
-        saveDraft: useMutation({
-            mutationFn: ({ id, items }: { id: number; items: DraftItem[] }) => put<SchemaVersion>(`/api/asset-types/${id}/draft`, { items }),
-            onSuccess: invalidate,
-        }),
-        publish: useMutation({ mutationFn: (id: number) => post<SchemaVersion>(`/api/asset-types/${id}/draft/publish`), onSuccess: invalidate }),
+        create: useAssetTypeCreate({ mutation }),
+        newDraft: useAssetTypeOpenDraft({ mutation }),
+        saveDraft: useAssetTypeSaveDraft({ mutation }),
+        publish: useAssetTypePublishDraft({ mutation }),
     };
 }
 

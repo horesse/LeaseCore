@@ -3,8 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { MoreHorizontal, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { ApiError, get } from "@/api/client";
-import type { Employee, OrgUnit } from "@/api/types";
+import { ApiError } from "@/api/client";
+import { auditSearch } from "@/api/generated/audit/audit";
+import { useEmployeeList } from "@/api/generated/employees/employees";
+import type { EmployeeDto as Employee, OrgUnitDto as OrgUnit, UnitMoveDto as UnitMove } from "@/api/generated/model";
+import { apiKey } from "@/api/query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -23,8 +26,7 @@ import { formatDate, formatMoment, today } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { AuditTable } from "@/features/audit/audit-table";
-import type { AuditPage } from "@/features/audit/api";
-import { depthOf, useEmployees, useOrgUnitMutations, useOrgUnits, useUnitMoves, type UnitMove } from "./api";
+import { depthOf, useOrgUnitMutations, useOrgUnits, useUnitMoves } from "./api";
 import { UnitPaymentTab } from "./unit-payment-tab";
 
 type UnitTab = "staff" | "payment" | "history";
@@ -46,7 +48,7 @@ export function OrgUnitsPage() {
     const navigate = useNavigate();
     const { has } = useSession();
     const units = useOrgUnits();
-    const employees = useEmployees();
+    const employees = useEmployeeList();
     const [creating, setCreating] = React.useState<OrgUnit | "root" | null>(null);
     const [moving, setMoving] = React.useState<OrgUnit | null>(null);
     const [editing, setEditing] = React.useState<OrgUnit | null>(null);
@@ -256,10 +258,10 @@ function UnitStaff({ unit, employees, loading }: { unit: OrgUnit; employees: Emp
 /** CMN-3: changes of the unit and of its payment settings, newest first. */
 function UnitHistory({ unitId }: { unitId: number }) {
     const history = useQuery({
-        queryKey: ["audit", "org-unit", unitId],
-        queryFn: async () => {
+        queryKey: [...apiKey("/api/audit"), "org-unit", unitId],
+        queryFn: async ({ signal }) => {
             const [unit, payment] = await Promise.all(
-                ["parties.OrgUnit", "parties.UnitPaymentSettings"].map((entity) => get<AuditPage>(`/api/audit?entity=${entity}&entityId=${unitId}&pageSize=100`)),
+                ["parties.OrgUnit", "parties.UnitPaymentSettings"].map((entity) => auditSearch({ entity, entityId: unitId, pageSize: 100 }, { signal })),
             );
             return [...unit.items, ...payment.items].sort((a, b) => (a.occurredAt < b.occurredAt ? 1 : -1));
         },
@@ -285,7 +287,7 @@ function CreateUnitSheet({ parent, units, onClose, onCreated }: { parent: OrgUni
         e.preventDefault();
         if (!form.validFrom) return;
         create.mutate(
-            { parentId: form.parentId ? Number(form.parentId) : null, code: form.code.trim(), name: form.name.trim(), validFrom: form.validFrom },
+            { data: { parentId: form.parentId ? Number(form.parentId) : null, code: form.code.trim(), name: form.name.trim(), validFrom: form.validFrom } },
             { onSuccess: (u) => (toast.success(`Подразделение «${u.name}» создано`), onClose(), onCreated(u)) },
         );
     };
@@ -353,7 +355,7 @@ function EditUnitSheet({ unit, units, onClose, onMove }: { unit: OrgUnit | null;
         e.preventDefault();
         if (!unit || !form.validFrom) return;
         update.mutate(
-            { id: unit.id, name: form.name.trim(), validFrom: form.validFrom, validTo: form.validTo },
+            { id: unit.id, data: { name: form.name.trim(), validFrom: form.validFrom, validTo: form.validTo } },
             { onSuccess: (u) => (toast.success(`Подразделение «${u.name}» сохранено`), onClose()) },
         );
     };
@@ -456,7 +458,7 @@ function MoveUnitSheet({ unit, units, onClose }: { unit: OrgUnit | null; units: 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         if (!unit || !parentId) return;
-        move.mutate({ id: unit.id, parentId: Number(parentId) }, { onSuccess: (m) => (toast.success(`«${m.unitName}» перенесено, пути пересчитываются`), onClose()) });
+        move.mutate({ id: unit.id, data: { parentId: Number(parentId) } }, { onSuccess: (m) => (toast.success(`«${m.unitName}» перенесено, пути пересчитываются`), onClose()) });
     };
 
     return (

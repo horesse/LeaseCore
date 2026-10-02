@@ -30,6 +30,8 @@ public sealed class Browser : IAsyncDisposable
             ViewportSize = new ViewportSize { Width = 1440, Height = 900 },
         });
         context.SetDefaultTimeout(15_000);
+        // An answer that does not match openapi.json fails the request, as in development (src/api/client.ts).
+        await context.AddInitScriptAsync("globalThis.leaseCoreStrictAnswers = true;");
         var page = await context.NewPageAsync();
 
         await page.GotoAsync("/");

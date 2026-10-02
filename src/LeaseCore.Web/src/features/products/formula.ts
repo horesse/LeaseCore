@@ -1,4 +1,4 @@
-import type { LookupTable, Variable, VariableGroup } from "@/api/types";
+import type { LookupTableDto as LookupTable, VariableDto as Variable, VariableGroup } from "@/api/generated/model";
 
 /** One piece of a formula as the editor shows it (вне ТЗ): variables and tables become named chips. */
 export type FormulaToken =

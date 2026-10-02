@@ -1,7 +1,8 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { post } from "@/api/client";
-import type { Pricing, PricingKind, ProductTerms, ProductVersion, SandboxResult, VariableCatalog } from "@/api/types";
+import { productVersionRunSandbox } from "@/api/generated/products/products";
+import type { Pricing, PricingKind, ProductVersionDto as ProductVersion, VariableCatalogDto as VariableCatalog } from "@/api/generated/model";
+import { apiKey } from "@/api/query";
 import { NumberInput } from "@/components/common/number-input";
 import { FormulaInputs } from "@/components/common/formula-trace";
 import { Label } from "@/components/ui/label";
@@ -9,7 +10,7 @@ import { formatNumber } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
-import { pricingKindLabels, useVariables } from "./api";
+import { completeTerms, pricingKindLabels, useVariables, type Terms as ProductTerms } from "./api";
 import { ConditionsTab, conditionsLabels, IndexSelect, type ConditionsSection } from "./conditions-tab";
 import { usedVariables } from "./formula";
 import { FormulaEditor, VariableDetails, VariableList, useEntryNames, type FormulaEditorHandle, type Selection } from "./formula-view";
@@ -271,8 +272,8 @@ function productValues(terms: ProductTerms): Record<string, unknown> {
 
 function useSandbox(versionId: number | undefined, expression: string | null | undefined, values: Record<string, unknown>, enabled: boolean) {
     return useQuery({
-        queryKey: ["sandbox", versionId, expression, values],
-        queryFn: () => post<SandboxResult>(`/api/product-versions/${versionId}/sandbox`, { expression, resultType: "Decimal", values }),
+        queryKey: [...apiKey`/api/product-versions/${versionId}/sandbox`, expression, values],
+        queryFn: ({ signal }) => productVersionRunSandbox(versionId!, { expression: expression ?? "", resultType: "Decimal", values }, { signal }),
         enabled: enabled && versionId !== undefined && !!expression?.trim(),
         staleTime: Infinity,
     });
@@ -304,7 +305,7 @@ function PriceSample({
     const result = useSandbox(version.id, input.expression, input.values, canRun);
 
     const was = previous?.terms[priceKey];
-    const wasValues = previous ? { ...Object.fromEntries(usedVariables(was?.expression).filter((n) => !n.startsWith("product.")).map((n) => [n, sample[n] ?? null])), ...productValues(previous.terms) } : {};
+    const wasValues = previous ? { ...Object.fromEntries(usedVariables(was?.expression).filter((n) => !n.startsWith("product.")).map((n) => [n, sample[n] ?? null])), ...productValues(completeTerms(previous.terms)) } : {};
     const wasResult = useSandbox(previous?.id, was?.kind === "Formula" ? was.expression : null, wasValues, canRun);
     const wasText =
         !was || !previous

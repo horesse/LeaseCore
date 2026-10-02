@@ -1,6 +1,6 @@
 import * as React from "react";
 import { CheckCircle2, CircleAlert } from "lucide-react";
-import type { ApplicationTermsInput, ClientType, EvaluatedFormula, Pricing, ProductTermsEvaluation, ScheduleType } from "@/api/types";
+import type { ApplicationTerms as ApplicationTermsInput, ClientType, EvaluatedFormula, Pricing, ProductTermsEvaluation, ScheduleType } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -9,8 +9,10 @@ import { NumberInput } from "@/components/common/number-input";
 import { formatNumber, today } from "@/lib/format";
 import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
-import { useAssetTypes, typeLabels } from "@/features/catalog/api";
-import { clientTypeLabels, pricingKindLabels, scheduleTypeLabels, sectionLabels, useEvaluation, useProductVersions, useVariables, useVersionDiff } from "./api";
+import { useAssetTypeList } from "@/api/generated/catalog/catalog";
+import { useProductVersions } from "@/api/generated/products/products";
+import { typeLabels } from "@/features/catalog/api";
+import { clientTypeLabels, completeTerms, pricingKindLabels, scheduleTypeLabels, sectionLabels, useEvaluation, useVariables, useVersionDiff } from "./api";
 import { formulaUsage, useAssetSchemas } from "./assets-tab";
 import { usedVariables } from "./formula";
 import { FormulaText, useEntryNames } from "./formula-view";
@@ -81,7 +83,7 @@ export function PassportTab({
     onOpen,
 }: EditorProps & { productCode: string; activeVersionId: number | null; dirty: boolean; onOpen: (tab: ProductTab) => void }) {
     const terms = value.terms;
-    const types = useAssetTypes();
+    const types = useAssetTypeList();
     const variables = useVariables(version.id);
     const { schemas } = useAssetSchemas(terms.assetTypeIds);
     const diff = useVersionDiff(version.productId, previous?.number, version.status === "Draft" || previous ? version.number : undefined);
@@ -307,7 +309,7 @@ function SampleCheck({
 }) {
     const variables = useVariables(version.id);
     const versions = useProductVersions(version.productId);
-    const saved = version.terms;
+    const saved = completeTerms(version.terms);
     const [sample, setSample] = React.useState<Sample>({
         assetTypeId: null,
         clientType: null,

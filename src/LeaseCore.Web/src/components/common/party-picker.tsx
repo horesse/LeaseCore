@@ -1,8 +1,7 @@
 import * as React from "react";
-import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { get } from "@/api/client";
-import type { Paged, PartyKind, PartyListItem } from "@/api/types";
+import { usePartyList } from "@/api/generated/parties/parties";
+import type { PartyKind, PartyListItem } from "@/api/generated/model";
 import { Input } from "@/components/ui/input";
 import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
@@ -49,14 +48,10 @@ export function PartyPicker({
     const [open, setOpen] = React.useState(false);
     const term = useDebounced(text.trim());
     const role = fit === "Client" ? "Client" : fit === "Any" ? "" : "Partner";
-    const params = new URLSearchParams({ page: "1", pageSize: "50" });
-    if (term) params.set("search", term);
-    if (role) params.set("role", role);
-    const results = useQuery({
-        queryKey: ["parties", "list", params.toString()],
-        queryFn: () => get<Paged<PartyListItem>>(`/api/parties?${params}`),
-        enabled: open && value == null,
-    });
+    const results = usePartyList(
+        { search: term || undefined, role: role || undefined, page: 1, pageSize: 50 },
+        { query: { enabled: open && value == null } },
+    );
     const options = (results.data?.items ?? []).filter((p) => fits(p, fit, kinds)).slice(0, 8);
 
     if (value != null) {

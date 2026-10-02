@@ -12,7 +12,9 @@ import { useProducts } from "@/features/products/api";
 import { EMPTY, formatMoment } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { describeWhen, modeLabels, useCatalog, useLetterMutations, useSubscriptions, useSummary, type InformingEvent } from "./api";
+import { useSubscriptionList, useSubscriptionSummary } from "@/api/generated/informing/informing";
+import type { InformingEvent } from "@/api/generated/model";
+import { describeWhen, modeLabels, useCatalog, useLetterMutations } from "./api";
 import { InformingHeader } from "./layout";
 
 /** Groups of the filter over the table: the events a user thinks of together. */
@@ -41,8 +43,8 @@ function Card({ label, value, note, alert }: { label: string; value: React.React
  * with the state of the queue over them. Staff read; a reference administrator or a product owner keeps them.
  */
 export function SubscriptionsPage() {
-    const subscriptions = useSubscriptions();
-    const summary = useSummary();
+    const subscriptions = useSubscriptionList();
+    const summary = useSubscriptionSummary();
     const catalog = useCatalog();
     const products = useProducts();
     const navigate = useNavigate();

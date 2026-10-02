@@ -1,30 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { del, get, put } from "@/api/client";
+import { useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useContractGetPaymentMethods } from "@/api/generated/contracts/contracts";
+import { unitPaymentReset, unitPaymentSave, useUnitPaymentGet } from "@/api/generated/org-units/org-units";
+import { getProductPaymentGetQueryKey, useProductPaymentSave } from "@/api/generated/products/products";
+import type { PaymentExclusion, PaymentMethod, PaymentMethodKind, PaymentUse, SaveUnitPaymentRequest } from "@/api/generated/model";
+import { useInvalidate } from "@/api/query";
 
-/** ORG-16: how a client pays: ЕРИП (always in BYN) or a bank transfer to an account of the company. */
-export type PaymentMethodKind = "Erip" | "BankTransfer";
-
-/** PRD-8: what a method is on a contract; a product may turn a use off for the methods of the units. */
-export type PaymentUse = "Erip" | "Transfer" | "ConvertedTransfer";
-
-/** PRD-8: what happens to a payment not in the contract currency. */
-export type ForeignCurrencyRule = "Convert" | "ContractCurrencyOnly";
-
-export type PaymentExclusion = "OtherContractCurrency" | "ForeignCurrencyNotAccepted" | "DisabledByProduct";
-
-export interface PaymentMethod {
-    kind: PaymentMethodKind;
-    /** The currency the client pays in. */
-    currency: string;
-    /** The currencies of the contracts the method is for. */
-    contractCurrencies: string[];
-    eripPath?: string | null;
-    eripServiceCode?: string | null;
-    account?: string | null;
-    bankName?: string | null;
-    bic?: string | null;
-    title?: string | null;
-}
+// ORG-16: the shapes of a unit's settings, under the names the org structure screen uses.
+export type { PaymentMethod, SaveUnitPaymentRequest as SaveUnitPayment, UnitPaymentDto as UnitPayment } from "@/api/generated/model";
 
 export const currencies = ["BYN", "EUR", "USD"];
 
@@ -34,7 +16,7 @@ export const useLabels: Record<PaymentUse, { name: string; hint: string }> = {
     ConvertedTransfer: { name: "Банковский перевод с пересчётом", hint: "Счёт в другой валюте, например BYN для договоров в EUR и USD" },
 };
 
-export const exclusionLabels: Record<PaymentExclusion, string> = {
+export const exclusionLabels: Record<NonNullable<PaymentExclusion>, string> = {
     OtherContractCurrency: "не для договоров в этой валюте",
     ForeignCurrencyNotAccepted: "продукт принимает только валюту договора",
     DisabledByProduct: "выключен продуктом",
@@ -53,89 +35,42 @@ export function describeMethod(m: PaymentMethod): string {
     return m.kind === "Erip" ? `ЕРИП · ${m.eripPath} · код ${m.eripServiceCode}` : `${formatIban(m.account)} · ${m.bankName}`;
 }
 
+/** Every contract's «Как оплатить»: `["api", "contracts", id, "payment-methods"]`. */
+const isContractPayment = (key: QueryKey) => key[0] === "api" && key[1] === "contracts" && key[3] === "payment-methods";
+
 /** ORG-16: own settings of a unit or those of its nearest ancestor. */
-export interface UnitPayment {
-    unitId: number;
-    own: boolean;
-    sourceUnitId: number | null;
-    sourceUnitName: string | null;
-    recipient: string | null;
-    recipientUnp: string | null;
-    purposeTemplate: string;
-    methods: PaymentMethod[];
-}
-
-export interface SaveUnitPayment {
-    recipient: string;
-    recipientUnp: string;
-    purposeTemplate: string;
-    methods: PaymentMethod[];
-}
-
 export function useUnitPayment(unitId: number | undefined) {
-    return useQuery({ queryKey: ["org-units", unitId, "payment"], queryFn: () => get<UnitPayment>(`/api/org-units/${unitId}/payment`), enabled: unitId !== undefined });
+    return useUnitPaymentGet(unitId ?? 0, { query: { enabled: unitId !== undefined } });
 }
 
-export function useUnitPaymentMutations(unitId: number | undefined) {
+export function useUnitPaymentMutations(unitId: number) {
     const client = useQueryClient();
+    const invalidate = useInvalidate();
     const done = () => {
         // A change reaches the units below and every contract's «Как оплатить».
-        void client.invalidateQueries({ queryKey: ["org-units"] });
-        void client.invalidateQueries({ queryKey: ["contract-payment"] });
+        void invalidate("/api/org-units");
+        void client.invalidateQueries({ predicate: (query) => isContractPayment(query.queryKey) });
     };
     return {
-        save: useMutation({ mutationFn: (body: SaveUnitPayment) => put<UnitPayment>(`/api/org-units/${unitId}/payment`, body), onSuccess: done }),
-        inherit: useMutation({ mutationFn: () => del<UnitPayment>(`/api/org-units/${unitId}/payment`), onSuccess: done }),
+        save: useMutation({ mutationFn: (body: SaveUnitPaymentRequest) => unitPaymentSave(unitId, body), onSuccess: done }),
+        inherit: useMutation({ mutationFn: () => unitPaymentReset(unitId), onSuccess: done }),
     };
 }
 
-/** PRD-8: what the product changes in the methods of the units. */
-export interface ProductPayment {
-    disabledUses: PaymentUse[];
-    extras: PaymentMethod[];
-    foreignCurrency: ForeignCurrencyRule;
-}
-
-export function useProductPayment(productId: number) {
-    return useQuery({ queryKey: ["products", productId, "payment"], queryFn: () => get<ProductPayment>(`/api/products/${productId}/payment`) });
-}
-
+/** PRD-8: saves what the product changes in the methods of the units. */
 export function useProductPaymentMutation(productId: number) {
     const client = useQueryClient();
-    return useMutation({
-        mutationFn: (body: ProductPayment) => put<ProductPayment>(`/api/products/${productId}/payment`, body),
-        onSuccess: (data) => {
-            client.setQueryData(["products", productId, "payment"], data);
-            void client.invalidateQueries({ queryKey: ["contract-payment"] });
+    return useProductPaymentSave({
+        mutation: {
+            onSuccess: (data) => {
+                client.setQueryData(getProductPaymentGetQueryKey(productId), data);
+                void client.invalidateQueries({ predicate: (query) => isContractPayment(query.queryKey) });
+            },
         },
     });
 }
 
-export interface ResolvedPaymentMethod {
-    method: PaymentMethod;
-    origin: "Unit" | "Product";
-    use: PaymentUse;
-    excluded: PaymentExclusion | null;
-}
-
 /** PRD-8: how to pay a contract. */
-export interface ContractPayment {
-    contractId: number;
-    number: string;
-    currency: string;
-    sourceUnitId: number | null;
-    sourceUnitName: string | null;
-    recipient: string | null;
-    recipientUnp: string | null;
-    purpose: string;
-    foreignCurrency: ForeignCurrencyRule;
-    methods: ResolvedPaymentMethod[];
-}
-
 export function useContractPayment(contractId: number | undefined) {
-    return useQuery({
-        queryKey: ["contract-payment", contractId],
-        queryFn: () => get<ContractPayment>(`/api/contracts/${contractId}/payment-methods`),
-        enabled: contractId !== undefined,
-    });
+    return useContractGetPaymentMethods(contractId ?? 0, { query: { enabled: contractId !== undefined } });
 }

@@ -9,7 +9,8 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
-import { describeWhen, modeLabels, useCatalog, useProductSubscriptionMutations, useProductSubscriptions, useSubscriptions } from "./api";
+import { useSubscriptionList, useSubscriptionListForProduct } from "@/api/generated/informing/informing";
+import { describeWhen, modeLabels, useCatalog, useProductSubscriptionMutations } from "./api";
 import { useCanManageInforming } from "./subscriptions-page";
 
 /**
@@ -17,10 +18,10 @@ import { useCanManageInforming } from "./subscriptions-page";
  * product, not to a version; a shared one can be switched off here for this product only.
  */
 export function ProductInformingTab({ productId }: { productId: number }) {
-    const rows = useProductSubscriptions(productId);
-    const all = useSubscriptions();
+    const rows = useSubscriptionListForProduct(productId);
+    const all = useSubscriptionList();
     const catalog = useCatalog();
-    const { toggle, bind } = useProductSubscriptionMutations(productId);
+    const { toggle, bind } = useProductSubscriptionMutations();
     const canManage = useCanManageInforming();
     const [binding, setBinding] = React.useState("");
     const definitions = new Map((catalog.data?.events ?? []).map((e) => [e.event, e]));
@@ -70,7 +71,7 @@ export function ProductInformingTab({ productId }: { productId: number }) {
                                             aria-label={`${r.name} для этого продукта`}
                                             checked={r.enabledForProduct}
                                             disabled={!canManage || toggle.isPending}
-                                            onCheckedChange={(enabled) => toggle.mutate({ id: r.id, enabled })}
+                                            onCheckedChange={(enabled) => toggle.mutate({ productId, id: r.id, data: { enabled } })}
                                         />
                                         {!r.enabled ? "подписка выключена" : r.enabledForProduct ? "Включена" : "Отключена"}
                                     </label>
@@ -97,7 +98,7 @@ export function ProductInformingTab({ productId }: { productId: number }) {
                                     </option>
                                 ))}
                             </NativeSelect>
-                            <Button variant="outline" disabled={!binding} pending={bind.isPending} onClick={() => bind.mutate(Number(binding), { onSuccess: () => setBinding("") })}>
+                            <Button variant="outline" disabled={!binding} pending={bind.isPending} onClick={() => bind.mutate({ productId, id: Number(binding) }, { onSuccess: () => setBinding("") })}>
                                 Привязать
                             </Button>
                         </>

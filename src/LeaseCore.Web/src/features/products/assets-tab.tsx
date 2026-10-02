@@ -2,16 +2,16 @@ import * as React from "react";
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, X } from "lucide-react";
-import { get } from "@/api/client";
-import type { AssetType, SchemaItem, SchemaVersion } from "@/api/types";
+import { getAssetTypeVersionsQueryOptions, useAssetTypeList } from "@/api/generated/catalog/catalog";
+import type { AssetTypeDto as AssetType, SchemaItemDto as SchemaItem, SchemaVersionDto as SchemaVersion } from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/common/empty-state";
 import { cn } from "@/lib/utils";
-import { flattenTree, typeLabels, useAssetTypes } from "@/features/catalog/api";
-import { useVariables, type SaveDraft } from "./api";
+import { flattenTree, typeLabels } from "@/features/catalog/api";
+import { useVariables, type Draft } from "./api";
 import { usedVariables } from "./formula";
 import { VariableChip } from "./formula-view";
 import type { EditorProps } from "./product-page";
@@ -19,10 +19,7 @@ import type { EditorProps } from "./product-page";
 /** The latest published schema of each asset type: what an application item of that type is filled with. */
 export function useAssetSchemas(typeIds: number[]) {
     const results = useQueries({
-        queries: typeIds.map((id) => ({
-            queryKey: ["asset-types", id, "versions"],
-            queryFn: () => get<SchemaVersion[]>(`/api/asset-types/${id}/versions`),
-        })),
+        queries: typeIds.map((id) => getAssetTypeVersionsQueryOptions(id)),
     });
     const schemas = new Map<number, SchemaVersion | null>();
     typeIds.forEach((id, i) => {
@@ -33,7 +30,7 @@ export function useAssetSchemas(typeIds: number[]) {
 }
 
 /** Where the version's formulas use each variable: «Ставка», «Правило «Пробег»». */
-export function formulaUsage(value: SaveDraft): Map<string, string[]> {
+export function formulaUsage(value: Draft): Map<string, string[]> {
     const usage = new Map<string, string[]>();
     const add = (where: string, ...expressions: (string | null | undefined)[]) => {
         for (const name of new Set(expressions.flatMap((e) => usedVariables(e)))) usage.set(name, [...(usage.get(name) ?? []), where]);
@@ -63,7 +60,7 @@ type Filter = "all" | "used" | "inherited";
  * the catalog; the product only picks types.
  */
 export function AssetsTab({ version, value, onChange, readOnly, problems }: EditorProps) {
-    const types = useAssetTypes();
+    const types = useAssetTypeList();
     const ids = value.terms.assetTypeIds;
     const [selected, setSelected] = React.useState<number | undefined>(ids[0]);
     const current = ids.includes(selected ?? -1) ? selected : ids[0];
