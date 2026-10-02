@@ -5,6 +5,98 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/parties/directory": {
+      "get": {
+        "tags": [
+          "Parties"
+        ],
+        "operationId": "clientDirectoryList",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientDirectoryPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/parties/{id}/card": {
+      "get": {
+        "tags": [
+          "Parties"
+        ],
+        "operationId": "clientDirectoryCard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientCardDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/parties/{id}/compliance": {
       "get": {
         "tags": [
@@ -1196,6 +1288,113 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UnitAccessGrantDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/employees/{id}/unit-roles": {
+      "post": {
+        "tags": [
+          "Employees"
+        ],
+        "operationId": "unitAccessAssignRole",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignUnitRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeUnitRoleDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/employees/{id}/unit-roles/{roleId}/revoke": {
+      "post": {
+        "tags": [
+          "Employees"
+        ],
+        "operationId": "unitAccessRevokeRole",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "roleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeUnitRoleDto"
                 }
               }
             }
@@ -9502,6 +9701,22 @@
           }
         }
       },
+      "AssignUnitRoleRequest": {
+        "required": [
+          "unitId",
+          "role"
+        ],
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UnitRoleKind"
+          }
+        }
+      },
       "AttachmentFormat": {
         "enum": [
           "Docx",
@@ -10245,6 +10460,83 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ClientCardDto": {
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "unp",
+          "checksPassed",
+          "viaPartner",
+          "unitId",
+          "unitName",
+          "own"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PartyKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unp": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checksPassed": {
+            "type": "boolean"
+          },
+          "viaPartner": {
+            "type": "boolean"
+          },
+          "unitId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "own": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ClientDirectoryPage": {
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientCardDto"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -12486,7 +12778,8 @@
         "required": [
           "employeeId",
           "sees",
-          "grants"
+          "grants",
+          "roles"
         ],
         "type": "object",
         "properties": {
@@ -12504,6 +12797,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/UnitAccessGrantDto"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmployeeUnitRoleDto"
             }
           }
         }
@@ -12560,6 +12859,62 @@
               "string"
             ],
             "format": "date"
+          }
+        }
+      },
+      "EmployeeUnitRoleDto": {
+        "required": [
+          "id",
+          "unitId",
+          "unitName",
+          "unitPath",
+          "role",
+          "assignedByName",
+          "assignedAt",
+          "revokedAt",
+          "revokedByName"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unitId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "unitPath": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UnitRoleKind"
+          },
+          "assignedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "assignedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "revokedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -18629,6 +18984,13 @@
             }
           }
         }
+      },
+      "UnitRoleKind": {
+        "enum": [
+          "DealManager",
+          "ComplianceOfficer",
+          "Accountant"
+        ]
       },
       "UpdateDictionaryRequest": {
         "required": [

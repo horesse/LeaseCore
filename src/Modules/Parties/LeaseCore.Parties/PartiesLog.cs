@@ -1,3 +1,4 @@
+using LeaseCore.Parties.Domain;
 using Microsoft.Extensions.Logging;
 
 namespace LeaseCore.Parties;
@@ -28,4 +29,10 @@ internal static partial class PartiesLog
 
     [LoggerMessage(EventId = 2008, Level = LogLevel.Information, Message = "Employee {EmployeeId}: access {GrantId} revoked")]
     public static partial void AccessRevoked(ILogger logger, long employeeId, long grantId);
+
+    [LoggerMessage(EventId = 2009, Level = LogLevel.Information, Message = "Employee {EmployeeId}: role {Role} in unit {UnitId} assigned ({AssignmentId})")]
+    public static partial void UnitRoleAssigned(ILogger logger, long employeeId, long assignmentId, UnitRoleKind role, long unitId);
+
+    [LoggerMessage(EventId = 2010, Level = LogLevel.Information, Message = "Employee {EmployeeId}: unit role {AssignmentId} revoked")]
+    public static partial void UnitRoleRevoked(ILogger logger, long employeeId, long assignmentId);
 }

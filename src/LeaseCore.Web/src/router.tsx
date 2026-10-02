@@ -175,6 +175,8 @@ const partiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/parties",
     validateSearch: (s: Record<string, unknown>): PartiesFilter => ({
+        scope: s.scope === "company" ? "company" : undefined,
+        q: text(s.q),
         role: partyRoles.includes(s.role as PartyRoleKind) ? (s.role as PartyRoleKind) : undefined,
         kind: text(s.kind),
         compliance: complianceStatuses.includes(s.compliance as ComplianceStatus) ? (s.compliance as ComplianceStatus) : undefined,

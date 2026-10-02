@@ -25,6 +25,51 @@ namespace LeaseCore.Parties.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "ltree");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("LeaseCore.Parties.Directory.ClientDirectoryRow", b =>
+                {
+                    b.Property<long>("Id")
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("ChecksPassed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("checks_passed");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<long>("UnitId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("unit_id");
+
+                    b.Property<string>("UnitPath")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("unit_path");
+
+                    b.Property<string>("Unp")
+                        .HasColumnType("text")
+                        .HasColumnName("unp");
+
+                    b.Property<bool>("ViaPartner")
+                        .HasColumnType("boolean")
+                        .HasColumnName("via_partner");
+
+                    b.HasKey("Id")
+                        .HasName("pk_client_directory");
+
+                    b.ToTable((string)null);
+
+                    b.ToView("client_directory", "parties");
+                });
+
             modelBuilder.Entity("LeaseCore.Parties.Domain.ComplianceDecision", b =>
                 {
                     b.Property<long>("Id")
@@ -144,6 +189,71 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasDatabaseName("ix_employees_unit_id");
 
                     b.ToTable("employees", "parties");
+                });
+
+            modelBuilder.Entity("LeaseCore.Parties.Domain.EmployeeUnitRole", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("AssignedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("assigned_at");
+
+                    b.Property<string>("AssignedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("assigned_by");
+
+                    b.Property<string>("AssignedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("assigned_by_name");
+
+                    b.Property<long>("EmployeeId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("employee_id");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("RevokedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("revoked_by");
+
+                    b.Property<string>("RevokedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("revoked_by_name");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("role");
+
+                    b.Property<long>("UnitId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("unit_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_employee_unit_roles");
+
+                    b.HasIndex("UnitId")
+                        .HasDatabaseName("ix_employee_unit_roles_unit_id");
+
+                    b.HasIndex("EmployeeId", "UnitId", "Role")
+                        .IsUnique()
+                        .HasDatabaseName("ix_employee_unit_roles_employee_id_unit_id_role")
+                        .HasFilter("revoked_at IS NULL");
+
+                    b.ToTable("employee_unit_roles", "parties");
                 });
 
             modelBuilder.Entity("LeaseCore.Parties.Domain.OrgUnit", b =>
@@ -748,6 +858,23 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         });
 
                     b.Navigation("Assignments");
+                });
+
+            modelBuilder.Entity("LeaseCore.Parties.Domain.EmployeeUnitRole", b =>
+                {
+                    b.HasOne("LeaseCore.Parties.Domain.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_employee_unit_roles_employees_employee_id");
+
+                    b.HasOne("LeaseCore.Parties.Domain.OrgUnit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_employee_unit_roles_org_units_unit_id");
                 });
 
             modelBuilder.Entity("LeaseCore.Parties.Domain.OrgUnit", b =>

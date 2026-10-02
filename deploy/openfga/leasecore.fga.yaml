@@ -7,9 +7,9 @@ tuples:
   # What the API writes at start: a realm role means the company role.
   - { user: "role:reference-admin#assignee", relation: reference_admin, object: "company:leasecore" }
   - { user: "role:product-owner#assignee", relation: product_owner, object: "company:leasecore" }
-  - { user: "role:deal-manager#assignee", relation: deal_manager, object: "company:leasecore" }
-  - { user: "role:compliance-officer#assignee", relation: compliance_officer, object: "company:leasecore" }
-  - { user: "role:accountant#assignee", relation: accountant, object: "company:leasecore" }
+  - { user: "role:deal-manager#assignee", relation: company_deal_manager, object: "company:leasecore" }
+  - { user: "role:compliance-officer#assignee", relation: company_compliance_officer, object: "company:leasecore" }
+  - { user: "role:accountant#assignee", relation: company_accountant, object: "company:leasecore" }
   - { user: "role:pii.read#assignee", relation: pii_reader, object: "company:leasecore" }
   - { user: "role:partner#assignee", relation: partner, object: "company:leasecore" }
 
@@ -39,6 +39,14 @@ tuples:
     relation: delegate
     object: "org_unit:minsk1"
     condition: { name: active_grant, context: { expires_at: "2026-10-15T21:00:00Z" } }
+
+  # ORG-19: an accountant of the minsk1 branch only, who works in minsk, and a dismissed one who held the role in gomel.
+  - { user: "user:accountant", relation: employee, object: "company:leasecore" }
+  - { user: "user:accountant", relation: member, object: "org_unit:minsk" }
+  - { user: "user:accountant", relation: unit_accountant, object: "company:leasecore" }
+  - { user: "user:accountant", relation: assigned_accountant, object: "org_unit:minsk1" }
+  - { user: "user:former", relation: unit_accountant, object: "company:leasecore" }
+  - { user: "user:former", relation: assigned_accountant, object: "org_unit:gomel" }
 
   # A dismissed employee: no `employee` tuple any more, but a grant that was not revoked.
   - user: "user:dismissed"
@@ -141,3 +149,43 @@ tests:
       - user: "user:admin"
         object: "company:leasecore"
         assertions: { informing: true, product_owner: true, pii_reader: true, reference_admin: false, staff: true }
+
+  - name: ORG-19 a role held in a unit changes its records and those below it, nowhere else
+    check:
+      - user: "user:accountant"
+        object: "company:leasecore"
+        assertions: { accountant: true, company_accountant: false, staff: true, pii_reader: true, deal_manager: false }
+      - user: "user:accountant"
+        object: "org_unit:minsk1"
+        assertions: { accountant: true, viewer: true }
+      - user: "user:accountant"
+        object: "org_unit:office3"
+        assertions: { accountant: true, viewer: true }
+      - user: "user:accountant"
+        object: "org_unit:minsk"
+        assertions: { accountant: false, viewer: true }
+      - user: "user:accountant"
+        object: "org_unit:gomel"
+        assertions: { accountant: false, viewer: false }
+      - user: "user:former"
+        object: "company:leasecore"
+        assertions: { accountant: false, staff: false, pii_reader: false }
+      - user: "user:former"
+        object: "org_unit:gomel"
+        assertions: { accountant: false, viewer: false }
+    list_objects:
+      - user: "user:accountant"
+        type: org_unit
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { accountant: ["org_unit:minsk1", "org_unit:office3"] }
+
+  - name: ORG-19 the realm role holds in every unit
+    tuples:
+      - { user: "user:gomel", relation: assignee, object: "role:accountant" }
+    check:
+      - user: "user:gomel"
+        object: "org_unit:minsk"
+        assertions: { accountant: true, viewer: false, deal_manager: false }
+      - user: "user:gomel"
+        object: "company:leasecore"
+        assertions: { accountant: true, company_accountant: true, unit_accountant: false }

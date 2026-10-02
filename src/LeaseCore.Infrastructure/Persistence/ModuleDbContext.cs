@@ -10,7 +10,8 @@ namespace LeaseCore.Infrastructure.Persistence;
 /// <c>@userPaths @&gt; owner_unit_path</c> (the record is at or below one of the roots the caller sees) on every
 /// <see cref="IUnitScoped"/> entity (ORG-4, ORG-5, ORG-18), widened with
 /// <c>OR @partnerId = ANY(partner_ids)</c> on <see cref="IPartnerVisible"/> ones (ORG-8).
-/// Bypassing it requires <c>IgnoreQueryFilters</c> inside a <c>[SystemHandler]</c>.
+/// Bypassing it requires <c>IgnoreQueryFilters</c> inside a <c>[SystemHandler]</c>. Saving checks that the request may
+/// change the unit-owned records it touches (ORG-19).
 /// </summary>
 public abstract class ModuleDbContext(DbContextOptions options, UnitScope unitScope, string schema) : DbContext(options)
 {
@@ -31,7 +32,49 @@ public abstract class ModuleDbContext(DbContextOptions options, UnitScope unitSc
     /// </summary>
     public void ViewAs(Viewer viewer) => unitScope.Set(viewer);
 
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        EnsureWritable();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        EnsureWritable();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
     protected abstract void ConfigureModel(ModelBuilder modelBuilder);
+
+    /// <summary>
+    /// ORG-19: under a role held in some units only, every unit-owned record the request adds, changes or deletes must
+    /// belong to one of them, before and after the change. One place for every endpoint of the role.
+    /// </summary>
+    private void EnsureWritable()
+    {
+        if (unitScope.WritablePaths is null)
+        {
+            return;
+        }
+
+        if (ChangeTracker.AutoDetectChangesEnabled)
+        {
+            ChangeTracker.DetectChanges();
+        }
+
+        foreach (var entry in ChangeTracker.Entries<IUnitScoped>())
+        {
+            if (entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            {
+                unitScope.EnsureWritable(entry.Entity.OwnerUnitPath.ToString());
+                if (entry.State is EntityState.Modified
+                    && entry.Property(nameof(IUnitScoped.OwnerUnitPath)).OriginalValue is LTree original)
+                {
+                    unitScope.EnsureWritable(original.ToString());
+                }
+            }
+        }
+    }
 
     protected sealed override void OnModelCreating(ModelBuilder modelBuilder)
     {

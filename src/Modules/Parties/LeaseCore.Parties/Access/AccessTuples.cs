@@ -11,7 +11,7 @@ using static LeaseCore.Infrastructure.Authorization.AccessModel;
 
 namespace LeaseCore.Parties.Access;
 
-/// <summary>ORG-1, ORG-2, ORG-18: the account's tuples in OpenFGA follow its employee and grants. Sent after the change commits.</summary>
+/// <summary>ORG-1, ORG-2, ORG-18, ORG-19: the account's tuples in OpenFGA follow its employee, grants and unit roles. Sent after the change commits.</summary>
 public sealed record SyncAccountAccess(string Subject);
 
 /// <summary>ORG-1, ORG-11: the unit's tuples in OpenFGA (its company, its parent) follow the tree.</summary>
@@ -23,7 +23,8 @@ public sealed record ReconcileAccess;
 /// <summary>
 /// The tuples the org structure means in OpenFGA (deploy/openfga/leasecore.fga), as pure functions of the data: a unit
 /// belongs to the company and hangs under its parent; an employee who is not dismissed works in the company and is a
-/// member of their unit; an active grant makes them a delegate of another unit until it expires.
+/// member of their unit; an active grant makes them a delegate of another unit until it expires; a role held in a unit
+/// is a tuple on the unit and a mark on the company that the role is held somewhere (ORG-19).
 /// </summary>
 public static class AccessTuples
 {
@@ -31,6 +32,8 @@ public static class AccessTuples
     public static readonly IReadOnlyCollection<(string Type, string Relation)> Owned =
     [
         ("company", CompanyRelations.Employee),
+        .. UnitRoles.Values.Select(r => ("company", r.Somewhere)),
+        .. UnitRoles.Values.Select(r => (UnitType, r.Assigned)),
         (UnitType, UnitRelations.Company),
         (UnitType, UnitRelations.Parent),
         (UnitType, UnitRelations.Member),
@@ -48,9 +51,11 @@ public static class AccessTuples
     }
 
     /// <summary>The tuples of one account: <paramref name="employee"/> is the one bound to it, if any.</summary>
-    public static IEnumerable<AccessTuple> ForAccount(string subject, Employee? employee, IEnumerable<UnitAccessGrant> grants, DateTimeOffset now)
+    public static IEnumerable<AccessTuple> ForAccount(
+        string subject, Employee? employee, IEnumerable<UnitAccessGrant> grants, IEnumerable<EmployeeUnitRole> roles, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(grants);
+        ArgumentNullException.ThrowIfNull(roles);
         if (employee is null || employee.DismissedOn is not null || employee.AccountSubject != subject)
         {
             yield break;
@@ -65,7 +70,27 @@ public static class AccessTuples
         {
             yield return new AccessTuple(user, UnitRelations.Delegate, Unit(grant.Key), grant.Max(g => g.ExpiresAt));
         }
+
+        var held = roles.Where(r => r.EmployeeId == employee.Id && r.IsActive).ToList();
+        foreach (var kind in held.Select(r => r.Role).Distinct())
+        {
+            yield return new AccessTuple(user, RoleOf(kind).Somewhere, Company);
+        }
+
+        foreach (var role in held.DistinctBy(r => (r.Role, r.UnitId)))
+        {
+            yield return new AccessTuple(user, RoleOf(role.Role).Assigned, Unit(role.UnitId));
+        }
     }
+
+    /// <summary>ORG-19: the role of the model behind a unit role of the module.</summary>
+    public static UnitRole RoleOf(UnitRoleKind kind) => kind switch
+    {
+        UnitRoleKind.DealManager => DealManagerRole,
+        UnitRoleKind.ComplianceOfficer => ComplianceOfficerRole,
+        UnitRoleKind.Accountant => AccountantRole,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
 }
 
 /// <summary>The org structure as a source of tuples for the reconciliation (<see cref="AccessReconciler"/>).</summary>
@@ -83,11 +108,13 @@ internal sealed class PartiesAccessSource(TimeProvider clock) : IAccessTupleSour
         var units = await db.OrgUnits.AsNoTracking().ToListAsync(cancellationToken);
         var employees = await db.Employees.IgnoreQueryFilters().AsNoTracking().Where(e => e.DismissedOn == null).ToListAsync(cancellationToken);
         var grants = await db.UnitAccessGrants.AsNoTracking().Where(g => g.RevokedAt == null && g.ExpiresAt > now).ToListAsync(cancellationToken);
+        var roles = await db.EmployeeUnitRoles.AsNoTracking().Where(r => r.RevokedAt == null).ToListAsync(cancellationToken);
         var byEmployee = grants.ToLookup(g => g.EmployeeId);
+        var rolesByEmployee = roles.ToLookup(r => r.EmployeeId);
         return
         [
             .. units.SelectMany(AccessTuples.ForUnit),
-            .. employees.SelectMany(e => AccessTuples.ForAccount(e.AccountSubject, e, byEmployee[e.Id], now)),
+            .. employees.SelectMany(e => AccessTuples.ForAccount(e.AccountSubject, e, byEmployee[e.Id], rolesByEmployee[e.Id], now)),
         ];
     }
 }
@@ -97,7 +124,7 @@ internal sealed class PartiesAccessSource(TimeProvider clock) : IAccessTupleSour
 /// with what the data says, and the difference applied. Order and repetition do not matter, so the messages run on
 /// a durable local queue and a retry is harmless; the caches of the answers are dropped once OpenFGA has changed.
 /// </summary>
-[SystemHandler("Reads the employee bound to an account and its grants, whatever unit they are in.")]
+[SystemHandler("Reads the employee bound to an account, its grants and unit roles, whatever unit they are in.")]
 public static class AccessSyncHandler
 {
     public static async Task HandleAsync(
@@ -110,10 +137,14 @@ public static class AccessSyncHandler
         var grants = employee is null
             ? []
             : await db.UnitAccessGrants.AsNoTracking().Where(g => g.EmployeeId == employee.Id && g.RevokedAt == null).ToListAsync(ct);
+        var roles = employee is null
+            ? []
+            : await db.EmployeeUnitRoles.AsNoTracking().Where(r => r.EmployeeId == employee.Id && r.RevokedAt == null).ToListAsync(ct);
         var user = User(message.Subject);
-        var current = (await store.ReadAsync(user, CompanyRelations.Employee, Company, ct))
-            .Concat((await store.ReadAsync(user, null, UnitType + ":", ct)).Where(t => t.Relation is UnitRelations.Member or UnitRelations.Delegate));
-        var changes = AccessChanges.Between(current, AccessTuples.ForAccount(message.Subject, employee, grants, now));
+        var current = (await store.ReadAsync(user, null, Company, ct))
+            .Concat(await store.ReadAsync(user, null, UnitType + ":", ct))
+            .Where(t => AccessTuples.Owned.Contains((t.Object[..t.Object.IndexOf(':', StringComparison.Ordinal)], t.Relation)));
+        var changes = AccessChanges.Between(current, AccessTuples.ForAccount(message.Subject, employee, grants, roles, now));
         if (!changes.IsEmpty)
         {
             await store.ApplyAsync(changes, ct);

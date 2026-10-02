@@ -218,6 +218,7 @@ public static class ApplicationEndpoints
             messages.Add(DraftSaved(application, now));
         }
 
+        scope.EnsureWritable(unitPath.ToString());
         session.Events.StartStream<Application>(application.StreamKey, events);
         OriginationLog.Created(logger, number, id, product.ProductId, product.Number);
         return (TypedResults.Created($"/api/applications/{id}", await ToDtoAsync(application, http.Response, ct)), messages);
@@ -235,6 +236,8 @@ public static class ApplicationEndpoints
         {
             return (TypedResults.NotFound(), []);
         }
+
+        scope.EnsureWritable(application.OwnerUnitPath);
 
         EnsureEditableBy(scope, application);
         var now = clock.GetUtcNow();
@@ -586,6 +589,8 @@ public static class ApplicationEndpoints
         {
             return (TypedResults.NotFound(), []);
         }
+
+        scope.EnsureWritable(application.OwnerUnitPath);
 
         if (ExpectedVersion(http, required: false) is { } expected)
         {

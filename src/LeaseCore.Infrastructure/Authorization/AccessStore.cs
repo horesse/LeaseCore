@@ -172,14 +172,21 @@ public sealed partial class AccessStore(AccessSettings settings, IHttpClientFact
     }
 
     /// <summary>The org units <paramref name="subject"/> is a viewer of at <paramref name="now"/> (ORG-4, ORG-18): their ids.</summary>
-    public async Task<IReadOnlyList<long>> VisibleUnitsAsync(string subject, DateTimeOffset now, CancellationToken ct)
+    public Task<IReadOnlyList<long>> VisibleUnitsAsync(string subject, DateTimeOffset now, CancellationToken ct) =>
+        UnitsAsync(subject, AccessModel.UnitRelations.Viewer, now, ct);
+
+    /// <summary>
+    /// The org units where <paramref name="subject"/> has <paramref name="relation"/> at <paramref name="now"/>: their ids.
+    /// No token roles are passed, so a relation of a unit role (ORG-19) lists the units where the role was given.
+    /// </summary>
+    public async Task<IReadOnlyList<long>> UnitsAsync(string subject, string relation, DateTimeOffset now, CancellationToken ct)
     {
         var client = await ClientAsync(ct);
         var response = await client.ListObjects(
             new ClientListObjectsRequest
             {
                 User = AccessModel.User(subject),
-                Relation = AccessModel.UnitRelations.Viewer,
+                Relation = relation,
                 Type = AccessModel.UnitType,
                 Context = new Dictionary<string, object> { ["current_time"] = Timestamp(now) },
             },

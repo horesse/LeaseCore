@@ -88,6 +88,9 @@ public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, ILogger
             }
         }
 
+        // ORG-19: concluding writes a contract of the application's unit, so the deal manager's role must hold there.
+        scope.EnsureWritable(application.OwnerUnitPath);
+
         // ORG-3: the contract belongs to the unit of the application, not of whoever concludes it. The counter's row stays
         // locked until the stream commits: conclusions under one key take numbers one after another, and a conclusion
         // that rolls back gives its number back (CTR-2).

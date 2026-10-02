@@ -38,14 +38,36 @@ public sealed record UnitAccessGrantDto(
 /// <summary>A unit whose records, with everything below it, the employee sees.</summary>
 public sealed record VisibleUnitDto(long Id, string Name, string Path);
 
+/// <summary>ORG-19: a role the employee holds in a unit and below it.</summary>
+public sealed record EmployeeUnitRoleDto(
+    long Id, long UnitId, string UnitName, string UnitPath, UnitRoleKind Role, string? AssignedByName, DateTimeOffset AssignedAt,
+    DateTimeOffset? RevokedAt, string? RevokedByName)
+{
+    internal static EmployeeUnitRoleDto From(EmployeeUnitRole r, OrgUnit unit) => new(
+        r.Id, r.UnitId, unit.Name, unit.Path.ToString(), r.Role, r.AssignedByName, r.AssignedAt, r.RevokedAt, r.RevokedByName);
+}
+
 /// <summary>
-/// ORG-17, ORG-18: what the employee sees, as OpenFGA answers now (the roots of the visible subtrees), and the grants
-/// given to them, newest first.
+/// ORG-17, ORG-18, ORG-19: what the employee sees, as OpenFGA answers now (the roots of the visible subtrees), the
+/// grants given to them and the roles they hold in units, newest first.
 /// </summary>
-public sealed record EmployeeAccessDto(long EmployeeId, IReadOnlyList<VisibleUnitDto> Sees, IReadOnlyList<UnitAccessGrantDto> Grants);
+public sealed record EmployeeAccessDto(
+    long EmployeeId, IReadOnlyList<VisibleUnitDto> Sees, IReadOnlyList<UnitAccessGrantDto> Grants, IReadOnlyList<EmployeeUnitRoleDto> Roles);
 
 /// <summary>ORG-18: access to <paramref name="UnitId"/> and below it up to <paramref name="ValidTo"/> inclusive.</summary>
 public sealed record GrantUnitAccessRequest(long UnitId, DateOnly ValidTo, string Reason);
+
+/// <summary>ORG-19: <paramref name="Role"/> in <paramref name="UnitId"/> and below it.</summary>
+public sealed record AssignUnitRoleRequest(long UnitId, UnitRoleKind Role);
+
+public sealed class AssignUnitRoleRequestValidator : AbstractValidator<AssignUnitRoleRequest>
+{
+    public AssignUnitRoleRequestValidator()
+    {
+        RuleFor(r => r.UnitId).GreaterThan(0);
+        RuleFor(r => r.Role).IsInEnum();
+    }
+}
 
 public sealed class GrantUnitAccessRequestValidator : AbstractValidator<GrantUnitAccessRequest>
 {
@@ -57,8 +79,9 @@ public sealed class GrantUnitAccessRequestValidator : AbstractValidator<GrantUni
 }
 
 /// <summary>
-/// ORG-18: access of an employee to another unit for a while (a stand-in, an audit), managed by the reference-data
-/// administrator in the employee card. OpenFGA holds an active grant as a tuple that expires by itself.
+/// ORG-18: access of an employee to another unit for a while (a stand-in, an audit), and ORG-19: roles held in a unit
+/// instead of the whole company, both managed by the reference-data administrator in the employee card. OpenFGA holds
+/// an active grant as a tuple that expires by itself, a role as a tuple on the unit.
 /// </summary>
 [Tags("Employees")]
 public static class UnitAccessEndpoints
@@ -82,7 +105,10 @@ public static class UnitAccessEndpoints
         var sees = UnitPaths.Roots(paths.Keys).Select(p => paths[p]).Select(u => new VisibleUnitDto(u.Id, u.Name, u.Path.ToString())).ToList();
 
         var grants = await db.UnitAccessGrants.AsNoTracking().Where(g => g.EmployeeId == id).OrderByDescending(g => g.Id).ToListAsync(ct);
-        return TypedResults.Ok(new EmployeeAccessDto(id, sees, grants.Select(g => UnitAccessGrantDto.From(g, units[g.UnitId], now)).ToList()));
+        var roles = await db.EmployeeUnitRoles.AsNoTracking().Where(r => r.EmployeeId == id).OrderByDescending(r => r.Id).ToListAsync(ct);
+        return TypedResults.Ok(new EmployeeAccessDto(
+            id, sees, grants.Select(g => UnitAccessGrantDto.From(g, units[g.UnitId], now)).ToList(),
+            roles.Select(r => EmployeeUnitRoleDto.From(r, units[r.UnitId])).ToList()));
     }
 
     [WolverinePost("/api/employees/{id:long}/access-grants")]
@@ -142,5 +168,55 @@ public static class UnitAccessEndpoints
 
         var unit = await db.OrgUnits.AsNoTracking().SingleAsync(u => u.Id == grant.UnitId, ct);
         return (TypedResults.Ok(UnitAccessGrantDto.From(grant, unit, now)), [new SyncAccountAccess(employee.AccountSubject)]);
+    }
+
+    [WolverinePost("/api/employees/{id:long}/unit-roles")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<(Results<Created<EmployeeUnitRoleDto>, NotFound>, OutgoingMessages)> AssignRole(
+        long id, AssignUnitRoleRequest request, PartiesDbContext db, ClaimsPrincipal user, TimeProvider clock, ILogger<EmployeeUnitRole> logger,
+        CancellationToken ct)
+    {
+        var employee = await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct);
+        if (employee is null)
+        {
+            return (TypedResults.NotFound(), []);
+        }
+
+        var unit = await db.OrgUnits.FindAsync([request.UnitId], ct) ?? throw new NotFoundException($"Подразделение {request.UnitId} не найдено.");
+        if (await db.EmployeeUnitRoles.AnyAsync(r => r.EmployeeId == id && r.UnitId == unit.Id && r.Role == request.Role && r.RevokedAt == null, ct))
+        {
+            throw new ConflictException($"Эта роль в «{unit.Name}» у работника уже есть.");
+        }
+
+        var role = EmployeeUnitRole.Assign(
+            employee, unit, request.Role, user.FindFirst("sub")?.Value, user.FindFirst("name")?.Value ?? user.Identity?.Name, clock.GetUtcNow(),
+            DateOnly.FromDateTime(clock.GetLocalNow().Date));
+        db.EmployeeUnitRoles.Add(role);
+        await db.SaveChangesAsync(ct);
+        PartiesLog.UnitRoleAssigned(logger, employee.Id, role.Id, role.Role, unit.Id);
+
+        return (
+            TypedResults.Created($"/api/employees/{id}/access", EmployeeUnitRoleDto.From(role, unit)),
+            [new SyncAccountAccess(employee.AccountSubject)]);
+    }
+
+    [WolverinePost("/api/employees/{id:long}/unit-roles/{roleId:long}/revoke")]
+    [Authorize(Policy = Policies.ReferenceAdmin)]
+    public static async Task<(Results<Ok<EmployeeUnitRoleDto>, NotFound>, OutgoingMessages)> RevokeRole(
+        long id, long roleId, PartiesDbContext db, ClaimsPrincipal user, TimeProvider clock, ILogger<EmployeeUnitRole> logger, CancellationToken ct)
+    {
+        var employee = await db.Employees.AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, ct);
+        var role = employee is null ? null : await db.EmployeeUnitRoles.SingleOrDefaultAsync(r => r.Id == roleId && r.EmployeeId == id, ct);
+        if (employee is null || role is null)
+        {
+            return (TypedResults.NotFound(), []);
+        }
+
+        role.Revoke(user.FindFirst("sub")?.Value, user.FindFirst("name")?.Value ?? user.Identity?.Name, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        PartiesLog.UnitRoleRevoked(logger, employee.Id, role.Id);
+
+        var unit = await db.OrgUnits.AsNoTracking().SingleAsync(u => u.Id == role.UnitId, ct);
+        return (TypedResults.Ok(EmployeeUnitRoleDto.From(role, unit)), [new SyncAccountAccess(employee.AccountSubject)]);
     }
 }

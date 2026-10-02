@@ -219,6 +219,8 @@ public static class ContractEndpoints
             return (TypedResults.NotFound(), []);
         }
 
+        scope.EnsureWritable(contract.OwnerUnitPath);
+
         if (ExpectedVersion(http) is { } expected)
         {
             contract.EnsureVersion(expected);

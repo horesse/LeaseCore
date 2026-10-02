@@ -27,6 +27,15 @@ public sealed class UnitScope
     /// <summary>ORG-8: the partner is an agent and may create applications and bring in clients.</summary>
     public bool IsAgent { get; private set; }
 
+    /// <summary>
+    /// ORG-19: roots of the subtrees whose records this request may change, when the endpoint's role is held in some
+    /// units only; <c>null</c> when the request changes whatever it sees.
+    /// </summary>
+    public IReadOnlyList<LTree>? WritablePaths { get; private set; }
+
+    /// <summary>The role that limits <see cref="WritablePaths"/>, for the message of a refusal.</summary>
+    public string? WriteRole { get; private set; }
+
     public bool IsResolved => UnitId is not null;
 
     public bool IsPartner => PartnerId is not null;
@@ -62,6 +71,28 @@ public sealed class UnitScope
         else
         {
             Set(viewer.UnitId, new LTree(viewer.UnitPath), viewer.VisiblePaths.Select(p => new LTree(p)).ToArray());
+        }
+    }
+
+    /// <summary>ORG-19: the request changes only records of <paramref name="roots"/> or below them, where the caller holds <paramref name="role"/>.</summary>
+    public void RestrictWrites(string role, IReadOnlyList<LTree> roots)
+    {
+        ArgumentNullException.ThrowIfNull(roots);
+        WriteRole = role;
+        WritablePaths = roots;
+    }
+
+    /// <summary>ORG-19: the caller may change a record of <paramref name="ownerUnitPath"/> in this request.</summary>
+    public bool CanWrite(string ownerUnitPath) =>
+        WritablePaths is not { } roots || roots.Any(p => UnitPaths.IsWithin(ownerUnitPath, p.ToString()));
+
+    /// <summary>ORG-19: refuses a change of a record outside the units where the caller holds the endpoint's role.</summary>
+    public void EnsureWritable(string ownerUnitPath)
+    {
+        if (!CanWrite(ownerUnitPath))
+        {
+            throw new SharedKernel.Errors.ForbiddenException(
+                $"Роль «{WriteRole}» у вас есть только в части подразделений: запись другого подразделения изменить нельзя.");
         }
     }
 

@@ -30,6 +30,7 @@ import { useParties } from "@/features/parties/api";
 import { AccountField, TemporaryPasswordDialog, accountBody, accountReady, newAccountChoice, type AccountChoice } from "./account-field";
 import { depthOf, useAccount, useAssignments, useEmployeeMutations, useOrgUnits } from "./api";
 import { UnitAccessSection } from "./unit-access-section";
+import { UnitRolesSection } from "./unit-roles-section";
 
 /** The hire form: the unit is chosen in it, so it may be missing until then. */
 type HireForm = Omit<HireEmployeeRequest, "unitId"> & { unitId: number | null };
@@ -413,6 +414,7 @@ function EmployeeSheet({
                                 </TableBody>
                             </Table>
                         )}
+                        {manageAccess && <UnitRolesSection employee={employee} units={units.data ?? []} />}
                         {manageAccess && <UnitAccessSection employee={employee} units={units.data ?? []} />}
                     </SheetBody>
                 )}

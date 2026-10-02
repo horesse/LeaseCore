@@ -1,5 +1,6 @@
 using System.Globalization;
 using LeaseCore.Infrastructure.Scoping;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -44,9 +45,22 @@ public static class CallerAccessMiddleware
                 var paths = await directory.UnitPathsAsync(ct);
                 var visible = (await resolver.UnitsAsync(subject, ct)).Select(id => paths.GetValueOrDefault(id)).OfType<string>();
                 scope.Set(home.UnitId, new LTree(home.Path), UnitPaths.Roots(visible).Select(p => new LTree(p)).ToArray());
+
+                // ORG-19: under the policy of a role held in some units only, the request changes records of those units.
+                if (RoleOfEndpoint(context) is { } role && !access.Has(role.CompanyWide))
+                {
+                    var units = (await resolver.RoleUnitsAsync(subject, role, ct)).Select(id => paths.GetValueOrDefault(id)).OfType<string>();
+                    scope.RestrictWrites(role.Label, UnitPaths.Roots(units).Select(p => new LTree(p)).ToArray());
+                }
             }
         }
 
         await next(context);
     });
+
+    /// <summary>The unit role behind the endpoint's named policies (<see cref="PolicyUnitRoles"/>), if any.</summary>
+    private static UnitRole? RoleOfEndpoint(HttpContext context) =>
+        context.GetEndpoint()?.Metadata.GetOrderedMetadata<IAuthorizeData>()
+            .Select(a => a.Policy is { } policy ? PolicyUnitRoles.GetValueOrDefault(policy) : null)
+            .FirstOrDefault(r => r is not null);
 }

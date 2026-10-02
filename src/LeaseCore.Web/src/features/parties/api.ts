@@ -44,6 +44,8 @@ export type PartySort = "name" | "unp" | "kind";
 export interface PartiesFilter {
     /** Name or UNP; for pickers only, the register has no text box (Ctrl+K finds a party). */
     q?: string;
+    /** ORG-13: «company» shows every client of the company as cards instead of the caller's own register. */
+    scope?: "company";
     /** The register's tab. */
     role?: PartyRoleKind;
     /** Several kinds, comma-separated in the URL. */

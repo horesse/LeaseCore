@@ -67,6 +67,16 @@ public sealed class AccessResolver(AccessStore store, HybridCache cache, TimePro
             [Tag, TreeTag, UserTag(subject)],
             ct);
 
+    /// <summary>ORG-19: the ids of the org units whose records <paramref name="subject"/> changes under a role held in units.</summary>
+    public async Task<IReadOnlyList<long>> RoleUnitsAsync(string subject, AccessModel.UnitRole role, CancellationToken ct) =>
+        await cache.GetOrCreateAsync(
+            $"access:role-units:{subject}:{role.Key}",
+            (Subject: subject, Relation: role.OnUnit, Store: store, Now: clock.GetUtcNow()),
+            static async (state, token) => (await state.Store.UnitsAsync(state.Subject, state.Relation, state.Now, token)).ToArray(),
+            Options,
+            [Tag, TreeTag, UserTag(subject)],
+            ct);
+
     public Task InvalidateUserAsync(string subject, CancellationToken ct) => cache.RemoveByTagAsync(UserTag(subject), ct).AsTask();
 
     public Task InvalidateTreeAsync(CancellationToken ct) => cache.RemoveByTagAsync(TreeTag, ct).AsTask();
