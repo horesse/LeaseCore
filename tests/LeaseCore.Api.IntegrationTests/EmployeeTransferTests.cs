@@ -19,7 +19,11 @@ public sealed class EmployeeTransferTests(ApiFixture api)
 
         var employee = await hq.PostJson("/api/employees", new
         {
-            Person = person, PersonnelNumber = "T" + TestJson.Unique(8), Position = "Менеджер", UnitId = minsk1.Id, From = new DateOnly(2025, 1, 1),
+            Person = person,
+            PersonnelNumber = "T" + TestJson.Unique(8),
+            Position = "Менеджер",
+            UnitId = minsk1.Id,
+            From = new DateOnly(2025, 1, 1),
             NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
         }).Read<EmployeeDto>();
         var subject = employee.AccountSubject;
@@ -29,7 +33,7 @@ public sealed class EmployeeTransferTests(ApiFixture api)
         Assert.Equal(minsk1.Path, (await directory.FindAsync(subject, TestContext.Current.CancellationToken))!.Path);
 
         var transfer = await hq.PostJson($"/api/employees/{employee.Id}/transfer", new TransferEmployeeRequest(gomel1.Id, new DateOnly(2026, 3, 1)));
-        var future = await hq.PostJson($"/api/employees/{employee.Id}/transfer", new TransferEmployeeRequest(minsk1.Id, DateOnly.FromDateTime(DateTime.Today.AddDays(30))));
+        var future = await hq.PostJson($"/api/employees/{employee.Id}/transfer", new TransferEmployeeRequest(minsk1.Id, api.Clock.Today.AddDays(30)));
         var assignments = await hq.GetJson<List<AssignmentDto>>($"/api/employees/{employee.Id}/assignments");
 
         Assert.Equal(HttpStatusCode.OK, transfer.StatusCode);
@@ -50,14 +54,22 @@ public sealed class EmployeeTransferTests(ApiFixture api)
 
         var employee = await hq.PostJson("/api/employees", new
         {
-            Person = PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = number, NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
-            Position = "Менеджер", UnitId = minsk1.Id, From = new DateOnly(2025, 1, 1),
+            Person = PartyVisibilityTests.NewPerson(out _).Person,
+            PersonnelNumber = number,
+            NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
+            Position = "Менеджер",
+            UnitId = minsk1.Id,
+            From = new DateOnly(2025, 1, 1),
         }).Read<EmployeeDto>();
         var subject = employee.AccountSubject;
         var sameNumber = await hq.PostJson("/api/employees", new
         {
-            Person = PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = number, NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
-            Position = "Менеджер", UnitId = minsk1.Id, From = new DateOnly(2025, 1, 1),
+            Person = PartyVisibilityTests.NewPerson(out _).Person,
+            PersonnelNumber = number,
+            NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
+            Position = "Менеджер",
+            UnitId = minsk1.Id,
+            From = new DateOnly(2025, 1, 1),
         });
 
         await using var scope = api.Factory.Services.CreateAsyncScope();

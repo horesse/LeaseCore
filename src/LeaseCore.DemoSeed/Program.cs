@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
+using LeaseCore.Infrastructure.Time;
 
 namespace LeaseCore.DemoSeed;
 
@@ -36,7 +37,10 @@ internal static class SeedProgram
         }
 
         Console.WriteLine($"Демо-данные: API {api}, Keycloak {authority}");
-        await new DemoSeeder(LoginAsync, DateOnly.FromDateTime(DateTime.Today), Console.Out).RunAsync(CancellationToken.None);
+        // «Today» of the company, as the API counts it (Business:TimeZone), not of the machine the seeder runs on.
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(Environment.GetEnvironmentVariable("Business__TimeZone") is { Length: > 0 } id ? id : BusinessTimeProvider.DefaultTimeZone);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).DateTime);
+        await new DemoSeeder(LoginAsync, today, Console.Out).RunAsync(CancellationToken.None);
         return 0;
     }
 

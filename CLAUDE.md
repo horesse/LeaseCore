@@ -27,7 +27,7 @@ LeaseCore — back-office лизинговой компании, который 
 - Видимость (ORG-4, ORG-5): скоупленные сущности реализуют `IUnitScoped`. `IgnoreQueryFilters` можно звать только в типах с `[SystemHandler]`.
 - Маскирование чувствительных данных только на бэкенде (ORG-9).
 - Каждый эндпоинт требует именованную политику из `Policies`. Анонимны только `/health` и `/alive`.
-- Бизнес-даты хранятся в `DateOnly`, моменты в `DateTimeOffset`, идентификаторы в `long`.
+- Бизнес-даты хранятся в `DateOnly`, моменты в `DateTimeOffset`, идентификаторы в `long`. «Сегодня» это `clock.GetLocalNow()` у `TimeProvider` из DI: его локальный пояс это пояс компании `Business:TimeZone` (`BusinessTimeProvider`, по умолчанию `Europe/Minsk`), а не пояс сервера. `DateTime.Today` и `DateTime.Now` не используем, в тестах «сегодня» берём из `api.Clock.Today`.
 - Расчёт графика и разнесения делается чистыми функциями без ввода-вывода и покрывается проперти-тестами (CsCheck).
 - Разнесения append-only: отмена оформляется сторнирующей записью.
 - Логи по `docs/logging.md`: ошибки, security (`LeaseCore.Security`) и бизнес-события через `<Module>Log`, без персональных данных; SQL и HTTP смотрим в трейсах.

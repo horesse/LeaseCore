@@ -111,11 +111,11 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         // CTR-1, CTR-2: менеджер заключает договор; номер по маске продукта, график от даты подписания.
         await page.ReloadAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Заключить договор" }).ClickAsync();
-        await Expect(dialog.GetByTestId("number-pattern")).ToHaveTextAsync($"{catalog.ProductCode.ToUpperInvariant()}-{DateTime.Today.Year}-······");
+        await Expect(dialog.GetByTestId("number-pattern")).ToHaveTextAsync($"{catalog.ProductCode.ToUpperInvariant()}-{api.Clock.Today.Year}-······");
         await Expect(dialog).ToContainTextAsync("комплаенс одобрен");
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Заключить и построить график" }).ClickAsync();
         await page.WaitForURLAsync(ContractUrl());
-        await Expect(page.GetByTestId("contract-number")).ToHaveTextAsync(new Regex($"^{Regex.Escape(catalog.ProductCode.ToUpperInvariant())}-{DateTime.Today.Year}-\\d{{6}}$"));
+        await Expect(page.GetByTestId("contract-number")).ToHaveTextAsync(new Regex($"^{Regex.Escape(catalog.ProductCode.ToUpperInvariant())}-{api.Clock.Today.Year}-\\d{{6}}$"));
         await Expect(page.GetByTestId("contract-status")).ToHaveTextAsync("Подписан");
         await Expect(page.GetByTestId("schedule-total-principal")).ToHaveTextAsync("119 000,00");
 

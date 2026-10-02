@@ -20,8 +20,7 @@ public sealed partial class E2ProductVersionsScenario(ApiFixture api, Browser br
     {
         var (typeName, age) = await CreateMachineryAsync();
         var suffix = TestJson.Unique(6);
-        var minsk = TimeZoneInfo.FindSystemTimeZoneById("Europe/Minsk");
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, minsk).DateTime);
+        var today = api.Clock.Today;
         var v2From = today.AddDays(30);
         var page = await browser.SignInAsync(api, "product.owner");
 

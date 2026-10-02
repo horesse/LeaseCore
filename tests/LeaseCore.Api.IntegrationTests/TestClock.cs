@@ -7,7 +7,8 @@ public sealed class TestClock : TimeProvider
 
     public override DateTimeOffset GetUtcNow() => System.GetUtcNow() + TimeSpan.FromTicks(Volatile.Read(ref _offsetTicks));
 
-    public override TimeZoneInfo LocalTimeZone => System.LocalTimeZone;
+    /// <summary>The company's zone, as in the API (<c>BusinessTimeProvider</c>), not the test machine's.</summary>
+    public override TimeZoneInfo LocalTimeZone { get; } = TimeZoneInfo.FindSystemTimeZoneById(LeaseCore.Infrastructure.Time.BusinessTimeProvider.DefaultTimeZone);
 
     /// <summary>Today as the API sees it.</summary>
     public DateOnly Today => DateOnly.FromDateTime(GetLocalNow().Date);
