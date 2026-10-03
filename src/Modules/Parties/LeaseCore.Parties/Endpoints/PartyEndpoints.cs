@@ -164,13 +164,8 @@ public static class PartyEndpoints
     public static async Task<Results<Ok<PartyDto>, NotFound>> Get(
         long id, DateTimeOffset? asOf, PartiesDbContext db, HttpContext http, CancellationToken ct)
     {
-        // PER-4: the party as it was stored at a moment. Hindsight's AsOf does not apply global query
-        // filters, so visibility (ORG-4) is checked against the current record first, as for history.
-        if (!await db.Parties.AnyAsync(p => p.Id == id, ct))
-        {
-            return TypedResults.NotFound();
-        }
-
+        // PER-4: the party as it was stored at a moment. AsOf applies the visibility filter (ORG-4) to the stored
+        // version, like any other query.
         var source = asOf is { } at ? db.Parties.AsOf(at) : db.Parties.AsNoTracking();
         var party = await source.SingleOrDefaultAsync(p => p.Id == id, ct);
         return party is null ? TypedResults.NotFound() : TypedResults.Ok(PartyDto.From(party, asOf is null ? http : null));
@@ -182,15 +177,15 @@ public static class PartyEndpoints
     public static async Task<Results<Ok<List<PartyVersionDto>>, NotFound>> History(
         long id, PartiesDbContext db, HttpContext http, CancellationToken ct)
     {
-        if (!await db.Parties.AnyAsync(p => p.Id == id, ct))
-        {
-            return TypedResults.NotFound();
-        }
-
+        // History applies the visibility filter (ORG-4) to each version: no visible version means no visible party.
         var versions = await db.History<Party>()
             .Where(v => v.Entity.Id == id && v.Operation != VersionOperation.Delete)
             .OrderBy(v => v.ValidFrom)
             .ToListAsync(ct);
+        if (versions.Count == 0)
+        {
+            return TypedResults.NotFound();
+        }
 
         // Hindsight Diff: the fields each edit changed; the first version is the creation itself.
         var result = versions.Select((version, i) => new PartyVersionDto(
