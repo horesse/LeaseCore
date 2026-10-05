@@ -2,10 +2,12 @@ using LeaseCore.Reference.Contracts;
 using LeaseCore.Reference.Domain;
 using LeaseCore.Reference.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Reference.Calendar;
 
 /// <summary>REF-5: the production calendar served to other modules as <see cref="GetWorkingCalendar"/>.</summary>
+[NonTransactional]
 public static class GetWorkingCalendarHandler
 {
     public static async Task<WorkingCalendarDto> Handle(GetWorkingCalendar query, ReferenceDbContext db, CancellationToken ct)

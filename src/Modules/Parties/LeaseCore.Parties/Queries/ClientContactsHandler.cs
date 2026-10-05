@@ -3,10 +3,12 @@ using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.SharedKernel.Scoping;
 using Microsoft.EntityFrameworkCore;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Parties.Queries;
 
 /// <summary>Informing: the addresses of clients for letters about their contracts.</summary>
+[NonTransactional]
 [SystemHandler("Letters to clients go out on events and on a schedule, with no caller; the contract the letter is about decides who sees it.")]
 public static class ClientContactsHandler
 {

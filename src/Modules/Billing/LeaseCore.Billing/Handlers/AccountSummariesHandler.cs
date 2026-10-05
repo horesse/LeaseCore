@@ -2,10 +2,12 @@ using LeaseCore.Billing.Contracts;
 using LeaseCore.Billing.Persistence;
 using LeaseCore.SharedKernel.Scoping;
 using Microsoft.EntityFrameworkCore;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Billing.Handlers;
 
 /// <summary>SRC-1: the overdue amount and the advance of contract accounts for the register projection.</summary>
+[NonTransactional]
 [SystemHandler("The search index holds every contract; the register filters by the unit path itself (ORG-6).")]
 public static class AccountSummariesHandler
 {

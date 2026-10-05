@@ -8,6 +8,7 @@ using LeaseCore.Reference.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using Microsoft.EntityFrameworkCore;
 using Wolverine;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Catalog.Validation;
 
@@ -95,6 +96,7 @@ public sealed class AssetValuesValidationService(CatalogDbContext db, IMessageBu
 }
 
 /// <summary>Wolverine handler for the cross-module queries.</summary>
+[NonTransactional]
 public static class ValidateAssetValuesHandler
 {
     public static Task<AssetValuesValidation> Handle(ValidateAssetValues query, AssetValuesValidationService service, CancellationToken ct) =>

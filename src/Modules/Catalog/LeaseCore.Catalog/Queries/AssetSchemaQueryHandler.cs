@@ -2,10 +2,12 @@ using LeaseCore.Catalog.Contracts;
 using LeaseCore.Catalog.Domain;
 using LeaseCore.Catalog.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Catalog.Queries;
 
 /// <summary>Wolverine handlers for the cross-module schema queries.</summary>
+[NonTransactional]
 public static class AssetSchemaQueryHandler
 {
     public static async Task<PublishedAssetSchemas> Handle(GetPublishedAssetSchemas query, CatalogDbContext db, CancellationToken ct)

@@ -1,10 +1,12 @@
 using LeaseCore.Billing.Contracts;
 using LeaseCore.Billing.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Billing.Handlers;
 
 /// <summary>PER-1: contract accounts per client for the party register, with the caller's visibility (ORG-4).</summary>
+[NonTransactional]
 public static class ClientAccountStatsHandler
 {
     public static async Task<ClientAccountStats> Handle(GetClientAccountStats query, BillingDbContext db, CancellationToken ct)

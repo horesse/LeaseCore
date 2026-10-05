@@ -6,10 +6,12 @@ using LeaseCore.Reference.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using Microsoft.EntityFrameworkCore;
 using Wolverine;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Products.Queries;
 
 /// <summary>Wolverine handlers for the cross-module product queries.</summary>
+[NonTransactional]
 public static class ProductQueryHandler
 {
     /// <summary>APP-1: the published version in force on the date. Archived versions are no longer offered.</summary>

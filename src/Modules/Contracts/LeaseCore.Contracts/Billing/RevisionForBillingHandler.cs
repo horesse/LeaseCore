@@ -4,11 +4,13 @@ using LeaseCore.Infrastructure.EventSourcing;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Scoping;
 using Marten;
+using Wolverine.Attributes;
 using Wolverine.Marten;
 
 namespace LeaseCore.Contracts.Billing;
 
 /// <summary>PAY-1, PAY-6: what Billing opens a contract account with, or replaces its charges with, from a signed revision.</summary>
+[NonTransactional]
 [SystemHandler("Billing asks from an outbox event, which has no caller: the account follows every contract, whatever unit owns it.")]
 [MartenStore(typeof(IContractsStore))]
 public static class RevisionForBillingHandler

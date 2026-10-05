@@ -3,10 +3,12 @@ using LeaseCore.Products.Contracts;
 using LeaseCore.Products.Formulas;
 using LeaseCore.Products.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Products.Queries;
 
 /// <summary>Wolverine handler: which products read a dictionary with <c>lookup()</c> (FRM-10, вне ТЗ).</summary>
+[NonTransactional]
 public static class DictionaryLookupsHandler
 {
     public static async Task<DictionaryLookups> Handle(GetDictionaryLookups query, ProductsDbContext db, CancellationToken ct)

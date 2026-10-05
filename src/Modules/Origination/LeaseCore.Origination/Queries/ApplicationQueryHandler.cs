@@ -3,11 +3,13 @@ using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Origination.Contracts;
 using LeaseCore.Origination.Domain;
 using Marten;
+using Wolverine.Attributes;
 using Wolverine.Marten;
 
 namespace LeaseCore.Origination.Queries;
 
 /// <summary>Wolverine handlers for the cross-module application queries.</summary>
+[NonTransactional]
 [MartenStore(typeof(IOriginationStore))]
 public static class ApplicationQueryHandler
 {
