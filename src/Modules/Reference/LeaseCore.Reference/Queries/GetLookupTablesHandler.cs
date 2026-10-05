@@ -1,10 +1,12 @@
 using LeaseCore.Reference.Contracts;
 using LeaseCore.Reference.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Reference.Queries;
 
 /// <summary>FRM-10: dictionaries with coefficients as lookup tables on a date.</summary>
+[NonTransactional]
 public static class GetLookupTablesHandler
 {
     public static async Task<LookupTables> Handle(GetLookupTables query, ReferenceDbContext db, CancellationToken ct)

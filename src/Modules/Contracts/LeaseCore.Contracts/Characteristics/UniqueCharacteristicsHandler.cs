@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
 using Marten;
+using Wolverine.Attributes;
 using Wolverine.Marten;
 
 namespace LeaseCore.Contracts.Characteristics;
@@ -12,6 +13,7 @@ namespace LeaseCore.Contracts.Characteristics;
 /// lists its values in <see cref="Contract.Characteristics"/>; row visibility does not apply, since a VIN in another
 /// unit's contract blocks it just the same (the answer carries ids only).
 /// </summary>
+[NonTransactional]
 [SharedKernel.Scoping.SystemHandler("Uniqueness of a VIN is tenant-wide: a contract in another unit blocks it too.")]
 [MartenStore(typeof(IContractsStore))]
 public static class UniqueCharacteristicsHandler

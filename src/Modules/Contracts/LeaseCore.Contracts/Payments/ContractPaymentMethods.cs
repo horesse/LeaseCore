@@ -8,6 +8,7 @@ using LeaseCore.SharedKernel.Payments;
 using LeaseCore.SharedKernel.Scoping;
 using Marten;
 using Wolverine;
+using Wolverine.Attributes;
 using Wolverine.Marten;
 
 namespace LeaseCore.Contracts.Payments;
@@ -50,6 +51,7 @@ public sealed class ContractPaymentResolver(IMessageBus bus)
 }
 
 /// <summary>PRD-8: Billing asks whether a payment in another currency may go to the contract.</summary>
+[NonTransactional]
 [SystemHandler("Billing matches a statement against every contract of the tenant, whatever unit the accountant is in.")]
 [MartenStore(typeof(IContractsStore))]
 public static class ContractForeignCurrencyRuleHandler

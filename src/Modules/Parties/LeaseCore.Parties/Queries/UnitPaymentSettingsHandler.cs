@@ -3,10 +3,12 @@ using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.SharedKernel.Payments;
 using Microsoft.EntityFrameworkCore;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Parties.Queries;
 
 /// <summary>ORG-16: the payment settings of a unit, own or inherited from the nearest ancestor.</summary>
+[NonTransactional]
 public static class UnitPaymentSettingsHandler
 {
     public static async Task<UnitPaymentSettingsResult> Handle(GetUnitPaymentSettings query, PartiesDbContext db, CancellationToken ct)

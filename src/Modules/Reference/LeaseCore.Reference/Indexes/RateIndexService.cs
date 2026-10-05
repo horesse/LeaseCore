@@ -4,10 +4,12 @@ using LeaseCore.Reference.Domain;
 using LeaseCore.Reference.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Reference.Indexes;
 
 /// <summary>REF-4: the values of indexes on a date, also served to other modules as <see cref="GetRateIndexValues"/>.</summary>
+[NonTransactional]
 public static class GetRateIndexValuesHandler
 {
     public static async Task<RateIndexValues> Handle(GetRateIndexValues query, ReferenceDbContext db, CancellationToken ct) =>

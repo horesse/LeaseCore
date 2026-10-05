@@ -6,11 +6,13 @@ using LeaseCore.Infrastructure.EventSourcing;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Scoping;
 using Marten;
+using Wolverine.Attributes;
 using Wolverine.Marten;
 
 namespace LeaseCore.Contracts.Informing;
 
 /// <summary>Informing: what letters to clients say about contracts and the documents they attach.</summary>
+[NonTransactional]
 [SystemHandler("Letters go out on events and on a schedule, with no caller; Informing scopes its journal by the contract's unit path.")]
 [MartenStore(typeof(IContractsStore))]
 public static class InformingQueryHandler

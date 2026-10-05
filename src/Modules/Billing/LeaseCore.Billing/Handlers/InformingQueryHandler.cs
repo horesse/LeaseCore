@@ -7,10 +7,12 @@ using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Scoping;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Billing.Handlers;
 
 /// <summary>Informing: the schedule charges letters remind of, their state at the moment of sending and the reconciliation act.</summary>
+[NonTransactional]
 [SystemHandler("Letters are planned and sent on a schedule, with no caller; Informing scopes its journal by the contract's unit path.")]
 public static class InformingQueryHandler
 {

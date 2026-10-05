@@ -1,10 +1,12 @@
 using LeaseCore.Products.Contracts;
 using LeaseCore.Products.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Products.Queries;
 
 /// <summary>DOC-1: the templates Contracts prints from.</summary>
+[NonTransactional]
 public static class DocumentTemplateQueryHandler
 {
     /// <summary>One template per document type in force on the date; the product's own wins over one for all products.</summary>

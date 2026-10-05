@@ -3,10 +3,12 @@ using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.SharedKernel.Scoping;
 using Microsoft.EntityFrameworkCore;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Parties.Queries;
 
 /// <summary>Wolverine handlers for the cross-module party queries.</summary>
+[NonTransactional]
 public static class PartyQueryHandler
 {
     /// <summary>ORG-4: the visibility filter applies with the caller's unit, passed in the query.</summary>

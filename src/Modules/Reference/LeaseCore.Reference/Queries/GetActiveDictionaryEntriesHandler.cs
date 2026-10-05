@@ -1,10 +1,12 @@
 using LeaseCore.Reference.Contracts;
 using LeaseCore.Reference.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Reference.Queries;
 
 /// <summary>Wolverine handler for the cross-module query.</summary>
+[NonTransactional]
 public static class GetActiveDictionaryEntriesHandler
 {
     public static async Task<ActiveDictionaryEntries> Handle(GetActiveDictionaryEntries query, ReferenceDbContext db, CancellationToken ct)

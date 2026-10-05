@@ -1,10 +1,12 @@
 using LeaseCore.Catalog.Contracts;
 using LeaseCore.Catalog.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Catalog.Queries;
 
 /// <summary>Wolverine handler: which characteristics take their values from a dictionary (вне ТЗ).</summary>
+[NonTransactional]
 public static class DictionaryCharacteristicsHandler
 {
     public static async Task<DictionaryCharacteristics> Handle(GetDictionaryCharacteristics query, CatalogDbContext db, CancellationToken ct)

@@ -6,11 +6,13 @@ using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Revisions;
 using LeaseCore.SharedKernel.Scoping;
 using Marten;
+using Wolverine.Attributes;
 using Wolverine.Marten;
 
 namespace LeaseCore.Contracts.Search;
 
 /// <summary>SRC-1, SRC-2: the projection of a contract for the register in Elasticsearch.</summary>
+[NonTransactional]
 [SystemHandler("The search index holds every contract with its unit path; the register filters by the path (ORG-6).")]
 [MartenStore(typeof(IContractsStore))]
 public static class ContractSearchDocumentHandler

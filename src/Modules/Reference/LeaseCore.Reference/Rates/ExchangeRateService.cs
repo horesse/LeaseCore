@@ -3,6 +3,7 @@ using LeaseCore.Reference.Domain;
 using LeaseCore.Reference.Persistence;
 using LeaseCore.SharedKernel.Errors;
 using Microsoft.EntityFrameworkCore;
+using Wolverine.Attributes;
 
 namespace LeaseCore.Reference.Rates;
 
@@ -48,6 +49,7 @@ public sealed class ExchangeRateService(ReferenceDbContext db)
 }
 
 /// <summary>Wolverine handler for the cross-module query.</summary>
+[NonTransactional]
 public static class GetExchangeRateHandler
 {
     public static Task<ExchangeRateDto> Handle(GetExchangeRate query, ExchangeRateService rates, CancellationToken ct) =>
