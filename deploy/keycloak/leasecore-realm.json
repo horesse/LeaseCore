@@ -11,7 +11,19 @@
   ],
   "defaultLocale": "ru",
   "loginTheme": "leasecore",
+  "emailTheme": "leasecore",
+  "resetPasswordAllowed": true,
+  "smtpServer": {
+    "host": "${LEASECORE_SMTP_HOST:mailpit}",
+    "port": "${LEASECORE_SMTP_PORT:1025}",
+    "from": "noreply@leasecore.local",
+    "fromDisplayName": "LeaseCore",
+    "auth": "false",
+    "ssl": "false",
+    "starttls": "false"
+  },
   "accessTokenLifespan": 1800,
+  "actionTokenGeneratedByUserLifespan": 1800,
   "roles": {
     "realm": [
       {

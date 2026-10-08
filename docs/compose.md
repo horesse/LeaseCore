@@ -23,7 +23,7 @@ CI генерирует compose на каждом прогоне, проверя
 - `builder.AddDockerComposeEnvironment("compose")` (пакет `Aspire.Hosting.Docker`) включает публикацию в Compose. В режиме `dotnet run` он ничего не делает.
 - Код под `builder.ExecutionContext.IsPublishMode` описывает отличия стенда от локального запуска: API ходит в Kafka по внутренним адресам `kafka-N:9092`, Keycloak стартует в production-режиме (`start`) с `KC_HTTP_ENABLED`, `KC_HOSTNAME=http://localhost:8080` и `KC_HOSTNAME_BACKCHANNEL_DYNAMIC`, чтобы браузер видел issuer `localhost:8080`, а API ходил за ключами по сети compose.
 - `PublishAsStaticWebsite("/api", api)` у веб-приложения (экспериментальный API Aspire, `ASPIREJAVASCRIPT001`) превращает Vite-приложение в контейнер YARP.
-- `WithExternalHttpEndpoints()` публикует наружу порты API, веб-приложения (`5173`), Keycloak (`8080`) и pgweb (`8081`); остальные сервисы доступны только внутри сети.
+- `WithExternalHttpEndpoints()` публикует наружу порты API, веб-приложения (`5173`), Keycloak (`8080`), pgweb (`8081`) и веб-интерфейса Mailpit (`8025`); остальные сервисы доступны только внутри сети.
 - pgweb (браузер по базе, в дашборде это `WithPgWeb`) в compose отдельный контейнер `postgres-ui`: http://localhost:8081.
 - `demo-seed` в compose не попадает: стенд наполняют отдельно (`docs/demo-script.md`).
 
@@ -39,5 +39,5 @@ CI генерирует compose на каждом прогоне, проверя
 ## Ограничения
 
 - Realm из `deploy/keycloak` рассчитан на разработку: redirect только на `http://localhost:5173`, пароль `dev` у всех пользователей, секрет клиента `leasecore-api-admin` из realm. Для настоящего окружения нужен свой realm и свои секреты.
-- Письма уходят в Mailpit, как и локально.
+- Письма уходят в Mailpit, как и локально: и письма клиентам, и ссылки «Забыли пароль?» из Keycloak. Их видно на http://localhost:8025. Keycloak берёт адрес SMTP из `LEASECORE_SMTP_HOST` и `LEASECORE_SMTP_PORT` (по умолчанию `mailpit:1025`, это `smtpServer` в realm).
 - Образы в compose не собираются: генерация только описывает стенд, сборка и публикация образов в реестр отдельный шаг.

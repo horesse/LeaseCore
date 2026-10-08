@@ -428,6 +428,23 @@ a:hover {
     color: var(--lc-muted-foreground);
 }
 
+.lc-back-link {
+    display: inline-flex;
+    align-items: center;
+    align-self: center;
+    gap: 6px;
+    text-decoration: none;
+}
+
+.lc-back-link:hover {
+    text-decoration: underline;
+}
+
+.lc-back-link svg {
+    width: 14px;
+    height: 14px;
+}
+
 .lc-spinner {
     animation: lc-spin 0.8s linear infinite;
 }

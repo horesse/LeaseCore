@@ -87,10 +87,25 @@ var rustfs = builder.AddContainer("rustfs", "rustfs/rustfs", "1.0.1")
     .WithEnvironment("RUSTFS_SECRET_KEY", rustfsSecretKey)
     .WithVolume("leasecore-rustfs", "/data");
 
+// Letters leave through SMTP: the API's letters to clients (Informing) and Keycloak's password-reset links. Locally Mailpit
+// takes them and shows every letter in its web UI (the «mailpit» link in the dashboard); in production
+// ConnectionStrings:smtp and the realm's SMTP settings point at the real server.
+var mailpit = builder.AddContainer("mailpit", "axllent/mailpit", "v1.31")
+    .WithEndpoint(targetPort: 1025, name: "smtp", scheme: "tcp")
+    .WithHttpEndpoint(targetPort: 8025, name: "http")
+    .WithHttpHealthCheck("/livez", endpointName: "http");
+if (builder.ExecutionContext.IsPublishMode)
+{
+    // On the compose stand the letters (reset links included) are read in Mailpit's UI on http://localhost:8025.
+    mailpit
+        .WithEndpoint("http", endpoint => endpoint.Port = 8025)
+        .WithExternalHttpEndpoints();
+}
+
 // Keycloak on a fixed port so the token issuer is stable for the browser and the API. No data volume:
 // the realm in deploy/keycloak is the source of truth (fixed user ids that seeded employees refer to)
 // and is imported fresh on every start. The login page is the Keycloakify theme from src/clients/keycloak-theme, built
-// by hand into deploy/keycloak/providers (see the README there); the realm selects it with "loginTheme": "leasecore".
+// by hand into deploy/keycloak/providers (see the README there); the realm selects it with "loginTheme" and "emailTheme".
 // Plain HTTP on every machine: with a trusted ASP.NET Core dev certificate (the usual Windows setup) Aspire otherwise
 // moves port 8080 to HTTPS, and the SPA's authority http://localhost:8080 (public/config.json) stops answering, which
 // the browser reports as a CORS error.
@@ -103,7 +118,11 @@ var keycloak = builder.AddKeycloak("keycloak", 8080)
     .WithBindMount(
         "../../deploy/keycloak/providers/leasecore-keycloak-theme.jar",
         "/opt/keycloak/providers/leasecore-keycloak-theme.jar",
-        isReadOnly: true);
+        isReadOnly: true)
+    // «Забыли пароль?» mails a reset link: the realm's smtpServer reads these placeholders on import (deploy/keycloak).
+    .WithEnvironment("LEASECORE_SMTP_HOST", mailpit.GetEndpoint("smtp").Property(EndpointProperty.Host))
+    .WithEnvironment("LEASECORE_SMTP_PORT", mailpit.GetEndpoint("smtp").Property(EndpointProperty.Port))
+    .WaitFor(mailpit);
 if (builder.ExecutionContext.IsPublishMode)
 {
     // Compose runs Keycloak with `start` (production mode): plain HTTP has to be allowed, and the issuer is the address the
@@ -119,13 +138,6 @@ if (builder.ExecutionContext.IsPublishMode)
 var gotenberg = builder.AddContainer("gotenberg", "gotenberg/gotenberg", "8")
     .WithHttpEndpoint(targetPort: 3000, name: "http")
     .WithHttpHealthCheck("/health", endpointName: "http");
-
-// Informing: letters to clients leave through SMTP. Locally Mailpit takes them and shows every letter in its web UI
-// (the «mailpit» link in the dashboard); in production ConnectionStrings:smtp points at the real server.
-var mailpit = builder.AddContainer("mailpit", "axllent/mailpit", "v1.31")
-    .WithEndpoint(targetPort: 1025, name: "smtp", scheme: "tcp")
-    .WithHttpEndpoint(targetPort: 8025, name: "http")
-    .WithHttpHealthCheck("/livez", endpointName: "http");
 
 var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WithExternalHttpEndpoints()

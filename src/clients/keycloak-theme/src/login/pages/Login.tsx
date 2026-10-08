@@ -7,8 +7,8 @@ import Template, { Alert } from "../Template";
 import { AlertCircleIcon, EyeIcon, EyeOffIcon, SpinnerIcon } from "../icons";
 
 /**
- * login.ftl as drawn in the design. The realm has no registration, password reset or "remember me",
- * so the page shows a hint to contact the administrator; the links appear if the realm enables them.
+ * login.ftl as drawn in the design. The realm has no registration or "remember me"; «Забыли пароль?» leads to
+ * login-reset-password.ftl (a link by email), and a realm without password reset shows a hint to contact the administrator.
  */
 export default function Login(props: PageProps<Extract<KcContext, { pageId: "login.ftl" }>, I18n>) {
     const { kcContext, i18n, doUseDefaultCss, classes } = props;

@@ -1,6 +1,15 @@
 # Тема страницы входа Keycloak
 
-`leasecore-keycloak-theme.jar` — собранная тема `leasecore` (Keycloakify, React) из [`src/clients/keycloak-theme`](../../../src/clients/keycloak-theme). Jar лежит в git, поэтому AppHost, интеграционные тесты и CI его не собирают: AppHost монтирует файл в `/opt/keycloak/providers`, тесты берут его отсюда же, а realm (`../leasecore-realm.json`) выбирает тему через `"loginTheme": "leasecore"`.
+`leasecore-keycloak-theme.jar` — собранная тема `leasecore` (Keycloakify, React) из [`src/clients/keycloak-theme`](../../../src/clients/keycloak-theme). Jar лежит в git, поэтому AppHost, интеграционные тесты и CI его не собирают: AppHost монтирует файл в `/opt/keycloak/providers`, тесты берут его отсюда же, а realm (`../leasecore-realm.json`) выбирает тему через `"loginTheme": "leasecore"` и `"emailTheme": "leasecore"`.
+
+## Что в теме
+
+- Страницы входа (`src/login`): своя разметка у входа (`login.ftl`) и восстановления пароля (`login-reset-password.ftl`), остальные страницы Keycloak (новый пароль, ошибки, выход) берут стили через классы из `KcPage.tsx`.
+- Письма (`src/email`, FreeMarker): общий макет `html/template.ftl` для всех писем Keycloak, свои тексты у восстановления пароля (`password-reset.ftl`) и у действий, которые назначил администратор (`executeActions.ftl`). Остальные письма берутся из базовой темы Keycloak в том же макете.
+
+## Восстановление пароля
+
+В realm включено `resetPasswordAllowed`: на странице входа есть «Забыли пароль?», Keycloak отправляет одноразовую ссылку на почту учётной записи (действует 30 минут, `actionTokenGeneratedByUserLifespan`). Почтовый сервер задаёт `smtpServer` в realm: `${LEASECORE_SMTP_HOST:mailpit}:${LEASECORE_SMTP_PORT:1025}`, Keycloak подставляет переменные окружения при импорте. AppHost и тесты передают адрес Mailpit, письма видны в его интерфейсе (ссылка «mailpit» в дашборде Aspire). Сценарий целиком проверяет `PasswordResetScenario`.
 
 ## Когда пересобирать
 

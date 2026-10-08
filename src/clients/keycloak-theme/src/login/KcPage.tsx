@@ -9,6 +9,7 @@ import "./main.css";
 
 const UserProfileFormFields = lazy(() => import("keycloakify/login/UserProfileFormFields"));
 const Login = lazy(() => import("./pages/Login"));
+const LoginResetPassword = lazy(() => import("./pages/LoginResetPassword"));
 
 export default function KcPage(props: { kcContext: KcContext }) {
     const { kcContext } = props;
@@ -20,8 +21,12 @@ export default function KcPage(props: { kcContext: KcContext }) {
                 switch (kcContext.pageId) {
                     case "login.ftl":
                         return <Login kcContext={kcContext} i18n={i18n} classes={classes} Template={Template} doUseDefaultCss={false} />;
+                    case "login-reset-password.ftl":
+                        return (
+                            <LoginResetPassword kcContext={kcContext} i18n={i18n} classes={classes} Template={Template} doUseDefaultCss={false} />
+                        );
                     default:
-                        // Keycloak's other pages (first-login password change, errors, logout) keep their markup
+                        // Keycloak's other pages (the new password after a reset link, errors, logout) keep their markup
                         // and pick up the design through the class names below instead of PatternFly.
                         return (
                             <DefaultPage
