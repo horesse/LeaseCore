@@ -13,14 +13,16 @@ dotnet run --project src/LeaseCore.AppHost -- --operation publish --step publish
 В папке появляются:
 
 - `docker-compose.yaml`: все сервисы стенда, сеть `aspire`, тома с данными;
-- `.env`: параметры (пароли, ключи, образы, порты, пути bind mount), значения пустые, их заполняет тот, кто поднимает стенд;
+- `.env`: параметры (пароли, ключи, образы, порты, компания по умолчанию), значения пустые, их заполняет тот, кто поднимает стенд;
 - `web.Dockerfile`: сборка SPA (`src/clients/web`) в образ YARP, который отдаёт статику и проксирует `/api` в API.
 
 CI генерирует compose на каждом прогоне, проверяет его через `docker compose config` и сохраняет артефактом `docker-compose` (`.github/workflows/ci.yml`).
 
 ## Что за это отвечает в AppHost
 
-- `builder.AddDockerComposeEnvironment("compose")` (пакет `Aspire.Hosting.Docker`) включает публикацию в Compose. В режиме `dotnet run` он ничего не делает.
+- `builder.AddDockerComposeEnvironment("compose")` (пакет `Aspire.Hosting.Docker`) включает публикацию в Compose, если `Deploy:Target` не `kubernetes` (тогда выходит Helm-чарт, `docs/kubernetes.md`). В режиме `dotnet run` он ничего не делает.
+- Keycloak в стенде собирается из `deploy/keycloak/Dockerfile`: realm и тема входа лежат в образе, путей в checkout не нужно.
+- Базы: `leasecore_system` (Wolverine) и по базе на компанию (`leasecore` у demo, `leasecore_neman`), см. `docs/multitenancy.md`.
 - Код под `builder.ExecutionContext.IsPublishMode` описывает отличия стенда от локального запуска: API ходит в Kafka по внутренним адресам `kafka-N:9092`, Keycloak стартует в production-режиме (`start`) с `KC_HTTP_ENABLED`, `KC_HOSTNAME=http://localhost:8080` и `KC_HOSTNAME_BACKCHANNEL_DYNAMIC`, чтобы браузер видел issuer `localhost:8080`, а API ходил за ключами по сети compose.
 - `PublishAsStaticWebsite("/api", api)` у веб-приложения (экспериментальный API Aspire, `ASPIREJAVASCRIPT001`) превращает Vite-приложение в контейнер YARP.
 - `WithExternalHttpEndpoints()` публикует наружу порты API, веб-приложения (`5173`), Keycloak (`8080`), pgweb (`8081`) и веб-интерфейса Mailpit (`8025`); остальные сервисы доступны только внутри сети.
@@ -31,13 +33,14 @@ CI генерирует compose на каждом прогоне, проверя
 
 1. Соберите образы и впишите их в `.env`:
    - `API_IMAGE` и `CRITTERWATCH_IMAGE`: `dotnet publish src/LeaseCore.Api -t:PublishContainer` и `dotnet publish src/LeaseCore.CritterWatch -t:PublishContainer` (образы .NET SDK, без Dockerfile);
-   - `WEB_IMAGE`: `docker build -f artifacts/compose/web.Dockerfile -t leasecore-web src/clients/web`.
+   - `WEB_IMAGE`: `docker build -f artifacts/compose/web.Dockerfile -t leasecore-web src/clients/web`;
+   - `KEYCLOAK_IMAGE`: `docker build -t leasecore-keycloak deploy/keycloak`.
 2. Заполните порты (`API_PORT`, `CRITTERWATCH_PORT`, например `8080`), пароли и ключи.
-3. `KEYCLOAK_BINDMOUNT_0` и `KEYCLOAK_BINDMOUNT_1`: абсолютные пути к папке `deploy/keycloak` (realm) и к `deploy/keycloak/providers/leasecore-keycloak-theme.jar` (тема входа).
+3. `DEFAULT_TENANT`: компания, которую открывает http://localhost:5173 (например `demo`); вторая открывается по http://neman.localhost:5173.
 4. `docker compose --file artifacts/compose/docker-compose.yaml up -d`.
 
 ## Ограничения
 
-- Realm из `deploy/keycloak` рассчитан на разработку: redirect только на `http://localhost:5173`, пароль `dev` у всех пользователей, секрет клиента `leasecore-api-admin` из realm. Для настоящего окружения нужен свой realm и свои секреты.
+- Realm из `deploy/keycloak` рассчитан на разработку: redirect только на `http://localhost:5173` и `http://<компания>.localhost:5173`, пароль `dev` у всех пользователей, секрет клиента `leasecore-api-admin` из realm. Для настоящего окружения нужен свой realm и свои секреты.
 - Письма уходят в Mailpit, как и локально: и письма клиентам, и ссылки «Забыли пароль?» из Keycloak. Их видно на http://localhost:8025. Keycloak берёт адрес SMTP из `LEASECORE_SMTP_HOST` и `LEASECORE_SMTP_PORT` (по умолчанию `mailpit:1025`, это `smtpServer` в realm).
 - Образы в compose не собираются: генерация только описывает стенд, сборка и публикация образов в реестр отдельный шаг.

@@ -27,7 +27,7 @@ dotnet run --project src/LeaseCore.AppHost
 
 Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трёх брокеров (интеграционные события, [docs/kafka.md](docs/kafka.md)), Elasticsearch 8, RustFS, Keycloak, OpenFGA (авторизация, [docs/authorization.md](docs/authorization.md)), Gotenberg (docx в PDF), API и веб-приложение, а затем открывает дашборд со ссылками на все ресурсы.
 
-Тот же стенд Aspire выгружает в Docker Compose: `dotnet run --project src/LeaseCore.AppHost -- --operation publish --step publish --output-path "$PWD/artifacts/compose"`, CI делает это на каждом прогоне ([docs/compose.md](docs/compose.md)).
+Тот же стенд Aspire выгружает в Docker Compose: `dotnet run --project src/LeaseCore.AppHost -- --operation publish --step publish --output-path "$PWD/artifacts/compose"`, CI делает это на каждом прогоне ([docs/compose.md](docs/compose.md)). С `Deploy__Target=kubernetes` та же команда выгружает Helm-чарт для Kubernetes ([docs/kubernetes.md](docs/kubernetes.md)). Компании (арендаторы) и их базы описаны в [docs/multitenancy.md](docs/multitenancy.md).
 
 Пустой стенд заполняет ресурс `demo-seed`: запустите его кнопкой ▶ в дашборде. Он через API, от имени пользователей сценариев, создаёт вид «Спецтехника», продукт «Спецтехника для агро» с шаблоном договора, клиентов, заявления и договоры в «Минск-1» и «Гомель-1» и платежи, а также (вне ТЗ) витрину формул: продукты «Автолизинг», «Грузовой транспорт» и «Оборудование для бизнеса» с формулами, таблицами коэффициентов, условными характеристиками и своими договорами (`docs/demo-script.md`). Повторный запуск добавляет только недостающие продукты. Без Aspire: `dotnet run --project src/LeaseCore.DemoSeed -- http://localhost:5080 http://localhost:8080/realms/leasecore`.
 

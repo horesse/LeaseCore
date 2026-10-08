@@ -1,7 +1,7 @@
-using LeaseCore.Infrastructure.Persistence;
+using System.Collections.Concurrent;
+using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.SharedKernel.Errors;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Npgsql;
 
 namespace LeaseCore.Infrastructure.Locks;
@@ -33,19 +33,27 @@ public sealed record EditLockState(string HolderName, DateTimeOffset AcquiredAt,
 /// transaction: a lock is not part of the record it guards, and an endpoint that changes a Marten stream or a DbContext
 /// keeps exactly one transaction of its own (docs/marten.md).
 /// </summary>
-public sealed class EditLocks(IConfiguration configuration) : IAsyncDisposable
+public sealed class EditLocks(CurrentTenant tenant) : IAsyncDisposable
 {
     /// <summary>How long a lock lives without a heartbeat. The web app extends it every minute while the form is open.</summary>
     public static readonly TimeSpan Ttl = TimeSpan.FromMinutes(5);
 
-    private readonly Lazy<NpgsqlDataSource> _dataSource = new(() => NpgsqlDataSource.Create(
-        configuration.GetConnectionString(ModuleDbContextRegistration.ConnectionName)
-        ?? throw new InvalidOperationException($"Connection string '{ModuleDbContextRegistration.ConnectionName}' is not configured.")));
+    // The locks of each tenant are in the tenant's database.
+    private readonly ConcurrentDictionary<string, NpgsqlDataSource> _dataSources = new(StringComparer.Ordinal);
+
+    private NpgsqlDataSource DataSource
+    {
+        get
+        {
+            var current = tenant.Required;
+            return _dataSources.GetOrAdd(current.Id, _ => NpgsqlDataSource.Create(current.ConnectionString));
+        }
+    }
 
     /// <summary>The lock in force, or <c>null</c> when nobody holds one.</summary>
     public async Task<EditLockState?> GetAsync(string resource, string? callerId, DateTimeOffset now, CancellationToken ct)
     {
-        await using var command = _dataSource.Value.CreateCommand(
+        await using var command = DataSource.CreateCommand(
             "select holder_id, holder_name, acquired_at, expires_at from locks.edit_locks where resource = $1 and expires_at > $2");
         command.Parameters.Add(new NpgsqlParameter { Value = resource });
         command.Parameters.Add(new NpgsqlParameter { Value = now });
@@ -60,7 +68,7 @@ public sealed class EditLocks(IConfiguration configuration) : IAsyncDisposable
     {
         // One statement, so two people opening the form at once cannot both get the lock. The row in force comes back
         // whoever holds it: the upsert's own when it took the lock, the other holder's when the WHERE refused it.
-        await using var command = _dataSource.Value.CreateCommand("""
+        await using var command = DataSource.CreateCommand("""
             with taken as (
                 insert into locks.edit_locks (resource, holder_id, holder_name, acquired_at, expires_at)
                 values ($1, $2, $3, $4, $5)
@@ -89,7 +97,7 @@ public sealed class EditLocks(IConfiguration configuration) : IAsyncDisposable
     /// <summary>Releases the caller's own lock; a lock of someone else stays.</summary>
     public async Task ReleaseAsync(string resource, string holderId, CancellationToken ct)
     {
-        await using var command = _dataSource.Value.CreateCommand("delete from locks.edit_locks where resource = $1 and holder_id = $2");
+        await using var command = DataSource.CreateCommand("delete from locks.edit_locks where resource = $1 and holder_id = $2");
         command.Parameters.Add(new NpgsqlParameter { Value = resource });
         command.Parameters.Add(new NpgsqlParameter { Value = holderId });
         await command.ExecuteNonQueryAsync(ct);
@@ -107,9 +115,9 @@ public sealed class EditLocks(IConfiguration configuration) : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (_dataSource.IsValueCreated)
+        foreach (var dataSource in _dataSources.Values)
         {
-            await _dataSource.Value.DisposeAsync();
+            await dataSource.DisposeAsync();
         }
     }
 

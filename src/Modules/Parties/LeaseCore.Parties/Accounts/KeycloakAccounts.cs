@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
+using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.SharedKernel.Errors;
 using Microsoft.Extensions.Configuration;
 
@@ -26,14 +27,21 @@ public interface IAccountDirectory
     Task<CreatedAccount> CreateAsync(NewAccount account, CancellationToken ct);
 
     Task DeleteAsync(string subject, CancellationToken ct);
+
+    /// <summary>
+    /// Makes the account a member of the current company's organization in Keycloak, so its tokens carry the company and
+    /// the API admits it (docs/multitenancy.md); a member already stays one.
+    /// </summary>
+    Task JoinCompanyAsync(string subject, CancellationToken ct);
 }
 
 /// <summary>
 /// Keycloak Admin REST API with the confidential client <c>leasecore-api-admin</c> (client credentials; its service account
-/// has <c>realm-management</c> view-users, query-users, manage-users and view-realm, see deploy/keycloak). The realm and
-/// the token endpoint come from <c>Auth:Authority</c>, the secret from <c>Auth:Admin:ClientSecret</c>.
+/// has <c>realm-management</c> view-users, query-users, manage-users, view-realm and manage-realm, which Keycloak asks for
+/// organization members, see deploy/keycloak). The realm and the token endpoint come from <c>Auth:Authority</c>, the secret
+/// from <c>Auth:Admin:ClientSecret</c>; the organization is the current tenant's (its alias is the tenant's id).
 /// </summary>
-internal sealed class KeycloakAccounts(HttpClient http, IConfiguration configuration) : IAccountDirectory
+internal sealed class KeycloakAccounts(HttpClient http, IConfiguration configuration, CurrentTenant tenant) : IAccountDirectory
 {
     // No 0/O, 1/l/I: the administrator dictates the password to the employee.
     private const string PasswordAlphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -90,6 +98,7 @@ internal sealed class KeycloakAccounts(HttpClient http, IConfiguration configura
         try
         {
             await GrantRolesAsync(subject, account.Roles, ct);
+            await JoinCompanyAsync(subject, ct);
         }
         catch
         {
@@ -107,6 +116,25 @@ internal sealed class KeycloakAccounts(HttpClient http, IConfiguration configura
         if (response.StatusCode != HttpStatusCode.NotFound)
         {
             await EnsureSuccessAsync(response, ct);
+        }
+    }
+
+    public async Task JoinCompanyAsync(string subject, CancellationToken ct)
+    {
+        var alias = tenant.Required.Identifier;
+        using var list = await RequestAsync(HttpMethod.Get, "organizations?briefRepresentation=true&max=1000", ct);
+        using var listed = await http.SendAsync(list, ct);
+        await EnsureSuccessAsync(listed, ct);
+        var organization = (await listed.Content.ReadFromJsonAsync<List<OrganizationRepresentation>>(ct) ?? [])
+            .FirstOrDefault(o => o.Alias == alias)
+            ?? throw new InvalidOperationException($"Keycloak has no organization '{alias}' for the tenant.");
+
+        using var join = await RequestAsync(HttpMethod.Post, $"organizations/{Uri.EscapeDataString(organization.Id)}/members", ct);
+        join.Content = JsonContent.Create(subject);
+        using var joined = await http.SendAsync(join, ct);
+        if (joined.StatusCode != HttpStatusCode.Conflict)
+        {
+            await EnsureSuccessAsync(joined, ct);
         }
     }
 
@@ -178,6 +206,8 @@ internal sealed class KeycloakAccounts(HttpClient http, IConfiguration configura
     private sealed record TokenResponse([property: JsonPropertyName("access_token")] string AccessToken);
 
     private sealed record RoleRepresentation(string Id, string Name);
+
+    private sealed record OrganizationRepresentation(string Id, string Alias);
 
     private sealed record UserRepresentation(string Id, string Username, string? Email, string? FirstName, string? LastName, bool Enabled)
     {

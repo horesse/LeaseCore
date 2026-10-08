@@ -10,10 +10,11 @@ export default defineConfig({
     plugins: [react(), tailwindcss()],
     resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
     server: {
-        // Fixed: the Keycloak realm allows redirects to this origin only.
+        // Fixed: the Keycloak realm allows redirects to this port only (localhost, demo.localhost, neman.localhost).
         port: 5173,
         strictPort: true,
-        proxy: { "/api": { target: api, changeOrigin: true } }
+        // xfwd: the API finds the company by the browser's host (neman.localhost:5173), passed in X-Forwarded-Host.
+        proxy: { "/api": { target: api, changeOrigin: true, xfwd: true } }
     },
     // One bundle for an internal desktop back-office; code splitting buys nothing yet.
     build: { chunkSizeWarningLimit: 1500 }

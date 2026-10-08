@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using LeaseCore.Billing.Contracts;
 using LeaseCore.Contracts.Contracts;
+using LeaseCore.Infrastructure.Tenancy;
 using Wolverine;
 
 namespace LeaseCore.Search.Index;
@@ -11,19 +12,23 @@ public sealed record IndexedContract(ContractSearchDocument Contract, decimal Ov
 
 /// <summary>
 /// SRC-1: the contract projection in Elasticsearch; Contracts is the source of the contract and Billing of its overdue
-/// amount, both re-read through the mediator.
+/// amount, both re-read through the mediator. Every tenant has an index of its own (<c>neman-contracts-v2</c>): the
+/// cluster is shared, the contracts are not (docs/multitenancy.md).
 /// </summary>
-public sealed class ContractIndex(ElasticsearchClient elastic, IMessageBus bus)
+public sealed class ContractIndex(ElasticsearchClient elastic, IMessageBus bus, CurrentTenant tenant)
 {
     private const int RebuildPage = 500;
 
+    /// <summary>The index of the current tenant.</summary>
+    public string Name => $"{tenant.Required.Id}-{ContractIndexMapping.Name}";
+
     public async Task EnsureCreatedAsync(CancellationToken ct)
     {
-        if (!await elastic.ExistsAsync(ContractIndexMapping.Name, ct))
+        if (!await elastic.ExistsAsync(Name, ct))
         {
             try
             {
-                await elastic.SendAsync(HttpMethod.Put, ContractIndexMapping.Name, ContractIndexMapping.Definition(), ct);
+                await elastic.SendAsync(HttpMethod.Put, Name, ContractIndexMapping.Definition(), ct);
             }
             catch (HttpRequestException e) when (e.Message.Contains("resource_already_exists_exception", StringComparison.Ordinal))
             {
@@ -58,7 +63,7 @@ public sealed class ContractIndex(ElasticsearchClient elastic, IMessageBus bus)
             after = page.Contracts[^1].Id;
         }
 
-        await elastic.SendAsync(HttpMethod.Post, $"{ContractIndexMapping.Name}/_refresh", null, ct);
+        await elastic.SendAsync(HttpMethod.Post, $"{Name}/_refresh", null, ct);
         return count;
     }
 
@@ -93,7 +98,7 @@ public sealed class ContractIndex(ElasticsearchClient elastic, IMessageBus bus)
                 query["search_after"] = after;
             }
 
-            var hits = (await elastic.SendAsync(HttpMethod.Post, $"{ContractIndexMapping.Name}/_search", query, ct))?["hits"]?["hits"]?.AsArray() ?? [];
+            var hits = (await elastic.SendAsync(HttpMethod.Post, $"{Name}/_search", query, ct))?["hits"]?["hits"]?.AsArray() ?? [];
             if (hits.Count == 0)
             {
                 return count;
@@ -108,7 +113,7 @@ public sealed class ContractIndex(ElasticsearchClient elastic, IMessageBus bus)
 
     public async Task<(IReadOnlyList<IndexedContract> Items, int Total)> SearchAsync(JsonObject query, CancellationToken ct)
     {
-        var result = await elastic.SendAsync(HttpMethod.Post, $"{ContractIndexMapping.Name}/_search", query, ct);
+        var result = await elastic.SendAsync(HttpMethod.Post, $"{Name}/_search", query, ct);
         var hits = result?["hits"];
         var total = hits?["total"]?["value"]?.GetValue<int>() ?? 0;
         var items = hits?["hits"]?.AsArray()
@@ -133,7 +138,7 @@ public sealed class ContractIndex(ElasticsearchClient elastic, IMessageBus bus)
             .ToDictionary(a => a.ContractId);
 
         await elastic.BulkAsync(
-            $"{ContractIndexMapping.Name}/_bulk?refresh={refresh}",
+            $"{Name}/_bulk?refresh={refresh}",
             contracts.SelectMany(c => new JsonNode[]
             {
                 new JsonObject { ["index"] = new JsonObject { ["_id"] = c.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) } },

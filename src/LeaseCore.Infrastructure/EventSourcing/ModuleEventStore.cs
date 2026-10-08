@@ -3,6 +3,7 @@ using JasperFx.Events;
 using JasperFx.OpenTelemetry;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.Infrastructure.Tenancy;
 using Marten;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,12 +17,13 @@ namespace LeaseCore.Infrastructure.EventSourcing;
 
 /// <summary>
 /// A module's Marten store (docs/marten.md): an event store and a document store in the module's own PostgreSQL schema,
-/// in the shared database. Every module that keeps its aggregates as event streams has its own store interface
+/// in the database of each tenant (docs/multitenancy.md), a session is opened for the tenant of the request or message.
+/// Every module that keeps its aggregates as event streams has its own store interface
 /// (<c>IContractsStore : IDocumentStore</c>), so two modules never share a stream table or a transaction, just as two
 /// EF modules never share a DbContext. The store is integrated with Wolverine as an ancillary store: a handler or an
 /// endpoint marked <c>[MartenStore(typeof(IContractsStore))]</c> gets a session of it, its events, documents and
 /// outgoing messages commit in one transaction, and the messages leave through the same outbox tables as everywhere
-/// else (schema <c>wolverine</c>).
+/// else (schema <c>wolverine</c> of the tenant's database).
 /// </summary>
 public static class ModuleEventStore
 {
@@ -43,10 +45,17 @@ public static class ModuleEventStore
         return builder.Services
             .AddMartenStore<TStore>(services =>
             {
-                var connectionString = services.GetRequiredService<IConfiguration>().GetConnectionString(ModuleDbContextRegistration.ConnectionName)
-                    ?? throw new InvalidOperationException($"Connection string '{ModuleDbContextRegistration.ConnectionName}' is not configured.");
                 var options = new StoreOptions();
-                options.Connection(connectionString);
+
+                // A database per tenant, the tenant's code as Marten's tenant id: Wolverine opens the session of the
+                // message's or the request's tenant, and the schema objects are created in every tenant's database.
+                options.MultiTenantedDatabases(databases =>
+                {
+                    foreach (var tenant in services.GetRequiredService<TenantCatalog>().All)
+                    {
+                        databases.AddSingleTenantDatabase(tenant.ConnectionString, tenant.Id);
+                    }
+                });
                 options.DatabaseSchemaName = schema;
                 options.Events.DatabaseSchemaName = schema;
                 options.Events.StreamIdentity = StreamIdentity.AsString;
@@ -72,7 +81,12 @@ public static class ModuleEventStore
                 configure(options);
                 return options;
             })
-            .IntegrateWithWolverine()
+            .IntegrateWithWolverine(wolverine =>
+            {
+                // The store's outbox lives in each tenant's database; what belongs to no tenant goes to the system's
+                // (Program fails at start without it; the architecture tests only build the registrations).
+                wolverine.MainConnectionString = builder.Configuration.GetConnectionString(ModuleDbContextRegistration.SystemConnectionName);
+            })
             .ApplyAllDatabaseChangesOnStartup();
     }
 

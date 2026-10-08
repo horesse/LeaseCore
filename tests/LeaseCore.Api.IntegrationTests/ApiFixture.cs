@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using LeaseCore.Api.IntegrationTests;
+using LeaseCore.Infrastructure.Tenancy;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
@@ -14,6 +15,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using Testcontainers.Keycloak;
 using Testcontainers.PostgreSql;
 
@@ -150,8 +152,20 @@ public sealed class ApiFixture : IAsyncLifetime
         await _network.CreateAsync();
         await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), _kafka.StartAsync(), _mailpit.StartAsync(), _openfga.StartAsync());
 
+        // Two companies (docs/multitenancy.md): the tests work in demo, the default tenant of a host without a company in
+        // it; neman is the second database the isolation tests write to. Wolverine's own tables live in the system database.
+        await CreateDatabasesAsync("leasecore_system", "leasecore_neman");
+
         // Program reads configuration while building, so pass it through the environment.
-        Environment.SetEnvironmentVariable("ConnectionStrings__leasecore", _postgres.GetConnectionString());
+        Environment.SetEnvironmentVariable("ConnectionStrings__system", Database("leasecore_system"));
+        Environment.SetEnvironmentVariable($"ConnectionStrings__{TenantCatalog.ConnectionName(DemoTenant)}", _postgres.GetConnectionString());
+        Environment.SetEnvironmentVariable($"ConnectionStrings__{TenantCatalog.ConnectionName(NemanTenant)}", Database("leasecore_neman"));
+        Environment.SetEnvironmentVariable("Tenancy__Tenants__0__Id", DemoTenant);
+        Environment.SetEnvironmentVariable("Tenancy__Tenants__0__Name", "Демо Лизинг");
+        Environment.SetEnvironmentVariable("Tenancy__Tenants__1__Id", NemanTenant);
+        Environment.SetEnvironmentVariable("Tenancy__Tenants__1__Name", "Неман Лизинг");
+        Environment.SetEnvironmentVariable("Tenancy__DefaultTenant", DemoTenant);
+        Environment.SetEnvironmentVariable("Tenancy__TenantHeader", "true");
         Environment.SetEnvironmentVariable("Auth__Authority", Authority);
         Environment.SetEnvironmentVariable("Auth__RequireHttpsMetadata", "false");
         Environment.SetEnvironmentVariable("Auth__Admin__ClientSecret", AdminClientSecret);
@@ -173,6 +187,22 @@ public sealed class ApiFixture : IAsyncLifetime
         _factory.StartServer();
     }
 
+    /// <summary>The tenant every test works in unless it names another: requests without a company in the host land here.</summary>
+    public const string DemoTenant = "demo";
+
+    /// <summary>The second company: in the realm the staff are its members, the product owner and the agent are not.</summary>
+    public const string NemanTenant = "neman";
+
+    /// <summary>
+    /// Makes <paramref name="tenantId"/> the tenant of the test's code that resolves the API's services directly (stores,
+    /// the bus, jobs) until the scope is disposed, as a request or a message would.
+    /// </summary>
+    public IDisposable InTenant(string tenantId = DemoTenant)
+    {
+        var tenants = Factory.Services.GetRequiredService<CurrentTenant>();
+        return tenants.Use(tenants.All.Single(t => t.Id == tenantId));
+    }
+
     /// <summary>Mailpit's API (<c>/api/v1/messages</c>): the letters the API and Keycloak sent.</summary>
     public Uri MailpitAddress => new($"http://{_mailpit.Hostname}:{_mailpit.GetMappedPublicPort(8025)}/");
 
@@ -187,9 +217,14 @@ public sealed class ApiFixture : IAsyncLifetime
     /// <summary>Where the browser opens the app: the API serving the built SPA.</summary>
     public string WebAddress => $"http://localhost:{_webPort}";
 
-    public async Task<HttpClient> CreateClientAsync(string? userName = null)
+    public async Task<HttpClient> CreateClientAsync(string? userName = null, string? tenantId = null)
     {
         var client = Factory.CreateClient();
+        if (tenantId is not null)
+        {
+            client.DefaultRequestHeaders.Add(TenancySettings.HeaderName, tenantId);
+        }
+
         if (userName is not null)
         {
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await GetAccessTokenAsync(userName));
@@ -209,6 +244,7 @@ public sealed class ApiFixture : IAsyncLifetime
                 ["client_id"] = "leasecore-web",
                 ["username"] = userName,
                 ["password"] = DevPassword,
+                ["scope"] = "openid organization:*",
             }));
 
         response.EnsureSuccessStatusCode();
@@ -240,6 +276,20 @@ public sealed class ApiFixture : IAsyncLifetime
         };
         reset.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin);
         (await http.SendAsync(reset)).EnsureSuccessStatusCode();
+    }
+
+    private string Database(string name) =>
+        new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Database = name }.ConnectionString;
+
+    private async Task CreateDatabasesAsync(params string[] names)
+    {
+        await using var connection = new NpgsqlConnection(_postgres.GetConnectionString());
+        await connection.OpenAsync();
+        foreach (var name in names)
+        {
+            await using var command = new NpgsqlCommand($"create database {name}", connection);
+            await command.ExecuteNonQueryAsync();
+        }
     }
 
     public async ValueTask DisposeAsync()

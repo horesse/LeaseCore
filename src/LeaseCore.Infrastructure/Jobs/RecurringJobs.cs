@@ -1,3 +1,4 @@
+using LeaseCore.Infrastructure.Tenancy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -9,7 +10,8 @@ namespace LeaseCore.Infrastructure.Jobs;
 /// A background job: a Wolverine message sent on a cron schedule (<c>opts.Schedules</c>) and handled by a <c>*Handler</c>
 /// of the module. The schedule runs once per cluster (Wolverine's leader picks the node), every occurrence is a durable
 /// scheduled message in the PostgreSQL inbox, and CritterWatch shows the schedule, its next and last runs and the
-/// failures (docs/jobs.md).
+/// failures (docs/jobs.md). The schedule belongs to no tenant: it sends a <see cref="RecurringJobTick"/>, and the tick
+/// sends the job's message once for every tenant, each with the tenant in its envelope (docs/multitenancy.md).
 /// </summary>
 /// <param name="Name">Schedule name, unique: <c>&lt;module&gt;-&lt;job&gt;</c>. The CritterWatch screen and the local queue use it.</param>
 /// <param name="Message">The message the schedule sends; its handler does the work.</param>
@@ -20,6 +22,36 @@ public sealed record RecurringJob(string Name, Type Message, string Cron)
     public string Queue => $"job-{Name}";
 
     internal Action<WolverineOptions, TimeZoneInfo> Register { get; init; } = (_, _) => { };
+
+    /// <summary>A new message of the job.</summary>
+    internal Func<object> Create { get; init; } = () => throw new InvalidOperationException("The job has no message factory.");
+}
+
+/// <summary>An occurrence of a job's schedule: the job is run for every tenant by <see cref="RecurringJobTickHandler"/>.</summary>
+/// <param name="Job">The job's <see cref="RecurringJob.Name"/>.</param>
+public sealed record RecurringJobTick(string Job);
+
+/// <summary>Sends the job's message once per tenant; each one waits in the job's queue and runs as its tenant.</summary>
+public static class RecurringJobTickHandler
+{
+    public static async Task Handle(RecurringJobTick tick, RecurringJobRegistry registry, CurrentTenant tenants, IMessageContext bus)
+    {
+        ArgumentNullException.ThrowIfNull(tick);
+        ArgumentNullException.ThrowIfNull(registry);
+        ArgumentNullException.ThrowIfNull(tenants);
+        ArgumentNullException.ThrowIfNull(bus);
+
+        // A schedule of a job that is no longer declared (switched off in the configuration) has nothing to run.
+        if (registry.Jobs.FirstOrDefault(j => j.Name == tick.Job) is not { } job)
+        {
+            return;
+        }
+
+        foreach (var tenant in tenants.All)
+        {
+            await bus.PublishAsync(job.Create(), new DeliveryOptions { TenantId = tenant.Id });
+        }
+    }
 }
 
 /// <summary>Every job the modules declared. The host reads it to schedule them, an architecture test to check their handlers.</summary>
@@ -76,9 +108,10 @@ public static class RecurringJobRegistration
         {
             Register = (opts, zone) =>
             {
-                opts.Schedules.ScheduleRecurring(name, new CronSchedule(cron, zone), _ => new T());
+                opts.Schedules.ScheduleRecurring(name, new CronSchedule(cron, zone), _ => new RecurringJobTick(name));
                 opts.PublishMessage<T>().ToLocalQueue(job.Queue).Sequential();
             },
+            Create = () => new T(),
         });
         return builder;
     }
@@ -106,6 +139,10 @@ public static class RecurringJobRegistration
         {
             job.Register(opts, zone);
         }
+
+        // The ticks of every schedule share one durable queue of their own; a tick only sends messages, so it is quick.
+        opts.PublishMessage<RecurringJobTick>().ToLocalQueue("job-ticks");
+        opts.Discovery.IncludeType(typeof(RecurringJobTickHandler));
     }
 
     private static RecurringJobRegistry Registry(IServiceCollection services)

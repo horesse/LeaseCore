@@ -88,7 +88,9 @@
       "directAccessGrantsEnabled": true,
       "implicitFlowEnabled": false,
       "redirectUris": [
-        "http://localhost:5173/*"
+        "http://localhost:5173/*",
+        "http://demo.localhost:5173/*",
+        "http://neman.localhost:5173/*"
       ],
       "webOrigins": [
         "+"
@@ -392,7 +394,8 @@
           "query-users",
           "view-users",
           "manage-users",
-          "view-realm"
+          "view-realm",
+          "manage-realm"
         ]
       }
     }
@@ -409,5 +412,92 @@
         }
       }
     ]
-  }
+  },
+  "organizationsEnabled": true,
+  "organizations": [
+    {
+      "name": "Демо Лизинг",
+      "alias": "demo",
+      "enabled": true,
+      "description": "Демонстрационная компания: все пользователи стенда",
+      "domains": [
+        {
+          "name": "demo.leasecore.by",
+          "verified": false
+        }
+      ],
+      "members": [
+        {
+          "username": "hq.admin",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "product.owner",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "minsk1.manager",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "gomel1.manager",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "minsk.region.head",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "compliance",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "accountant",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "agent.partner",
+          "membershipType": "UNMANAGED"
+        }
+      ]
+    },
+    {
+      "name": "Неман Лизинг",
+      "alias": "neman",
+      "enabled": true,
+      "description": "Вторая компания стенда для проверки изоляции: сотрудники без владельца продуктов и агента",
+      "domains": [
+        {
+          "name": "neman.leasecore.by",
+          "verified": false
+        }
+      ],
+      "members": [
+        {
+          "username": "hq.admin",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "minsk1.manager",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "gomel1.manager",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "minsk.region.head",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "compliance",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "accountant",
+          "membershipType": "UNMANAGED"
+        }
+      ]
+    }
+  ]
 }

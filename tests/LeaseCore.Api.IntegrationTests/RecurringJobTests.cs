@@ -35,6 +35,7 @@ public sealed class RecurringJobTests(ApiFixture api)
     [Fact]
     public async Task A_job_message_runs_its_job()
     {
+        using var tenant = api.InTenant();
         await using var scope = api.Factory.Services.CreateAsyncScope();
         var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
 

@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LeaseCore.Infrastructure.Tenancy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using OpenFga.Sdk.Client;
@@ -13,8 +15,8 @@ namespace LeaseCore.Infrastructure.Authorization;
 /// <summary>Where the OpenFGA server is and which store the API works in (docs/authorization.md).</summary>
 /// <param name="ApiUrl"><c>ConnectionStrings:openfga</c>, e.g. <c>http://localhost:8080</c>.</param>
 /// <param name="ApiToken"><c>Authorization:OpenFga:ApiToken</c>: a preshared key of the server, none in tests.</param>
-/// <param name="StoreName"><c>Authorization:OpenFga:Store</c>: the store found by name, or created, at start.</param>
-/// <param name="StoreId"><c>Authorization:OpenFga:StoreId</c>: a fixed store, which is then never looked up or created.</param>
+/// <param name="StoreName"><c>Authorization:OpenFga:Store</c>: the prefix of the tenants' stores (<c>leasecore-neman</c>), each found by name, or created, at start.</param>
+/// <param name="StoreId"><c>Authorization:OpenFga:StoreId</c>: a fixed store, which is then never looked up or created; only with a single tenant.</param>
 /// <param name="SlowCall"><c>Authorization:OpenFga:SlowCallMs</c>: a call this long is logged and, at the 95th percentile, degrades the health check (ORG-23).</param>
 public sealed record AccessSettings(Uri ApiUrl, string? ApiToken, string StoreName, string? StoreId, TimeSpan SlowCall)
 {
@@ -41,42 +43,63 @@ public sealed record AccessSettings(Uri ApiUrl, string? ApiToken, string StoreNa
 /// The API's door to OpenFGA: the store and the model (<see cref="EnsureReadyAsync"/>, at start), the tuples
 /// (<see cref="ReadAsync"/>, <see cref="ApplyAsync"/>) and the questions (<see cref="CompanyRelationsAsync"/>,
 /// <see cref="VisibleUnitsAsync"/>). Every question is asked of the model this API wrote, so a newer API that changed
-/// the model does not change the answers of an older one running next to it.
+/// the model does not change the answers of an older one running next to it. Every tenant has a store of its own
+/// (docs/multitenancy.md): the same user and unit ids mean other people and units in another tenant, and a store's
+/// reconciliation never touches another's tuples. Each call works in the store of the current tenant.
 /// </summary>
-public sealed partial class AccessStore(AccessSettings settings, IHttpClientFactory http, AccessMetrics metrics, ILogger<AccessStore> logger)
+public sealed partial class AccessStore(AccessSettings settings, CurrentTenant tenant, IHttpClientFactory http, AccessMetrics metrics, ILogger<AccessStore> logger)
 {
     /// <summary>OpenFGA's limit of tuples in one write.</summary>
     private const int WriteChunk = 100;
 
     private readonly SemaphoreSlim _ready = new(1, 1);
 
-    private OpenFgaClient? _client;
+    private readonly ConcurrentDictionary<string, Ready> _stores = new(StringComparer.Ordinal);
 
-    public string? StoreId { get; private set; }
+    /// <summary>The current tenant's store, once it is ready.</summary>
+    public string? StoreId => _stores.GetValueOrDefault(tenant.Required.Id)?.StoreId;
 
-    public string? ModelId { get; private set; }
+    /// <summary>The model the current tenant's store is asked with, once it is ready.</summary>
+    public string? ModelId => _stores.GetValueOrDefault(tenant.Required.Id)?.ModelId;
+
+    /// <summary>The store of a tenant: <c>Authorization:OpenFga:Store</c> and the tenant's code.</summary>
+    public string StoreName(LeaseCoreTenant of)
+    {
+        ArgumentNullException.ThrowIfNull(of);
+        return $"{settings.StoreName}-{of.Id}";
+    }
 
     /// <summary>
-    /// Finds the store by name (creates it the first time) and writes the model when the latest one in the store differs
-    /// from <see cref="AccessModel.Json"/>. Runs once per process; every call after the first returns at once.
+    /// Finds the current tenant's store by name (creates it the first time) and writes the model when the latest one in
+    /// the store differs from <see cref="AccessModel.Json"/>. Runs once per tenant and process; every call after the first
+    /// returns at once.
     /// </summary>
-    public async Task EnsureReadyAsync(CancellationToken ct)
+    public async Task EnsureReadyAsync(CancellationToken ct) => await ReadyAsync(ct);
+
+    private async Task<Ready> ReadyAsync(CancellationToken ct)
     {
-        if (_client is not null)
+        var current = tenant.Required;
+        if (_stores.TryGetValue(current.Id, out var ready))
         {
-            return;
+            return ready;
         }
 
         await _ready.WaitAsync(ct);
         try
         {
-            if (_client is not null)
+            if (_stores.TryGetValue(current.Id, out ready))
             {
-                return;
+                return ready;
             }
 
+            if (settings.StoreId is not null && tenant.All.Count > 1)
+            {
+                throw new InvalidOperationException("Authorization:OpenFga:StoreId fixes one store, but there are several tenants: each needs a store of its own.");
+            }
+
+            var storeName = StoreName(current);
             var client = new OpenFgaClient(Configuration(settings.StoreId), http.CreateClient(AccessSettings.ConnectionName));
-            var storeId = settings.StoreId ?? await FindOrCreateStoreAsync(client, ct);
+            var storeId = settings.StoreId ?? await FindOrCreateStoreAsync(client, storeName, ct);
             client.StoreId = storeId;
 
             var wanted = WriteAuthorizationModelRequest.FromJson(AccessModel.Json());
@@ -92,7 +115,9 @@ public sealed partial class AccessStore(AccessSettings settings, IHttpClientFact
             }
 
             client.AuthorizationModelId = modelId;
-            (StoreId, ModelId, _client) = (storeId, modelId, client);
+            ready = new Ready(client, storeId, modelId);
+            _stores[current.Id] = ready;
+            return ready;
         }
         finally
         {
@@ -206,28 +231,24 @@ public sealed partial class AccessStore(AccessSettings settings, IHttpClientFact
             : null,
     };
 
-    private async Task<OpenFgaClient> ClientAsync(CancellationToken ct)
-    {
-        await EnsureReadyAsync(ct);
-        return _client!;
-    }
+    private async Task<OpenFgaClient> ClientAsync(CancellationToken ct) => (await ReadyAsync(ct)).Client;
 
-    private async Task<string> FindOrCreateStoreAsync(OpenFgaClient client, CancellationToken ct)
+    private async Task<string> FindOrCreateStoreAsync(OpenFgaClient client, string storeName, CancellationToken ct)
     {
-        var existing = await FindStoreAsync(client, ct);
+        var existing = await FindStoreAsync(client, storeName, ct);
         if (existing is not null)
         {
             return existing;
         }
 
-        var created = await client.CreateStore(new ClientCreateStoreRequest { Name = settings.StoreName }, cancellationToken: ct);
-        StoreCreated(logger, settings.StoreName, created.Id);
+        var created = await client.CreateStore(new ClientCreateStoreRequest { Name = storeName }, cancellationToken: ct);
+        StoreCreated(logger, storeName, created.Id);
 
         // Two APIs starting on an empty server may both create one; each then takes the older, so both use the same.
-        return await FindStoreAsync(client, ct) ?? created.Id;
+        return await FindStoreAsync(client, storeName, ct) ?? created.Id;
     }
 
-    private async Task<string?> FindStoreAsync(OpenFgaClient client, CancellationToken ct)
+    private async Task<string?> FindStoreAsync(OpenFgaClient client, string storeName, CancellationToken ct)
     {
         var stores = new List<Store>();
         string? continuation = null;
@@ -239,7 +260,7 @@ public sealed partial class AccessStore(AccessSettings settings, IHttpClientFact
         }
         while (continuation is not null);
 
-        return stores.Where(s => s.Name == settings.StoreName).OrderBy(s => s.CreatedAt).ThenBy(s => s.Id, StringComparer.Ordinal).FirstOrDefault()?.Id;
+        return stores.Where(s => s.Name == storeName).OrderBy(s => s.CreatedAt).ThenBy(s => s.Id, StringComparer.Ordinal).FirstOrDefault()?.Id;
     }
 
     private static async Task<ReadAuthorizationModelResponse?> LatestModelAsync(OpenFgaClient client, CancellationToken ct)
@@ -278,6 +299,8 @@ public sealed partial class AccessStore(AccessSettings settings, IHttpClientFact
     }
 
     private static string Timestamp(DateTimeOffset at) => at.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+
+    private sealed record Ready(OpenFgaClient Client, string StoreId, string ModelId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "OpenFGA store {Store} created: {StoreId}")]
     private static partial void StoreCreated(ILogger logger, string store, string storeId);

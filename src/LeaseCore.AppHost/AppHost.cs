@@ -1,20 +1,45 @@
 var builder = DistributedApplication.CreateBuilder(args);
 
-// `aspire publish` writes the whole stand as Docker Compose (docker-compose.yaml and .env with the parameters) from this
-// same model; CI publishes it as an artifact (docs/compose.md). `dotnet run` ignores it.
-builder.AddDockerComposeEnvironment("compose");
+// `aspire publish` writes the whole stand from this same model: as Docker Compose (docker-compose.yaml and .env with the
+// parameters, docs/compose.md) or, with Deploy:Target=kubernetes, as a Helm chart (docs/kubernetes.md). CI publishes both
+// as artifacts. `dotnet run` ignores them.
+var kubernetes = builder.Configuration["Deploy:Target"] == "kubernetes";
+if (kubernetes)
+{
+    builder.AddKubernetesEnvironment("k8s");
+}
+else
+{
+    builder.AddDockerComposeEnvironment("compose");
+}
 
-// PostgreSQL 17: one database, one schema per module (ltree for org-unit paths).
+// PostgreSQL 17: a database per tenant with one schema per module in it (ltree for org-unit paths), and the system's
+// database for what belongs to no tenant.
 var postgres = builder.AddPostgres("postgres")
     .WithImageTag("17")
     .WithDataVolume("leasecore-postgres")
     // A browser over the database in the dashboard: Marten's event streams (origination.mt_events, contracts.mt_events),
     // the deal sagas (deals.mt_doc_deal) and Wolverine's outbox next to the EF tables of the modules.
     .WithPgWeb();
-var database = postgres.AddDatabase("leasecore");
+
+// The system's database (docs/multitenancy.md): Wolverine's cron schedules and nodes, the console's queues.
+var systemDatabase = postgres.AddDatabase("system", "leasecore_system");
+
+// The tenants, leasing companies with a database each (docs/multitenancy.md). demo keeps the database and the file bucket
+// the stand had before tenancy, so local data survives the upgrade; neman is the second company the isolation is
+// checked on (the staff are its members, the product owner and the agent are not, deploy/keycloak). The platform's
+// catalog replaces this list later.
+Tenant[] tenants =
+[
+    new("demo", "Демо Лизинг", "leasecore", Bucket: "leasecore"),
+    new("neman", "Неман Лизинг", "leasecore_neman"),
+];
+var tenantDatabases = tenants.Select(t => postgres.AddDatabase($"tenant-{t.Id}", t.Database)).ToList();
 if (builder.ExecutionContext.IsPublishMode)
 {
-    // WithPgWeb is a dashboard-only resource; the compose stand gets the same browser as a container of its own.
+    // WithPgWeb is a dashboard-only resource; the compose stand gets the same browser as a container of its own, over
+    // the first tenant's database.
+    var database = tenantDatabases[0];
     builder.AddContainer("postgres-ui", "sosedoff/pgweb", "0.17.0")
         .WithHttpEndpoint(port: 8081, targetPort: 8081, name: "http")
         .WithExternalHttpEndpoints()
@@ -24,12 +49,12 @@ if (builder.ExecutionContext.IsPublishMode)
 }
 
 // CritterWatch, the console of Wolverine (docs/jobs.md): jobs, queues, dead letters. It talks to the API through two
-// PostgreSQL queues, and Wolverine keeps those in the database of the API's message store, so the console works in the
-// leasecore database too, in schemas of its own (critterwatch, critterwatch_wolverine). The JasperFx license is optional;
+// PostgreSQL queues, and Wolverine keeps those in the main database of the API's message store, the system's, so the
+// console works there too, in schemas of its own (critterwatch, critterwatch_wolverine). The JasperFx license is optional;
 // without it the console only watches (the AppHost passes JasperFx:LicenseKey from its user secrets when set).
 var critterWatch = builder.AddProject<Projects.LeaseCore_CritterWatch>("critterwatch")
-    .WithReference(database, "critterwatch")
-    .WaitFor(database);
+    .WithReference(systemDatabase, "critterwatch")
+    .WaitFor(systemDatabase);
 var jasperFxLicense = builder.Configuration["JasperFx:LicenseKey"];
 
 var redis = builder.AddRedis("redis");
@@ -72,7 +97,18 @@ var elasticsearch = builder.AddElasticsearch("elasticsearch")
     .WithDataVolume("leasecore-elasticsearch")
     .WithEnvironment("cluster.routing.allocation.disk.watermark.low", "2gb")
     .WithEnvironment("cluster.routing.allocation.disk.watermark.high", "1gb")
-    .WithEnvironment("cluster.routing.allocation.disk.watermark.flood_stage", "512mb");
+    .WithEnvironment("cluster.routing.allocation.disk.watermark.flood_stage", "512mb")
+    // Helm reads a dotted name as a path into values.yaml and the chart fails to render, so every setting goes
+    // as ES_SETTING_<NAME> (the image maps "_" to "." and "__" to "_").
+    .WithEnvironment(context =>
+    {
+        foreach (var name in context.EnvironmentVariables.Keys.Where(name => name.Contains('.')).ToList())
+        {
+            var value = context.EnvironmentVariables[name];
+            context.EnvironmentVariables.Remove(name);
+            context.EnvironmentVariables["ES_SETTING_" + name.Replace("_", "__").Replace('.', '_').ToUpperInvariant()] = value;
+        }
+    });
 
 // RustFS: S3-compatible file storage (CMN-2). No Aspire integration yet, so a plain container.
 var rustfsAccessKey = builder.AddParameter("rustfs-access-key", "leasecore");
@@ -114,15 +150,27 @@ var keycloak = builder.AddKeycloak("keycloak", 8080)
     .WithImageTag("26.8")
     .WithoutHttpsCertificate()
 #pragma warning restore ASPIRECERTIFICATES001
-    .WithRealmImport("../../deploy/keycloak")
-    .WithBindMount(
-        "../../deploy/keycloak/providers/leasecore-keycloak-theme.jar",
-        "/opt/keycloak/providers/leasecore-keycloak-theme.jar",
-        isReadOnly: true)
     // «Забыли пароль?» mails a reset link: the realm's smtpServer reads these placeholders on import (deploy/keycloak).
     .WithEnvironment("LEASECORE_SMTP_HOST", mailpit.GetEndpoint("smtp").Property(EndpointProperty.Host))
     .WithEnvironment("LEASECORE_SMTP_PORT", mailpit.GetEndpoint("smtp").Property(EndpointProperty.Port))
     .WaitFor(mailpit);
+if (builder.ExecutionContext.IsRunMode)
+{
+    keycloak
+        .WithRealmImport("../../deploy/keycloak")
+        .WithBindMount(
+            "../../deploy/keycloak/providers/leasecore-keycloak-theme.jar",
+            "/opt/keycloak/providers/leasecore-keycloak-theme.jar",
+            isReadOnly: true);
+}
+else
+{
+    // A published stand builds an image with the realm and the theme in it (deploy/keycloak/Dockerfile): Kubernetes has
+    // no bind mounts, and the compose stand no longer needs paths into the checkout either.
+    // Aspire starts Keycloak with --import-realm itself, the image only has to carry the file.
+    keycloak.WithDockerfile("../../deploy/keycloak");
+}
+
 if (builder.ExecutionContext.IsPublishMode)
 {
     // Compose runs Keycloak with `start` (production mode): plain HTTP has to be allowed, and the issuer is the address the
@@ -139,9 +187,17 @@ var gotenberg = builder.AddContainer("gotenberg", "gotenberg/gotenberg", "8")
     .WithHttpEndpoint(targetPort: 3000, name: "http")
     .WithHttpHealthCheck("/health", endpointName: "http");
 
+// Without a company in the host (localhost, the compose stand) the API serves this tenant; a production cluster sets it
+// empty, and every company works on its own address (neman.leasecore.by).
+var defaultTenant = builder.AddParameter("default-tenant", tenants[0].Id);
+
 var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WithExternalHttpEndpoints()
-    .WithReference(database)
+    .WithReference(systemDatabase)
+    .WaitFor(systemDatabase)
+    .WithEnvironment("Tenancy__DefaultTenant", defaultTenant)
+    // The SPA's proxy (Vite, the YARP container, an ingress) passes the browser's host in X-Forwarded-Host.
+    .WithEnvironment("Tenancy__TrustForwardedHost", "true")
     .WithReference(redis)
     .WithReference(elasticsearch)
     .WithEnvironment("CritterWatch__Enabled", "true")
@@ -161,7 +217,6 @@ var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WithEnvironment("Storage__SecretKey", rustfsSecretKey)
     .WithEnvironment("ConnectionStrings__gotenberg", gotenberg.GetEndpoint("http"))
     .WithEnvironment("ConnectionStrings__smtp", ReferenceExpression.Create($"smtp://{mailpit.GetEndpoint("smtp").Property(EndpointProperty.HostAndPort)}"))
-    .WaitFor(database)
     .WaitFor(redis)
     .WaitFor(openfga)
     .WaitFor(elasticsearch)
@@ -173,6 +228,25 @@ var api = builder.AddProject<Projects.LeaseCore_Api>("api")
 foreach (var broker in kafkaBrokers)
 {
     api.WaitFor(broker);
+}
+
+for (var i = 0; i < tenants.Length; i++)
+{
+    // ConnectionStrings:tenant-<id> and Tenancy:Tenants:N of the API (TenantCatalog).
+    api.WithReference(tenantDatabases[i])
+        .WaitFor(tenantDatabases[i])
+        .WithEnvironment($"Tenancy__Tenants__{i}__Id", tenants[i].Id)
+        .WithEnvironment($"Tenancy__Tenants__{i}__Name", tenants[i].Name);
+    if (tenants[i].Bucket is { } bucket)
+    {
+        api.WithEnvironment($"Tenancy__Tenants__{i}__Bucket", bucket);
+    }
+}
+
+if (builder.ExecutionContext.IsRunMode)
+{
+    // Locally a company can also be picked with the X-Tenant header (Scalar, curl); the token's organization is checked anyway.
+    api.WithEnvironment("Tenancy__TenantHeader", "true");
 }
 
 if (!string.IsNullOrWhiteSpace(jasperFxLicense))
@@ -218,3 +292,6 @@ internal partial class Program
     /// <summary>The OpenFGA server; the tests start the same version (ApiFixture).</summary>
     private const string OpenFgaTag = "v1.22.0";
 }
+
+/// <summary>A tenant of the stand: its code (the host's first label and the Keycloak organization), name, database and, when it keeps an existing one, file bucket.</summary>
+internal sealed record Tenant(string Id, string Name, string Database, string? Bucket = null);

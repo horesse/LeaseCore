@@ -19717,7 +19717,8 @@
             "authorizationUrl": "http://localhost:8080/realms/leasecore/protocol/openid-connect/auth",
             "tokenUrl": "http://localhost:8080/realms/leasecore/protocol/openid-connect/token",
             "scopes": {
-              "openid": "OpenID Connect"
+              "openid": "OpenID Connect",
+              "organization:*": "Компании пользователя"
             }
           }
         }

@@ -19,7 +19,8 @@ LeaseCore — back-office лизинговой компании, который 
 - Фоновые задачи только как cron-расписания Wolverine: модуль объявляет джобу в `AddXModule` (`AddRecurringJob<TMessage>`), работу делает `*Handler` сообщения, `BackgroundService` с таймером не пишем. Смотрим и запускаем в CritterWatch, детали в `docs/jobs.md`.
 - HTTP-эндпоинты только Wolverine.HTTP: публичный статический метод с `[WolverineGet]` и `[Authorize(Policy = ...)]` в публичном классе `*Endpoints`; чтение с `[NonTransactional]`, запись в транзакции Wolverine, события возвращаются каскадом (`OutgoingMessages`), без `IDbContextOutbox`. `MapGet` и `MapGroup` не пишем, правила проверяет `EndpointConventionTests`, детали в `docs/endpoints.md`.
 - Состав модулей задаёт только `src/LeaseCore.Api/Modules.cs`.
-- Docker Compose не пишем руками: его генерирует Aspire из AppHost (`docs/compose.md`), отличия стенда от `dotnet run` описываются под `ExecutionContext.IsPublishMode`.
+- Docker Compose и Helm-чарт для Kubernetes не пишем руками: их генерирует Aspire из AppHost (`docs/compose.md`, `docs/kubernetes.md`, площадку выбирает `Deploy:Target`), отличия стенда от `dotnet run` описываются под `ExecutionContext.IsPublishMode`. Bind mount в стенде не используем: в Kubernetes их нет.
+- Мультиарендность (`docs/multitenancy.md`): база PostgreSQL на компанию, `tenant_id` в таблицы не добавляем. Данные компании трогаем только через `CurrentTenant` (строка подключения, сессия Marten с `tenant.Required.Id`, store OpenFGA, бакет, индекс, ключ кэша); код вне запроса и сообщения задаёт компанию через `CurrentTenant.Use`, а джоба работает по тику на каждую компанию. Служебное Wolverine лежит в базе `system`.
 - Границы проверяет `tests/LeaseCore.ArchitectureTests`. Правило не ослабляй, чтобы тест позеленел.
 
 ## Инварианты, которые нельзя нарушать
