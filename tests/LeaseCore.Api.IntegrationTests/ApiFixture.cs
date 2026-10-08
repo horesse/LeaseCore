@@ -46,8 +46,11 @@ public sealed class ApiFixture : IAsyncLifetime
     private const string StorageAccessKey = "leasecore";
     private const string StorageSecretKey = "leasecore-test-secret";
 
+    // Every company is a database with connection pools of its own (EF, Marten, Wolverine), and PlatformTests add
+    // companies to the three of the configuration: the default 100 connections run out.
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17")
         .WithDatabase("leasecore")
+        .WithCommand("-c", "max_connections=500")
         .Build();
 
     private readonly IContainer _rustfs = new ContainerBuilder("rustfs/rustfs:1.0.1")

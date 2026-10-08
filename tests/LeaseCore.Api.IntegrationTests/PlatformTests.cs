@@ -41,9 +41,9 @@ public sealed class PlatformTests(ApiFixture api)
         Assert.Null(card.Provisioning!.Error);
         Assert.NotNull(card.TrialEndsOn);
 
-        // LeaseCore knows the company and its plan without a restart.
+        // LeaseCore knows the company and its plan without a restart, once the platform's last event arrives.
         using var anonymous = await api.CreateClientAsync(tenantId: id);
-        var tenant = await anonymous.GetJson<TenantInfo>("/api/tenant");
+        var tenant = await Eventually.Async(() => anonymous.GetJson<TenantInfo>("/api/tenant"), t => t.Status == TenantStatus.Trial);
         Assert.Equal(TenantStatus.Trial, tenant.Status);
         Assert.Equal([Features.Informing], tenant.Features);
 
@@ -80,6 +80,7 @@ public sealed class PlatformTests(ApiFixture api)
             id, $"Лизинг {id}", "start", new AdministratorDto($"{id}.admin@leasecore.local", "Сидоренко", "Анна", null, null)))).EnsureSuccessStatusCode();
         await PreparedAsync(platform, id);
         using var anonymous = await api.CreateClientAsync(tenantId: id);
+        await Eventually.Async(() => anonymous.GetJson<TenantInfo>("/api/tenant"), t => t.Status == TenantStatus.Trial);
 
         // W8: the org structure bought on top of «Старт».
         (await platform.PostJson($"/api/tenants/{id}/features", new AddFeatureRequest(Features.OrgStructure, ExtraKind.AddOn, null))).EnsureSuccessStatusCode();
