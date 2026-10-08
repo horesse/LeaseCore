@@ -18,6 +18,7 @@ using MimeKit;
 using Wolverine;
 using Wolverine.Attributes;
 using Wolverine.Http;
+using LeaseCore.SharedKernel.Tenancy;
 
 namespace LeaseCore.Informing.Endpoints;
 
@@ -26,6 +27,7 @@ namespace LeaseCore.Informing.Endpoints;
 /// which template and files. Staff read; a reference administrator or a product owner keeps them (<see cref="Policies.Informing"/>).
 /// </summary>
 [Tags("Informing")]
+[RequiresFeature(Features.Informing)]
 public static class SubscriptionEndpoints
 {
     public const int MaxOffsetDays = 90;

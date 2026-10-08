@@ -21,6 +21,9 @@ public sealed class CurrentTenant(
     /// <summary>The tenant, or an exception: code that needs a tenant's data never guesses one.</summary>
     public LeaseCoreTenant Required => Value ?? throw new TenantRequiredException();
 
+    /// <summary>The status and plan of <see cref="Value"/>; <see langword="null"/> without a tenant.</summary>
+    public TenantState? State => Value is { } tenant ? catalog.StateOf(tenant) : null;
+
     /// <summary>Every configured tenant.</summary>
     public IReadOnlyList<LeaseCoreTenant> All => catalog.All;
 

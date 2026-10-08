@@ -1,5 +1,7 @@
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 import { AppShell, Home, NotFound } from "@/components/layout/app-shell";
+import { FeaturePage } from "@/features/tenant/feature-off";
+import { Features, type Feature } from "@/lib/session";
 import { DictionariesPage } from "@/features/reference/dictionaries-page";
 import { ExchangeRatesPage } from "@/features/reference/exchange-rates-page";
 import { CalendarPage } from "@/features/reference/calendar-page";
@@ -46,6 +48,17 @@ const page = (value: unknown) => (Number(value) > 1 ? Math.floor(Number(value)) 
 const id = (value: unknown) => (Number(value) > 0 ? Number(value) : undefined);
 
 const rootRoute = createRootRoute({ component: AppShell, notFoundComponent: NotFound });
+
+/** A page of a paid function: the offer (X7) instead of it for a company whose plan lacks the function. */
+function paid(feature: Feature, Page: () => React.ReactNode) {
+    return function PaidPage() {
+        return (
+            <FeaturePage feature={feature}>
+                <Page />
+            </FeaturePage>
+        );
+    };
+}
 
 const indexRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -346,7 +359,7 @@ const orgUnitsRoute = createRoute({
         unit: id(s.unit),
         tab: s.tab === "payment" || s.tab === "history" ? s.tab : undefined,
     }),
-    component: OrgUnitsPage,
+    component: paid(Features.OrgStructure, OrgUnitsPage),
 });
 
 const employeesRoute = createRoute({
@@ -382,38 +395,38 @@ const auditRoute = createRoute({
     component: AuditPage,
 });
 
-const informingRoute = createRoute({ getParentRoute: () => rootRoute, path: "/informing", component: SubscriptionsPage });
+const informingRoute = createRoute({ getParentRoute: () => rootRoute, path: "/informing", component: paid(Features.Informing, SubscriptionsPage) });
 
 const newSubscriptionRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/informing/subscriptions/new",
     validateSearch: (s: Record<string, unknown>): { product?: number } => ({ product: id(s.product) }),
-    component: function NewSubscriptionRoute() {
+    component: paid(Features.Informing, function NewSubscriptionRoute() {
         const { product } = newSubscriptionRoute.useSearch();
         return <SubscriptionPage productId={product} />;
-    },
+    }),
 });
 
 const subscriptionRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/informing/subscriptions/$subscriptionId",
-    component: function SubscriptionRoute() {
+    component: paid(Features.Informing, function SubscriptionRoute() {
         const { subscriptionId } = subscriptionRoute.useParams();
         return <SubscriptionPage key={subscriptionId} subscriptionId={Number(subscriptionId)} />;
-    },
+    }),
 });
 
-const informingTemplatesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/informing/templates", component: InformingTemplatesPage });
+const informingTemplatesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/informing/templates", component: paid(Features.Informing, InformingTemplatesPage) });
 
-const newInformingTemplateRoute = createRoute({ getParentRoute: () => rootRoute, path: "/informing/templates/new", component: () => <TemplatePage /> });
+const newInformingTemplateRoute = createRoute({ getParentRoute: () => rootRoute, path: "/informing/templates/new", component: paid(Features.Informing, () => <TemplatePage />) });
 
 const informingTemplateRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/informing/templates/$templateId",
-    component: function InformingTemplateRoute() {
+    component: paid(Features.Informing, function InformingTemplateRoute() {
         const { templateId } = informingTemplateRoute.useParams();
         return <TemplatePage key={templateId} templateId={Number(templateId)} />;
-    },
+    }),
 });
 
 const letterStatuses: LetterStatus[] = ["Queued", "Sent", "Skipped", "Failed"];
@@ -430,19 +443,19 @@ const lettersRoute = createRoute({
         q: text(s.q),
         page: page(s.page),
     }),
-    component: LettersPage,
+    component: paid(Features.Informing, LettersPage),
 });
 
 const letterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/informing/letters/$letterId",
-    component: function LetterRoute() {
+    component: paid(Features.Informing, function LetterRoute() {
         const { letterId } = letterRoute.useParams();
         return <LetterPage key={letterId} letterId={Number(letterId)} />;
-    },
+    }),
 });
 
-const informingSettingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/informing/settings", component: InformingSettingsPage });
+const informingSettingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/informing/settings", component: paid(Features.Informing, InformingSettingsPage) });
 
 const routeTree = rootRoute.addChildren([
     indexRoute,

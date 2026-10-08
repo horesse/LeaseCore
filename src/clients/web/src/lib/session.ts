@@ -16,6 +16,14 @@ export const Roles = {
     UnitHead: "unit-head",
 } as const;
 
+/** The paid functions of a company's plan (LeaseCore.SharedKernel.Tenancy.Features); the core has no flag. */
+export const Features = {
+    OrgStructure: "org-structure",
+    Informing: "informing",
+} as const;
+
+export type Feature = (typeof Features)[keyof typeof Features];
+
 const staff: string[] = [Roles.ReferenceAdmin, Roles.ProductOwner, Roles.DealManager, Roles.Compliance, Roles.Accountant, Roles.UnitHead];
 
 /** Who is signed in: roles from the token (via /api/me) and the employee card for «табельный – ФИО». */
@@ -29,12 +37,19 @@ export function useSession() {
     });
 
     const roles = me.data?.roles ?? [];
+    const features = me.data?.features ?? [];
     return {
         me: me.data,
         employee: employee.data ?? null,
         isLoading: me.isLoading,
         error: me.error,
         has: (role: string) => roles.includes(role),
+        /** The company's plan includes a paid function ({@link Features}). */
+        hasFeature: (feature: Feature) => features.includes(feature),
+        /** The company is suspended: reads work, writes answer 423 (X3 of the design). */
+        readOnly: me.data?.readOnly ?? false,
+        /** Sees the company's banners about its subscription and the pages of the functions it has not bought. */
+        isAdmin: roles.includes(Roles.ReferenceAdmin),
         isStaff: roles.some((r) => staff.includes(r)),
         /** ORG-8: an external partner (agent or supplier) with its own narrow set of sections. */
         isPartner: roles.includes(Roles.Partner) && !roles.some((r) => staff.includes(r)),

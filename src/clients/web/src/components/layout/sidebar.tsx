@@ -2,7 +2,7 @@ import * as React from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { BookOpen, Briefcase, ChevronRight, Mail, Network, Package, ShieldCheck, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Roles, useSession } from "@/lib/session";
+import { Features, Roles, useSession, type Feature } from "@/lib/session";
 
 interface NavItem {
     label: string;
@@ -17,6 +17,8 @@ interface NavItem {
     exact?: boolean;
     /** Other pages the item stays highlighted on: one item for a section with tabs. */
     also?: string[];
+    /** A paid function: without it in the plan only the administrators see the item, which leads to its offer (X7). */
+    feature?: Feature;
 }
 
 interface NavGroup {
@@ -76,7 +78,7 @@ const navigation: NavGroup[] = [
         title: "Структура",
         Icon: Network,
         items: [
-            { label: "Оргструктура", to: "/admin/org-units" },
+            { label: "Оргструктура", to: "/admin/org-units", feature: Features.OrgStructure },
             { label: "Сотрудники", to: "/admin/employees" },
         ],
     },
@@ -85,10 +87,10 @@ const navigation: NavGroup[] = [
         title: "Информирование",
         Icon: Mail,
         items: [
-            { label: "Подписки", to: "/informing", exact: true, also: ["/informing/subscriptions"] },
-            { label: "Шаблоны писем", to: "/informing/templates" },
-            { label: "Журнал писем", to: "/informing/letters" },
-            { label: "Настройки", to: "/informing/settings" },
+            { label: "Подписки", to: "/informing", exact: true, also: ["/informing/subscriptions"], feature: Features.Informing },
+            { label: "Шаблоны писем", to: "/informing/templates", feature: Features.Informing },
+            { label: "Журнал писем", to: "/informing/letters", feature: Features.Informing },
+            { label: "Настройки", to: "/informing/settings", feature: Features.Informing },
         ],
     },
     {
@@ -152,12 +154,17 @@ function Logo() {
 
 /** The dark sidebar: sections only; search, notifications and the user live in the header. */
 export function Sidebar() {
-    const { isStaff, isPartner, has } = useSession();
+    const { isStaff, isPartner, has, hasFeature, isAdmin } = useSession();
     const { pathname, role } = useRouterState({ select: (s) => ({ pathname: s.location.pathname, role: (s.location.search as Record<string, unknown>).role }) });
     const [open, toggle] = useOpenGroups();
 
     const groups = navigation
-        .map((group) => ({ ...group, items: group.items.filter((i) => (isStaff || (isPartner && i.partner)) && (!i.needs || has(i.needs))) }))
+        .map((group) => ({
+            ...group,
+            items: group.items.filter(
+                (i) => (isStaff || (isPartner && i.partner)) && (!i.needs || has(i.needs)) && (!i.feature || hasFeature(i.feature) || isAdmin),
+            ),
+        }))
         .filter((group) => group.items.length > 0);
 
     return (

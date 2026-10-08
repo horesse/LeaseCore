@@ -16,6 +16,7 @@ using Wolverine;
 using Wolverine.Attributes;
 using Wolverine.EntityFrameworkCore;
 using Wolverine.Http;
+using LeaseCore.SharedKernel.Tenancy;
 
 namespace LeaseCore.Parties.Endpoints;
 
@@ -74,6 +75,7 @@ public static class OrgUnitEndpoints
     }
 
     [WolverinePost("/api/org-units")]
+    [RequiresFeature(Features.OrgStructure)]
     [Authorize(Policy = Policies.ReferenceAdmin)]
     public static async Task<(Created<OrgUnitDto>, OutgoingMessages)> Create(CreateOrgUnitRequest request, PartiesDbContext db, CancellationToken ct)
     {
@@ -143,6 +145,7 @@ public static class OrgUnitEndpoints
 
     // ORG-11: the tree moves in this request; the records of every module follow in a background job (UnitMoved).
     [WolverinePost("/api/org-units/{id:long}/move")]
+    [RequiresFeature(Features.OrgStructure)]
     [Authorize(Policy = Policies.ReferenceAdmin)]
     public static async Task<(Results<Accepted<UnitMoveDto>, NotFound>, OutgoingMessages)> Move(
         long id, MoveOrgUnitRequest request, PartiesDbContext db, ClaimsPrincipal user, TimeProvider clock, CancellationToken ct)

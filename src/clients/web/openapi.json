@@ -8868,6 +8868,26 @@
           }
         ]
       }
+    },
+    "/api/tenant": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "operationId": "tenantGetTenant",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantInfo"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11967,7 +11987,9 @@
           "subject",
           "userName",
           "partyId",
-          "roles"
+          "roles",
+          "features",
+          "readOnly"
         ],
         "type": "object",
         "properties": {
@@ -11994,6 +12016,15 @@
             "items": {
               "type": "string"
             }
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "readOnly": {
+            "type": "boolean"
           }
         }
       },
@@ -18995,6 +19026,69 @@
             "type": "boolean"
           }
         }
+      },
+      "TenantInfo": {
+        "required": [
+          "id",
+          "name",
+          "status",
+          "readOnly",
+          "reason",
+          "since",
+          "dataKeptUntil",
+          "features"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TenantStatus"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "dataKeptUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TenantStatus": {
+        "enum": [
+          "Provisioning",
+          "Trial",
+          "Active",
+          "Grace",
+          "Suspended",
+          "Disabled"
+        ]
       },
       "TermsSnapshot": {
         "required": [

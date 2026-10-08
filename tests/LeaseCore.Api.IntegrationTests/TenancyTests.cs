@@ -9,8 +9,8 @@ using LeaseCore.Reference.Endpoints;
 namespace LeaseCore.Api.IntegrationTests;
 
 /// <summary>
-/// Multi-tenancy (docs/multitenancy.md): every company works in a database of its own, the host (here the X-Tenant header)
-/// picks it, and the token's organizations decide who may enter.
+/// Multi-tenancy (docs/multitenancy.md): every company works in a database of its own and the host (here the X-Tenant
+/// header) picks it. Who may enter is checked in lida, the company of <see cref="TenantStatusTests"/>.
 /// </summary>
 public sealed class TenancyTests(ApiFixture api)
 {
@@ -42,18 +42,6 @@ public sealed class TenancyTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task A_caller_outside_the_company_is_refused_and_logged()
-    {
-        using var owner = await api.CreateClientAsync("product.owner", ApiFixture.NemanTenant);
-
-        var response = await owner.GetAsync("/api/me", TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Equal(TenantProblems.Forbidden, (string?)(await response.Content.ReadFromJsonAsync<JsonObject>(TestContext.Current.CancellationToken))!["code"]);
-        Assert.Contains(api.SecurityLog.Records, r => r.EventId == 1004 && Equals(r.Properties["Reason"], "not a member of tenant neman"));
-    }
-
-    [Fact]
     public async Task A_host_of_no_company_is_not_found()
     {
         using var client = await api.CreateClientAsync("hq.admin");
@@ -64,19 +52,5 @@ public sealed class TenancyTests(ApiFixture api)
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal(TenantProblems.NotFound, (string?)(await response.Content.ReadFromJsonAsync<JsonObject>(TestContext.Current.CancellationToken))!["code"]);
-    }
-
-    [Fact]
-    public async Task The_host_names_the_company()
-    {
-        using var admin = await api.CreateClientAsync("hq.admin");
-        using var owner = await api.CreateClientAsync("product.owner");
-        using var nemanRequest = new HttpRequestMessage(HttpMethod.Get, "/api/me");
-        nemanRequest.Headers.Host = "neman.localhost";
-        using var ownerRequest = new HttpRequestMessage(HttpMethod.Get, "/api/me");
-        ownerRequest.Headers.Host = "neman.localhost";
-
-        Assert.Equal(HttpStatusCode.OK, (await admin.SendAsync(nemanRequest, TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await owner.SendAsync(ownerRequest, TestContext.Current.CancellationToken)).StatusCode);
     }
 }

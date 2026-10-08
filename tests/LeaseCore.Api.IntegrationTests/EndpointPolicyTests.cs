@@ -7,8 +7,11 @@ namespace LeaseCore.Api.IntegrationTests;
 /// <summary>NFR "Безопасность": every endpoint requires an explicit authorization policy.</summary>
 public sealed class EndpointPolicyTests(ApiFixture api)
 {
-    /// <summary>The only endpoints allowed to be anonymous.</summary>
-    private static readonly HashSet<string> AnonymousAllowlist = ["/health", "/alive"];
+    /// <summary>
+    /// The only endpoints allowed to be anonymous: the health checks, and the company of the address, which the web app
+    /// reads before the sign-in (docs/multitenancy.md).
+    /// </summary>
+    private static readonly HashSet<string> AnonymousAllowlist = ["/health", "/alive", "/api/tenant"];
 
     [Fact]
     public void Every_endpoint_requires_a_policy()
@@ -30,7 +33,7 @@ public sealed class EndpointPolicyTests(ApiFixture api)
     }
 
     [Fact]
-    public void Anonymous_allowlist_matches_mapped_health_endpoints()
+    public void Anonymous_allowlist_matches_the_mapped_anonymous_endpoints()
     {
         var anonymous = api.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()

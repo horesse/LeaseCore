@@ -17,7 +17,7 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { Breadcrumbs } from "@/components/common/page";
 import { EMPTY, formatDate, formatMoment, formatMoney, formatNumber, today } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useSession } from "@/lib/session";
+import { Features, useSession } from "@/lib/session";
 import { ScheduleLines } from "@/features/applications/schedule-preview";
 import { allocationLabels, scheduleTypeLabels } from "@/features/products/api";
 import { ComplianceBadge } from "@/features/parties/compliance";
@@ -72,8 +72,10 @@ export function ContractPage({ contractId }: { contractId: number }) {
 function ContractView({ contract }: { contract: Contract }) {
     const search = useSearch({ from: "/contracts/$contractId" }) as { tab?: ContractTab };
     const navigate = useNavigate();
-    const { isStaff, isPartner } = useSession();
-    const visibleTabs = tabs.filter((t) => (t.key !== "payments" && t.key !== "letters") || (isStaff && !isPartner));
+    const { isStaff, isPartner, hasFeature } = useSession();
+    const visibleTabs = tabs.filter(
+        (t) => ((t.key !== "payments" && t.key !== "letters") || (isStaff && !isPartner)) && (t.key !== "letters" || hasFeature(Features.Informing)),
+    );
     const tab = visibleTabs.some((t) => t.key === search.tab) ? search.tab! : "overview";
     const { snapshot } = contract;
 

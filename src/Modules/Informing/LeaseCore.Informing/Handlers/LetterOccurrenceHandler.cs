@@ -4,7 +4,9 @@ using LeaseCore.Informing.Contracts;
 using LeaseCore.Informing.Domain;
 using LeaseCore.Informing.Letters;
 using LeaseCore.Informing.Persistence;
+using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.SharedKernel.Scoping;
+using LeaseCore.SharedKernel.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Wolverine;
@@ -19,9 +21,17 @@ namespace LeaseCore.Informing.Handlers;
 [SystemHandler("Events come with no caller: letters are queued for every contract, whatever unit owns it.")]
 public sealed class LetterOccurrenceHandler(ILogger<LetterOccurrenceHandler> logger)
 {
-    public async Task<OutgoingMessages> Handle(LetterOccurrence message, InformingDbContext db, IMessageBus bus, TimeProvider clock, CancellationToken ct)
+    public async Task<OutgoingMessages> Handle(
+        LetterOccurrence message, InformingDbContext db, IMessageContext bus, TenantCatalog tenants, TimeProvider clock, CancellationToken ct)
     {
         var messages = new OutgoingMessages();
+
+        // A company without informing in its plan, or one that is suspended or closed, writes to no client.
+        if (!tenants.Allows(bus.TenantId, Features.Informing))
+        {
+            return messages;
+        }
+
         var subscriptions = await db.Subscriptions.AsNoTracking().Where(s => s.Event == message.Event && s.Enabled).ToListAsync(ct);
         if (subscriptions.Count == 0)
         {
@@ -82,5 +92,6 @@ public sealed class LetterOccurrenceHandler(ILogger<LetterOccurrenceHandler> log
 /// <summary>An urgent letter was queued: send what is due now instead of waiting for the job's next tick.</summary>
 public static class SendDueLettersHandler
 {
-    public static Task Handle(SendDueLetters message, LetterDispatcher dispatcher, CancellationToken ct) => dispatcher.DispatchAsync(ct);
+    public static Task Handle(SendDueLetters message, LetterDispatcher dispatcher, IMessageContext context, TenantCatalog tenants, CancellationToken ct) =>
+        tenants.Allows(context.TenantId, Features.Informing) ? dispatcher.DispatchAsync(ct) : Task.CompletedTask;
 }
