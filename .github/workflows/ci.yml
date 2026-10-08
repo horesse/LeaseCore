@@ -48,7 +48,7 @@ jobs:
       # placeholder images and ports (the real ones come from .env) and kept as an artifact of the run.
       - name: Publish Docker Compose
         run: |
-          dotnet run --project src/LeaseCore.AppHost --no-build --configuration Release -- --operation publish --step publish --output-path artifacts/compose
+          dotnet run --project src/LeaseCore.AppHost --no-build --configuration Release -- --operation publish --step publish --output-path "$GITHUB_WORKSPACE/artifacts/compose"
           API_IMAGE=api CRITTERWATCH_IMAGE=critterwatch WEB_IMAGE=web API_PORT=8080 CRITTERWATCH_PORT=8080 \
             docker compose --file artifacts/compose/docker-compose.yaml config --quiet
 
