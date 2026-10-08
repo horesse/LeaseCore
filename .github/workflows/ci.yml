@@ -64,4 +64,4 @@ jobs:
 
       - name: Test
         # Integration tests start PostgreSQL and Keycloak through Testcontainers (Docker is preinstalled on the runner).
-        run: dotnet test LeaseCore.slnx --no-build --configuration Release
+        run: dotnet test --solution LeaseCore.slnx --no-build --configuration Release

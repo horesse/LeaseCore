@@ -39,7 +39,7 @@ LeaseCore — back-office лизинговой компании, который 
 ```bash
 dotnet build LeaseCore.slnx                                # сборка, предупреждения = ошибки
 pnpm --dir src/clients install && pnpm --dir src/clients build   # фронт (workspace pnpm), его dist нужен e2e
-dotnet test LeaseCore.slnx                                 # юнит, архтесты, интеграционные (нужен Docker)
+dotnet test --solution LeaseCore.slnx                      # юнит, архтесты, интеграционные (нужен Docker)
 dotnet run --project src/LeaseCore.AppHost                 # всё окружение + дашборд Aspire и консоль CritterWatch
 ```
 

@@ -110,7 +110,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:5080/api/me
 
 ```bash
 pnpm --dir src/clients install && pnpm --dir src/clients build   # SPA для e2e-сценариев (src/clients/web/dist)
-dotnet test LeaseCore.slnx
+dotnet test --solution LeaseCore.slnx
 ```
 
 - `tests/LeaseCore.UnitTests`: доменные правила и расчёты.

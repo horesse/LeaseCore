@@ -23,7 +23,8 @@ CI генерирует compose на каждом прогоне, проверя
 - `builder.AddDockerComposeEnvironment("compose")` (пакет `Aspire.Hosting.Docker`) включает публикацию в Compose. В режиме `dotnet run` он ничего не делает.
 - Код под `builder.ExecutionContext.IsPublishMode` описывает отличия стенда от локального запуска: API ходит в Kafka по внутренним адресам `kafka-N:9092`, Keycloak стартует в production-режиме (`start`) с `KC_HTTP_ENABLED`, `KC_HOSTNAME=http://localhost:8080` и `KC_HOSTNAME_BACKCHANNEL_DYNAMIC`, чтобы браузер видел issuer `localhost:8080`, а API ходил за ключами по сети compose.
 - `PublishAsStaticWebsite("/api", api)` у веб-приложения (экспериментальный API Aspire, `ASPIREJAVASCRIPT001`) превращает Vite-приложение в контейнер YARP.
-- `WithExternalHttpEndpoints()` публикует наружу порты API, веб-приложения (`5173`) и Keycloak (`8080`); остальные сервисы доступны только внутри сети.
+- `WithExternalHttpEndpoints()` публикует наружу порты API, веб-приложения (`5173`), Keycloak (`8080`) и pgweb (`8081`); остальные сервисы доступны только внутри сети.
+- pgweb (браузер по базе, в дашборде это `WithPgWeb`) в compose отдельный контейнер `postgres-ui`: http://localhost:8081.
 - `demo-seed` в compose не попадает: стенд наполняют отдельно (`docs/demo-script.md`).
 
 ## Как поднять

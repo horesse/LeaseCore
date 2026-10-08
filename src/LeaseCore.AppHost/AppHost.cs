@@ -12,6 +12,16 @@ var postgres = builder.AddPostgres("postgres")
     // the deal sagas (deals.mt_doc_deal) and Wolverine's outbox next to the EF tables of the modules.
     .WithPgWeb();
 var database = postgres.AddDatabase("leasecore");
+if (builder.ExecutionContext.IsPublishMode)
+{
+    // WithPgWeb is a dashboard-only resource; the compose stand gets the same browser as a container of its own.
+    builder.AddContainer("postgres-ui", "sosedoff/pgweb", "0.17.0")
+        .WithHttpEndpoint(port: 8081, targetPort: 8081, name: "http")
+        .WithExternalHttpEndpoints()
+        .WithArgs("--bind=0.0.0.0", "--listen=8081")
+        .WithEnvironment("PGWEB_DATABASE_URL", ReferenceExpression.Create($"{database.Resource.UriExpression}?sslmode=disable"))
+        .WaitFor(database);
+}
 
 // CritterWatch, the console of Wolverine (docs/jobs.md): jobs, queues, dead letters. It talks to the API through two
 // PostgreSQL queues, and Wolverine keeps those in the database of the API's message store, so the console works in the
