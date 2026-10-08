@@ -1,0 +1,5 @@
+{
+  "appHost": {
+    "path": "src/LeaseCore.AppHost/LeaseCore.AppHost.csproj"
+  }
+}

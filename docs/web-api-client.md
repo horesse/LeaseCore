@@ -1,22 +1,22 @@
 # API-клиент фронтенда
 
-Типы, Zod-схемы, функции запросов и хуки TanStack Query для `src/LeaseCore.Web` генерирует [orval](https://orval.dev) из OpenAPI-документа API. Руками типы ответов и запросов не пишем: они расходились с бэкендом.
+Типы, Zod-схемы, функции запросов и хуки TanStack Query для `src/clients/web` генерирует [orval](https://orval.dev) из OpenAPI-документа API. Руками типы ответов и запросов не пишем: они расходились с бэкендом.
 
 ## Как это устроено
 
 ```
-эндпоинты Wolverine.HTTP ──► OpenAPI-документ API ──► src/LeaseCore.Web/openapi.json (в git)
+эндпоинты Wolverine.HTTP ──► OpenAPI-документ API ──► src/clients/web/openapi.json (в git)
                                                               │
-                                              npm run api (orval.config.ts)
+                                              pnpm api (orval.config.ts)
                                                               ▼
-                                   src/LeaseCore.Web/src/api/generated (не в git)
+                                   src/clients/web/src/api/generated (не в git)
                                      model/*.zod.ts     Zod-схема и тип на каждую схему документа
                                      <tag>/<tag>.ts     функция запроса и хук на каждую операцию
 ```
 
-- **Документ** строит сам API (`AddOpenApi` в `ApiReference.cs`) при любом `OpenApi:Enabled`; флаг включает только маршруты `/openapi/v1.json` и `/scalar`. Копия документа лежит в `src/LeaseCore.Web/openapi.json`.
+- **Документ** строит сам API (`AddOpenApi` в `ApiReference.cs`) при любом `OpenApi:Enabled`; флаг включает только маршруты `/openapi/v1.json` и `/scalar`. Копия документа лежит в `src/clients/web/openapi.json`.
 - **Синхронность** проверяет интеграционный тест `OpenApiDocumentTests`: он сравнивает документ работающего API с копией. Если они разошлись, тест записывает новый документ в `openapi.json` и падает. Локально достаточно прогнать тест и закоммитить файл, в CI незакоммиченный документ роняет сборку. Тот же тест проверяет, что у каждой операции есть уникальный `operationId`.
-- **Генерация** идёт в `npm run dev` и `npm run build` (а значит и в `dotnet build`), отдельно её запускает `npm run api`. Папка `src/api/generated` в `.gitignore`: правится только через API и `orval.config.ts`.
+- **Генерация** идёт в `pnpm dev` и `pnpm build` (их запускают AppHost и CI), отдельно её запускает `pnpm api`. Папка `src/api/generated` в `.gitignore`: правится только через API и `orval.config.ts`.
 
 ## Что подправляет документ
 
@@ -72,6 +72,6 @@ create.mutate({ code, data: { name, validFrom } });
 
 | Симптом | Что делать |
 |---------|-----------|
-| `OpenApiDocumentTests` упал | Документ изменился и уже записан в `openapi.json`. Пересоберите фронт (`npm run build`), поправьте то, что перестало компилироваться, и закоммитьте файл |
+| `OpenApiDocumentTests` упал | Документ изменился и уже записан в `openapi.json`. Пересоберите фронт (`pnpm build` в `src/clients`), поправьте то, что перестало компилироваться, и закоммитьте файл |
 | Тип на фронте не тот | Поправьте C#-тип или `OpenApiContract.cs`, а не сгенерированный код. Обходить тип через `as` нельзя |
 | В консоли «the answer does not match openapi.json» | API отвечает не так, как описывает документ. Обычно это поле, которое пишется своим конвертером или маскируется. Опишите его в `OpenApiContract.cs` |

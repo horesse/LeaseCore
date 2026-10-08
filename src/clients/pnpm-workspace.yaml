@@ -1,0 +1,7 @@
+packages:
+  - web
+  - keycloak-theme
+
+# esbuild (used by orval) checks its native binary in postinstall.
+allowBuilds:
+  esbuild: true

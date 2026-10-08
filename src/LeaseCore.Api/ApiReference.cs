@@ -8,7 +8,7 @@ namespace LeaseCore.Api;
 /// <summary>
 /// OpenAPI document and the Scalar reference at <c>/scalar</c>: a developer tool, mapped only when
 /// <c>OpenApi:Enabled</c> is true (the AppHost and the http launch profile set it). The document itself is always
-/// built: the SPA's client is generated from its committed copy (src/LeaseCore.Web/openapi.json), which
+/// built: the SPA's client is generated from its committed copy (src/clients/web/openapi.json), which
 /// <c>OpenApiDocumentTests</c> keeps in sync. The page signs in against the
 /// same Keycloak realm with Authorization Code + PKCE, so "Try it" calls run with the user's roles and unit.
 /// Off by default: with it on, the document and the page are anonymous, which the endpoint policy rule allows

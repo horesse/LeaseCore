@@ -151,7 +151,7 @@
 - [x] Веб-приложение (день 5): каркас, админки НСИ, лиц, оргструктуры, сотрудников, каталога и продуктов, рендерер формы по схеме PRD-5. API отдаёт собранный SPA из `Web:Root`
 - [x] Блок пользователя «табельный – ФИО» по макету: `GET /api/employees/me` (вне ТЗ)
 - [x] Справочник API на Scalar (`/scalar`, OpenAPI `/openapi/v1.json`) со входом через Keycloak по коду с PKCE, клиент `leasecore-scalar`; только при `OpenApi:Enabled` (вне ТЗ)
-- [x] API-клиент фронта генерируется orval из OpenAPI-документа (`src/LeaseCore.Web/openapi.json`): типы и Zod-схемы ответов, функции запросов, хуки TanStack Query; ответы сверяются со схемами. Копию документа держит в синхроне `OpenApiDocumentTests`, правила в `docs/web-api-client.md`
+- [x] API-клиент фронта генерируется orval из OpenAPI-документа (`src/clients/web/openapi.json`): типы и Zod-схемы ответов, функции запросов, хуки TanStack Query; ответы сверяются со схемами. Копию документа держит в синхроне `OpenApiDocumentTests`, правила в `docs/web-api-client.md`
 - [x] Политика логирования ([`logging.md`](logging.md)): без SQL, HTTP-вызовов и дублей ожидаемых ошибок; security-лог `LeaseCore.Security` на каждый 401 и 403; бизнес-события модулей одной строкой без персональных данных. `SecurityLogTests`, архтест `LoggingTests` (вне ТЗ)
 
 ## 4.12 Формулы

@@ -1,4 +1,4 @@
-<Project Sdk="Aspire.AppHost.Sdk/13.5.4">
+<Project Sdk="Aspire.AppHost.Sdk/13.6.1">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <UserSecretsId>leasecore-apphost</UserSecretsId>
@@ -6,6 +6,7 @@
     <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.Docker" />
     <PackageReference Include="Aspire.Hosting.Elasticsearch" />
     <PackageReference Include="Aspire.Hosting.JavaScript" />
     <PackageReference Include="Aspire.Hosting.Keycloak" />
@@ -18,9 +19,5 @@
     <ProjectReference Include="..\LeaseCore.Api\LeaseCore.Api.csproj" />
     <ProjectReference Include="..\LeaseCore.CritterWatch\LeaseCore.CritterWatch.csproj" />
     <ProjectReference Include="..\LeaseCore.DemoSeed\LeaseCore.DemoSeed.csproj" />
-    <!-- Build-order only: produces the login theme jar mounted into Keycloak. -->
-    <ProjectReference Include="..\LeaseCore.KeycloakTheme\LeaseCore.KeycloakTheme.csproj" ReferenceOutputAssembly="false" IsAspireProjectResource="false" />
-    <!-- Build-order only: installs the SPA's npm packages before Vite starts. -->
-    <ProjectReference Include="..\LeaseCore.Web\LeaseCore.Web.csproj" ReferenceOutputAssembly="false" IsAspireProjectResource="false" />
   </ItemGroup>
 </Project>
