@@ -14,6 +14,7 @@ using LeaseCore.Infrastructure.Notifications;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
+using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Infrastructure.Time;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Origination;
@@ -31,6 +32,9 @@ using Wolverine.Postgresql;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
+
+// Every leasing company is a tenant with a database of its own (docs/multitenancy.md); a request finds its tenant by host.
+builder.AddTenancy();
 builder.AddBusinessTime();
 builder.AddLeaseCoreAuthentication();
 builder.Services.AddLeaseCoreWeb();
@@ -60,11 +64,14 @@ var jobs = builder.RecurringJobs();
 
 builder.UseWolverine(opts =>
 {
-    var connectionString = builder.Configuration.GetConnectionString(ModuleDbContextRegistration.ConnectionName)
-        ?? throw new InvalidOperationException($"Connection string '{ModuleDbContextRegistration.ConnectionName}' is not configured.");
+    var connectionString = builder.Configuration.GetConnectionString(ModuleDbContextRegistration.SystemConnectionName)
+        ?? throw new InvalidOperationException($"Connection string '{ModuleDbContextRegistration.SystemConnectionName}' is not configured.");
 
     // Durable inbox/outbox: an event leaves with the module's transaction and is saved on arrival before Kafka's offset moves on.
+    // Each tenant's messages are kept in the tenant's database; the system's database keeps the schedules and the nodes.
     var store = opts.PersistMessagesWithPostgresql(connectionString, "wolverine");
+    store.WithTenantDatabases(TenantCatalog.From(builder.Configuration));
+    opts.UseTenantPerMessage();
     opts.UseEntityFrameworkCoreTransactions();
     opts.Policies.AutoApplyTransactions();
     opts.Policies.UseDurableLocalQueues();
@@ -109,12 +116,16 @@ builder.UseWolverine(opts =>
     opts.Discovery.IncludeAssembly(typeof(AccountEndpoints).Assembly);
 });
 
+builder.Services.AddTenantMessageBus();
+
 var app = builder.Build();
 
 app.UseCorrelationId();
 app.UseExceptionHandler();
 app.UseWebApp();
+app.UseTenancy();
 app.UseAuthentication();
+app.UseTenantMembership();
 app.UseCallerAccess();
 app.UseAuthorization();
 
@@ -125,6 +136,9 @@ app.MapWolverineEndpoints(http =>
 {
     // Services come from the request's scope, where authentication and UnitScope already ran, as in Minimal API.
     http.ServiceProviderSource = ServiceProviderSource.FromHttpContextRequestServices;
+
+    // The endpoint's messages and Marten sessions belong to the request's tenant (UseTenancy found it by host).
+    http.TenantId.DetectWith(new FinbuckleTenantDetection());
     http.UseFluentValidationProblemDetailMiddleware();
     http.AddParameterHandlingStrategy(new RegisteredServiceParameters(builder.Services));
 

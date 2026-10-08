@@ -383,6 +383,9 @@ public static class EmployeeEndpoints
         {
             throw new ConflictException($"Учётная запись «{account.Login}» уже привязана к другому сотруднику.");
         }
+
+        // An account of another company (or of none) becomes a member of this one, or its sign-in would be refused here.
+        await accounts.JoinCompanyAsync(subject, ct);
     }
 
     private static async Task<CreatedAccount> CreateAccountAsync(

@@ -28,6 +28,9 @@ internal static class SeedProgram
                     ["client_id"] = "leasecore-web",
                     ["username"] = user,
                     ["password"] = password,
+
+                    // The organizations in the token: the API admits only members of the company (docs/multitenancy.md).
+                    ["scope"] = "openid organization:*",
                 }));
             response.EnsureSuccessStatusCode();
             var token = await response.Content.ReadFromJsonAsync<TokenResponse>();

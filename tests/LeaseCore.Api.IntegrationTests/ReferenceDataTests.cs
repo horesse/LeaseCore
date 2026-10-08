@@ -97,6 +97,7 @@ public sealed class ReferenceDataTests(ApiFixture api)
             ]
             """;
 
+        using var tenant = api.InTenant();
         await using (var scope = api.Factory.Services.CreateAsyncScope())
         {
             var services = scope.ServiceProvider;

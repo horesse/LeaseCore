@@ -28,6 +28,7 @@ public sealed class EmployeeTransferTests(ApiFixture api)
         }).Read<EmployeeDto>();
         var subject = employee.AccountSubject;
 
+        using var tenant = api.InTenant();
         await using var scope = api.Factory.Services.CreateAsyncScope();
         var directory = scope.ServiceProvider.GetRequiredService<IUserUnitDirectory>();
         Assert.Equal(minsk1.Path, (await directory.FindAsync(subject, TestContext.Current.CancellationToken))!.Path);
@@ -72,6 +73,7 @@ public sealed class EmployeeTransferTests(ApiFixture api)
             From = new DateOnly(2025, 1, 1),
         });
 
+        using var tenant = api.InTenant();
         await using var scope = api.Factory.Services.CreateAsyncScope();
         var directory = scope.ServiceProvider.GetRequiredService<IUserUnitDirectory>();
         Assert.NotNull(await directory.FindAsync(subject, TestContext.Current.CancellationToken));

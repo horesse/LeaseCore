@@ -81,6 +81,7 @@ public sealed class UnitAccessTests(ApiFixture api)
         var code = "fga" + TestJson.Unique(6);
         var unit = await hq.PostJson("/api/org-units", new CreateOrgUnitRequest(minsk.Id, code, "Отделение " + code, new DateOnly(2025, 1, 1))).Read<OrgUnitDto>();
 
+        using var tenant = api.InTenant();
         var store = api.Factory.Services.GetRequiredService<AccessStore>();
         var parent = await Eventually.Async(() => store.ReadAsync(null, UnitRelations.Parent, Unit(unit.Id), ct), t => t.Count == 1);
         Assert.Equal(Unit(minsk.Id), Assert.Single(parent).User);

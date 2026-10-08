@@ -11,7 +11,9 @@ export function createUserManager(config: AppConfig): UserManager {
         redirect_uri: `${window.location.origin}/`,
         post_logout_redirect_uri: `${window.location.origin}/`,
         response_type: "code",
-        scope: "openid profile email",
+        // organization:* puts the user's Keycloak organizations in the token; the API admits a member of the
+        // company whose address this is (docs/multitenancy.md).
+        scope: "openid profile email organization:*",
         automaticSilentRenew: true,
         userStore: new WebStorageStateStore({ store: window.sessionStorage }),
     });

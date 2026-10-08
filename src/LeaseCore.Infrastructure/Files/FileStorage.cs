@@ -1,6 +1,7 @@
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
+using LeaseCore.Infrastructure.Tenancy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -19,8 +20,6 @@ public sealed class FileStorageOptions
     public string? AccessKey { get; set; }
 
     public string? SecretKey { get; set; }
-
-    public string Bucket { get; set; } = "leasecore";
 }
 
 /// <summary>
@@ -37,13 +36,14 @@ public interface IFileStorage
     Task DeleteAsync(string key, CancellationToken ct);
 }
 
-internal sealed class S3FileStorage(IOptions<FileStorageOptions> options) : IFileStorage, IDisposable
+/// <summary>Files in RustFS: every tenant in a bucket of its own (<see cref="LeaseCoreTenant.Bucket"/>, docs/multitenancy.md).</summary>
+internal sealed class S3FileStorage(IOptions<FileStorageOptions> options, CurrentTenant tenant) : IFileStorage, IDisposable
 {
     private readonly SemaphoreSlim _bucketLock = new(1, 1);
     private readonly Lazy<AmazonS3Client> _client = new(() => CreateClient(options.Value));
-    private bool _bucketReady;
+    private readonly HashSet<string> _readyBuckets = new(StringComparer.Ordinal);
 
-    private string Bucket => options.Value.Bucket;
+    private string Bucket => tenant.Required.Bucket;
 
     public async Task PutAsync(string key, Stream content, string contentType, CancellationToken ct)
     {
@@ -74,23 +74,19 @@ internal sealed class S3FileStorage(IOptions<FileStorageOptions> options) : IFil
 
     private async Task EnsureBucketAsync(CancellationToken ct)
     {
-        if (_bucketReady)
-        {
-            return;
-        }
-
+        var bucket = Bucket;
         await _bucketLock.WaitAsync(ct);
         try
         {
-            if (!_bucketReady)
+            if (!_readyBuckets.Contains(bucket))
             {
                 var buckets = await _client.Value.ListBucketsAsync(ct);
-                if (buckets.Buckets?.Any(b => b.BucketName == Bucket) != true)
+                if (buckets.Buckets?.Any(b => b.BucketName == bucket) != true)
                 {
-                    await _client.Value.PutBucketAsync(Bucket, ct);
+                    await _client.Value.PutBucketAsync(bucket, ct);
                 }
 
-                _bucketReady = true;
+                _readyBuckets.Add(bucket);
             }
         }
         finally

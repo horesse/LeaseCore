@@ -1,0 +1,28 @@
+using Finbuckle.MultiTenant.Abstractions;
+
+namespace LeaseCore.Infrastructure.Tenancy;
+
+/// <summary>
+/// A leasing company that works in LeaseCore (docs/multitenancy.md). Each one has a PostgreSQL database of its own with
+/// every module schema in it, an OpenFGA store, a contract index and a file bucket; Kafka, Redis and the Keycloak realm
+/// are shared, with the tenant in the message header, the cache key and the token's organization.
+/// </summary>
+public sealed class LeaseCoreTenant : ITenantInfo
+{
+    /// <summary>The tenant's code: lower-case latin letters, digits and dashes. Wolverine and Marten know the tenant by it.</summary>
+    public required string Id { get; init; }
+
+    /// <summary>The same code as <see cref="Id"/>: the first label of the host (<c>neman.leasecore.by</c>) and the Keycloak organization alias.</summary>
+    public required string Identifier { get; init; }
+
+    /// <summary>The company's name, for logs and screens.</summary>
+    public required string Name { get; init; }
+
+    /// <summary>The tenant's database.</summary>
+    public required string ConnectionString { get; init; }
+
+    /// <summary>The RustFS bucket of the tenant's files.</summary>
+    public required string Bucket { get; init; }
+
+    public override string ToString() => Id;
+}
