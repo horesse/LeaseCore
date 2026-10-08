@@ -75,6 +75,15 @@ export function SpinnerIcon() {
     );
 }
 
+export function ArrowLeftIcon() {
+    return (
+        <Icon>
+            <path d="m12 19-7-7 7-7" />
+            <path d="M19 12H5" />
+        </Icon>
+    );
+}
+
 export function Logo() {
     return (
         <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">

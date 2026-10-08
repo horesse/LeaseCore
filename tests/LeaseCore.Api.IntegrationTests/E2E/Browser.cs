@@ -19,6 +19,21 @@ public sealed class Browser : IAsyncDisposable
     /// <summary>A fresh desktop-sized page signed in to the SPA as <paramref name="userName"/> through the Keycloak login form.</summary>
     public async Task<IPage> SignInAsync(ApiFixture api, string userName)
     {
+        var page = await NewPageAsync(api);
+
+        await page.GotoAsync("/");
+        await page.WaitForURLAsync(url => url.StartsWith(api.Authority, StringComparison.Ordinal));
+        await page.Locator("#username").FillAsync(userName);
+        await page.Locator("#password").FillAsync(ApiFixture.DevPassword);
+        await page.Keyboard.PressAsync("Enter");
+        await page.WaitForURLAsync(url => url.StartsWith(api.WebAddress, StringComparison.Ordinal) && !url.Contains("code=", StringComparison.Ordinal));
+        await Assertions.Expect(page.GetByTestId("user-menu")).ToBeVisibleAsync();
+        return page;
+    }
+
+    /// <summary>A fresh desktop-sized page of the SPA's origin that is not signed in yet.</summary>
+    public async Task<IPage> NewPageAsync(ApiFixture api)
+    {
         var browser = await GetAsync();
         var context = await browser.NewContextAsync(new BrowserNewContextOptions
         {
@@ -32,16 +47,7 @@ public sealed class Browser : IAsyncDisposable
         context.SetDefaultTimeout(15_000);
         // An answer that does not match openapi.json fails the request, as in development (src/api/client.ts).
         await context.AddInitScriptAsync("globalThis.leaseCoreStrictAnswers = true;");
-        var page = await context.NewPageAsync();
-
-        await page.GotoAsync("/");
-        await page.WaitForURLAsync(url => url.StartsWith(api.Authority, StringComparison.Ordinal));
-        await page.Locator("#username").FillAsync(userName);
-        await page.Locator("#password").FillAsync(ApiFixture.DevPassword);
-        await page.Keyboard.PressAsync("Enter");
-        await page.WaitForURLAsync(url => url.StartsWith(api.WebAddress, StringComparison.Ordinal) && !url.Contains("code=", StringComparison.Ordinal));
-        await Assertions.Expect(page.GetByTestId("user-menu")).ToBeVisibleAsync();
-        return page;
+        return await context.NewPageAsync();
     }
 
     private async Task<IBrowser> GetAsync()

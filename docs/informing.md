@@ -103,7 +103,7 @@ Email клиента маскируется на бэкенде без `pii.read
 | `Informing:Smtp:Timeout` | по умолчанию 30 секунд |
 | `Informing:Job:Enabled`, `Informing:Job:Cron` | планировщик и отправка, джоба `informing-letters` (docs/jobs.md); по умолчанию включено, `* * * * *` (раз в минуту) |
 
-Локально Aspire поднимает Mailpit (`mailpit`, веб-интерфейс на 8025) и передаёт API его адрес. Все письма видны в Mailpit, наружу ничего не уходит. Интеграционные тесты делают то же через Testcontainers.
+Локально Aspire поднимает Mailpit (`mailpit`, веб-интерфейс на 8025) и передаёт API его адрес. Все письма видны в Mailpit, наружу ничего не уходит. Туда же Keycloak отправляет ссылки для восстановления пароля (`smtpServer` в `deploy/keycloak/leasecore-realm.json`). Интеграционные тесты делают то же через Testcontainers.
 
 ## Логи
 

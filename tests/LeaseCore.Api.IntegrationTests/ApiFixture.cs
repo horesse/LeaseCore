@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using LeaseCore.Api.IntegrationTests;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
+using DotNet.Testcontainers.Networks;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -75,12 +76,11 @@ public sealed class ApiFixture : IAsyncLifetime
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(3000).ForPath("/health")))
         .Build();
 
-    // Informing: the SMTP server letters go to; the tests read them through Mailpit's API.
-    private readonly IContainer _mailpit = new ContainerBuilder("axllent/mailpit:v1.31")
-        .WithPortBinding(1025, true)
-        .WithPortBinding(8025, true)
-        .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8025).ForPath("/livez")))
-        .Build();
+    // Keycloak reaches Mailpit by name, as in the AppHost: the realm's SMTP server is mailpit:1025.
+    private readonly INetwork _network = new NetworkBuilder().Build();
+
+    // Informing and Keycloak's password-reset links: the SMTP server letters go to; the tests read them through Mailpit's API.
+    private readonly IContainer _mailpit;
 
     // ORG-17: OpenFGA, the version the AppHost runs, with its in-memory store: the API creates the store and writes the model at start.
     private readonly IContainer _openfga = new ContainerBuilder(OpenFgaImage)
@@ -117,7 +117,17 @@ public sealed class ApiFixture : IAsyncLifetime
             .WithEnvironment("KAFKA_HEAP_OPTS", "-Xms256m -Xmx256m")
             .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092"))
             .Build();
+        _mailpit = new ContainerBuilder("axllent/mailpit:v1.31")
+            .WithNetwork(_network)
+            .WithNetworkAliases("mailpit")
+            .WithPortBinding(1025, true)
+            .WithPortBinding(8025, true)
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8025).ForPath("/livez")))
+            .Build();
         _keycloak = new KeycloakBuilder("keycloak/keycloak:26.8")
+            .WithNetwork(_network)
+            .WithEnvironment("LEASECORE_SMTP_HOST", "mailpit")
+            .WithEnvironment("LEASECORE_SMTP_PORT", "1025")
             .WithResourceMapping(RealmWithRedirect(WebAddress), "/opt/keycloak/data/import/leasecore-realm.json")
             .WithResourceMapping(new FileInfo(Path.Combine(AppContext.BaseDirectory, "keycloak", "leasecore-keycloak-theme.jar")), "/opt/keycloak/providers/")
             .WithCommand("--import-realm")
@@ -137,6 +147,7 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
+        await _network.CreateAsync();
         await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), _kafka.StartAsync(), _mailpit.StartAsync(), _openfga.StartAsync());
 
         // Program reads configuration while building, so pass it through the environment.
@@ -162,7 +173,7 @@ public sealed class ApiFixture : IAsyncLifetime
         _factory.StartServer();
     }
 
-    /// <summary>Mailpit's API (<c>/api/v1/messages</c>): the letters the API sent.</summary>
+    /// <summary>Mailpit's API (<c>/api/v1/messages</c>): the letters the API and Keycloak sent.</summary>
     public Uri MailpitAddress => new($"http://{_mailpit.Hostname}:{_mailpit.GetMappedPublicPort(8025)}/");
 
     /// <summary>The OpenFGA server: the tests read the tuples the API wrote.</summary>
@@ -246,6 +257,7 @@ public sealed class ApiFixture : IAsyncLifetime
         await _mailpit.DisposeAsync();
         await _openfga.DisposeAsync();
         await _postgres.DisposeAsync();
+        await _network.DisposeAsync();
     }
 
     private static int FreePort()

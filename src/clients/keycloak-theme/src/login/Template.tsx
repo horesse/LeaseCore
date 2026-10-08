@@ -104,6 +104,8 @@ export default function Template(props: TemplateProps<KcContext, I18n> & { subti
 /** Keycloak's own texts for an expired login; the design shows them as a neutral notice, not an error. */
 const timeoutMessageKeys = ["loginTimeout", "expiredCodeMessage", "expiredActionMessage"] as const;
 
+const newPasswordMessageKeys = ["resetPasswordMessage", "updatePasswordMessage"] as const;
+
 function MessageAlert(props: { message: NonNullable<KcContext["message"]>; i18n: I18n }) {
     const { message, i18n } = props;
     const { msg, msgStr } = i18n;
@@ -115,6 +117,12 @@ function MessageAlert(props: { message: NonNullable<KcContext["message"]>; i18n:
     }
 
     const summary = <span dangerouslySetInnerHTML={{ __html: kcSanitize(message.summary) }} />;
+
+    // Keycloak sends the prompt on the new-password page (after a reset link or a temporary password) as a warning;
+    // it is an instruction, not a problem.
+    if (newPasswordMessageKeys.some(key => msgStr(key) === message.summary)) {
+        return <Alert variant="neutral" icon={<InfoIcon />} title={summary} />;
+    }
 
     return message.type === "error" ? (
         <Alert variant="error" icon={<AlertCircleIcon />} title={summary} />

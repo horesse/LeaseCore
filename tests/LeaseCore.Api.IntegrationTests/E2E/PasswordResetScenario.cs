@@ -1,0 +1,80 @@
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using LeaseCore.Parties.Endpoints;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace LeaseCore.Api.IntegrationTests.E2E;
+
+/// <summary>
+/// A new employee lost the temporary password: «Забыли пароль?» on the login page mails a one-time link through the realm's
+/// SMTP server (Mailpit), the link opens the new-password page, and saving it signs the employee in to the back-office.
+/// </summary>
+public sealed partial class PasswordResetScenario(ApiFixture api, Browser browser)
+{
+    [Fact]
+    public async Task Employee_resets_the_password_by_a_link_from_the_letter_and_signs_in()
+    {
+        using var hq = await api.CreateClientAsync("hq.admin");
+        var minsk1 = (await hq.GetJson<List<OrgUnitDto>>("/api/org-units")).Single(u => u.Code == "minsk1");
+        var login = "reset." + TestJson.Unique(8);
+        var email = $"{login}@leasecore.local";
+        (await hq.PostJson("/api/employees", new
+        {
+            PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = "R" + TestJson.Unique(8),
+            NewAccount = new NewAccountRequest(login, email, ["deal-manager"]), Position = "Менеджер", UnitId = minsk1.Id,
+            From = new DateOnly(2025, 1, 1),
+        })).EnsureSuccessStatusCode();
+        var page = await browser.NewPageAsync(api);
+
+        // Ссылка на восстановление со страницы входа.
+        await page.GotoAsync("/");
+        await page.WaitForURLAsync(url => url.StartsWith(api.Authority, StringComparison.Ordinal));
+        await page.GetByRole(AriaRole.Link, new() { Name = "Забыли пароль?" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Восстановление пароля" })).ToBeVisibleAsync();
+        await page.Locator("#username").FillAsync(email);
+        await ScreenshotAsync(page, "reset.png");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Отправить ссылку" }).ClickAsync();
+        await Expect(page.GetByText("Если такая учётная запись есть, на её почту ушло письмо со ссылкой.")).ToBeVisibleAsync();
+
+        // Письмо в Mailpit: оформленное темой, со ссылкой на новый пароль.
+        var letter = await LetterToAsync(email);
+        Assert.Equal("Восстановление пароля в LeaseCore", (string?)letter["Subject"]);
+        Assert.Contains("Задать новый пароль", (string?)letter["HTML"]);
+        var link = System.Net.WebUtility.HtmlDecode(ResetLink().Match((string)letter["HTML"]!).Groups["link"].Value);
+        await page.GotoAsync(link);
+
+        // Новый пароль и сразу вход в back-office.
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Новый пароль" })).ToBeVisibleAsync();
+        await page.Locator("#password-new").FillAsync(NewPassword);
+        await page.Locator("#password-confirm").FillAsync(NewPassword);
+        await ScreenshotAsync(page, "new-password.png");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Подтвердить" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.StartsWith(api.WebAddress, StringComparison.Ordinal) && !url.Contains("code=", StringComparison.Ordinal));
+        await Expect(page.GetByTestId("user-menu")).ToBeVisibleAsync();
+    }
+
+    private const string NewPassword = "Reset-pass-2026";
+
+    [GeneratedRegex("href=\"(?<link>[^\"]+/login-actions/action-token\\?[^\"]+)\"")]
+    private static partial Regex ResetLink();
+
+    private async Task<JsonNode> LetterToAsync(string email)
+    {
+        using var http = new HttpClient { BaseAddress = api.MailpitAddress };
+        var found = await Eventually.Async(
+            async () => JsonNode.Parse(await http.GetStringAsync($"api/v1/search?query=to:{Uri.EscapeDataString(email)}", TestContext.Current.CancellationToken))!,
+            r => r["messages"]!.AsArray().Count > 0);
+        var id = (string)found["messages"]![0]!["ID"]!;
+        return (await http.GetFromJsonAsync<JsonNode>($"api/v1/message/{id}", TestContext.Current.CancellationToken))!;
+    }
+
+    private static async Task ScreenshotAsync(IPage page, string name)
+    {
+        if (Environment.GetEnvironmentVariable("LEASECORE_SCREENSHOTS") is { Length: > 0 } folder)
+        {
+            await page.ScreenshotAsync(new() { Path = Path.Combine(folder, name), FullPage = true });
+        }
+    }
+}
