@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Origination.Endpoints;
@@ -48,7 +49,7 @@ public sealed class TenancyTests(ApiFixture api)
         var response = await owner.GetAsync("/api/me", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Equal(TenantProblems.Forbidden, (string?)(await response.Read<JsonObject>())["code"]);
+        Assert.Equal(TenantProblems.Forbidden, (string?)(await response.Content.ReadFromJsonAsync<JsonObject>(TestContext.Current.CancellationToken))!["code"]);
         Assert.Contains(api.SecurityLog.Records, r => r.EventId == 1004 && Equals(r.Properties["Reason"], "not a member of tenant neman"));
     }
 
@@ -62,7 +63,7 @@ public sealed class TenancyTests(ApiFixture api)
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Equal(TenantProblems.NotFound, (string?)(await response.Read<JsonObject>())["code"]);
+        Assert.Equal(TenantProblems.NotFound, (string?)(await response.Content.ReadFromJsonAsync<JsonObject>(TestContext.Current.CancellationToken))!["code"]);
     }
 
     [Fact]

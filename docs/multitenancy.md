@@ -28,7 +28,7 @@ LeaseCore обслуживает несколько лизинговых ком�
 
 ## Доступ
 
-Компания это организация Keycloak в общем realm `leasecore`, её alias совпадает с кодом арендатора. SPA, Scalar и DemoSeed просят scope `organization:*`, и в токене приходит claim `organization` со списком компаний пользователя. Пользователь, которого нет в организации, получает 403 `TENANT_FORBIDDEN` и строку в `LeaseCore.Security`. Учётная запись, которую API создаёт или привязывает к сотруднику, вступает в организацию текущей компании (`IAccountDirectory.JoinCompanyAsync`, сервисному клиенту для этого нужна роль `manage-realm`).
+Компания это организация Keycloak в общем realm `leasecore`, её alias совпадает с кодом арендатора. SPA, Scalar и DemoSeed просят scope `organization:*`, и в токене приходит claim `organization` со списком компаний пользователя. Пользователь, которого нет в организации, получает 403 `TENANT_FORBIDDEN` и строку в `LeaseCore.Security`. В потоке входа realm шаг «Organization» (вход сначала по логину, identity-first) выключен: компанию выбирает адрес, а не форма входа, поэтому realm несёт свои `authenticationFlows`. Учётная запись, которую API создаёт или привязывает к сотруднику, вступает в организацию текущей компании (`IAccountDirectory.JoinCompanyAsync`, сервисному клиенту для этого нужна роль `manage-realm`).
 
 ## Настройка
 
