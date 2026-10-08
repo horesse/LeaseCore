@@ -36,3 +36,24 @@ export function DropdownMenuLabel({ className, ...props }: React.ComponentProps<
 export function DropdownMenuSeparator({ className, ...props }: React.ComponentProps<typeof MenuPrimitive.Separator>) {
     return <MenuPrimitive.Separator className={cn("-mx-1 my-1 h-px bg-border", className)} {...props} />;
 }
+
+export const DropdownMenuRadioGroup = MenuPrimitive.RadioGroup;
+
+export function DropdownMenuRadioItem({ className, children, ...props }: React.ComponentProps<typeof MenuPrimitive.RadioItem>) {
+    return (
+        <MenuPrimitive.RadioItem
+            className={cn(
+                "relative flex cursor-pointer items-center gap-2 rounded-sm py-1.5 pr-2 pl-8 text-sm outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent [&_svg]:size-4 [&_svg]:text-muted-foreground",
+                className,
+            )}
+            {...props}
+        >
+            <span className="absolute left-2 flex size-4 items-center justify-center">
+                <MenuPrimitive.ItemIndicator>
+                    <span className="block size-1.5 rounded-full bg-foreground" />
+                </MenuPrimitive.ItemIndicator>
+            </span>
+            {children}
+        </MenuPrimitive.RadioItem>
+    );
+}
