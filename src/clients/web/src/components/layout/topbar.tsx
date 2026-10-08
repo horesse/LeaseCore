@@ -31,7 +31,7 @@ function CreateMenu() {
     const { isStaff } = useSession();
     return (
         <DropdownMenu>
-            <DropdownMenuTrigger className={`${triggerClass} h-9 border bg-card px-3 text-[13px] font-medium`}>
+            <DropdownMenuTrigger aria-label="Создать новое" className={`${triggerClass} h-9 border bg-card px-3 text-[13px] font-medium`}>
                 <Plus className="size-4" aria-hidden />
                 Создать
                 <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
