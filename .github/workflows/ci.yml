@@ -49,7 +49,7 @@ jobs:
       - name: Publish Docker Compose
         run: |
           dotnet run --project src/LeaseCore.AppHost --no-build --configuration Release -- --operation publish --step publish --output-path "$GITHUB_WORKSPACE/artifacts/compose"
-          API_IMAGE=api CRITTERWATCH_IMAGE=critterwatch WEB_IMAGE=web KEYCLOAK_IMAGE=keycloak API_PORT=8080 CRITTERWATCH_PORT=8080 \
+          API_IMAGE=api CRITTERWATCH_IMAGE=critterwatch PLATFORM_IMAGE=platform WEB_IMAGE=web KEYCLOAK_IMAGE=keycloak API_PORT=8080 CRITTERWATCH_PORT=8080 PLATFORM_PORT=8080 \
             docker compose --file artifacts/compose/docker-compose.yaml config --quiet
 
       - uses: actions/upload-artifact@v7
