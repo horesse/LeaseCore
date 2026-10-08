@@ -1,3 +1,5 @@
+using JasperFx.Descriptors;
+using JasperFx.MultiTenancy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Wolverine;
@@ -15,18 +17,15 @@ namespace LeaseCore.Infrastructure.Tenancy;
 /// </summary>
 public static class TenancyWolverine
 {
-    /// <summary>Every configured tenant's database becomes a database of the message store.</summary>
+    /// <summary>
+    /// Every tenant's database is a database of the message store, the ones the platform adds later too: Wolverine asks
+    /// the catalog for a tenant it does not know yet, creates its tables there and starts its agents.
+    /// </summary>
     public static IPostgresqlBackedPersistence WithTenantDatabases(this IPostgresqlBackedPersistence persistence, TenantCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(persistence);
         ArgumentNullException.ThrowIfNull(catalog);
-        return persistence.RegisterStaticTenants(tenants =>
-        {
-            foreach (var tenant in catalog.All)
-            {
-                tenants.Register(tenant.Id, tenant.ConnectionString);
-            }
-        });
+        return persistence.RegisterTenants(new TenantConnectionSource(catalog));
     }
 
     /// <summary>
@@ -66,14 +65,34 @@ public static class TenancyWolverine
     }
 }
 
+/// <summary>The connection strings of the catalog's tenants as Wolverine's message store reads them.</summary>
+internal sealed class TenantConnectionSource(TenantCatalog catalog) : ITenantedSource<string>
+{
+    public DatabaseCardinality Cardinality => DatabaseCardinality.DynamicMultiple;
+
+    public ValueTask<string> FindAsync(string tenantId) =>
+        catalog.Find(tenantId) is { } tenant ? ValueTask.FromResult(tenant.ConnectionString) : throw new UnknownTenantIdException(tenantId);
+
+    // The catalog changes by the platform's events, in memory: there is nothing to reload.
+    public Task RefreshAsync() => Task.CompletedTask;
+
+    public IReadOnlyList<string> AllActive() => [.. catalog.All.Select(t => t.ConnectionString)];
+
+    public IReadOnlyList<Assignment<string>> AllActiveByTenant() => [.. catalog.All.Select(t => new Assignment<string>(t.Id, t.ConnectionString))];
+}
+
 /// <summary>The middleware of <see cref="TenancyWolverine.UseTenantPerMessage"/>. Synchronous on purpose: the tenant it sets stays for the rest of the handler.</summary>
 public static class TenantMessageMiddleware
 {
+    /// <summary>The tenant Wolverine stamps on a message sent outside any tenant (JasperFx's default tenant).</summary>
+    public const string DefaultTenantId = "*DEFAULT*";
+
     public static void Before(Envelope envelope, CurrentTenant tenant)
     {
         ArgumentNullException.ThrowIfNull(envelope);
         ArgumentNullException.ThrowIfNull(tenant);
-        if (envelope.TenantId is { Length: > 0 } id && tenant.Value?.Id != id)
+        // The platform's events carry Wolverine's default tenant: they are about a company, not of one.
+        if (envelope.TenantId is { Length: > 0 } id && id != DefaultTenantId && tenant.Value?.Id != id)
         {
             tenant.Set(id);
         }

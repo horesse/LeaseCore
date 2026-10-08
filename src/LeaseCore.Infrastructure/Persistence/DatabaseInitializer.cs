@@ -61,69 +61,76 @@ public interface IModuleSeeder
 }
 
 /// <summary>
-/// Applies module migrations and runs seeders before the app starts serving requests, then brings the tuples of OpenFGA
-/// in line with the data (docs/authorization.md): a new or emptied store would otherwise let nobody see anything.
-/// Every tenant's database in turn, each as that tenant (docs/multitenancy.md).
-/// Controlled by <c>Database:Migrate</c>, <c>Database:Seed</c> and <c>Authorization:ReconcileOnStart</c> (all on by default).
+/// Applies module migrations and runs seeders, then brings the tuples of OpenFGA in line with the data
+/// (docs/authorization.md): a new or emptied store would otherwise let nobody see anything. Runs as the tenant it
+/// prepares (docs/multitenancy.md): at start for every tenant (<see cref="DatabaseInitializer"/>), and for a company the
+/// platform adds while the API runs. Controlled by <c>Database:Migrate</c>, <c>Database:Seed</c> and
+/// <c>Authorization:ReconcileOnStart</c> (all on by default).
 /// </summary>
-internal sealed partial class DatabaseInitializer(
+public sealed partial class TenantInitializer(
     IServiceProvider services,
     IEnumerable<IModuleDatabase> databases,
     CurrentTenant tenants,
     IConfiguration configuration,
-    ILogger<DatabaseInitializer> logger) : IHostedService
+    ILogger<TenantInitializer> logger)
+{
+    public async Task InitializeAsync(LeaseCoreTenant tenant, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        using (tenants.Use(tenant))
+        {
+            await using var scope = services.CreateAsyncScope();
+
+            if (configuration.GetValue("Database:Migrate", true))
+            {
+                foreach (var database in databases)
+                {
+                    var applied = await database.MigrateAsync(scope.ServiceProvider, cancellationToken);
+                    if (applied.Count > 0)
+                    {
+                        Migrated(logger, tenant.Id, database.Name, applied.Count, string.Join(", ", applied));
+                    }
+                }
+            }
+
+            if (configuration.GetValue("Database:Seed", true))
+            {
+                foreach (var seeder in scope.ServiceProvider.GetServices<IModuleSeeder>().OrderBy(s => s.Order))
+                {
+                    await seeder.SeedAsync(scope.ServiceProvider, cancellationToken);
+                }
+            }
+
+            if (configuration.GetValue("Authorization:ReconcileOnStart", true) && services.GetService<AccessReconciler>() is { } access)
+            {
+                await access.ReconcileAsync(cancellationToken);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Tenant} {Database}: {Count} migrations applied: {Migrations}")]
+    private static partial void Migrated(ILogger logger, string tenant, string database, int count, string migrations);
+}
+
+/// <summary>Prepares every tenant's database before the app starts serving requests, one after another.</summary>
+internal sealed class DatabaseInitializer(TenantInitializer initializer, CurrentTenant tenants) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         foreach (var tenant in tenants.All)
         {
-            using (tenants.Use(tenant))
-            {
-                await InitializeAsync(tenant, cancellationToken);
-            }
-        }
-    }
-
-    private async Task InitializeAsync(LeaseCoreTenant tenant, CancellationToken cancellationToken)
-    {
-        await using var scope = services.CreateAsyncScope();
-
-        if (configuration.GetValue("Database:Migrate", true))
-        {
-            foreach (var database in databases)
-            {
-                var applied = await database.MigrateAsync(scope.ServiceProvider, cancellationToken);
-                if (applied.Count > 0)
-                {
-                    Migrated(logger, tenant.Id, database.Name, applied.Count, string.Join(", ", applied));
-                }
-            }
-        }
-
-        if (configuration.GetValue("Database:Seed", true))
-        {
-            foreach (var seeder in scope.ServiceProvider.GetServices<IModuleSeeder>().OrderBy(s => s.Order))
-            {
-                await seeder.SeedAsync(scope.ServiceProvider, cancellationToken);
-            }
-        }
-
-        if (configuration.GetValue("Authorization:ReconcileOnStart", true) && services.GetService<AccessReconciler>() is { } access)
-        {
-            await access.ReconcileAsync(cancellationToken);
+            await initializer.InitializeAsync(tenant, cancellationToken);
         }
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "{Tenant} {Database}: {Count} migrations applied: {Migrations}")]
-    private static partial void Migrated(ILogger logger, string tenant, string database, int count, string migrations);
 }
 
 public static class DatabaseInitializerRegistration
 {
     public static IServiceCollection AddDatabaseInitializer(this IServiceCollection services)
     {
+        services.TryAddSingleton<TenantInitializer>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, DatabaseInitializer>());
         return services;
     }

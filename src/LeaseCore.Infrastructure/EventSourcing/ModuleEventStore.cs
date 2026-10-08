@@ -41,6 +41,7 @@ public static class ModuleEventStore
         ArgumentNullException.ThrowIfNull(configure);
         builder.Services.AddHttpContextAccessor();
         builder.Services.TryAddScoped<UnitScope>();
+        builder.Services.AddSingleton<ITenantResource, ModuleStoreTenants<TStore>>();
 
         return builder.Services
             .AddMartenStore<TStore>(services =>

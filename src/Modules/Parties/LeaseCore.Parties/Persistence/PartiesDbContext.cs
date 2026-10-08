@@ -38,9 +38,24 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
     /// <summary>PER-6: append-only; the party's history of compliance decisions.</summary>
     public DbSet<ComplianceDecision> ComplianceDecisions => Set<ComplianceDecision>();
 
+    /// <summary>The first administrator of a company the platform prepared, until they fill in their card.</summary>
+    public DbSet<PendingAdministrator> PendingAdministrators => Set<PendingAdministrator>();
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         modelBuilder.HasPostgresExtension("ltree");
+
+        modelBuilder.Entity<PendingAdministrator>(b =>
+        {
+            b.Property(a => a.Id).UseIdentityByDefaultColumn();
+            b.Property(a => a.AccountSubject).HasMaxLength(64);
+            b.Property(a => a.Email).HasMaxLength(200);
+            b.Property(a => a.LastName).HasMaxLength(100);
+            b.Property(a => a.FirstName).HasMaxLength(100);
+            b.Property(a => a.MiddleName).HasMaxLength(100);
+            b.Property(a => a.PersonnelNumber).HasMaxLength(20);
+            b.HasIndex(a => a.AccountSubject).IsUnique();
+        });
 
         modelBuilder.Entity<OrgUnit>(b =>
         {

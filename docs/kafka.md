@@ -45,6 +45,11 @@
 | `leasecore.reference.events` | 3 | `RateImported` | `CurrencyCode` | объявлено, пока не публикуется |
 | | | `RateIndexValueSet` | `IndexCode` | новое значение индекса ставки (REF-4, SCH-6) |
 | `leasecore.org-units.events` | 1 | `UnitMoved`, `UnitMoveCompleted` | `org-tree` | перенос подразделения (ORG-11); все переносы идут в одном порядке |
+| `leasecore.platform-tenants.events` | 3 | `TenantChanged` | код компании | платформа изменила компанию: каждый процесс LeaseCore читает с хвоста без inbox и меняет каталог в памяти (`docs/platform.md`) |
+| `leasecore.platform-provisioning.events` | 3 | `TenantProvisioningRequested` | код компании | платформа просит подготовить компанию; обрабатывает один процесс LeaseCore |
+| `leasecore.tenancy.events` | 3 | `TenantPrepared`, `TenantPreparationFailed` | код компании | ответ LeaseCore платформе |
+
+Топики платформы объявляют обе стороны: отправитель `AddOutgoingIntegrationTopic` (создаёт топик, не слушает), получатель `AddIncomingIntegrationTopic` (слушает, с `broadcast: true` каждый процесс читает с хвоста в памяти, без группы и inbox). В LeaseCore их объявляет `AddPlatformTopics`, у платформы своя группа `leasecore-platform`.
 
 Хранение 7 суток (`retention.ms`): это окно для повторного чтения, а не архив, источник истины остаётся в схемах PostgreSQL. `cleanup.policy=delete`, `unclean.leader.election.enable=false`.
 

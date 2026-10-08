@@ -1,4 +1,5 @@
 using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.SharedKernel.Scoping;
@@ -8,13 +9,18 @@ using Microsoft.Extensions.DependencyInjection;
 namespace LeaseCore.Parties.Seeding;
 
 /// <summary>
-/// Demo org tree from the spec (Головной офис → Минский регион → Минск-1 → Отделение №3, plus Гомель)
-/// and employees for the Keycloak dev users. Subjects match the fixed user ids in deploy/keycloak.
+/// The head office of every company. A demo company (<see cref="LeaseCoreTenant.Demo"/>: development and the tests) also
+/// gets the org tree from the spec (Головной офис → Минский регион → Минск-1 → Отделение №3, plus Гомель) and employees for
+/// the Keycloak dev users, whose subjects match the fixed user ids in deploy/keycloak. A company the platform prepares
+/// gets its first administrator from the platform (<c>PrepareCompanyAdministrator</c>).
 /// </summary>
 [SystemHandler("Seeding runs outside any request, so there is no caller unit to filter by.")]
 internal sealed class PartiesSeeder : IModuleSeeder
 {
     public const long PartnerPartyId = 1001;
+
+    /// <summary>The code of the root unit of every company.</summary>
+    public const string HeadOffice = "hq";
 
     private static readonly DateOnly Opened = new(2020, 1, 1);
 
@@ -34,6 +40,17 @@ internal sealed class PartiesSeeder : IModuleSeeder
     public async Task SeedAsync(IServiceProvider services, CancellationToken ct)
     {
         var db = services.GetRequiredService<PartiesDbContext>();
+        if (!services.GetRequiredService<CurrentTenant>().Required.Demo)
+        {
+            if (!await db.OrgUnits.AnyAsync(ct))
+            {
+                var today = DateOnly.FromDateTime(services.GetRequiredService<TimeProvider>().GetLocalNow().DateTime);
+                db.OrgUnits.Add(OrgUnit.CreateRoot(HeadOffice, "Головной офис", today));
+                await db.SaveChangesAsync(ct);
+            }
+
+            return;
+        }
 
         if (!await db.OrgUnits.AnyAsync(ct))
         {
@@ -86,7 +103,7 @@ internal sealed class PartiesSeeder : IModuleSeeder
 
     private static async Task SeedOrgTreeAsync(PartiesDbContext db, CancellationToken ct)
     {
-        var hq = OrgUnit.CreateRoot("hq", "Головной офис", Opened);
+        var hq = OrgUnit.CreateRoot(HeadOffice, "Головной офис", Opened);
         db.OrgUnits.Add(hq);
         await db.SaveChangesAsync(ct);
 

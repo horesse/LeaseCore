@@ -20,5 +20,6 @@
     <ProjectReference Include="..\LeaseCore.Api\LeaseCore.Api.csproj" />
     <ProjectReference Include="..\LeaseCore.CritterWatch\LeaseCore.CritterWatch.csproj" />
     <ProjectReference Include="..\LeaseCore.DemoSeed\LeaseCore.DemoSeed.csproj" />
+    <ProjectReference Include="..\Platform\LeaseCore.Platform.Api\LeaseCore.Platform.Api.csproj" />
   </ItemGroup>
 </Project>

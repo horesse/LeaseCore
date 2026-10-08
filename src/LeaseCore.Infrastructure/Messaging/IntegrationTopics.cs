@@ -16,7 +16,10 @@ public sealed record IntegrationEvent(Type Type, Func<object, string> Key);
 /// <summary>A Kafka topic and the events it carries. A module declares its own topics (<see cref="IntegrationTopicRegistration.AddIntegrationTopic"/>).</summary>
 /// <param name="Name"><c>leasecore.&lt;name&gt;.events</c>.</param>
 /// <param name="Partitions">Fixed at creation. More partitions mean more consumers in parallel, but their number cannot be lowered later and the order of events with one key holds only inside one partition.</param>
-public sealed record IntegrationTopic(string Name, int Partitions, IReadOnlyList<IntegrationEvent> Events)
+/// <param name="Publish">This application sends the topic's events.</param>
+/// <param name="Listen">This application handles the topic's events.</param>
+/// <param name="Broadcast">Every process of the application reads every event, from the moment it starts, without the inbox: for state each process keeps in memory (the platform's catalog).</param>
+public sealed record IntegrationTopic(string Name, int Partitions, IReadOnlyList<IntegrationEvent> Events, bool Publish = true, bool Listen = true, bool Broadcast = false)
 {
     /// <summary>How long events stay in the topic. The source of truth is the module's PostgreSQL schema, so a week is a replay window, not a store.</summary>
     public static readonly TimeSpan Retention = TimeSpan.FromDays(7);
@@ -118,6 +121,32 @@ public static class IntegrationTopicRegistration
         var topic = new IntegrationTopicBuilder();
         events(topic);
         Registry(builder.Services).Add(new IntegrationTopic(IntegrationTopic.NameFor(name), partitions, topic.Events));
+        return builder;
+    }
+
+    /// <summary>
+    /// A topic of events this application sends and another one handles (LeaseCore's answers to the platform): created at
+    /// start like any other, not listened to.
+    /// </summary>
+    public static IHostApplicationBuilder AddOutgoingIntegrationTopic(this IHostApplicationBuilder builder, string name, int partitions, Action<IntegrationTopicBuilder> events) =>
+        Add(builder, name, partitions, events, publish: true, listen: false, broadcast: false);
+
+    /// <summary>
+    /// A topic another application owns and this one handles (the platform's events in LeaseCore). With
+    /// <paramref name="broadcast"/> every process reads every event from the moment it starts, in a consumer group of its
+    /// own and without the inbox; otherwise one process of the application handles each event, as on its own topics.
+    /// </summary>
+    public static IHostApplicationBuilder AddIncomingIntegrationTopic(this IHostApplicationBuilder builder, string name, int partitions, Action<IntegrationTopicBuilder> events, bool broadcast = false) =>
+        Add(builder, name, partitions, events, publish: false, listen: true, broadcast);
+
+    private static IHostApplicationBuilder Add(IHostApplicationBuilder builder, string name, int partitions, Action<IntegrationTopicBuilder> events, bool publish, bool listen, bool broadcast)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentOutOfRangeException.ThrowIfLessThan(partitions, 1);
+        var topic = new IntegrationTopicBuilder();
+        events(topic);
+        Registry(builder.Services).Add(new IntegrationTopic(IntegrationTopic.NameFor(name), partitions, topic.Events, publish, listen, broadcast));
         return builder;
     }
 

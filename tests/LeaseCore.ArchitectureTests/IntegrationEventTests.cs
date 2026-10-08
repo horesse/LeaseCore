@@ -63,12 +63,19 @@ public sealed class IntegrationEventTests
     {
         foreach (var @event in Declared.SelectMany(t => t.Events))
         {
-            var message = Activator.CreateInstance(@event.Type, @event.Type.GetConstructors()[0].GetParameters().Select(p => Sample(p.ParameterType)).ToArray())!;
+            var message = Sample(@event.Type)!;
 
             Assert.False(string.IsNullOrEmpty(@event.Key(message)), @event.Type.FullName);
         }
 
-        static object? Sample(Type type) => type == typeof(string) ? "x" : type.IsEnum ? Enum.GetValues(type).GetValue(0) : type.IsValueType ? Activator.CreateInstance(Nullable.GetUnderlyingType(type) ?? type) : null;
+        // A record inside an event (the platform's TenantRecord) is built the same way: the key may be one of its fields.
+        static object? Sample(Type type) =>
+            type == typeof(string) ? "x"
+            : type.IsEnum ? Enum.GetValues(type).GetValue(0)
+            : type.IsValueType ? Activator.CreateInstance(Nullable.GetUnderlyingType(type) ?? type)
+            : type.Namespace?.StartsWith("LeaseCore", StringComparison.Ordinal) == true
+                ? Activator.CreateInstance(type, type.GetConstructors()[0].GetParameters().Select(p => Sample(p.ParameterType)).ToArray())
+                : null;
     }
 
     [Fact]

@@ -24,5 +24,11 @@ public sealed class LeaseCoreTenant : ITenantInfo
     /// <summary>The RustFS bucket of the tenant's files.</summary>
     public required string Bucket { get; init; }
 
+    /// <summary>
+    /// The demo data of development goes into it (the org tree of the spec, the staff of the dev realm); a company the
+    /// platform prepares gets only its head office and its first administrator.
+    /// </summary>
+    public bool Demo { get; init; }
+
     public override string ToString() => Id;
 }

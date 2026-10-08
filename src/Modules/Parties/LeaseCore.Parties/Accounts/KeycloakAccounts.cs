@@ -33,6 +33,12 @@ public interface IAccountDirectory
     /// the API admits it (docs/multitenancy.md); a member already stays one.
     /// </summary>
     Task JoinCompanyAsync(string subject, CancellationToken ct);
+
+    /// <summary>
+    /// Sends Keycloak's letter with a link to set a password (valid for <paramref name="lifespan"/>): the platform's
+    /// invitation of a company's first administrator.
+    /// </summary>
+    Task InviteAsync(string subject, TimeSpan lifespan, CancellationToken ct);
 }
 
 /// <summary>
@@ -136,6 +142,17 @@ internal sealed class KeycloakAccounts(HttpClient http, IConfiguration configura
         {
             await EnsureSuccessAsync(joined, ct);
         }
+    }
+
+    public async Task InviteAsync(string subject, TimeSpan lifespan, CancellationToken ct)
+    {
+        using var request = await RequestAsync(
+            HttpMethod.Put,
+            $"users/{Uri.EscapeDataString(subject)}/execute-actions-email?lifespan={(long)lifespan.TotalSeconds}",
+            ct);
+        request.Content = JsonContent.Create(new[] { "UPDATE_PASSWORD" });
+        using var response = await http.SendAsync(request, ct);
+        await EnsureSuccessAsync(response, ct);
     }
 
     private async Task GrantRolesAsync(string subject, IReadOnlyCollection<string> roles, CancellationToken ct)

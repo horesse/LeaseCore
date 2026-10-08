@@ -5,6 +5,80 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/onboarding": {
+      "get": {
+        "tags": [
+          "Onboarding"
+        ],
+        "operationId": "onboardingGet",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Onboarding"
+        ],
+        "operationId": "onboardingComplete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteOnboardingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/access-requests": {
       "get": {
         "tags": [
@@ -10878,6 +10952,36 @@
           }
         }
       },
+      "CompleteOnboardingRequest": {
+        "required": [
+          "birthDate",
+          "documentType",
+          "documentNumber",
+          "position"
+        ],
+        "type": "object",
+        "properties": {
+          "middleName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "birthDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "documentType": {
+            "type": "string"
+          },
+          "documentNumber": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string"
+          }
+        }
+      },
       "ComplianceDecisionDto": {
         "required": [
           "id",
@@ -14959,6 +15063,40 @@
           "max": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "OnboardingDto": {
+        "required": [
+          "email",
+          "lastName",
+          "firstName",
+          "middleName",
+          "personnelNumber",
+          "unitName"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "middleName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "personnelNumber": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string"
           }
         }
       },
@@ -19820,6 +19958,9 @@
     }
   },
   "tags": [
+    {
+      "name": "Onboarding"
+    },
     {
       "name": "AccessRequests"
     },
