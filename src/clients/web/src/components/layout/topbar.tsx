@@ -28,7 +28,18 @@ const triggerClass =
 
 /** «+ Создать»: the records people start most often, whatever page they are on. */
 function CreateMenu() {
-    const { isStaff } = useSession();
+    const { isStaff, readOnly } = useSession();
+    // X3: a suspended company reads only, so there is nothing to create.
+    if (readOnly) {
+        return (
+            <span title="Только просмотр" className="flex h-9 cursor-not-allowed items-center gap-1.5 rounded-lg border bg-card px-3 text-[13px] font-medium text-muted-foreground opacity-60">
+                <Plus className="size-4" aria-hidden />
+                Создать
+                <span className="sr-only">: только просмотр</span>
+            </span>
+        );
+    }
+
     return (
         <DropdownMenu>
             <DropdownMenuTrigger aria-label="Создать новое" className={`${triggerClass} h-9 border bg-card px-3 text-[13px] font-medium`}>

@@ -128,6 +128,7 @@ app.UseAuthentication();
 app.UseTenantMembership();
 app.UseCallerAccess();
 app.UseAuthorization();
+app.UseTenantFeatures();
 
 app.MapDefaultEndpoints();
 app.MapApiReference();
@@ -139,6 +140,9 @@ app.MapWolverineEndpoints(http =>
 
     // The endpoint's messages and Marten sessions belong to the request's tenant (UseTenancy found it by host).
     http.TenantId.DetectWith(new FinbuckleTenantDetection());
+
+    // [RequiresFeature] of an endpoint class reaches the endpoint's metadata, where UseTenantFeatures reads it.
+    http.AddPolicy<RequiredFeaturePolicy>();
     http.UseFluentValidationProblemDetailMiddleware();
     http.AddParameterHandlingStrategy(new RegisteredServiceParameters(builder.Services));
 

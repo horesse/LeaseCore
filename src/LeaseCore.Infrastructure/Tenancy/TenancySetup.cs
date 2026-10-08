@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Net;
 using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.AspNetCore.Extensions;
 using Finbuckle.MultiTenant.Extensions;
 using LeaseCore.Infrastructure.Security;
+using LeaseCore.SharedKernel.Tenancy;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -82,12 +84,15 @@ public static partial class TenancySetup
 
     /// <summary>
     /// Finds the request's tenant before anything else runs. An API request (<c>/api</c>) with no tenant answers 404
-    /// <c>TENANT_NOT_FOUND</c>; the SPA's files and the health endpoints need none.
+    /// <c>TENANT_NOT_FOUND</c>; the SPA's files and the health endpoints need none. Then the company's status
+    /// (<see cref="TenantState.Refuses"/>): 503 while it is prepared, 403 when it is closed, 423 on a write while it is
+    /// suspended. <see cref="TenantInfoPath"/> answers in every status: the web app picks its screen by it.
     /// </summary>
     public static IApplicationBuilder UseTenancy(this IApplicationBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        if (app.ApplicationServices.GetRequiredService<TenancySettings>().TrustForwardedHost)
+        var settings = app.ApplicationServices.GetRequiredService<TenancySettings>();
+        if (settings.TrustForwardedHost)
         {
             var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedHost | ForwardedHeaders.XForwardedProto };
 
@@ -100,9 +105,27 @@ public static partial class TenancySetup
         app.UseMultiTenant();
         return app.Use(async (context, next) =>
         {
-            if (IsApi(context) && context.RequestServices.GetRequiredService<CurrentTenant>().Value is null)
+            if (!IsApi(context))
+            {
+                await next(context);
+                return;
+            }
+
+            // A header that names no company is not found, as such a host would be: it does not fall back to the host's company.
+            var current = context.RequestServices.GetRequiredService<CurrentTenant>();
+            var named = settings.TenantHeader ? context.Request.Headers[TenancySettings.HeaderName].ToString() : string.Empty;
+            if (current.Value is not { } tenant || (named.Length > 0 && named != tenant.Identifier))
             {
                 await Problem(context, StatusCodes.Status404NotFound, TenantProblems.NotFound, "Такой компании в LeaseCore нет", $"Адрес {context.Request.Host.Host} не принадлежит ни одной компании.");
+                return;
+            }
+
+            // The traces of the request say whose it is; the messages it sends carry the tenant in their envelope.
+            Activity.Current?.SetTag(TenantTag, tenant.Id);
+            if (!context.Request.Path.StartsWithSegments(TenantInfoPath, StringComparison.OrdinalIgnoreCase)
+                && current.State!.Refuses(context.Request.Method) is { } refusal)
+            {
+                await Problem(context, refusal.Status, refusal.Code, refusal.Title, refusal.Detail);
                 return;
             }
 
@@ -129,6 +152,29 @@ public static partial class TenancySetup
         await next(context);
     });
 
+    /// <summary>
+    /// After authorization: an endpoint of a paid function (<see cref="RequiresFeatureAttribute"/>) answers 403
+    /// <c>FEATURE_NOT_IN_PLAN</c> to a company whose plan lacks it.
+    /// </summary>
+    public static IApplicationBuilder UseTenantFeatures(this IApplicationBuilder app) => app.Use(async (context, next) =>
+    {
+        if (context.GetEndpoint()?.Metadata.GetOrderedMetadata<RequiresFeatureAttribute>() is { Count: > 0 } required
+            && context.RequestServices.GetRequiredService<CurrentTenant>().State is { } state
+            && required.FirstOrDefault(r => !state.Has(r.Feature)) is { } missing)
+        {
+            await Problem(context, StatusCodes.Status403Forbidden, TenantProblems.FeatureNotInPlan, "Функция не подключена", $"Функция {missing.Feature} не входит в тариф компании.");
+            return;
+        }
+
+        await next(context);
+    });
+
+    /// <summary>The anonymous endpoint of the company's name, status and plan; it answers in every status.</summary>
+    public const string TenantInfoPath = "/api/tenant";
+
+    /// <summary>The tag of the tenant's code on the request's trace.</summary>
+    public const string TenantTag = "tenant.id";
+
     /// <summary>The claim of the Keycloak organizations of the caller (scope <c>organization:*</c>): their aliases, which are the tenant codes.</summary>
     public const string OrganizationClaim = "organization";
 
@@ -153,4 +199,16 @@ public static class TenantProblems
 
     /// <summary>403: the caller's token has no membership in the tenant's organization.</summary>
     public const string Forbidden = "TENANT_FORBIDDEN";
+
+    /// <summary>503: the company is still being prepared (X5).</summary>
+    public const string Provisioning = "TENANT_PROVISIONING";
+
+    /// <summary>403: the company is closed (X1).</summary>
+    public const string Disabled = "TENANT_DISABLED";
+
+    /// <summary>423: the company is suspended, a write is refused (X3).</summary>
+    public const string ReadOnly = "TENANT_READ_ONLY";
+
+    /// <summary>403: the endpoint belongs to a paid function the company's plan lacks (X7).</summary>
+    public const string FeatureNotInPlan = "FEATURE_NOT_IN_PLAN";
 }

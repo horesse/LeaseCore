@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Wolverine.Attributes;
 using Wolverine.Http;
+using LeaseCore.SharedKernel.Tenancy;
 
 namespace LeaseCore.Informing.Endpoints;
 
@@ -23,6 +24,7 @@ namespace LeaseCore.Informing.Endpoints;
 /// releases the batch; the settings live here too.
 /// </summary>
 [Tags("Informing")]
+[RequiresFeature(Features.Informing)]
 public static partial class LetterEndpoints
 {
     public const int MaxPageSize = 200;

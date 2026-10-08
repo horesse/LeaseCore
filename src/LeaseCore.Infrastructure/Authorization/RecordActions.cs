@@ -1,4 +1,5 @@
 using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -16,6 +17,13 @@ public static class RecordActions
     public static bool May(HttpContext http, string policy, string ownerUnitPath)
     {
         ArgumentNullException.ThrowIfNull(http);
+
+        // A suspended company reads only: no write is offered (X3 of the design), whatever the roles.
+        if (http.RequestServices.GetService<CurrentTenant>()?.State is { ReadOnly: true })
+        {
+            return false;
+        }
+
         if (!AccessModel.PolicyRelations.TryGetValue(policy, out var relation) || !CallerAccess.Of(http).Has(relation))
         {
             return false;

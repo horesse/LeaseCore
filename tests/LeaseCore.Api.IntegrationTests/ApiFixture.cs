@@ -152,9 +152,10 @@ public sealed class ApiFixture : IAsyncLifetime
         await _network.CreateAsync();
         await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), _kafka.StartAsync(), _mailpit.StartAsync(), _openfga.StartAsync());
 
-        // Two companies (docs/multitenancy.md): the tests work in demo, the default tenant of a host without a company in
-        // it; neman is the second database the isolation tests write to. Wolverine's own tables live in the system database.
-        await CreateDatabasesAsync("leasecore_system", "leasecore_neman");
+        // Three companies (docs/multitenancy.md): the tests work in demo, the default tenant of a host without a company in
+        // it; neman is the second database the isolation tests write to; lida is the company whose status and plan
+        // TenantStatusTests change. Wolverine's own tables live in the system database.
+        await CreateDatabasesAsync("leasecore_system", "leasecore_neman", "leasecore_lida");
 
         // Program reads configuration while building, so pass it through the environment.
         Environment.SetEnvironmentVariable("ConnectionStrings__system", Database("leasecore_system"));
@@ -164,6 +165,9 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Tenancy__Tenants__0__Name", "Демо Лизинг");
         Environment.SetEnvironmentVariable("Tenancy__Tenants__1__Id", NemanTenant);
         Environment.SetEnvironmentVariable("Tenancy__Tenants__1__Name", "Неман Лизинг");
+        Environment.SetEnvironmentVariable($"ConnectionStrings__{TenantCatalog.ConnectionName(LidaTenant)}", Database("leasecore_lida"));
+        Environment.SetEnvironmentVariable("Tenancy__Tenants__2__Id", LidaTenant);
+        Environment.SetEnvironmentVariable("Tenancy__Tenants__2__Name", "Лида Лизинг");
         Environment.SetEnvironmentVariable("Tenancy__DefaultTenant", DemoTenant);
         Environment.SetEnvironmentVariable("Tenancy__TenantHeader", "true");
         Environment.SetEnvironmentVariable("Auth__Authority", Authority);
@@ -192,6 +196,12 @@ public sealed class ApiFixture : IAsyncLifetime
 
     /// <summary>The second company: in the realm the staff are its members, the product owner and the agent are not.</summary>
     public const string NemanTenant = "neman";
+
+    /// <summary>
+    /// The third company, of the tests of its status and plan (<c>TenantStatusTests</c>), which change them: no other
+    /// test works in it. The administrator and the Minsk manager are its members.
+    /// </summary>
+    public const string LidaTenant = "lida";
 
     /// <summary>
     /// Makes <paramref name="tenantId"/> the tenant of the test's code that resolves the API's services directly (stores,
@@ -323,6 +333,16 @@ public sealed class ApiFixture : IAsyncLifetime
         var realm = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "keycloak", "leasecore-realm.json")))!;
         var client = realm["clients"]!.AsArray().Single(c => (string?)c!["clientId"] == "leasecore-web")!;
         client["redirectUris"]!.AsArray().Add($"{webAddress}/*");
+        realm["organizations"]!.AsArray().Add(new JsonObject
+        {
+            ["name"] = "Лида Лизинг",
+            ["alias"] = LidaTenant,
+            ["enabled"] = true,
+            ["domains"] = new JsonArray(new JsonObject { ["name"] = "lida.leasecore.by", ["verified"] = false }),
+            ["members"] = new JsonArray(
+                new JsonObject { ["username"] = "hq.admin", ["membershipType"] = "UNMANAGED" },
+                new JsonObject { ["username"] = "minsk1.manager", ["membershipType"] = "UNMANAGED" }),
+        });
         return System.Text.Encoding.UTF8.GetBytes(realm.ToJsonString());
     }
 

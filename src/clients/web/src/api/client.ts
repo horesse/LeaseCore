@@ -7,7 +7,23 @@ export interface Problem {
     detail?: string;
     status?: number;
     errors?: Record<string, string[]>;
+    /** The API's code of a refusal about the company itself: TENANT_READ_ONLY, TENANT_DISABLED, FEATURE_NOT_IN_PLAN… */
+    code?: string;
 }
+
+/**
+ * What the API said about the company in the middle of the work (docs/multitenancy.md): «tenant-changed» when its
+ * status no longer lets the user in (closed, being prepared), so the screen of the status replaces the app;
+ * «read-only» when a write met 423, so the app explains why nothing was saved.
+ */
+export const tenantEvents = new EventTarget();
+
+const tenantCodes: Record<string, string> = {
+    TENANT_DISABLED: "tenant-changed",
+    TENANT_PROVISIONING: "tenant-changed",
+    TENANT_NOT_FOUND: "tenant-changed",
+    TENANT_READ_ONLY: "read-only",
+};
 
 export class ApiError extends Error {
     constructor(
@@ -33,6 +49,7 @@ export class ApiError extends Error {
         if (this.problem.detail) return this.problem.detail;
         const messages = Object.values(this.problem.errors ?? {}).flat();
         if (messages.length > 0) return messages.join(" ");
+        if (this.status === 423) return "Работа компании приостановлена, доступен только просмотр.";
         if (this.status === 403) return "Недостаточно прав для этого действия.";
         if (this.status === 404) return "Запись не найдена или недоступна.";
         return this.problem.title ?? `Ошибка сервера (${this.status}).`;
@@ -78,6 +95,8 @@ async function read(response: Response): Promise<unknown> {
         } catch {
             // Not a problem document.
         }
+        const event = problem.code ? tenantCodes[problem.code] : undefined;
+        if (event) tenantEvents.dispatchEvent(new Event(event));
         throw new ApiError(response.status, problem, response.headers.get("X-Correlation-Id"));
     }
 

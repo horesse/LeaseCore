@@ -11,11 +11,13 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Wolverine.Attributes;
 using Wolverine.Http;
+using LeaseCore.SharedKernel.Tenancy;
 
 namespace LeaseCore.Informing.Endpoints;
 
 /// <summary>Letter templates with tags, and the files letters attach as they are. Staff read; <see cref="Policies.Informing"/> keeps them.</summary>
 [Tags("Informing")]
+[RequiresFeature(Features.Informing)]
 public static class TemplateEndpoints
 {
     [NonTransactional]

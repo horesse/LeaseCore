@@ -26,13 +26,13 @@ var postgres = builder.AddPostgres("postgres")
 var systemDatabase = postgres.AddDatabase("system", "leasecore_system");
 
 // The tenants, leasing companies with a database each (docs/multitenancy.md). demo keeps the database and the file bucket
-// the stand had before tenancy, so local data survives the upgrade; neman is the second company the isolation is
-// checked on (the staff are its members, the product owner and the agent are not, deploy/keycloak). The platform's
-// catalog replaces this list later.
+// the stand had before tenancy, so local data survives the upgrade; neman is the second company, on the plan «Старт»
+// without the org structure (its administrator sees the offer instead, X7). Every user of the realm is a member of
+// both (deploy/keycloak). The platform's catalog replaces this list, the statuses and the plans later.
 Tenant[] tenants =
 [
     new("demo", "Демо Лизинг", "leasecore", Bucket: "leasecore"),
-    new("neman", "Неман Лизинг", "leasecore_neman"),
+    new("neman", "Неман Лизинг", "leasecore_neman", Features: "informing"),
 ];
 var tenantDatabases = tenants.Select(t => postgres.AddDatabase($"tenant-{t.Id}", t.Database)).ToList();
 if (builder.ExecutionContext.IsPublishMode)
@@ -241,6 +241,12 @@ for (var i = 0; i < tenants.Length; i++)
     {
         api.WithEnvironment($"Tenancy__Tenants__{i}__Bucket", bucket);
     }
+
+    // The paid functions of the company's plan (SharedKernel Features); none named is every one of them.
+    if (tenants[i].Features is { } features)
+    {
+        api.WithEnvironment($"Tenancy__Tenants__{i}__Features", features);
+    }
 }
 
 if (builder.ExecutionContext.IsRunMode)
@@ -256,13 +262,15 @@ if (!string.IsNullOrWhiteSpace(jasperFxLicense))
     api.WithEnvironment("JasperFx__LicenseKey", jasperFxLicense);
 }
 
-// Day 13 demo data: started by hand with the ▶ button in the dashboard, fills an empty stand through the API as the
-// scenario users would. A stand that already has the demo product is left as it is. Not part of the compose stand.
+// Day 13 demo data: started by hand with the ▶ button in the dashboard, fills every company of an empty stand through the
+// API as the scenario users would. A company that already has the demo products is left as it is. Not part of the
+// compose stand.
 if (builder.ExecutionContext.IsRunMode)
 {
     builder.AddProject<Projects.LeaseCore_DemoSeed>("demo-seed")
         .WithReference(api)
         .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
+        .WithEnvironment("DemoSeed__Tenants", string.Join(',', tenants.Select(t => t.Id)))
         .WaitFor(api)
         .WithExplicitStart();
 }
@@ -294,4 +302,4 @@ internal partial class Program
 }
 
 /// <summary>A tenant of the stand: its code (the host's first label and the Keycloak organization), name, database and, when it keeps an existing one, file bucket.</summary>
-internal sealed record Tenant(string Id, string Name, string Database, string? Bucket = null);
+internal sealed record Tenant(string Id, string Name, string Database, string? Bucket = null, string? Features = null);

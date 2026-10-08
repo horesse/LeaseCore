@@ -9,6 +9,7 @@ using LeaseCore.Infrastructure.Files;
 using LeaseCore.Infrastructure.Jobs;
 using LeaseCore.Infrastructure.Pdf;
 using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.SharedKernel.Tenancy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -39,7 +40,7 @@ public static class InformingModule
         var job = builder.Configuration.GetSection(InformingJobOptions.Section).Get<InformingJobOptions>() ?? new InformingJobOptions();
         if (job.Enabled)
         {
-            builder.AddRecurringJob<RunInformingJob>("informing-letters", job.Cron);
+            builder.AddRecurringJob<RunInformingJob>("informing-letters", job.Cron, Features.Informing);
         }
 
         builder.Services.AddWolverineExtension<InformingQueue>();
