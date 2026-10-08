@@ -35,7 +35,7 @@ public sealed class ApiFixture : IAsyncLifetime
     public const string AdminClientSecret = "leasecore-api-admin-dev-secret";
 
     /// <summary>The OpenFGA server of the AppHost; <see cref="AuthorizationModelTests"/> runs the CLI of the same line.</summary>
-    public const string OpenFgaImage = "openfga/openfga:v1.21.0";
+    public const string OpenFgaImage = "openfga/openfga:v1.22.0";
 
     private const string StorageAccessKey = "leasecore";
     private const string StorageSecretKey = "leasecore-test-secret";
@@ -44,7 +44,7 @@ public sealed class ApiFixture : IAsyncLifetime
         .WithDatabase("leasecore")
         .Build();
 
-    private readonly IContainer _rustfs = new ContainerBuilder("rustfs/rustfs:1.0.0")
+    private readonly IContainer _rustfs = new ContainerBuilder("rustfs/rustfs:1.0.1")
         .WithPortBinding(9000, true)
         .WithEnvironment("RUSTFS_ACCESS_KEY", StorageAccessKey)
         .WithEnvironment("RUSTFS_SECRET_KEY", StorageSecretKey)
@@ -52,7 +52,7 @@ public sealed class ApiFixture : IAsyncLifetime
         .Build();
 
     // SRC-1: the contract register. Security off: a single-node test cluster on a random port.
-    private readonly IContainer _elasticsearch = new ContainerBuilder("elasticsearch:8.19.22")
+    private readonly IContainer _elasticsearch = new ContainerBuilder("elasticsearch:8.19.23")
         .WithPortBinding(9200, true)
         .WithEnvironment("discovery.type", "single-node")
         .WithEnvironment("xpack.security.enabled", "false")
@@ -76,7 +76,7 @@ public sealed class ApiFixture : IAsyncLifetime
         .Build();
 
     // Informing: the SMTP server letters go to; the tests read them through Mailpit's API.
-    private readonly IContainer _mailpit = new ContainerBuilder("axllent/mailpit:v1.27")
+    private readonly IContainer _mailpit = new ContainerBuilder("axllent/mailpit:v1.31")
         .WithPortBinding(1025, true)
         .WithPortBinding(8025, true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8025).ForPath("/livez")))
@@ -98,7 +98,7 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public ApiFixture()
     {
-        _kafka = new ContainerBuilder("apache/kafka:4.1.0")
+        _kafka = new ContainerBuilder("apache/kafka:4.3.1")
             .WithPortBinding(_kafkaPort, _kafkaPort)
             .WithEnvironment("CLUSTER_ID", "tlcy7wFfQJOeCfN4kqU6xA")
             .WithEnvironment("KAFKA_NODE_ID", "1")
@@ -117,7 +117,7 @@ public sealed class ApiFixture : IAsyncLifetime
             .WithEnvironment("KAFKA_HEAP_OPTS", "-Xms256m -Xmx256m")
             .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092"))
             .Build();
-        _keycloak = new KeycloakBuilder("keycloak/keycloak:26.6")
+        _keycloak = new KeycloakBuilder("keycloak/keycloak:26.8")
             .WithResourceMapping(RealmWithRedirect(WebAddress), "/opt/keycloak/data/import/leasecore-realm.json")
             .WithResourceMapping(new FileInfo(Path.Combine(AppContext.BaseDirectory, "keycloak", "leasecore-keycloak-theme.jar")), "/opt/keycloak/providers/")
             .WithCommand("--import-realm")

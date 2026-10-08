@@ -10,12 +10,29 @@ namespace LeaseCore.Api.IntegrationTests;
 /// <summary>Day 13 demo seed: it fills the stand through the API as the scenario users would, and only once.</summary>
 public sealed class DemoSeedTests(ApiFixture api)
 {
+    // Both tests need the seeded stand and the runner orders them as it likes: the first run happens once for the class.
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+    private static bool? _firstRun;
+
+    private async Task<bool> SeedOnceAsync(DemoSeeder seeder)
+    {
+        await Gate.WaitAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            return _firstRun ??= await seeder.RunAsync(TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
     [Fact]
     public async Task Demo_seed_fills_the_stand_once_with_contracts_in_both_branches()
     {
         var seeder = new DemoSeeder(user => api.CreateClientAsync(user), api.Clock.Today, TextWriter.Null);
 
-        var first = await seeder.RunAsync(TestContext.Current.CancellationToken);
+        var first = await SeedOnceAsync(seeder);
         var second = await seeder.RunAsync(TestContext.Current.CancellationToken);
 
         using var minsk = await api.CreateClientAsync("minsk1.manager");
@@ -40,7 +57,7 @@ public sealed class DemoSeedTests(ApiFixture api)
     [Fact]
     public async Task Demo_seed_adds_the_formula_products_with_versions_and_a_contract_each()
     {
-        await new DemoSeeder(user => api.CreateClientAsync(user), api.Clock.Today, TextWriter.Null).RunAsync(TestContext.Current.CancellationToken);
+        await SeedOnceAsync(new DemoSeeder(user => api.CreateClientAsync(user), api.Clock.Today, TextWriter.Null));
 
         using var admin = await api.CreateClientAsync("hq.admin");
         using var minsk = await api.CreateClientAsync("minsk1.manager");

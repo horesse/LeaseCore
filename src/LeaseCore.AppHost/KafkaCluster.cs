@@ -17,7 +17,7 @@ internal static class KafkaCluster
     public const int ReplicationFactor = Brokers;
 
     private const string Image = "apache/kafka";
-    private const string Tag = "4.1.0";
+    private const string Tag = "4.3.1";
 
     // A fixed cluster id (a base64 UUID): the data volumes belong to this cluster, a broker with another id refuses to start on them.
     private const string ClusterId = "tlcy7wFfQJOeCfN4kqU6xA";

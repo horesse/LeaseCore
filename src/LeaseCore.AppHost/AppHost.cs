@@ -54,7 +54,7 @@ var kafkaBrokers = builder.AddKafkaCluster();
 // Search projections are rebuildable from PostgreSQL. Absolute disk watermarks keep a
 // single-node dev cluster writable on nearly full developer disks.
 var elasticsearch = builder.AddElasticsearch("elasticsearch")
-    .WithImageTag("8.19.22")
+    .WithImageTag("8.19.23")
     .WithDataVolume("leasecore-elasticsearch")
     .WithEnvironment("cluster.routing.allocation.disk.watermark.low", "2gb")
     .WithEnvironment("cluster.routing.allocation.disk.watermark.high", "1gb")
@@ -67,7 +67,7 @@ var rustfsSecretKey = builder.AddParameter(
     new GenerateParameterDefault { MinLength = 24, Special = false },
     secret: true,
     persist: true);
-var rustfs = builder.AddContainer("rustfs", "rustfs/rustfs", "1.0.0")
+var rustfs = builder.AddContainer("rustfs", "rustfs/rustfs", "1.0.1")
     .WithHttpEndpoint(targetPort: 9000, name: "s3")
     .WithEnvironment("RUSTFS_ACCESS_KEY", rustfsAccessKey)
     .WithEnvironment("RUSTFS_SECRET_KEY", rustfsSecretKey)
@@ -82,6 +82,7 @@ var rustfs = builder.AddContainer("rustfs", "rustfs/rustfs", "1.0.0")
 // the browser reports as a CORS error.
 #pragma warning disable ASPIRECERTIFICATES001 // Experimental, but the only way to opt one container out of the dev certificate.
 var keycloak = builder.AddKeycloak("keycloak", 8080)
+    .WithImageTag("26.8")
     .WithoutHttpsCertificate()
 #pragma warning restore ASPIRECERTIFICATES001
     .WithRealmImport("../../deploy/keycloak")
@@ -97,7 +98,7 @@ var gotenberg = builder.AddContainer("gotenberg", "gotenberg/gotenberg", "8")
 
 // Informing: letters to clients leave through SMTP. Locally Mailpit takes them and shows every letter in its web UI
 // (the «mailpit» link in the dashboard); in production ConnectionStrings:smtp points at the real server.
-var mailpit = builder.AddContainer("mailpit", "axllent/mailpit", "v1.27")
+var mailpit = builder.AddContainer("mailpit", "axllent/mailpit", "v1.31")
     .WithEndpoint(targetPort: 1025, name: "smtp", scheme: "tcp")
     .WithHttpEndpoint(targetPort: 8025, name: "http")
     .WithHttpHealthCheck("/livez", endpointName: "http");
@@ -168,5 +169,5 @@ builder.Build().Run();
 internal partial class Program
 {
     /// <summary>The OpenFGA server; the tests start the same version (ApiFixture).</summary>
-    private const string OpenFgaTag = "v1.21.0";
+    private const string OpenFgaTag = "v1.22.0";
 }

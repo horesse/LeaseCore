@@ -89,7 +89,7 @@ API: `GET /api/access-requests` (мои и ожидающие моего реш�
 
 ## Aspire и тесты
 
-- AppHost: контейнер `openfga` (`openfga/openfga:v1.21.0`) с хранилищем в своей базе `openfga` того же PostgreSQL, перед ним одноразовый `openfga-migrate`. API ходит в него с preshared key из параметра `openfga-key`. Метрики клиента (`OpenFga.Sdk`) и API (`LeaseCore.Authorization`) в дашборде Aspire, метрики самого сервера на его эндпоинте `metrics` (`/metrics`, Prometheus).
+- AppHost: контейнер `openfga` (`openfga/openfga:v1.22.0`) с хранилищем в своей базе `openfga` того же PostgreSQL, перед ним одноразовый `openfga-migrate`. API ходит в него с preshared key из параметра `openfga-key`. Метрики клиента (`OpenFga.Sdk`) и API (`LeaseCore.Authorization`) в дашборде Aspire, метрики самого сервера на его эндпоинте `metrics` (`/metrics`, Prometheus).
 - Интеграционные тесты поднимают тот же образ с хранилищем в памяти. `AuthorizationModelTests` гоняет тесты модели CLI `openfga/cli`, `UnitAccessTests` проверяет доступ на срок, увольнение и сверку, `AccessRequestTests` запрос доступа, `AuthorizationLoadTests` нагрузку.
 
 ## Эксплуатация (ORG-23)
