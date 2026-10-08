@@ -90,19 +90,19 @@ export function GlobalSearch() {
             <button
                 type="button"
                 onClick={() => setOpen(true)}
-                className="flex h-9 w-full items-center gap-2 rounded-md border bg-background px-2.5 text-[13px] text-muted-foreground hover:bg-zinc-50"
+                className="flex h-9 w-[440px] items-center gap-2.5 rounded-lg border bg-background px-3 text-[13px] text-muted-foreground outline-none hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 data-testid="global-search"
             >
                 <Search className="size-4" aria-hidden />
-                <span className="grow text-left">Поиск</span>
-                <kbd className="rounded border bg-zinc-50 px-1.5 font-mono text-[11px]">Ctrl K</kbd>
+                <span className="grow text-left">Найти договор, лицо, заявление</span>
+                <kbd className="rounded border bg-card px-1.5 font-mono text-[11px]">Ctrl K</kbd>
             </button>
             <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
                 <DialogPrimitive.Portal>
                     <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-zinc-950/30" />
                     <DialogPrimitive.Content
                         aria-describedby={undefined}
-                        className="fixed top-[12vh] left-1/2 z-50 flex w-[640px] -translate-x-1/2 flex-col overflow-hidden rounded-xl border bg-background shadow-lg outline-none"
+                        className="fixed top-[12vh] left-1/2 z-50 flex w-[640px] -translate-x-1/2 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg outline-none"
                     >
                         <DialogPrimitive.Title className="sr-only">Поиск</DialogPrimitive.Title>
                         <div className="flex items-center gap-2 border-b px-4">

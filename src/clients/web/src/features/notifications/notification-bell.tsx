@@ -15,7 +15,7 @@ const kinds: Record<NotificationKind, { Icon: typeof Bell; tone: string }> = {
     DealClosed: { Icon: CircleX, tone: "text-red-600" },
 };
 
-/** CMN-4: the bell next to the logo: unread count, the latest twenty, a click opens the record and marks it read. */
+/** CMN-4: the bell in the header: unread count, the latest twenty, a click opens the record and marks it read. */
 export function NotificationBell() {
     const [open, setOpen] = React.useState(false);
     // The latest notifications and how many are unread; asked again every half a minute.
@@ -36,19 +36,19 @@ export function NotificationBell() {
             <PopoverTrigger
                 data-testid="notifications"
                 aria-label={unread > 0 ? `Уведомления: непрочитанных ${unread}` : "Уведомления"}
-                className="relative flex size-8 items-center justify-center rounded-md text-zinc-700 outline-none hover:bg-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-zinc-100"
+                className="relative flex size-9 items-center justify-center rounded-lg text-zinc-600 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-accent"
             >
-                <Bell className="size-4" aria-hidden />
+                <Bell className="size-[18px]" aria-hidden />
                 {unread > 0 && (
                     <span
                         data-testid="notifications-unread"
-                        className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-orange-600 px-1 text-[10px] font-semibold leading-none text-white tabular-nums"
+                        className="absolute top-1 right-1 flex h-4 min-w-4 ring-2 ring-card items-center justify-center rounded-full bg-orange-600 px-1 text-[10px] font-semibold leading-none text-white tabular-nums"
                     >
                         {unread > 99 ? "99+" : unread}
                     </span>
                 )}
             </PopoverTrigger>
-            <PopoverContent align="start" className="w-[360px] p-0">
+            <PopoverContent align="end" className="w-[380px] p-0">
                 <div className="flex items-center justify-between border-b px-3 py-2.5">
                     <span className="text-sm font-semibold">Уведомления</span>
                     {unread > 0 && (
