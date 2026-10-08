@@ -1,0 +1,236 @@
+using LeaseCore.Platform.Api.Domain;
+using LeaseCore.Platform.Api.Persistence;
+using LeaseCore.Platform.Api.Provisioning;
+using LeaseCore.Platform.Api.Security;
+using LeaseCore.Platform.Contracts;
+using LeaseCore.SharedKernel.Errors;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
+using Wolverine;
+using Wolverine.Attributes;
+using Wolverine.Http;
+
+namespace LeaseCore.Platform.Api.Endpoints;
+
+/// <summary>
+/// The companies of the platform (T1–T9 of the design): the list, the card, a new company and its preparation, its
+/// status, plan and functions. Every change is a line of the journal and a <see cref="TenantChanged"/> to LeaseCore,
+/// in the transaction of the catalog.
+/// </summary>
+[Tags("Tenants")]
+public static class TenantEndpoints
+{
+    [NonTransactional]
+    [WolverineGet("/api/tenants", OperationId = "ListTenants")]
+    [Authorize(Policy = PlatformPolicies.Read)]
+    public static async Task<Ok<List<TenantRowDto>>> List(string? q, TenantStatus? status, string? plan, PlatformDbContext db, CancellationToken ct)
+    {
+        var tenants = db.Tenants.AsNoTracking().Where(t => t.Status != TenantStatus.Deleted);
+        if (status is { } s)
+        {
+            tenants = tenants.Where(t => t.Status == s);
+        }
+
+        if (!string.IsNullOrWhiteSpace(plan))
+        {
+            tenants = tenants.Where(t => t.PlanCode == plan);
+        }
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var pattern = $"%{q.Trim()}%";
+            tenants = tenants.Where(t => EF.Functions.ILike(t.Name, pattern) || EF.Functions.ILike(t.Id, pattern));
+        }
+
+        var rows = await tenants.OrderBy(t => t.Name).ToListAsync(ct);
+        var plans = await db.Plans.AsNoTracking().ToDictionaryAsync(p => p.Code, ct);
+        var ids = rows.Select(t => t.Id).ToList();
+        var provisioning = await db.Provisionings.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+        return TypedResults.Ok(rows.Select(t => TenantRowDto.From(t, plans[t.PlanCode], provisioning.GetValueOrDefault(t.Id))).ToList());
+    }
+
+    [NonTransactional]
+    [WolverineGet("/api/tenants/{id}", OperationId = "GetTenant")]
+    [Authorize(Policy = PlatformPolicies.Read)]
+    public static async Task<Results<Ok<TenantCardDto>, NotFound>> Get(string id, PlatformDbContext db, IConfiguration configuration, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id, ct);
+        return tenant is null ? TypedResults.NotFound() : TypedResults.Ok(await CardAsync(tenant, db, configuration, ct));
+    }
+
+    [WolverinePost("/api/tenants", OperationId = "CreateTenant")]
+    [Authorize(Policy = PlatformPolicies.ManageTenants)]
+    public static async Task<(Created<TenantRowDto>, OutgoingMessages)> Create(
+        CreateTenantRequest request, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
+    {
+        if (await db.Tenants.AnyAsync(t => t.Id == request.Id, ct))
+        {
+            throw new ConflictException($"Код {request.Id} уже занят.");
+        }
+
+        if (await db.Tenants.AnyAsync(t => t.Name == request.Name.Trim(), ct))
+        {
+            throw new ConflictException($"Арендатор «{request.Name.Trim()}» уже есть.");
+        }
+
+        var plan = await PlanAsync(db, request.Plan, ct);
+        var admin = request.Administrator;
+        var now = clock.GetUtcNow();
+        var tenant = Tenant.Register(
+            request.Id, request.Name, plan, new TenantAdministrator(admin.Email, admin.LastName, admin.FirstName, admin.MiddleName, admin.PersonnelNumber), now, http.Actor());
+        db.Tenants.Add(tenant);
+        db.Journal.Add(JournalEntry.Write(now, http.Actor(), tenant.Id, "tenant.created", $"Создан арендатор «{tenant.Name}», тариф {plan.Name}, администратор {tenant.AdminEmail}"));
+
+        // The saga starts once the record is committed: the database, the organization, then LeaseCore.
+        return (
+            TypedResults.Created($"/api/tenants/{tenant.Id}", TenantRowDto.From(tenant, plan, null)),
+            [new StartTenantProvisioning(tenant.Id)]);
+    }
+
+    [WolverinePut("/api/tenants/{id}", OperationId = "RenameTenant")]
+    [Authorize(Policy = PlatformPolicies.ManageTenants)]
+    public static async Task<(Ok<TenantRowDto>, OutgoingMessages)> Rename(
+        string id, RenameTenantRequest request, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
+    {
+        var tenant = await TenantAsync(db, id, ct);
+        var before = tenant.Name;
+        tenant.Rename(request.Name);
+        db.Journal.Add(JournalEntry.Write(clock.GetUtcNow(), http.Actor(), id, "tenant.renamed", $"«{before}» → «{tenant.Name}»"));
+        return await ChangedAsync(tenant, db, ct);
+    }
+
+    [WolverinePost("/api/tenants/{id}/status", OperationId = "ChangeTenantStatus")]
+    [Authorize(Policy = PlatformPolicies.ManageTenants)]
+    public static async Task<(Ok<TenantRowDto>, OutgoingMessages)> ChangeStatus(
+        string id, ChangeStatusRequest request, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
+    {
+        var tenant = await TenantAsync(db, id, ct);
+        if (!TenantLifecycle.ManualFrom(tenant.Status).Contains(request.Status))
+        {
+            throw new DomainException(
+                $"Арендатора в статусе {TenantLifecycle.Title(tenant.Status)} нельзя перевести в {TenantLifecycle.Title(request.Status)}.");
+        }
+
+        var from = tenant.Status;
+        var now = clock.GetUtcNow();
+        tenant.Move(request.Status, request.Reason, now, http.Actor(), DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
+        db.Journal.Add(JournalEntry.Write(
+            now, http.Actor(), id, "tenant.status",
+            $"{TenantLifecycle.Title(from)} → {TenantLifecycle.Title(tenant.Status)}{(tenant.Reason is null ? string.Empty : $": {tenant.Reason}")}"));
+        return await ChangedAsync(tenant, db, ct);
+    }
+
+    [WolverinePost("/api/tenants/{id}/plan", OperationId = "ChangeTenantPlan")]
+    [Authorize(Policy = PlatformPolicies.Subscriptions)]
+    public static async Task<(Ok<TenantRowDto>, OutgoingMessages)> ChangePlan(
+        string id, ChangePlanRequest request, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
+    {
+        var tenant = await TenantAsync(db, id, ct);
+        var before = await PlanAsync(db, tenant.PlanCode, ct);
+        var plan = await PlanAsync(db, request.Plan, ct);
+        tenant.ChangePlan(plan);
+        db.Journal.Add(JournalEntry.Write(clock.GetUtcNow(), http.Actor(), id, "tenant.plan", $"Тариф {before.Name} → {plan.Name}"));
+        return await ChangedAsync(tenant, db, ct);
+    }
+
+    [WolverinePost("/api/tenants/{id}/features", OperationId = "AddTenantFeature")]
+    [Authorize(Policy = PlatformPolicies.Subscriptions)]
+    public static async Task<(Ok<TenantRowDto>, OutgoingMessages)> AddFeature(
+        string id, AddFeatureRequest request, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
+    {
+        var tenant = await TenantAsync(db, id, ct);
+        var plan = await PlanAsync(db, tenant.PlanCode, ct);
+        var now = clock.GetUtcNow();
+        tenant.AddExtra(plan, request.Feature, request.Kind, request.Reason, now, http.Actor());
+        var name = FeatureCatalog.Find(request.Feature)?.Name ?? request.Feature;
+        db.Journal.Add(JournalEntry.Write(now, http.Actor(), id, "tenant.feature", request.Kind switch
+        {
+            ExtraKind.AddOn => $"Докуплена функция «{name}»",
+            ExtraKind.Grant => $"Функция «{name}» дана исключением: {request.Reason}",
+            _ => $"Функция «{name}» отключена исключением: {request.Reason}",
+        }));
+        return await ChangedAsync(tenant, db, ct);
+    }
+
+    [WolverineDelete("/api/tenants/{id}/features/{feature}", OperationId = "RemoveTenantFeature")]
+    [Authorize(Policy = PlatformPolicies.Subscriptions)]
+    public static async Task<(Ok<TenantRowDto>, OutgoingMessages)> RemoveFeature(
+        string id, string feature, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
+    {
+        var tenant = await TenantAsync(db, id, ct);
+        var plan = await PlanAsync(db, tenant.PlanCode, ct);
+        tenant.RemoveExtra(plan, feature);
+        db.Journal.Add(JournalEntry.Write(
+            clock.GetUtcNow(), http.Actor(), id, "tenant.feature", $"Функция «{FeatureCatalog.Find(feature)?.Name ?? feature}» снова по тарифу"));
+        return await ChangedAsync(tenant, db, ct);
+    }
+
+    /// <summary>The retry button of a failed step of the preparation.</summary>
+    [WolverinePost("/api/tenants/{id}/provisioning/retry", OperationId = "RetryTenantProvisioning")]
+    [Authorize(Policy = PlatformPolicies.Provisioning)]
+    public static async Task<(Accepted, OutgoingMessages)> RetryProvisioning(
+        string id, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
+    {
+        var provisioning = await db.Provisionings.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct)
+            ?? throw new NotFoundException($"Арендатор {id} не готовится.");
+        if (provisioning.Step == ProvisioningStep.Done)
+        {
+            throw new DomainException("Арендатор уже подготовлен.");
+        }
+
+        if (provisioning.Error is null && provisioning.Step != ProvisioningStep.LeaseCore)
+        {
+            throw new ConflictException("Шаг подготовки ещё выполняется.");
+        }
+
+        db.Journal.Add(JournalEntry.Write(clock.GetUtcNow(), http.Actor(), id, "tenant.provisioning.retry", $"Повторить шаг «{TenantProvisioning.Title(provisioning.Step)}»"));
+        return (TypedResults.Accepted($"/api/tenants/{id}"), [new RetryTenantProvisioning(id)]);
+    }
+
+    private static async Task<(Ok<TenantRowDto>, OutgoingMessages)> ChangedAsync(Tenant tenant, PlatformDbContext db, CancellationToken ct)
+    {
+        var plan = await PlanAsync(db, tenant.PlanCode, ct);
+        var provisioning = await db.Provisionings.AsNoTracking().SingleOrDefaultAsync(p => p.Id == tenant.Id, ct);
+
+        // LeaseCore takes the record as it is: every process of it, at once.
+        return (TypedResults.Ok(TenantRowDto.From(tenant, plan, provisioning)), [new TenantChanged(tenant.ToRecord())]);
+    }
+
+    internal static async Task<Tenant> TenantAsync(PlatformDbContext db, string id, CancellationToken ct) =>
+        await db.Tenants.SingleOrDefaultAsync(t => t.Id == id && t.Status != TenantStatus.Deleted, ct)
+        ?? throw new NotFoundException($"Арендатора {id} нет.");
+
+    internal static async Task<Plan> PlanAsync(PlatformDbContext db, string code, CancellationToken ct) =>
+        await db.Plans.SingleOrDefaultAsync(p => p.Code == code, ct)
+        ?? throw new NotFoundException($"Тарифа {code} нет.");
+
+    private static async Task<TenantCardDto> CardAsync(Tenant tenant, PlatformDbContext db, IConfiguration configuration, CancellationToken ct)
+    {
+        var plan = await db.Plans.AsNoTracking().SingleAsync(p => p.Code == tenant.PlanCode, ct);
+        var onPlan = await db.Tenants.CountAsync(t => t.PlanCode == plan.Code && t.Status != TenantStatus.Deleted, ct);
+        var provisioning = await db.Provisionings.AsNoTracking().SingleOrDefaultAsync(p => p.Id == tenant.Id, ct);
+        var journal = await db.Journal.AsNoTracking().Where(j => j.TenantId == tenant.Id).OrderByDescending(j => j.At).ThenByDescending(j => j.Id).Take(50).ToListAsync(ct);
+        var extras = tenant.Extras.ToDictionary(e => e.Feature);
+        var features = FeatureCatalog.All.Select(f =>
+        {
+            var offer = plan.Offer(f.Code);
+            var extra = extras.GetValueOrDefault(f.Code);
+            var source = extra?.Kind switch
+            {
+                ExtraKind.AddOn => "addon",
+                ExtraKind.Grant => "grant",
+                ExtraKind.Revoke => "revoke",
+                _ => offer.Availability == Availability.Included ? "plan" : "none",
+            };
+            return new TenantFeatureDto(f.Code, f.Name, tenant.Features.Contains(f.Code), source, offer.Availability, extra?.MonthlyPrice, extra?.Reason);
+        }).ToList();
+        var domain = configuration["Platform:TenantDomain"] ?? "leasecore.by";
+        return new TenantCardDto(
+            tenant.Id, tenant.Name, tenant.Status, tenant.Reason, tenant.StatusSince, tenant.DataKeptUntil, tenant.TrialEndsOn,
+            PlanDto.From(plan, onPlan), tenant.MonthlyAmount(plan), features, $"{tenant.Id}.{domain}", tenant.Cluster, tenant.Database, tenant.Bucket,
+            tenant.AdminEmail.Length == 0 ? null : new AdministratorDto(tenant.AdminEmail, tenant.AdminLastName, tenant.AdminFirstName, tenant.AdminMiddleName, tenant.AdminPersonnelNumber),
+            tenant.CreatedAt, tenant.CreatedBy, TenantLifecycle.ManualFrom(tenant.Status), [.. tenant.History.Reverse()],
+            provisioning is null ? null : ProvisioningDto.From(provisioning), [.. journal.Select(JournalEntryDto.From)]);
+    }
+}

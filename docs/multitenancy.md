@@ -11,13 +11,13 @@ LeaseCore обслуживает несколько лизинговых ком�
 | тесты и локальные инструменты | заголовок `X-Tenant` при `Tenancy:TenantHeader=true` (членство в организации проверяется всё равно; код, которого нет, получает 404, а не компанию хоста) |
 | сообщение Wolverine | заголовок конверта `tenant-id`: Wolverine ставит его на всё, что отправлено в запросе или обработчике, и он переживает Kafka |
 | джоба по расписанию | расписание одно, его тик (`RecurringJobTick`) рассылает сообщение джобы каждому арендатору отдельно |
-| старт, миграции, сиды | `DatabaseInitializer` проходит по всем арендаторам через `CurrentTenant.Use` |
+| старт, миграции, сиды | `DatabaseInitializer` проходит по всем арендаторам через `CurrentTenant.Use`; новую компанию платформы готовит `TenantInitializer` (`docs/platform.md`) |
 
 Всё, что трогает данные компании, спрашивает `CurrentTenant` (`LeaseCore.Infrastructure/Tenancy`):
 
 - `DbContext` модулей: строка подключения арендатора (`CurrentTenant.Of(sp)`: сначала арендатор сообщения из Wolverine, потом арендатор потока);
-- Marten: `MultiTenantedDatabases`, код арендатора это `TenantId` Marten; сессии в эндпоинтах и обработчиках открывает Wolverine, свои сессии открываем с `tenant.Required.Id`;
-- outbox и inbox Wolverine: в базе арендатора (`RegisterStaticTenants`), служебное (узлы, расписания) в базе `system`;
+- Marten: `MultiTenantedDatabases`, код арендатора это `TenantId` Marten, новую базу добавляет `TenantDatabases` (`ModuleStoreTenants`); сессии в эндпоинтах и обработчиках открывает Wolverine, свои сессии открываем с `tenant.Required.Id`;
+- outbox и inbox Wolverine: в базе арендатора (`RegisterTenants` над каталогом, компания платформы добавляется без рестарта), служебное (узлы, расписания) в базе `system`;
 - OpenFGA: отдельный store `leasecore-<tenant>`;
 - RustFS: бакет арендатора (`Tenancy:Tenants:N:Bucket`, по умолчанию `lc-<tenant>`);
 - Elasticsearch: индекс `<tenant>-contracts-v2`;
@@ -62,8 +62,11 @@ LeaseCore обслуживает несколько лизинговых ком�
 
 ```
 ConnectionStrings:system            база Wolverine: узлы, расписания, сообщения вне компании
-ConnectionStrings:tenant-<id>       база каждой компании
-Tenancy:Tenants:N:Id|Name|Bucket    список компаний (пока из конфигурации, позже из каталога платформы)
+ConnectionStrings:platform          каталог платформы (docs/platform.md); если задан, список ниже не читается
+ConnectionStrings:cluster-<cluster> учётные данные кластера, на котором лежат базы компаний платформы
+ConnectionStrings:tenant-<id>       база каждой компании из конфигурации
+Tenancy:Tenants:N:Id|Name|Bucket    список компаний без платформы (тесты, запуск без каталога)
+Tenancy:Tenants:N:Demo              сеять ли демо-оргструктуру и сотрудников стенда, по умолчанию да
 Tenancy:Tenants:N:Status            статус (TenantStatus), по умолчанию Active
 Tenancy:Tenants:N:Reason|Since|DataKeptUntil   причина, начало статуса, срок хранения данных отключённой
 Tenancy:Tenants:N:Features          функции тарифа списком или через запятую; не задано значит все
@@ -72,9 +75,9 @@ Tenancy:TenantHeader                разрешить X-Tenant
 Tenancy:TrustForwardedHost          брать хост из X-Forwarded-Host
 ```
 
-Платформа арендаторов меняет статус и тариф через `TenantCatalog.SetState`: следующий запрос, тик джобы и письмо видят новое состояние.
+Платформа меняет каталог событиями Kafka (`TenantChanged`: `TenantCatalog.Add` и `Update`): следующий запрос, тик джобы и письмо видят новое состояние. Новая компания без флага `Demo` получает только головное подразделение.
 
-AppHost объявляет `demo` (старая база `leasecore` и бакет `leasecore`, локальные данные сохраняются, все функции) и `neman` (база `leasecore_neman`, тариф «Старт» без оргструктуры: администратор видит X7). Обе компании проходят миграции и сиды, все пользователи realm входят в обе организации, демо-сид (`demo-seed`) заполняет каждую компанию по списку `DemoSeed:Tenants` заголовком `X-Tenant`. Локально: http://localhost:5173 это demo, http://neman.localhost:5173 это neman (Vite проксирует `/api` с `X-Forwarded-Host`).
+AppHost сеет в каталог платформы `demo` (старая база `leasecore` и бакет `leasecore`, локальные данные сохраняются, тариф «Корпоративный») и `neman` (база `leasecore_neman`, тариф «Старт» без оргструктуры: администратор видит X7), LeaseCore читает их из каталога. Обе компании проходят миграции и сиды, все пользователи realm входят в обе организации, демо-сид (`demo-seed`) заполняет каждую компанию по списку `DemoSeed:Tenants` заголовком `X-Tenant`. Локально: http://localhost:5173 это demo, http://neman.localhost:5173 это neman (Vite проксирует `/api` с `X-Forwarded-Host`).
 
 ## Тесты
 

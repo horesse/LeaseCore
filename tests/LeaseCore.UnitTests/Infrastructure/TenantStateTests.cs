@@ -1,4 +1,5 @@
 using LeaseCore.Infrastructure.Tenancy;
+using LeaseCore.Platform.Contracts;
 using LeaseCore.SharedKernel.Tenancy;
 using Microsoft.Extensions.Configuration;
 
@@ -99,5 +100,55 @@ public sealed class RecurringJobTenantsTests
 
         Assert.Equal(["demo", "lida"], ledger.RunsFor(catalog).Select(t => t.Id));
         Assert.Equal(["demo"], letters.RunsFor(catalog).Select(t => t.Id));
+    }
+}
+
+/// <summary>The platform's events change the catalog of a running API (docs/platform.md).</summary>
+public sealed class TenantCatalogChangeTests
+{
+    private static readonly IConfiguration Cluster = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["ConnectionStrings:cluster-shared"] = "Host=db;Username=leasecore;Password=secret",
+    }).Build();
+
+    private static TenantRecord Record(string id, string status = "Provisioning", params string[] features) => new(
+        id, $"Лизинг {id}", status, null, DateTimeOffset.UnixEpoch, null, features, "shared", $"leasecore_{id}", $"lc-{id}");
+
+    [Fact]
+    public void A_company_of_the_platform_lives_in_its_database_on_the_cluster()
+    {
+        var tenant = TenantCatalog.TenantOf(Record("brest"), Cluster);
+
+        Assert.Equal("Host=db;Username=leasecore;Password=secret;Database=leasecore_brest", tenant.ConnectionString);
+        Assert.Equal("lc-brest", tenant.Bucket);
+        Assert.False(tenant.Demo);
+    }
+
+    [Fact]
+    public void A_new_company_joins_the_catalog_once_and_its_changes_follow()
+    {
+        var catalog = new TenantCatalog([], allowEmpty: true);
+        var brest = TenantCatalog.TenantOf(Record("brest"), Cluster);
+
+        Assert.True(catalog.Add(brest, TenantCatalog.StateOf(Record("brest"))));
+        Assert.False(catalog.Add(brest, TenantState.Working));
+        Assert.Equal(TenantStatus.Provisioning, catalog.StateOf(brest).Status);
+
+        catalog.Update("brest", "Брест Лизинг", TenantCatalog.StateOf(Record("brest", "Trial", Features.Informing)));
+
+        var renamed = catalog.Find("brest")!;
+        Assert.Equal("Брест Лизинг", renamed.Name);
+        Assert.Equal(brest.ConnectionString, renamed.ConnectionString);
+        Assert.Equal(["Брест Лизинг"], catalog.All.Select(t => t.Name));
+        Assert.True(catalog.Allows("brest", Features.Informing));
+        Assert.False(catalog.Allows("brest", Features.OrgStructure));
+    }
+
+    [Fact]
+    public void A_status_this_version_does_not_know_is_refused()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => TenantCatalog.StateOf(Record("brest", "Frozen")));
+
+        Assert.Contains("Frozen", error.Message, StringComparison.Ordinal);
     }
 }

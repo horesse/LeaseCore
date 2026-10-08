@@ -6,6 +6,7 @@ using LeaseCore.Deals;
 using LeaseCore.Informing;
 using LeaseCore.Infrastructure.Jobs;
 using LeaseCore.Infrastructure.Messaging;
+using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Origination;
 using LeaseCore.Parties;
 using LeaseCore.Products;
@@ -36,6 +37,7 @@ public static class Modules
     {
         var builder = Host.CreateApplicationBuilder();
         builder.AddModules();
+        builder.AddPlatformTopics();
         return builder.IntegrationTopics();
     }
 

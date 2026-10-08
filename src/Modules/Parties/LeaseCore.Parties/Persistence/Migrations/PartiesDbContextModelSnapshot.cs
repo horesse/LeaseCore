@@ -548,7 +548,7 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasColumnType("ltree")
                         .HasColumnName("owner_unit_path");
 
-                    b.Property<long[]>("partner_ids")
+                    b.PrimitiveCollection<long[]>("partner_ids")
                         .HasColumnType("bigint[]")
                         .HasColumnName("partner_ids");
 
@@ -614,6 +614,64 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     b.ToTable("parties_history", "parties");
 
                     b.HasAnnotation("Hindsight:IsHistoryTable", true);
+                });
+
+            modelBuilder.Entity("LeaseCore.Parties.Domain.PendingAdministrator", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("AccountSubject")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("account_subject");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("email");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("first_name");
+
+                    b.Property<DateTimeOffset>("InvitedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("invited_at");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("last_name");
+
+                    b.Property<string>("MiddleName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("middle_name");
+
+                    b.Property<string>("PersonnelNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("personnel_number");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pending_administrators");
+
+                    b.HasIndex("AccountSubject")
+                        .IsUnique()
+                        .HasDatabaseName("ix_pending_administrators_account_subject");
+
+                    b.ToTable("pending_administrators", "parties");
                 });
 
             modelBuilder.Entity("LeaseCore.Parties.Domain.UnitAccessGrant", b =>

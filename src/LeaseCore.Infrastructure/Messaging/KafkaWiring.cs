@@ -60,29 +60,51 @@ public static class KafkaWiring
 
         foreach (var topic in registry.Topics)
         {
-            var keys = new PartitionKeyRule(topic);
-            opts.Publish(rule =>
-            {
-                foreach (var @event in topic.Events)
-                {
-                    rule.Message(@event.Type);
-                }
-
-                rule.ToKafkaTopic(topic.Name)
-                    .UseDurableOutbox()
-                    .AddOutgoingRule(keys);
-            });
-
             var settingsForTopic = topic.SettingsFor(settings.ReplicationFactor);
-            opts.ListenToKafkaTopic(topic.Name)
-                .Specification(spec =>
+            void Specify(Confluent.Kafka.Admin.TopicSpecification spec)
+            {
+                spec.NumPartitions = settingsForTopic.Partitions;
+                spec.ReplicationFactor = (short)settingsForTopic.ReplicationFactor;
+                spec.Configs = settingsForTopic.Config.ToDictionary();
+            }
+
+            if (topic.Publish)
+            {
+                var keys = new PartitionKeyRule(topic);
+                opts.Publish(rule =>
                 {
-                    spec.NumPartitions = settingsForTopic.Partitions;
-                    spec.ReplicationFactor = (short)settingsForTopic.ReplicationFactor;
-                    spec.Configs = settingsForTopic.Config.ToDictionary();
-                })
-                .ProcessConcurrentlyByKey(PartitionSlots.Five)
-                .UseDurableInbox();
+                    foreach (var @event in topic.Events)
+                    {
+                        rule.Message(@event.Type);
+                    }
+
+                    var sender = rule.ToKafkaTopic(topic.Name)
+                        .UseDurableOutbox()
+                        .AddOutgoingRule(keys);
+
+                    // Nobody here listens to it: the sender creates the topic.
+                    if (!topic.Listen)
+                    {
+                        sender.Specification(Specify);
+                    }
+                });
+            }
+
+            if (!topic.Listen)
+            {
+                continue;
+            }
+
+            var listener = opts.ListenToKafkaTopic(topic.Name).Specification(Specify);
+            if (topic.Broadcast)
+            {
+                // A consumer group of the process, from the tail, no offsets, no inbox: the process keeps what it reads in memory and reads the rest at start.
+                listener.TailFromLatest().BufferedInMemory();
+            }
+            else
+            {
+                listener.ProcessConcurrentlyByKey(PartitionSlots.Five).UseDurableInbox();
+            }
         }
     }
 
@@ -91,7 +113,7 @@ public static class KafkaWiring
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(client);
-        client.ClientId = "leasecore-api";
+        client.ClientId = settings.ConsumerGroup == KafkaSettings.DefaultConsumerGroup ? "leasecore-api" : settings.ConsumerGroup;
         foreach (var (key, value) in settings.Client)
         {
             client.Set(key, value);

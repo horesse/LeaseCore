@@ -30,5 +30,6 @@
   <ItemGroup>
     <ProjectReference Include="..\LeaseCore.Documents\LeaseCore.Documents.csproj" />
     <ProjectReference Include="..\LeaseCore.SharedKernel\LeaseCore.SharedKernel.csproj" />
+    <ProjectReference Include="..\Platform\LeaseCore.Platform.Contracts\LeaseCore.Platform.Contracts.csproj" />
   </ItemGroup>
 </Project>

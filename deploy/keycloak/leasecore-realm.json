@@ -221,6 +221,19 @@
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
       "protocol": "openid-connect"
+    },
+    {
+      "clientId": "leasecore-platform",
+      "name": "Платформа LeaseCore: организации компаний",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "leasecore-platform-dev-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "protocol": "openid-connect"
     }
   ],
   "users": [
@@ -396,6 +409,19 @@
           "manage-users",
           "view-realm",
           "manage-realm"
+        ]
+      }
+    },
+    {
+      "username": "service-account-leasecore-platform",
+      "enabled": true,
+      "serviceAccountClientId": "leasecore-platform",
+      "clientRoles": {
+        "realm-management": [
+          "view-realm",
+          "manage-realm",
+          "query-users",
+          "view-users"
         ]
       }
     }

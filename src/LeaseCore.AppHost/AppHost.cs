@@ -25,14 +25,15 @@ var postgres = builder.AddPostgres("postgres")
 // The system's database (docs/multitenancy.md): Wolverine's cron schedules and nodes, the console's queues.
 var systemDatabase = postgres.AddDatabase("system", "leasecore_system");
 
-// The tenants, leasing companies with a database each (docs/multitenancy.md). demo keeps the database and the file bucket
-// the stand had before tenancy, so local data survives the upgrade; neman is the second company, on the plan «Старт»
-// without the org structure (its administrator sees the offer instead, X7). Every user of the realm is a member of
-// both (deploy/keycloak). The platform's catalog replaces this list, the statuses and the plans later.
+// The tenants, leasing companies with a database each (docs/multitenancy.md). The platform keeps their catalog
+// (docs/platform.md); these two are seeded into it as working companies. demo keeps the database and the file bucket the
+// stand had before tenancy, so local data survives the upgrade; neman is the second company, on the plan «Старт» without the
+// org structure (its administrator sees the offer instead, X7). Every user of the realm is a member of both
+// (deploy/keycloak). The companies created in the platform's admin get their databases from the platform.
 Tenant[] tenants =
 [
-    new("demo", "Демо Лизинг", "leasecore", Bucket: "leasecore"),
-    new("neman", "Неман Лизинг", "leasecore_neman", Features: "informing"),
+    new("demo", "Демо Лизинг", "leasecore", "corporate", Bucket: "leasecore"),
+    new("neman", "Неман Лизинг", "leasecore_neman", "start"),
 ];
 var tenantDatabases = tenants.Select(t => postgres.AddDatabase($"tenant-{t.Id}", t.Database)).ToList();
 if (builder.ExecutionContext.IsPublishMode)
@@ -187,6 +188,42 @@ var gotenberg = builder.AddContainer("gotenberg", "gotenberg/gotenberg", "8")
     .WithHttpEndpoint(targetPort: 3000, name: "http")
     .WithHttpHealthCheck("/health", endpointName: "http");
 
+// The platform (docs/platform.md): the catalog of the companies, their plans and paid functions, the preparation of a new
+// company. Its administrators sign in to the realm `platform` (deploy/keycloak). It creates the databases of new companies
+// on the cluster `shared` (this PostgreSQL server) and their organizations in the realm `leasecore`; LeaseCore reads the
+// catalog's view at start and follows its changes through Kafka.
+var platformDatabase = postgres.AddDatabase("platform-db", "leasecore_platform");
+var platform = builder.AddProject<Projects.LeaseCore_Platform_Api>("platform")
+    .WithReference(platformDatabase, "platform")
+    .WithReference(postgres, "cluster-shared")
+    .WaitFor(platformDatabase)
+    .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/platform"))
+    .WithEnvironment("Platform__Keycloak__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
+    .WithEnvironment("Platform__Keycloak__ClientSecret", "leasecore-platform-dev-secret")
+    .WithEnvironment("ConnectionStrings__kafka", builder.ExecutionContext.IsPublishMode ? KafkaCluster.NetworkBootstrapServers : KafkaCluster.HostBootstrapServers)
+    .WithEnvironment("Kafka__ReplicationFactor", KafkaCluster.ReplicationFactor.ToString(System.Globalization.CultureInfo.InvariantCulture))
+    .WithEnvironment("OpenApi__Enabled", "true")
+    .WithUrlForEndpoint("http", _ => new ResourceUrlAnnotation { Url = "/scalar", DisplayText = "Scalar" })
+    .WaitFor(keycloak);
+foreach (var broker in kafkaBrokers)
+{
+    platform.WaitFor(broker);
+}
+
+for (var i = 0; i < tenants.Length; i++)
+{
+    platform
+        .WithEnvironment($"Platform__Seed__Tenants__{i}__Id", tenants[i].Id)
+        .WithEnvironment($"Platform__Seed__Tenants__{i}__Name", tenants[i].Name)
+        .WithEnvironment($"Platform__Seed__Tenants__{i}__Database", tenants[i].Database)
+        .WithEnvironment($"Platform__Seed__Tenants__{i}__Plan", tenants[i].Plan)
+        .WithEnvironment($"Platform__Seed__Tenants__{i}__Demo", "true");
+    if (tenants[i].Bucket is { } bucket)
+    {
+        platform.WithEnvironment($"Platform__Seed__Tenants__{i}__Bucket", bucket);
+    }
+}
+
 // Without a company in the host (localhost, the compose stand) the API serves this tenant; a production cluster sets it
 // empty, and every company works on its own address (neman.leasecore.by).
 var defaultTenant = builder.AddParameter("default-tenant", tenants[0].Id);
@@ -196,6 +233,10 @@ var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WithReference(systemDatabase)
     .WaitFor(systemDatabase)
     .WithEnvironment("Tenancy__DefaultTenant", defaultTenant)
+    // The catalog of the companies is the platform's (PlatformCatalog), their databases are on the cluster `shared`.
+    .WithReference(platformDatabase, "platform")
+    .WithReference(postgres, "cluster-shared")
+    .WaitFor(platform)
     // The SPA's proxy (Vite, the YARP container, an ingress) passes the browser's host in X-Forwarded-Host.
     .WithEnvironment("Tenancy__TrustForwardedHost", "true")
     .WithReference(redis)
@@ -230,23 +271,10 @@ foreach (var broker in kafkaBrokers)
     api.WaitFor(broker);
 }
 
-for (var i = 0; i < tenants.Length; i++)
+foreach (var database in tenantDatabases)
 {
-    // ConnectionStrings:tenant-<id> and Tenancy:Tenants:N of the API (TenantCatalog).
-    api.WithReference(tenantDatabases[i])
-        .WaitFor(tenantDatabases[i])
-        .WithEnvironment($"Tenancy__Tenants__{i}__Id", tenants[i].Id)
-        .WithEnvironment($"Tenancy__Tenants__{i}__Name", tenants[i].Name);
-    if (tenants[i].Bucket is { } bucket)
-    {
-        api.WithEnvironment($"Tenancy__Tenants__{i}__Bucket", bucket);
-    }
-
-    // The paid functions of the company's plan (SharedKernel Features); none named is every one of them.
-    if (tenants[i].Features is { } features)
-    {
-        api.WithEnvironment($"Tenancy__Tenants__{i}__Features", features);
-    }
+    // The seeded companies' databases exist before the API migrates them.
+    api.WaitFor(database);
 }
 
 if (builder.ExecutionContext.IsRunMode)
@@ -301,5 +329,5 @@ internal partial class Program
     private const string OpenFgaTag = "v1.22.0";
 }
 
-/// <summary>A tenant of the stand: its code (the host's first label and the Keycloak organization), name, database and, when it keeps an existing one, file bucket.</summary>
-internal sealed record Tenant(string Id, string Name, string Database, string? Bucket = null, string? Features = null);
+/// <summary>A company seeded into the platform's catalog: its code (the host's first label and the Keycloak organization), name, database, plan and, when it keeps an existing one, file bucket.</summary>
+internal sealed record Tenant(string Id, string Name, string Database, string Plan, string? Bucket = null);

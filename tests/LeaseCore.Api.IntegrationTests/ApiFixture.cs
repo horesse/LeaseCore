@@ -1,3 +1,5 @@
+extern alias platform;
+
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -6,6 +8,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using LeaseCore.Api.IntegrationTests;
 using LeaseCore.Infrastructure.Tenancy;
+using platform::LeaseCore.Platform.Api.Persistence;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
@@ -98,6 +101,8 @@ public sealed class ApiFixture : IAsyncLifetime
 
     private WebApplicationFactory<Program>? _factory;
 
+    private WebApplicationFactory<PlatformDbContext>? _platform;
+
     public ApiFixture()
     {
         _kafka = new ContainerBuilder("apache/kafka:4.3.1")
@@ -131,6 +136,7 @@ public sealed class ApiFixture : IAsyncLifetime
             .WithEnvironment("LEASECORE_SMTP_HOST", "mailpit")
             .WithEnvironment("LEASECORE_SMTP_PORT", "1025")
             .WithResourceMapping(RealmWithRedirect(WebAddress), "/opt/keycloak/data/import/leasecore-realm.json")
+            .WithResourceMapping(new FileInfo(Path.Combine(AppContext.BaseDirectory, "keycloak", "platform-realm.json")), "/opt/keycloak/data/import/")
             .WithResourceMapping(new FileInfo(Path.Combine(AppContext.BaseDirectory, "keycloak", "leasecore-keycloak-theme.jar")), "/opt/keycloak/providers/")
             .WithCommand("--import-realm")
             .Build();
@@ -155,7 +161,7 @@ public sealed class ApiFixture : IAsyncLifetime
         // Three companies (docs/multitenancy.md): the tests work in demo, the default tenant of a host without a company in
         // it; neman is the second database the isolation tests write to; lida is the company whose status and plan
         // TenantStatusTests change. Wolverine's own tables live in the system database.
-        await CreateDatabasesAsync("leasecore_system", "leasecore_neman", "leasecore_lida");
+        await CreateDatabasesAsync("leasecore_system", "leasecore_neman", "leasecore_lida", "leasecore_platform");
 
         // Program reads configuration while building, so pass it through the environment.
         Environment.SetEnvironmentVariable("ConnectionStrings__system", Database("leasecore_system"));
@@ -186,9 +192,60 @@ public sealed class ApiFixture : IAsyncLifetime
 
         Environment.SetEnvironmentVariable("ConnectionStrings__smtp", $"smtp://{_mailpit.Hostname}:{_mailpit.GetMappedPublicPort(1025)}");
 
+        // The companies the platform creates live on its cluster `shared`, this server (docs/platform.md).
+        Environment.SetEnvironmentVariable($"ConnectionStrings__{TenantCatalog.ClusterConnectionName("shared")}", _postgres.GetConnectionString());
+
         _factory = new LeaseCoreFactory(Clock, SecurityLog);
         _factory.UseKestrel(_webPort);
         _factory.StartServer();
+
+        // The platform, next to the API as in the AppHost. The API above keeps the tenants of its configuration (demo, neman,
+        // lida); the platform's catalog starts empty, and PlatformTests add companies through it. Its realm and catalog are
+        // its own, so the variables that differ are set for its build only.
+        Environment.SetEnvironmentVariable("ConnectionStrings__platform", Database("leasecore_platform"));
+        Environment.SetEnvironmentVariable("Auth__Authority", PlatformAuthority);
+        Environment.SetEnvironmentVariable("Platform__Keycloak__Authority", Authority);
+        Environment.SetEnvironmentVariable("Platform__Keycloak__ClientSecret", PlatformClientSecret);
+        try
+        {
+            _platform = new WebApplicationFactory<PlatformDbContext>();
+            _ = _platform.Services;
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ConnectionStrings__platform", null);
+            Environment.SetEnvironmentVariable("Auth__Authority", Authority);
+        }
+    }
+
+    /// <summary>The realm-management client of the platform in the realm <c>leasecore</c> (deploy/keycloak).</summary>
+    public const string PlatformClientSecret = "leasecore-platform-dev-secret";
+
+    /// <summary>The platform's API (docs/platform.md), in process.</summary>
+    public WebApplicationFactory<PlatformDbContext> Platform => _platform ?? throw new InvalidOperationException("Fixture is not initialized.");
+
+    /// <summary>The realm of the platform's administrators.</summary>
+    public string PlatformAuthority => new Uri(new Uri(_keycloak.GetBaseAddress()), "realms/platform").ToString();
+
+    /// <summary>A client of the platform's API as one of its administrators (deploy/keycloak/platform-realm.json).</summary>
+    public async Task<HttpClient> CreatePlatformClientAsync(string userName = "platform.owner")
+    {
+        using var http = new HttpClient();
+        using var response = await http.PostAsync(
+            $"{PlatformAuthority}/protocol/openid-connect/token",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "password",
+                ["client_id"] = "platform-web",
+                ["username"] = userName,
+                ["password"] = DevPassword,
+                ["scope"] = "openid",
+            }));
+        response.EnsureSuccessStatusCode();
+        var token = (await response.Content.ReadFromJsonAsync<TokenResponse>())!.AccessToken;
+        var client = Platform.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
     }
 
     /// <summary>The tenant every test works in unless it names another: requests without a company in the host land here.</summary>
@@ -304,6 +361,11 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
+        if (_platform is not null)
+        {
+            await _platform.DisposeAsync();
+        }
+
         if (_factory is not null)
         {
             await _factory.DisposeAsync();

@@ -42,6 +42,7 @@ builder.Services.AddWolverineHttp();
 builder.AddAudit();
 builder.AddNotifications();
 builder.AddModules();
+builder.AddPlatformTopics();
 builder.AddApiReference();
 
 // Wolverine logs a failed handler as an error under the message type's name and rethrows the exception: to the caller
@@ -50,6 +51,7 @@ builder.AddApiReference();
 // lines only doubled it as an error. Message types live in the modules' Contracts and in Infrastructure; nothing else
 // logs under their names (docs/logging.md).
 foreach (var messages in Modules.Assemblies.Select(a => $"{a.GetName().Name}.Contracts.")
+    .Append(typeof(LeaseCore.Platform.Contracts.TenantChanged).Namespace + ".")
     .Append(typeof(Notify).FullName!).Append(typeof(UnitMoved).FullName!).Append(typeof(UnitMoveCompleted).FullName!))
 {
     builder.Logging.AddFilter(messages, LogLevel.None);
@@ -70,7 +72,7 @@ builder.UseWolverine(opts =>
     // Durable inbox/outbox: an event leaves with the module's transaction and is saved on arrival before Kafka's offset moves on.
     // Each tenant's messages are kept in the tenant's database; the system's database keeps the schedules and the nodes.
     var store = opts.PersistMessagesWithPostgresql(connectionString, "wolverine");
-    store.WithTenantDatabases(TenantCatalog.From(builder.Configuration));
+    store.WithTenantDatabases(builder.Tenants());
     opts.UseTenantPerMessage();
     opts.UseEntityFrameworkCoreTransactions();
     opts.Policies.AutoApplyTransactions();

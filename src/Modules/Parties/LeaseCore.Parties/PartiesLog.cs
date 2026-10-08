@@ -41,4 +41,10 @@ internal static partial class PartiesLog
 
     [LoggerMessage(EventId = 2012, Level = LogLevel.Information, Message = "Access request {RequestId}: {State}")]
     public static partial void AccessRequestDecided(ILogger logger, long requestId, UnitAccessRequestState state);
+
+    [LoggerMessage(EventId = 2013, Level = LogLevel.Information, Message = "Company administrator {Subject} invited by the platform")]
+    public static partial void AdministratorInvited(ILogger logger, string subject);
+
+    [LoggerMessage(EventId = 2014, Level = LogLevel.Information, Message = "Company administrator {Subject} hired as employee {EmployeeId}")]
+    public static partial void AdministratorOnboarded(ILogger logger, string subject, long employeeId);
 }

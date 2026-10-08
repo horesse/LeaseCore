@@ -56,14 +56,9 @@ public static partial class TenancySetup
         builder.Services.AddSingleton<CurrentTenant>();
         builder.Services.AddHealthChecks().AddCheck<TenantDatabasesHealthCheck>("tenant-databases");
 
+        builder.Services.AddSingleton<TenantDatabases>();
         var multiTenant = builder.Services.AddMultiTenant<LeaseCoreTenant>()
-            .WithInMemoryStore(store =>
-            {
-                foreach (var tenant in catalog.All)
-                {
-                    store.Tenants.Add(tenant);
-                }
-            });
+            .WithStore<TenantCatalogStore>(ServiceLifetime.Singleton);
         if (settings.TenantHeader)
         {
             multiTenant.WithHeaderStrategy(TenancySettings.HeaderName);
@@ -80,6 +75,15 @@ public static partial class TenancySetup
         // A cache entry of one tenant is never an answer for another: the keys and tags get the tenant's code.
         TenantHybridCache.Decorate(builder.Services);
         return builder;
+    }
+
+    /// <summary>The catalog <see cref="AddTenancy"/> read: Wolverine and Marten are configured with the same instance.</summary>
+    public static TenantCatalog Tenants(this IHostApplicationBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.Services.FirstOrDefault(d => d.ServiceType == typeof(TenantCatalog))?.ImplementationInstance is TenantCatalog catalog
+            ? catalog
+            : throw new InvalidOperationException("Call AddTenancy first.");
     }
 
     /// <summary>

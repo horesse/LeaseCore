@@ -2,6 +2,7 @@ import { Link, Navigate, Outlet } from "@tanstack/react-router";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { useSession } from "@/lib/session";
 import { ReadOnlyDialog, TenantBanner } from "@/features/tenant/tenant-banner";
+import { OnboardingForm, usePendingOnboarding } from "@/features/tenant/onboarding";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 
@@ -23,13 +24,20 @@ export function AppShell() {
                     ) : isLoading ? null : isStaff || isPartner ? (
                         <Outlet />
                     ) : (
-                        <NoAccess />
+                        <NoRole />
                     )}
                 </main>
             </div>
             <ReadOnlyDialog />
         </div>
     );
+}
+
+/** Neither staff nor partner: the first administrator of a new company completes their card, anyone else has no access. */
+function NoRole() {
+    const pending = usePendingOnboarding(true);
+    if (pending.isLoading) return null;
+    return pending.data ? <OnboardingForm pending={pending.data} /> : <NoAccess />;
 }
 
 function NoAccess() {
