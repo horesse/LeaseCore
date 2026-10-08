@@ -9,13 +9,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\LeaseCore.Api\LeaseCore.Api.csproj" />
     <ProjectReference Include="..\..\src\LeaseCore.DemoSeed\LeaseCore.DemoSeed.csproj" />
-    <!-- Build-order only: produces the login theme jar copied below. -->
-    <ProjectReference Include="..\..\src\LeaseCore.KeycloakTheme\LeaseCore.KeycloakTheme.csproj" ReferenceOutputAssembly="false" />
-    <!-- Build-order only: produces src/LeaseCore.Web/dist, which the API serves to the Playwright scenarios. -->
-    <ProjectReference Include="..\..\src\LeaseCore.Web\LeaseCore.Web.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\deploy\keycloak\leasecore-realm.json" Link="keycloak\leasecore-realm.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\src\LeaseCore.KeycloakTheme\dist_keycloak\leasecore-keycloak-theme.jar" Link="keycloak\leasecore-keycloak-theme.jar" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\deploy\keycloak\providers\leasecore-keycloak-theme.jar" Link="keycloak\leasecore-keycloak-theme.jar" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

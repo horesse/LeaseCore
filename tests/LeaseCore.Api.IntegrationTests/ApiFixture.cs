@@ -23,7 +23,7 @@ namespace LeaseCore.Api.IntegrationTests;
 /// <summary>
 /// Runs the API against real PostgreSQL, real RustFS (CMN-2 files) and a real Keycloak with the repository realm
 /// (deploy/keycloak) and login theme, so tokens and the login page are exactly as in local development.
-/// The API listens on a real port and serves the built SPA (src/LeaseCore.Web/dist), so the Playwright
+/// The API listens on a real port and serves the built SPA (src/clients/web/dist), so the Playwright
 /// scenarios sign in through Keycloak exactly as a user does.
 /// </summary>
 public sealed class ApiFixture : IAsyncLifetime
@@ -276,13 +276,13 @@ public sealed class ApiFixture : IAsyncLifetime
         return dir?.FullName ?? throw new InvalidOperationException("LeaseCore.slnx not found above the test output.");
     }
 
-    /// <summary>src/LeaseCore.Web/dist, built by the LeaseCore.Web project (a build-order reference of this one).</summary>
+    /// <summary>src/clients/web/dist, built with <c>pnpm build</c> in src/clients before the tests (CI does it too).</summary>
     private static string WebRoot()
     {
-        var root = Path.Combine(RepositoryRoot(), "src", "LeaseCore.Web", "dist");
+        var root = Path.Combine(RepositoryRoot(), "src", "clients", "web", "dist");
         return File.Exists(Path.Combine(root, "index.html"))
             ? root
-            : throw new InvalidOperationException($"The SPA is not built: {root}/index.html is missing. Build src/LeaseCore.Web first.");
+            : throw new InvalidOperationException($"The SPA is not built: {root}/index.html is missing. Run `pnpm install && pnpm build` in src/clients first.");
     }
 
     private sealed class LeaseCoreFactory(TestClock clock, LogSink log) : WebApplicationFactory<Program>

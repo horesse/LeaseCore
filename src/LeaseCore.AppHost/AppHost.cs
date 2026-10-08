@@ -1,5 +1,9 @@
 var builder = DistributedApplication.CreateBuilder(args);
 
+// `aspire publish` writes the whole stand as Docker Compose (docker-compose.yaml and .env with the parameters) from this
+// same model; CI publishes it as an artifact (docs/compose.md). `dotnet run` ignores it.
+builder.AddDockerComposeEnvironment("compose");
+
 // PostgreSQL 17: one database, one schema per module (ltree for org-unit paths).
 var postgres = builder.AddPostgres("postgres")
     .WithImageTag("17")
@@ -75,8 +79,8 @@ var rustfs = builder.AddContainer("rustfs", "rustfs/rustfs", "1.0.1")
 
 // Keycloak on a fixed port so the token issuer is stable for the browser and the API. No data volume:
 // the realm in deploy/keycloak is the source of truth (fixed user ids that seeded employees refer to)
-// and is imported fresh on every start. The login page is the Keycloakify theme from src/LeaseCore.KeycloakTheme
-// (built with the AppHost); the realm selects it with "loginTheme": "leasecore".
+// and is imported fresh on every start. The login page is the Keycloakify theme from src/clients/keycloak-theme, built
+// by hand into deploy/keycloak/providers (see the README there); the realm selects it with "loginTheme": "leasecore".
 // Plain HTTP on every machine: with a trusted ASP.NET Core dev certificate (the usual Windows setup) Aspire otherwise
 // moves port 8080 to HTTPS, and the SPA's authority http://localhost:8080 (public/config.json) stops answering, which
 // the browser reports as a CORS error.
@@ -87,9 +91,19 @@ var keycloak = builder.AddKeycloak("keycloak", 8080)
 #pragma warning restore ASPIRECERTIFICATES001
     .WithRealmImport("../../deploy/keycloak")
     .WithBindMount(
-        "../LeaseCore.KeycloakTheme/dist_keycloak/leasecore-keycloak-theme.jar",
+        "../../deploy/keycloak/providers/leasecore-keycloak-theme.jar",
         "/opt/keycloak/providers/leasecore-keycloak-theme.jar",
         isReadOnly: true);
+if (builder.ExecutionContext.IsPublishMode)
+{
+    // Compose runs Keycloak with `start` (production mode): plain HTTP has to be allowed, and the issuer is the address the
+    // browser uses, while the API keeps fetching keys over the compose network (http://keycloak:8080).
+    keycloak
+        .WithExternalHttpEndpoints()
+        .WithEnvironment("KC_HTTP_ENABLED", "true")
+        .WithEnvironment("KC_HOSTNAME", "http://localhost:8080")
+        .WithEnvironment("KC_HOSTNAME_BACKCHANNEL_DYNAMIC", "true");
+}
 
 // DOC-4: docx → PDF with LibreOffice behind Gotenberg's HTTP API; stateless, no volume.
 var gotenberg = builder.AddContainer("gotenberg", "gotenberg/gotenberg", "8")
@@ -104,6 +118,7 @@ var mailpit = builder.AddContainer("mailpit", "axllent/mailpit", "v1.31")
     .WithHttpHealthCheck("/livez", endpointName: "http");
 
 var api = builder.AddProject<Projects.LeaseCore_Api>("api")
+    .WithExternalHttpEndpoints()
     .WithReference(database)
     .WithReference(redis)
     .WithReference(elasticsearch)
@@ -111,7 +126,8 @@ var api = builder.AddProject<Projects.LeaseCore_Api>("api")
     .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
     .WithEnvironment("ConnectionStrings__openfga", openfga.GetEndpoint("http"))
     .WithEnvironment("Authorization__OpenFga__ApiToken", openfgaKey)
-    .WithEnvironment("ConnectionStrings__kafka", KafkaCluster.HostBootstrapServers)
+    // The API runs on the host under `dotnet run` and in the compose network after `aspire publish`.
+    .WithEnvironment("ConnectionStrings__kafka", builder.ExecutionContext.IsPublishMode ? KafkaCluster.NetworkBootstrapServers : KafkaCluster.HostBootstrapServers)
     .WithEnvironment("Kafka__ReplicationFactor", KafkaCluster.ReplicationFactor.ToString(System.Globalization.CultureInfo.InvariantCulture))
     // Employee accounts (вне ТЗ): the confidential client of the realm that checks and creates Keycloak users. The secret
     // is the development one from deploy/keycloak; a real realm gets its own through configuration.
@@ -145,16 +161,21 @@ if (!string.IsNullOrWhiteSpace(jasperFxLicense))
 }
 
 // Day 13 demo data: started by hand with the ▶ button in the dashboard, fills an empty stand through the API as the
-// scenario users would. A stand that already has the demo product is left as it is.
-builder.AddProject<Projects.LeaseCore_DemoSeed>("demo-seed")
-    .WithReference(api)
-    .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
-    .WaitFor(api)
-    .WithExplicitStart();
+// scenario users would. A stand that already has the demo product is left as it is. Not part of the compose stand.
+if (builder.ExecutionContext.IsRunMode)
+{
+    builder.AddProject<Projects.LeaseCore_DemoSeed>("demo-seed")
+        .WithReference(api)
+        .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
+        .WaitFor(api)
+        .WithExplicitStart();
+}
 
-// The back-office SPA (src/LeaseCore.Web) in Vite dev mode. Fixed, unproxied port: the realm allows redirects to
-// http://localhost:5173 only. Vite proxies /api to the API through the service reference.
-builder.AddViteApp("web", "../LeaseCore.Web")
+// The back-office SPA (src/clients/web) in Vite dev mode; pnpm installs the clients' workspace first. Fixed, unproxied
+// port: the realm allows redirects to http://localhost:5173 only. Vite proxies /api to the API through the service reference.
+#pragma warning disable ASPIREJAVASCRIPT001 // PublishAsStaticWebsite is experimental, but the only way Aspire publishes a Vite app.
+builder.AddViteApp("web", "../clients/web")
+    .WithPnpm()
     .WithEndpoint("http", endpoint =>
     {
         endpoint.Port = 5173;
@@ -162,7 +183,11 @@ builder.AddViteApp("web", "../LeaseCore.Web")
         endpoint.IsProxied = false;
     })
     .WithReference(api)
-    .WaitFor(api);
+    .WaitFor(api)
+    // Compose: the built SPA in a YARP container that also forwards /api to the API.
+    .WithExternalHttpEndpoints()
+    .PublishAsStaticWebsite("/api", api);
+#pragma warning restore ASPIREJAVASCRIPT001
 
 builder.Build().Run();
 

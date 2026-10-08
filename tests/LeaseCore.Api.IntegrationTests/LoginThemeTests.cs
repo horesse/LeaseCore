@@ -2,7 +2,7 @@ using System.Net;
 
 namespace LeaseCore.Api.IntegrationTests;
 
-/// <summary>Keycloak serves the LeaseCore login theme (src/LeaseCore.KeycloakTheme) for the realm (вне ТЗ).</summary>
+/// <summary>Keycloak serves the LeaseCore login theme (src/clients/keycloak-theme) for the realm (вне ТЗ).</summary>
 public sealed class LoginThemeTests(ApiFixture api)
 {
     [Fact]

@@ -19,6 +19,7 @@ LeaseCore — back-office лизинговой компании, который 
 - Фоновые задачи только как cron-расписания Wolverine: модуль объявляет джобу в `AddXModule` (`AddRecurringJob<TMessage>`), работу делает `*Handler` сообщения, `BackgroundService` с таймером не пишем. Смотрим и запускаем в CritterWatch, детали в `docs/jobs.md`.
 - HTTP-эндпоинты только Wolverine.HTTP: публичный статический метод с `[WolverineGet]` и `[Authorize(Policy = ...)]` в публичном классе `*Endpoints`; чтение с `[NonTransactional]`, запись в транзакции Wolverine, события возвращаются каскадом (`OutgoingMessages`), без `IDbContextOutbox`. `MapGet` и `MapGroup` не пишем, правила проверяет `EndpointConventionTests`, детали в `docs/endpoints.md`.
 - Состав модулей задаёт только `src/LeaseCore.Api/Modules.cs`.
+- Docker Compose не пишем руками: его генерирует Aspire из AppHost (`docs/compose.md`), отличия стенда от `dotnet run` описываются под `ExecutionContext.IsPublishMode`.
 - Границы проверяет `tests/LeaseCore.ArchitectureTests`. Правило не ослабляй, чтобы тест позеленел.
 
 ## Инварианты, которые нельзя нарушать
@@ -37,14 +38,15 @@ LeaseCore — back-office лизинговой компании, который 
 
 ```bash
 dotnet build LeaseCore.slnx                                # сборка, предупреждения = ошибки
+pnpm --dir src/clients install && pnpm --dir src/clients build   # фронт (workspace pnpm), его dist нужен e2e
 dotnet test LeaseCore.slnx                                 # юнит, архтесты, интеграционные (нужен Docker)
 dotnet run --project src/LeaseCore.AppHost                 # всё окружение + дашборд Aspire и консоль CritterWatch
 ```
 
-Интеграционные тесты поднимают PostgreSQL 17, Kafka, OpenFGA и Keycloak с realm из `deploy/keycloak` через Testcontainers.
+Интеграционные тесты поднимают PostgreSQL 17, Kafka, OpenFGA и Keycloak с realm и собранной темой из `deploy/keycloak` через Testcontainers. Тема входа лежит в git готовым jar (`deploy/keycloak/providers`): после правки `src/clients/keycloak-theme` пересобери его по README рядом.
 
 ## Стек
 
 .NET 10, Wolverine (сообщения и HTTP-эндпоинты, `docs/endpoints.md`), EF Core 10 и Npgsql, PostgreSQL 17 (`ltree`, `jsonb`), Kafka (KRaft, 3 брокера), Redis (HybridCache), Elasticsearch 8, RustFS (S3), Keycloak, OpenFGA (ReBAC), NCalc (`LeaseCore.Formulas`), DocumentFormat.OpenXml, Hindsight (история лиц и НСИ, https://github.com/horesse/hindsight-efcore), CritterWatch (консоль Wolverine).
-Фронтенд (с дня 5): React, TypeScript, Vite, TanStack Query и Router, shadcn/ui. API-клиент, типы, Zod-схемы и хуки генерирует orval из `src/LeaseCore.Web/openapi.json`, руками типы ответов не пишем (`docs/web-api-client.md`).
+Фронтенд (с дня 5): React, TypeScript, Vite, TanStack Query и Router, shadcn/ui. API-клиент, типы, Zod-схемы и хуки генерирует orval из `src/clients/web/openapi.json`, руками типы ответов не пишем (`docs/web-api-client.md`).
 Тесты: xunit.v3, Testcontainers, CsCheck, Playwright.

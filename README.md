@@ -19,13 +19,15 @@ Roadmap пройден, гейт 3 зелёный: все приёмочные �
 
 ## Запуск
 
-Нужны .NET SDK 10, Docker и Node.js 20+, а для темы входа Keycloak ещё Maven и JDK 17+ (`dotnet build` собирает веб-приложение и тему сам).
+Нужны .NET SDK 10, Docker, Node.js 22+ и pnpm (`npm i -g pnpm` или `corepack enable`; версия задана в `src/clients/package.json`). Maven и JDK 17+ нужны, только чтобы пересобрать тему входа Keycloak.
 
 ```bash
 dotnet run --project src/LeaseCore.AppHost
 ```
 
 Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трёх брокеров (интеграционные события, [docs/kafka.md](docs/kafka.md)), Elasticsearch 8, RustFS, Keycloak, OpenFGA (авторизация, [docs/authorization.md](docs/authorization.md)), Gotenberg (docx в PDF), API и веб-приложение, а затем открывает дашборд со ссылками на все ресурсы.
+
+Тот же стенд Aspire выгружает в Docker Compose: `dotnet run --project src/LeaseCore.AppHost -- --operation publish --step publish --output-path artifacts/compose`, CI делает это на каждом прогоне ([docs/compose.md](docs/compose.md)).
 
 Пустой стенд заполняет ресурс `demo-seed`: запустите его кнопкой ▶ в дашборде. Он через API, от имени пользователей сценариев, создаёт вид «Спецтехника», продукт «Спецтехника для агро» с шаблоном договора, клиентов, заявления и договоры в «Минск-1» и «Гомель-1» и платежи, а также (вне ТЗ) витрину формул: продукты «Автолизинг», «Грузовой транспорт» и «Оборудование для бизнеса» с формулами, таблицами коэффициентов, условными характеристиками и своими договорами (`docs/demo-script.md`). Повторный запуск добавляет только недостающие продукты. Без Aspire: `dotnet run --project src/LeaseCore.DemoSeed -- http://localhost:5080 http://localhost:8080/realms/leasecore`.
 
@@ -39,23 +41,23 @@ Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трё
 
 ### Веб-приложение
 
-[`src/LeaseCore.Web`](src/LeaseCore.Web): React, TypeScript, Vite, TanStack Query и Router, компоненты в стиле shadcn/ui. Вход через Keycloak по коду с PKCE (клиент `leasecore-web`), адрес Keycloak приходит из `/config.json`, так что одна сборка работает с любым стендом. Только десктоп.
+[`src/clients/web`](src/clients/web): React, TypeScript, Vite, TanStack Query и Router, компоненты в стиле shadcn/ui. Вход через Keycloak по коду с PKCE (клиент `leasecore-web`), адрес Keycloak приходит из `/config.json`, так что одна сборка работает с любым стендом. Только десктоп.
 
-Без Aspire: запустите API и Keycloak, затем `npm run dev` в папке проекта. Vite слушает порт 5173 (на него настроен redirect в realm) и проксирует `/api` на `http://localhost:5080` (или на `API_HTTP`).
+Фронтенды лежат в `src/clients`: это workspace pnpm (`pnpm-workspace.yaml`, один `pnpm-lock.yaml` на оба клиента), `.csproj` у них нет. AppHost сам ставит пакеты (`pnpm install`) и запускает Vite. Без Aspire: запустите API и Keycloak, затем `pnpm install` в `src/clients` и `pnpm dev` в `src/clients/web`. Vite слушает порт 5173 (на него настроен redirect в realm) и проксирует `/api` на `http://localhost:5080` (или на `API_HTTP`).
 
-Если задан `Web:Root` (папка `dist` после `npm run build`), API сам отдаёт приложение и `/config.json`. Так работают e2e-тесты.
+Если задан `Web:Root` (папка `dist` после `pnpm build` в `src/clients`), API сам отдаёт приложение и `/config.json`. Так работают e2e-тесты.
 
 ### Страница входа
 
-Вход идёт через Keycloak с темой `leasecore` из [`src/LeaseCore.KeycloakTheme`](src/LeaseCore.KeycloakTheme) (Keycloakify, React). Проект темы собирается вместе с AppHost и интеграционными тестами: `npm run build-keycloak-theme` запускается, только если исходники темы изменились. Готовый `dist_keycloak/leasecore-keycloak-theme.jar` монтируется в `/opt/keycloak/providers`, а realm выбирает тему через `"loginTheme": "leasecore"`.
+Вход идёт через Keycloak с темой `leasecore` из [`src/clients/keycloak-theme`](src/clients/keycloak-theme) (Keycloakify, React). Собранный jar лежит в git рядом с realm, в [`deploy/keycloak/providers`](deploy/keycloak/providers): AppHost и тесты его не собирают, а монтируют в `/opt/keycloak/providers`. После правки темы пересоберите jar сами (`pnpm build-keycloak-theme` в `src/clients`, нужны JDK и Maven) и закоммитьте его, подробности в [`deploy/keycloak/providers/README.md`](deploy/keycloak/providers/README.md). Realm выбирает тему через `"loginTheme": "leasecore"`.
 
-Вёрстку удобно править без Keycloak: `npm run dev` в папке темы открывает страницу на тестовых данных (`/?state=error` для неверного пароля, `/?state=timeout` для истёкшего входа).
+Вёрстку удобно править без Keycloak: `pnpm dev` в папке темы открывает страницу на тестовых данных (`/?state=error` для неверного пароля, `/?state=timeout` для истёкшего входа).
 
 ### Пользователи для разработки
 
 Realm импортируется из [`deploy/keycloak/leasecore-realm.json`](deploy/keycloak/leasecore-realm.json). У всех пользователей пароль `dev`. Это только локальный стенд.
 
-Справочник API: http://localhost:5080/scalar (Scalar, ссылка есть и у ресурса `api` в дашборде Aspire). Кнопка Authorize входит в тот же realm по коду с PKCE (публичный клиент `leasecore-scalar`), после чего «Test Request» ходит в API с токеном выбранного пользователя. Документ OpenAPI: `/openapi/v1.json`. Страница и документ включаются настройкой `OpenApi:Enabled`, её ставят AppHost и профиль `http`; без неё их нет, как и в тестах. Копия документа лежит в `src/LeaseCore.Web/openapi.json`, из неё orval генерирует клиент фронта (`docs/web-api-client.md`).
+Справочник API: http://localhost:5080/scalar (Scalar, ссылка есть и у ресурса `api` в дашборде Aspire). Кнопка Authorize входит в тот же realm по коду с PKCE (публичный клиент `leasecore-scalar`), после чего «Test Request» ходит в API с токеном выбранного пользователя. Документ OpenAPI: `/openapi/v1.json`. Страница и документ включаются настройкой `OpenApi:Enabled`, её ставят AppHost и профиль `http`; без неё их нет, как и в тестах. Копия документа лежит в `src/clients/web/openapi.json`, из неё orval генерирует клиент фронта (`docs/web-api-client.md`).
 
 | Логин | Роли | Подразделение |
 |-------|------|---------------|
@@ -107,6 +109,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:5080/api/me
 ## Тесты
 
 ```bash
+pnpm --dir src/clients install && pnpm --dir src/clients build   # SPA для e2e-сценариев (src/clients/web/dist)
 dotnet test LeaseCore.slnx
 ```
 
@@ -139,13 +142,12 @@ src/
   LeaseCore.Api/            хост Wolverine (HTTP и сообщения), композиция модулей
   LeaseCore.ServiceDefaults/ телеметрия, health checks
   LeaseCore.Infrastructure/ аутентификация, политики, регистрация DbContext
-  LeaseCore.KeycloakTheme/  тема страницы входа Keycloak (Keycloakify)
-  LeaseCore.Web/            веб-приложение (React, Vite)
   LeaseCore.SharedKernel/   Money, IUnitScoped, роли
   LeaseCore.Formulas/       движок формул на NCalc: закрытый список функций, decimal, проверка формул
   LeaseCore.Documents/      шаблоны docx: поиск и проверка тегов, заполнение, таблицы и QR
   LeaseCore.DemoSeed/       демо-данные сценариев E1–E7 и витрина формул через API (ресурс Aspire demo-seed)
   Modules/<Module>/         Parties, Reference, Catalog, Products, Origination, Contracts, Billing, Search
-deploy/keycloak/            realm для разработки и тестов
+  clients/                  фронтенды, workspace pnpm: web/ (React, Vite) и keycloak-theme/ (Keycloakify)
+deploy/keycloak/            realm и собранная тема входа (providers/) для разработки и тестов
 docs/                       ТЗ, чеклист требований, лог метрик, итоговый отчёт, демо-скрипт
 ```

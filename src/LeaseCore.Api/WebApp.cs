@@ -3,7 +3,7 @@ using Microsoft.Extensions.FileProviders;
 namespace LeaseCore.Api;
 
 /// <summary>
-/// Serves the built frontend (src/LeaseCore.Web/dist) from <c>Web:Root</c> when it is configured: the e2e tests
+/// Serves the built frontend (src/clients/web/dist) from <c>Web:Root</c> when it is configured: the e2e tests
 /// and a single-host deployment. In development Vite serves it instead and proxies <c>/api</c> here.
 /// These are middlewares, not endpoints: the HTML shell and its assets are public, the API behind them is not.
 /// </summary>

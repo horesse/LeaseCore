@@ -62,4 +62,4 @@ public static class RateIndexEndpoints
 2. Поставьте атрибут маршрута и `[Authorize(Policy = Policies.X)]`. На чтение добавьте `[NonTransactional]`, запись оставьте транзакционной и верните её события каскадом.
 3. Если у тела запроса есть правила, опишите `AbstractValidator<TRequest>`. Модуль регистрирует валидаторы своей сборки в `AddXModule`, Wolverine подключит его сам.
 4. Запустите API или любой интеграционный тест: если сгенерированный код не компилируется, старт упадёт с исключением, в котором есть этот код.
-5. Прогоните `OpenApiDocumentTests`: он запишет изменившийся OpenAPI-документ в `src/LeaseCore.Web/openapi.json`, из которого фронт генерирует клиент (`docs/web-api-client.md`). Закоммитьте файл вместе с эндпоинтом.
+5. Прогоните `OpenApiDocumentTests`: он запишет изменившийся OpenAPI-документ в `src/clients/web/openapi.json`, из которого фронт генерирует клиент (`docs/web-api-client.md`). Закоммитьте файл вместе с эндпоинтом.

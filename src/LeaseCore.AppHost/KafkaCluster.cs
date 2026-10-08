@@ -36,7 +36,7 @@ internal static class KafkaCluster
     public static string HostBootstrapServers { get; } = string.Join(',', Enumerable.Range(0, Brokers).Select(i => $"{HostAddress}:{FirstHostPort + i}"));
 
     /// <summary>Brokers as the containers of the network see them (listener <c>INTERNAL</c>).</summary>
-    private static string NetworkBootstrapServers { get; } = string.Join(',', Enumerable.Range(1, Brokers).Select(i => $"kafka-{i}:{InternalPort}"));
+    public static string NetworkBootstrapServers { get; } = string.Join(',', Enumerable.Range(1, Brokers).Select(i => $"kafka-{i}:{InternalPort}"));
 
     public static IReadOnlyList<IResourceBuilder<ContainerResource>> AddKafkaCluster(this IDistributedApplicationBuilder builder)
     {
