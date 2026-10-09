@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "pnpm@12.10.1",
   "scripts": {
-    "build": "pnpm --filter leasecore-web build",
+    "build": "pnpm --filter leasecore-web --filter leasecore-platform build",
     "build-keycloak-theme": "pnpm --filter leasecore-keycloak-theme build-keycloak-theme"
   }
 }

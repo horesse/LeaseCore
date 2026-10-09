@@ -12,14 +12,14 @@ using Wolverine.Http;
 namespace LeaseCore.Platform.Api.Endpoints;
 
 /// <summary>
-/// The plans (B1, B2) and the paid functions (F1). A changed offer changes the functions of every company on the plan:
+/// The plans (B1, B2). A changed offer changes the functions of every company on the plan:
 /// each gets a <see cref="TenantChanged"/>.
 /// </summary>
 [Tags("Plans")]
 public static class PlanEndpoints
 {
     [NonTransactional]
-    [WolverineGet("/api/plans", OperationId = "ListPlans")]
+    [WolverineGet("/api/plans")]
     [Authorize(Policy = PlatformPolicies.Read)]
     public static async Task<Ok<List<PlanDto>>> List(PlatformDbContext db, CancellationToken ct)
     {
@@ -29,7 +29,7 @@ public static class PlanEndpoints
         return TypedResults.Ok(plans.Select(p => PlanDto.From(p, counts.GetValueOrDefault(p.Code))).ToList());
     }
 
-    [WolverinePut("/api/plans/{code}", OperationId = "UpdatePlan")]
+    [WolverinePut("/api/plans/{code}")]
     [Authorize(Policy = PlatformPolicies.ManagePlans)]
     public static async Task<(Ok<PlanDto>, OutgoingMessages)> Update(
         string code, UpdatePlanRequest request, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
@@ -57,18 +57,5 @@ public static class PlanEndpoints
             clock.GetUtcNow(), http.Actor(), null, "plan.changed",
             $"Тариф {plan.Name}: {plan.MonthlyPrice:0.##} BYN/мес, функции изменились у {changed.Count} арендаторов"));
         return (TypedResults.Ok(PlanDto.From(plan, tenants.Count)), changed);
-    }
-
-    [NonTransactional]
-    [WolverineGet("/api/features", OperationId = "ListFeatures")]
-    [Authorize(Policy = PlatformPolicies.Read)]
-    public static async Task<Ok<List<FeatureDto>>> Features(PlatformDbContext db, CancellationToken ct)
-    {
-        var plans = await db.Plans.AsNoTracking().OrderBy(p => p.Order).ToListAsync(ct);
-        var tenants = await db.Tenants.AsNoTracking().Where(t => t.Status != TenantStatus.Deleted).Select(t => t.Features).ToListAsync(ct);
-        return TypedResults.Ok(FeatureCatalog.All.Select(f => new FeatureDto(
-            f.Code, f.Name, f.Description,
-            plans.ToDictionary(p => p.Code, p => p.Offer(f.Code).Availability),
-            tenants.Count(features => features.Contains(f.Code)))).ToList());
     }
 }

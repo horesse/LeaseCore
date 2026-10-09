@@ -1,3 +1,5 @@
+using Aspire.Hosting.JavaScript;
+
 var builder = DistributedApplication.CreateBuilder(args);
 
 // `aspire publish` writes the whole stand from this same model: as Docker Compose (docker-compose.yaml and .env with the
@@ -306,7 +308,7 @@ if (builder.ExecutionContext.IsRunMode)
 // The back-office SPA (src/clients/web) in Vite dev mode; pnpm installs the clients' workspace first. Fixed, unproxied
 // port: the realm allows redirects to http://localhost:5173 only. Vite proxies /api to the API through the service reference.
 #pragma warning disable ASPIREJAVASCRIPT001 // PublishAsStaticWebsite is experimental, but the only way Aspire publishes a Vite app.
-builder.AddViteApp("web", "../clients/web")
+var web = builder.AddViteApp("web", "../clients/web")
     .WithPnpm()
     .WithEndpoint("http", endpoint =>
     {
@@ -319,6 +321,25 @@ builder.AddViteApp("web", "../clients/web")
     // Compose: the built SPA in a YARP container that also forwards /api to the API.
     .WithExternalHttpEndpoints()
     .PublishAsStaticWebsite("/api", api);
+
+// The platform's admin SPA (src/clients/platform, docs/platform.md) the same way on port 5174, the only one the realm
+// `platform` allows. One pnpm workspace: the web's installer installs it, two installs at once would race.
+var platformWeb = builder.AddViteApp("platform-web", "../clients/platform")
+    .WithPnpm(install: false)
+    .WithEndpoint("http", endpoint =>
+    {
+        endpoint.Port = 5174;
+        endpoint.TargetPort = 5174;
+        endpoint.IsProxied = false;
+    })
+    .WithReference(platform)
+    .WaitFor(platform)
+    .WithExternalHttpEndpoints()
+    .PublishAsStaticWebsite("/api", platform);
+if (web.Resource.Annotations.OfType<JavaScriptPackageInstallerAnnotation>().SingleOrDefault() is { } installer)
+{
+    platformWeb.WaitForCompletion(builder.CreateResourceBuilder(installer.Resource));
+}
 #pragma warning restore ASPIREJAVASCRIPT001
 
 builder.Build().Run();

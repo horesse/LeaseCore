@@ -14,7 +14,7 @@ dotnet run --project src/LeaseCore.AppHost -- --operation publish --step publish
 
 - `docker-compose.yaml`: все сервисы стенда, сеть `aspire`, тома с данными;
 - `.env`: параметры (пароли, ключи, образы, порты, компания по умолчанию), значения пустые, их заполняет тот, кто поднимает стенд;
-- `web.Dockerfile`: сборка SPA (`src/clients/web`) в образ YARP, который отдаёт статику и проксирует `/api` в API.
+- `web.Dockerfile`: сборка SPA (`src/clients/web`) в образ YARP, который отдаёт статику и проксирует `/api` в API; `platform-web.Dockerfile` то же для админки платформы (`src/clients/platform`) с `/api` в платформу.
 
 CI генерирует compose на каждом прогоне, проверяет его через `docker compose config` и сохраняет артефактом `docker-compose` (`.github/workflows/ci.yml`).
 
@@ -25,7 +25,7 @@ CI генерирует compose на каждом прогоне, проверя
 - Базы: `leasecore_system` (Wolverine) и по базе на компанию (`leasecore` у demo, `leasecore_neman`), см. `docs/multitenancy.md`.
 - Код под `builder.ExecutionContext.IsPublishMode` описывает отличия стенда от локального запуска: API ходит в Kafka по внутренним адресам `kafka-N:9092`, Keycloak стартует в production-режиме (`start`) с `KC_HTTP_ENABLED`, `KC_HOSTNAME=http://localhost:8080` и `KC_HOSTNAME_BACKCHANNEL_DYNAMIC`, чтобы браузер видел issuer `localhost:8080`, а API ходил за ключами по сети compose.
 - `PublishAsStaticWebsite("/api", api)` у веб-приложения (экспериментальный API Aspire, `ASPIREJAVASCRIPT001`) превращает Vite-приложение в контейнер YARP.
-- `WithExternalHttpEndpoints()` публикует наружу порты API, веб-приложения (`5173`), Keycloak (`8080`), pgweb (`8081`) и веб-интерфейса Mailpit (`8025`); остальные сервисы доступны только внутри сети.
+- `WithExternalHttpEndpoints()` публикует наружу порты API, веб-приложения (`5173`), админки платформы (`5174`), Keycloak (`8080`), pgweb (`8081`) и веб-интерфейса Mailpit (`8025`); остальные сервисы доступны только внутри сети.
 - pgweb (браузер по базе, в дашборде это `WithPgWeb`) в compose отдельный контейнер `postgres-ui`: http://localhost:8081.
 - `demo-seed` в compose не попадает: стенд наполняют отдельно (`docs/demo-script.md`).
 
@@ -34,6 +34,7 @@ CI генерирует compose на каждом прогоне, проверя
 1. Соберите образы и впишите их в `.env`:
    - `API_IMAGE`, `CRITTERWATCH_IMAGE` и `PLATFORM_IMAGE`: `dotnet publish src/LeaseCore.Api -t:PublishContainer`, `dotnet publish src/LeaseCore.CritterWatch -t:PublishContainer` и `dotnet publish src/Platform/LeaseCore.Platform.Api -t:PublishContainer` (образы .NET SDK, без Dockerfile);
    - `WEB_IMAGE`: `docker build -f artifacts/compose/web.Dockerfile -t leasecore-web src/clients/web`;
+   - `PLATFORM_WEB_IMAGE`: `docker build -f artifacts/compose/platform-web.Dockerfile -t leasecore-platform-web src/clients/platform`;
    - `KEYCLOAK_IMAGE`: `docker build -t leasecore-keycloak deploy/keycloak`.
 2. Заполните порты (`API_PORT`, `CRITTERWATCH_PORT`, `PLATFORM_PORT`, например `8080`), пароли и ключи.
 3. `DEFAULT_TENANT`: компания, которую открывает http://localhost:5173 (например `demo`); вторая открывается по http://neman.localhost:5173.
