@@ -34,6 +34,7 @@ Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трё
 | Ресурс | Адрес |
 |--------|-------|
 | Веб-приложение | http://localhost:5173 |
+| Админка платформы | http://localhost:5174, realm `platform` (`platform.owner` / `dev`, [docs/platform.md](docs/platform.md)) |
 | Дашборд Aspire | http://localhost:15080 |
 | API | http://localhost:5080 (`/health`, `/api/me`) |
 | Keycloak | http://localhost:8080, realm `leasecore` |
@@ -43,7 +44,7 @@ Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трё
 
 [`src/clients/web`](src/clients/web): React, TypeScript, Vite, TanStack Query и Router, компоненты в стиле shadcn/ui. Вход через Keycloak по коду с PKCE (клиент `leasecore-web`), адрес Keycloak приходит из `/config.json`, так что одна сборка работает с любым стендом. Только десктоп.
 
-Фронтенды лежат в `src/clients`: это workspace pnpm (`pnpm-workspace.yaml`, один `pnpm-lock.yaml` на оба клиента), `.csproj` у них нет. AppHost сам ставит пакеты (`pnpm install`) и запускает Vite. Без Aspire: запустите API и Keycloak, затем `pnpm install` в `src/clients` и `pnpm dev` в `src/clients/web`. Vite слушает порт 5173 (на него настроен redirect в realm) и проксирует `/api` на `http://localhost:5080` (или на `API_HTTP`).
+Фронтенды лежат в `src/clients`: это workspace pnpm (`pnpm-workspace.yaml`, один `pnpm-lock.yaml` на все клиенты), `.csproj` у них нет. AppHost сам ставит пакеты (`pnpm install`) и запускает Vite. Без Aspire: запустите API и Keycloak, затем `pnpm install` в `src/clients` и `pnpm dev` в `src/clients/web`. Vite слушает порт 5173 (на него настроен redirect в realm) и проксирует `/api` на `http://localhost:5080` (или на `API_HTTP`).
 
 Если задан `Web:Root` (папка `dist` после `pnpm build` в `src/clients`), API сам отдаёт приложение и `/config.json`. Так работают e2e-тесты.
 
@@ -109,7 +110,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:5080/api/me
 ## Тесты
 
 ```bash
-pnpm --dir src/clients install && pnpm --dir src/clients build   # SPA для e2e-сценариев (src/clients/web/dist)
+pnpm --dir src/clients install && pnpm --dir src/clients build   # SPA для e2e-сценариев (dist в src/clients/web и src/clients/platform)
 dotnet test --solution LeaseCore.slnx
 ```
 
@@ -147,7 +148,7 @@ src/
   LeaseCore.Documents/      шаблоны docx: поиск и проверка тегов, заполнение, таблицы и QR
   LeaseCore.DemoSeed/       демо-данные сценариев E1–E7 и витрина формул через API (ресурс Aspire demo-seed)
   Modules/<Module>/         Parties, Reference, Catalog, Products, Origination, Contracts, Billing, Search
-  clients/                  фронтенды, workspace pnpm: web/ (React, Vite) и keycloak-theme/ (Keycloakify)
+  clients/                  фронтенды, workspace pnpm: web/ (React, Vite), platform/ (админка платформы) и keycloak-theme/ (Keycloakify)
 deploy/keycloak/            realm и собранная тема входа (providers/) для разработки и тестов
 docs/                       ТЗ, чеклист требований, лог метрик, итоговый отчёт, демо-скрипт
 ```

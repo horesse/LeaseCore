@@ -124,7 +124,7 @@ var app = builder.Build();
 
 app.UseCorrelationId();
 app.UseExceptionHandler();
-app.UseWebApp();
+app.UseWebApp(WebApp.LeaseCoreClientId);
 app.UseTenancy();
 app.UseAuthentication();
 app.UseTenantMembership();

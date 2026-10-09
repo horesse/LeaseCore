@@ -1,4 +1,5 @@
 using LeaseCore.Infrastructure.Security;
+using LeaseCore.Infrastructure.Web;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi;
 using Scalar.AspNetCore;

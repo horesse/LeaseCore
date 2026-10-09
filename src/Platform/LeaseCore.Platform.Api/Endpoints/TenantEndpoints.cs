@@ -22,7 +22,7 @@ namespace LeaseCore.Platform.Api.Endpoints;
 public static class TenantEndpoints
 {
     [NonTransactional]
-    [WolverineGet("/api/tenants", OperationId = "ListTenants")]
+    [WolverineGet("/api/tenants")]
     [Authorize(Policy = PlatformPolicies.Read)]
     public static async Task<Ok<List<TenantRowDto>>> List(string? q, TenantStatus? status, string? plan, PlatformDbContext db, CancellationToken ct)
     {
@@ -51,7 +51,7 @@ public static class TenantEndpoints
     }
 
     [NonTransactional]
-    [WolverineGet("/api/tenants/{id}", OperationId = "GetTenant")]
+    [WolverineGet("/api/tenants/{id}")]
     [Authorize(Policy = PlatformPolicies.Read)]
     public static async Task<Results<Ok<TenantCardDto>, NotFound>> Get(string id, PlatformDbContext db, IConfiguration configuration, CancellationToken ct)
     {
@@ -59,7 +59,7 @@ public static class TenantEndpoints
         return tenant is null ? TypedResults.NotFound() : TypedResults.Ok(await CardAsync(tenant, db, configuration, ct));
     }
 
-    [WolverinePost("/api/tenants", OperationId = "CreateTenant")]
+    [WolverinePost("/api/tenants")]
     [Authorize(Policy = PlatformPolicies.ManageTenants)]
     public static async Task<(Created<TenantRowDto>, OutgoingMessages)> Create(
         CreateTenantRequest request, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
@@ -88,7 +88,7 @@ public static class TenantEndpoints
             [new StartTenantProvisioning(tenant.Id)]);
     }
 
-    [WolverinePut("/api/tenants/{id}", OperationId = "RenameTenant")]
+    [WolverinePut("/api/tenants/{id}")]
     [Authorize(Policy = PlatformPolicies.ManageTenants)]
     public static async Task<(Ok<TenantRowDto>, OutgoingMessages)> Rename(
         string id, RenameTenantRequest request, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
@@ -100,7 +100,7 @@ public static class TenantEndpoints
         return await ChangedAsync(tenant, db, ct);
     }
 
-    [WolverinePost("/api/tenants/{id}/status", OperationId = "ChangeTenantStatus")]
+    [WolverinePost("/api/tenants/{id}/status")]
     [Authorize(Policy = PlatformPolicies.ManageTenants)]
     public static async Task<(Ok<TenantRowDto>, OutgoingMessages)> ChangeStatus(
         string id, ChangeStatusRequest request, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
@@ -121,7 +121,7 @@ public static class TenantEndpoints
         return await ChangedAsync(tenant, db, ct);
     }
 
-    [WolverinePost("/api/tenants/{id}/plan", OperationId = "ChangeTenantPlan")]
+    [WolverinePost("/api/tenants/{id}/plan")]
     [Authorize(Policy = PlatformPolicies.Subscriptions)]
     public static async Task<(Ok<TenantRowDto>, OutgoingMessages)> ChangePlan(
         string id, ChangePlanRequest request, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
@@ -134,7 +134,7 @@ public static class TenantEndpoints
         return await ChangedAsync(tenant, db, ct);
     }
 
-    [WolverinePost("/api/tenants/{id}/features", OperationId = "AddTenantFeature")]
+    [WolverinePost("/api/tenants/{id}/features")]
     [Authorize(Policy = PlatformPolicies.Subscriptions)]
     public static async Task<(Ok<TenantRowDto>, OutgoingMessages)> AddFeature(
         string id, AddFeatureRequest request, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
@@ -153,7 +153,7 @@ public static class TenantEndpoints
         return await ChangedAsync(tenant, db, ct);
     }
 
-    [WolverineDelete("/api/tenants/{id}/features/{feature}", OperationId = "RemoveTenantFeature")]
+    [WolverineDelete("/api/tenants/{id}/features/{feature}")]
     [Authorize(Policy = PlatformPolicies.Subscriptions)]
     public static async Task<(Ok<TenantRowDto>, OutgoingMessages)> RemoveFeature(
         string id, string feature, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
@@ -167,7 +167,7 @@ public static class TenantEndpoints
     }
 
     /// <summary>The retry button of a failed step of the preparation.</summary>
-    [WolverinePost("/api/tenants/{id}/provisioning/retry", OperationId = "RetryTenantProvisioning")]
+    [WolverinePost("/api/tenants/{id}/provisioning/retry")]
     [Authorize(Policy = PlatformPolicies.Provisioning)]
     public static async Task<(Accepted, OutgoingMessages)> RetryProvisioning(
         string id, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)

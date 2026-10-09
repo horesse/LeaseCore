@@ -100,6 +100,9 @@ public sealed class ApiFixture : IAsyncLifetime
     // Picked before Keycloak starts: the realm must list the SPA's redirect URI on this port.
     private readonly int _webPort = FreePort();
 
+    // The same for the platform's admin SPA in the realm `platform`.
+    private readonly int _platformWebPort = FreePort();
+
     private readonly KeycloakContainer _keycloak;
 
     private WebApplicationFactory<Program>? _factory;
@@ -139,7 +142,7 @@ public sealed class ApiFixture : IAsyncLifetime
             .WithEnvironment("LEASECORE_SMTP_HOST", "mailpit")
             .WithEnvironment("LEASECORE_SMTP_PORT", "1025")
             .WithResourceMapping(RealmWithRedirect(WebAddress), "/opt/keycloak/data/import/leasecore-realm.json")
-            .WithResourceMapping(new FileInfo(Path.Combine(AppContext.BaseDirectory, "keycloak", "platform-realm.json")), "/opt/keycloak/data/import/")
+            .WithResourceMapping(PlatformRealmWithRedirect(PlatformWebAddress), "/opt/keycloak/data/import/platform-realm.json")
             .WithResourceMapping(new FileInfo(Path.Combine(AppContext.BaseDirectory, "keycloak", "leasecore-keycloak-theme.jar")), "/opt/keycloak/providers/")
             .WithCommand("--import-realm")
             .Build();
@@ -209,15 +212,18 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Auth__Authority", PlatformAuthority);
         Environment.SetEnvironmentVariable("Platform__Keycloak__Authority", Authority);
         Environment.SetEnvironmentVariable("Platform__Keycloak__ClientSecret", PlatformClientSecret);
+        Environment.SetEnvironmentVariable("Web__Root", WebRoot("platform"));
         try
         {
             _platform = new WebApplicationFactory<PlatformDbContext>();
-            _ = _platform.Services;
+            _platform.UseKestrel(_platformWebPort);
+            _platform.StartServer();
         }
         finally
         {
             Environment.SetEnvironmentVariable("ConnectionStrings__platform", null);
             Environment.SetEnvironmentVariable("Auth__Authority", Authority);
+            Environment.SetEnvironmentVariable("Web__Root", WebRoot());
         }
     }
 
@@ -286,6 +292,9 @@ public sealed class ApiFixture : IAsyncLifetime
 
     /// <summary>Where the browser opens the app: the API serving the built SPA.</summary>
     public string WebAddress => $"http://localhost:{_webPort}";
+
+    /// <summary>The platform's admin SPA (src/clients/platform/dist), served by the platform as in a single-host deployment.</summary>
+    public string PlatformWebAddress => $"http://localhost:{_platformWebPort}";
 
     public async Task<HttpClient> CreateClientAsync(string? userName = null, string? tenantId = null)
     {
@@ -411,6 +420,15 @@ public sealed class ApiFixture : IAsyncLifetime
         return System.Text.Encoding.UTF8.GetBytes(realm.ToJsonString());
     }
 
+    /// <summary>The repository's realm of the platform plus this run's admin SPA origin among its client's redirect URIs.</summary>
+    private static byte[] PlatformRealmWithRedirect(string webAddress)
+    {
+        var realm = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "keycloak", "platform-realm.json")))!;
+        var client = realm["clients"]!.AsArray().Single(c => (string?)c!["clientId"] == "platform-web")!;
+        client["redirectUris"]!.AsArray().Add($"{webAddress}/*");
+        return System.Text.Encoding.UTF8.GetBytes(realm.ToJsonString());
+    }
+
     /// <summary>The checkout the tests run from: the directory of LeaseCore.slnx above the test output.</summary>
     public static string RepositoryRoot()
     {
@@ -424,9 +442,9 @@ public sealed class ApiFixture : IAsyncLifetime
     }
 
     /// <summary>src/clients/web/dist, built with <c>pnpm build</c> in src/clients before the tests (CI does it too).</summary>
-    private static string WebRoot()
+    private static string WebRoot(string client = "web")
     {
-        var root = Path.Combine(RepositoryRoot(), "src", "clients", "web", "dist");
+        var root = Path.Combine(RepositoryRoot(), "src", "clients", client, "dist");
         return File.Exists(Path.Combine(root, "index.html"))
             ? root
             : throw new InvalidOperationException($"The SPA is not built: {root}/index.html is missing. Run `pnpm install && pnpm build` in src/clients first.");

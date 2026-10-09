@@ -1,0 +1,78 @@
+import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import type { TenantStatus } from "@/api/generated/model";
+import { AppShell, NotFound } from "@/components/layout/app-shell";
+import { OverviewPage } from "@/features/overview/overview-page";
+import { TenantsPage } from "@/features/tenants/tenants-page";
+import { TenantPage, tenantTabs, type TenantTab } from "@/features/tenants/tenant-page";
+import { NewTenantPage } from "@/features/tenants/new-tenant-page";
+import { PlansPage } from "@/features/plans/plans-page";
+import { PlanPage } from "@/features/plans/plan-page";
+import { FeaturesPage } from "@/features/features/features-page";
+import { JournalPage } from "@/features/journal/journal-page";
+import { statusNames } from "@/lib/labels";
+
+const text = (value: unknown) => (typeof value === "string" && value.length > 0 ? value : undefined);
+
+const rootRoute = createRootRoute({ component: AppShell, notFoundComponent: NotFound });
+
+const overviewRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: OverviewPage });
+
+export interface TenantsSearch {
+    q?: string;
+    status?: TenantStatus;
+    plan?: string;
+}
+
+const tenantsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/tenants",
+    validateSearch: (s: Record<string, unknown>): TenantsSearch => ({
+        q: text(s.q),
+        status: typeof s.status === "string" && s.status in statusNames ? (s.status as TenantStatus) : undefined,
+        plan: text(s.plan),
+    }),
+    component: TenantsPage,
+});
+
+const newTenantRoute = createRoute({ getParentRoute: () => rootRoute, path: "/tenants/new", component: NewTenantPage });
+
+const tenantRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/tenants/$id",
+    validateSearch: (s: Record<string, unknown>): { tab?: TenantTab } => ({
+        tab: tenantTabs.some((t) => t.id === s.tab) ? (s.tab as TenantTab) : undefined,
+    }),
+    component: TenantPage,
+});
+
+const plansRoute = createRoute({ getParentRoute: () => rootRoute, path: "/plans", component: PlansPage });
+const planRoute = createRoute({ getParentRoute: () => rootRoute, path: "/plans/$code", component: PlanPage });
+const featuresRoute = createRoute({ getParentRoute: () => rootRoute, path: "/features", component: FeaturesPage });
+
+const journalRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/journal",
+    validateSearch: (s: Record<string, unknown>): { tenant?: string; actor?: string } => ({ tenant: text(s.tenant), actor: text(s.actor) }),
+    component: JournalPage,
+});
+
+const routeTree = rootRoute.addChildren([
+    overviewRoute,
+    tenantsRoute,
+    newTenantRoute,
+    tenantRoute,
+    plansRoute,
+    planRoute,
+    featuresRoute,
+    journalRoute,
+]);
+
+export function createAppRouter() {
+    return createRouter({ routeTree, defaultPreload: false, scrollRestoration: true });
+}
+
+declare module "@tanstack/react-router" {
+    interface Register {
+        router: ReturnType<typeof createAppRouter>;
+    }
+}

@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using LeaseCore.Infrastructure.Web;
 using LeaseCore.SharedKernel.Masking;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Http.Metadata;
@@ -7,7 +6,7 @@ using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using Wolverine.Http;
 
-namespace LeaseCore.Api;
+namespace LeaseCore.Infrastructure.Web;
 
 /// <summary>
 /// Makes the OpenAPI document describe what the API really sends, so the SPA's generated client (orval, see

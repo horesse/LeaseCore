@@ -31,13 +31,31 @@ public sealed class Browser : IAsyncDisposable
         return page;
     }
 
-    /// <summary>A fresh desktop-sized page of the SPA's origin that is not signed in yet.</summary>
-    public async Task<IPage> NewPageAsync(ApiFixture api)
+    /// <summary>
+    /// A fresh page of the platform's admin SPA signed in as <paramref name="userName"/> through the login form of the
+    /// realm <c>platform</c> (docs/platform.md).
+    /// </summary>
+    public async Task<IPage> SignInPlatformAsync(ApiFixture api, string userName)
+    {
+        var page = await NewPageAsync(api, api.PlatformWebAddress);
+
+        await page.GotoAsync("/");
+        await page.WaitForURLAsync(url => url.StartsWith(api.PlatformAuthority, StringComparison.Ordinal));
+        await page.Locator("#username").FillAsync(userName);
+        await page.Locator("#password").FillAsync(ApiFixture.DevPassword);
+        await page.Keyboard.PressAsync("Enter");
+        await page.WaitForURLAsync(url => url.StartsWith(api.PlatformWebAddress, StringComparison.Ordinal) && !url.Contains("code=", StringComparison.Ordinal));
+        await Assertions.Expect(page.GetByTestId("user-menu")).ToBeVisibleAsync();
+        return page;
+    }
+
+    /// <summary>A fresh desktop-sized page of the SPA's origin (the back-office unless another is given) that is not signed in yet.</summary>
+    public async Task<IPage> NewPageAsync(ApiFixture api, string? origin = null)
     {
         var browser = await GetAsync();
         var context = await browser.NewContextAsync(new BrowserNewContextOptions
         {
-            BaseURL = api.WebAddress,
+            BaseURL = origin ?? api.WebAddress,
             Locale = "ru-RU",
 
             // The users work in the company's zone: the SPA's «today» is the API's (BusinessTimeProvider).

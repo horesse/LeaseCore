@@ -10,11 +10,11 @@ helm lint artifacts/helm
 helm template leasecore artifacts/helm
 ```
 
-В папке появляются `Chart.yaml`, `values.yaml`, `templates/<ресурс>/` (Deployment или StatefulSet, Service, ConfigMap, Secret на каждый ресурс) и `web.Dockerfile`. CI генерирует чарт на каждом прогоне, проверяет `helm lint` и `helm template` и сохраняет артефактом `helm-chart` (`.github/workflows/ci.yml`).
+В папке появляются `Chart.yaml`, `values.yaml`, `templates/<ресурс>/` (Deployment или StatefulSet, Service, ConfigMap, Secret на каждый ресурс) и `web.Dockerfile` с `platform-web.Dockerfile`. CI генерирует чарт на каждом прогоне, проверяет `helm lint` и `helm template` и сохраняет артефактом `helm-chart` (`.github/workflows/ci.yml`).
 
 ## Как поставить
 
-1. Соберите и опубликуйте образы в свой реестр: API и CritterWatch через `dotnet publish -t:PublishContainer`, SPA по `web.Dockerfile`, Keycloak по `deploy/keycloak/Dockerfile` (realm и тема входа запечены в образ: bind mount в Kubernetes не бывает).
+1. Соберите и опубликуйте образы в свой реестр: API и CritterWatch через `dotnet publish -t:PublishContainer`, SPA по `web.Dockerfile` и админку платформы по `platform-web.Dockerfile`, Keycloak по `deploy/keycloak/Dockerfile` (realm и тема входа запечены в образ: bind mount в Kubernetes не бывает).
 2. Заполните `values.yaml` или свой файл значений: `parameters.*.*_image`, все `secrets.*` (пароли, строки подключения `ConnectionStrings__system` и `ConnectionStrings__tenant_<id>`), `config.api.Tenancy__DefaultTenant` (пусто в кластере, где у каждой компании свой хост).
 3. `helm upgrade --install leasecore artifacts/helm -f my-values.yaml -n leasecore --create-namespace`.
 

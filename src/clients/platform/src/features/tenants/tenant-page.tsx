@@ -1,0 +1,372 @@
+import * as React from "react";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { ExternalLink, MoreHorizontal } from "lucide-react";
+import { useTenantGet } from "@/api/generated/tenants/tenants";
+import type { TenantCardDto, TenantStatus } from "@/api/generated/model";
+import { ErrorBanner } from "@/components/common/error-banner";
+import { Breadcrumbs } from "@/components/common/page";
+import { StatusBadge, TenantMark } from "@/components/common/status-badge";
+import { Button } from "@/components/ui/button";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { EMPTY, formatDate, formatMoment, formatMoney } from "@/lib/format";
+import { featureSources, statusActions, statusNames } from "@/lib/labels";
+import { useSession } from "@/lib/session";
+import { cn } from "@/lib/utils";
+import { JournalTable } from "@/features/journal/journal-table";
+import {
+    ChangePlanDialog,
+    ChangeStatusDialog,
+    FeatureDialog,
+    RenameDialog,
+    featureChange,
+    featureChangeLabels,
+    type FeatureChange,
+} from "./dialogs";
+import { ProvisioningSteps } from "./provisioning-steps";
+
+export const tenantTabs = [
+    { id: "overview", label: "Обзор" },
+    { id: "features", label: "Функции" },
+    { id: "subscription", label: "Подписка" },
+    { id: "provisioning", label: "Подготовка" },
+    { id: "journal", label: "Журнал" },
+] as const;
+
+export type TenantTab = (typeof tenantTabs)[number]["id"];
+
+type Dialog = { kind: "status"; status: TenantStatus } | { kind: "plan" } | { kind: "rename" } | { kind: "feature"; change: FeatureChange };
+
+/** Days left of the trial: from today's date in the browser to the last day, as the platform counts 14. */
+function daysLeft(date: string | null | undefined) {
+    if (!date) return null;
+    const [y, m, d] = date.split("-").map(Number);
+    const now = new Date();
+    return Math.max(0, Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000));
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+    return (
+        <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-xs text-muted-foreground">{label}</span>
+            <span className="truncate text-[13.5px] font-medium">{children}</span>
+        </div>
+    );
+}
+
+function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+    return (
+        <section className="flex flex-col rounded-xl border bg-card">
+            <header className="flex h-12 items-center justify-between border-b px-5">
+                <h2 className="text-sm font-semibold">{title}</h2>
+                {action}
+            </header>
+            {children}
+        </section>
+    );
+}
+
+function Rows({ rows }: { rows: [string, React.ReactNode][] }) {
+    return (
+        <dl className="grid grid-cols-[180px_1fr] gap-x-4 gap-y-2.5 px-5 py-4 text-[13px]">
+            {rows.map(([label, value]) => (
+                <React.Fragment key={label}>
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="min-w-0 break-words">{value ?? EMPTY}</dd>
+                </React.Fragment>
+            ))}
+        </dl>
+    );
+}
+
+/** T3: the card of a company: its head with the actions the role allows, then the tabs. */
+export function TenantPage() {
+    const { id } = useParams({ from: "/tenants/$id" });
+    const { tab = "overview" } = useSearch({ from: "/tenants/$id" });
+    const session = useSession();
+    // A company being prepared refreshes itself until the saga ends.
+    const tenant = useTenantGet(id, { query: { refetchInterval: (q) => (q.state.data?.status === "Provisioning" ? 2000 : false) } });
+    const [dialog, setDialog] = React.useState<Dialog | null>(null);
+    const close = (open: boolean) => !open && setDialog(null);
+    const t = tenant.data;
+
+    if (tenant.error) {
+        return (
+            <div className="flex flex-col">
+                <Breadcrumbs items={[{ label: "Арендаторы", to: "/tenants" }, { label: id }]} />
+                <div className="p-6">
+                    <ErrorBanner error={tenant.error} />
+                </div>
+            </div>
+        );
+    }
+
+    if (!t) {
+        return (
+            <div className="flex flex-col gap-4 p-6">
+                <Skeleton className="h-20 rounded-xl" />
+                <Skeleton className="h-64 rounded-xl" />
+            </div>
+        );
+    }
+
+    const statusMoves = session.manageTenants ? t.nextStatuses.filter((s) => statusActions[s]) : [];
+    const trialDays = t.status === "Trial" ? daysLeft(t.trialEndsOn) : null;
+    const canChangePlan = session.subscriptions && t.status !== "Provisioning" && t.status !== "Deleted";
+    const tabs = tenantTabs.filter((x) => x.id !== "provisioning" || t.provisioning);
+
+    return (
+        <div className="flex flex-col pb-8">
+            <Breadcrumbs items={[{ label: "Арендаторы", to: "/tenants" }, { label: t.name }]} />
+            <div className="flex items-start gap-4 px-6 pt-5 pb-4">
+                <TenantMark name={t.name} className="size-11 rounded-lg text-sm" />
+                <div className="flex min-w-0 grow flex-col gap-1">
+                    <div className="flex items-center gap-3">
+                        <h1 className="truncate text-[22px] font-semibold tracking-tight">{t.name}</h1>
+                        <StatusBadge
+                            status={t.status}
+                            extra={trialDays !== null ? `${trialDays} дн.` : t.provisioning?.error && t.status === "Provisioning" ? "ошибка" : null}
+                        />
+                    </div>
+                    <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
+                        <span className="font-mono">{t.id}</span>·
+                        <a href={`https://${t.host}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-foreground hover:underline">
+                            {t.host}
+                            <ExternalLink className="size-3.5" aria-hidden />
+                        </a>
+                    </p>
+                    {t.reason && (t.status === "Suspended" || t.status === "Disabled" || t.status === "Grace") && (
+                        <p className="text-[13px]">
+                            Причина: <span className="font-medium">{t.reason}</span>
+                        </p>
+                    )}
+                </div>
+                <div className="flex items-center gap-2">
+                    {canChangePlan && (
+                        <Button variant="outline" onClick={() => setDialog({ kind: "plan" })}>
+                            Сменить тариф
+                        </Button>
+                    )}
+                    {session.manageTenants && (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="outline" size="icon" aria-label="Ещё действия">
+                                    <MoreHorizontal aria-hidden />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-60">
+                                <DropdownMenuItem onSelect={() => setDialog({ kind: "rename" })}>Переименовать</DropdownMenuItem>
+                                {statusMoves.length > 0 && <DropdownMenuSeparator />}
+                                {statusMoves.map((s) => (
+                                    <DropdownMenuItem
+                                        key={s}
+                                        onSelect={() => setDialog({ kind: "status", status: s })}
+                                        className={cn((s === "Suspended" || s === "Disabled" || s === "Deleted") && "text-destructive")}
+                                    >
+                                        {statusActions[s]}
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    )}
+                </div>
+            </div>
+            <div className="mx-6 mb-4 grid grid-cols-5 gap-6 rounded-xl border bg-card px-5 py-3.5">
+                <Fact label="Тариф">
+                    {t.plan.name} · {t.status === "Trial" ? "пробный период" : `${formatMoney(t.monthlyAmount)} BYN/мес`}
+                </Fact>
+                <Fact label={t.status === "Trial" ? "Пробный до" : t.status === "Disabled" ? "Данные хранятся до" : "В статусе с"}>
+                    {t.status === "Trial" ? formatDate(t.trialEndsOn) : t.status === "Disabled" ? formatDate(t.dataKeptUntil) : formatDate(t.statusSince)}
+                </Fact>
+                <Fact label="Размещение">
+                    {t.cluster} · {t.database}
+                </Fact>
+                <Fact label="Создан">{formatDate(t.createdAt)}</Fact>
+                <Fact label="Администратор">{t.administrator ? `${t.administrator.lastName} ${t.administrator.firstName}` : EMPTY}</Fact>
+            </div>
+            <nav className="flex gap-1 border-b px-6" aria-label="Разделы арендатора">
+                {tabs.map((x) => (
+                    <Link
+                        key={x.id}
+                        to="/tenants/$id"
+                        params={{ id }}
+                        search={{ tab: x.id === "overview" ? undefined : x.id }}
+                        aria-current={tab === x.id ? "page" : undefined}
+                        className={cn(
+                            "-mb-px flex items-center gap-1.5 border-b-2 border-transparent px-2.5 pt-1 pb-2.5 text-sm text-muted-foreground hover:text-foreground",
+                            tab === x.id && "border-foreground font-medium text-foreground",
+                        )}
+                    >
+                        {x.label}
+                        {x.id === "provisioning" && t.provisioning?.error && <span className="size-1.5 rounded-full bg-red-600" aria-label="ошибка" />}
+                    </Link>
+                ))}
+            </nav>
+            <div className="flex flex-col gap-4 px-6 pt-5">
+                {tab === "overview" && <OverviewTab tenant={t} />}
+                {tab === "features" && <FeaturesTab tenant={t} canChange={session.subscriptions && t.status !== "Deleted"} onChange={(change) => setDialog({ kind: "feature", change })} />}
+                {tab === "subscription" && <SubscriptionTab tenant={t} />}
+                {tab === "provisioning" && t.provisioning && <ProvisioningSteps tenantId={t.id} provisioning={t.provisioning} canRetry={session.provisioning} />}
+                {tab === "journal" && <JournalTable entries={t.journal} showTenant={false} />}
+            </div>
+
+            {dialog?.kind === "status" && <ChangeStatusDialog tenant={t} status={dialog.status} open onOpenChange={close} />}
+            {dialog?.kind === "plan" && <ChangePlanDialog tenant={t} open onOpenChange={close} />}
+            {dialog?.kind === "rename" && <RenameDialog tenant={t} open onOpenChange={close} />}
+            {dialog?.kind === "feature" && <FeatureDialog tenant={t} change={dialog.change} open onOpenChange={close} />}
+        </div>
+    );
+}
+
+function OverviewTab({ tenant: t }: { tenant: TenantCardDto }) {
+    return (
+        <div className="grid grid-cols-2 items-start gap-4">
+            <div className="flex flex-col gap-4">
+                {t.provisioning?.error && (
+                    <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-5 py-3.5 text-[13px] text-red-800">
+                        Подготовка остановилась: {t.provisioning.error}.{" "}
+                        <Link to="/tenants/$id" params={{ id: t.id }} search={{ tab: "provisioning" }} className="font-medium underline">
+                            К шагам подготовки
+                        </Link>
+                    </div>
+                )}
+                <Section title="Компания">
+                    <Rows
+                        rows={[
+                            ["Название", t.name],
+                            ["Код", <span className="font-mono">{t.id}</span>],
+                            ["Адрес", t.host],
+                            ["Статус", statusNames[t.status]],
+                            ["Создан", `${formatMoment(t.createdAt)} · ${t.createdBy}`],
+                        ]}
+                    />
+                </Section>
+                <Section title="Первый администратор">
+                    {t.administrator ? (
+                        <Rows
+                            rows={[
+                                ["ФИО", [t.administrator.lastName, t.administrator.firstName, t.administrator.middleName].filter(Boolean).join(" ")],
+                                ["Почта", t.administrator.email],
+                                ["Табельный номер", t.administrator.personnelNumber ?? "000001"],
+                            ]}
+                        />
+                    ) : (
+                        <p className="px-5 py-4 text-[13px] text-muted-foreground">Компания со стенда: администратор заведён в ней самой.</p>
+                    )}
+                </Section>
+            </div>
+            <div className="flex flex-col gap-4">
+                <Section title="Данные и размещение">
+                    <Rows
+                        rows={[
+                            ["Кластер", t.cluster],
+                            ["База", <span className="font-mono">{t.database}</span>],
+                            ["Бакет файлов", <span className="font-mono">{t.bucket}</span>],
+                        ]}
+                    />
+                </Section>
+                <Section title="История статусов">
+                    {t.history.length === 0 ? (
+                        <p className="px-5 py-4 text-[13px] text-muted-foreground">Статус не менялся.</p>
+                    ) : (
+                        <ol className="flex flex-col">
+                            {t.history.map((h, i) => (
+                                <li key={i} className="flex flex-col gap-0.5 border-b px-5 py-2.5 text-[13px] last:border-0">
+                                    <span>
+                                        {statusNames[h.from]} → <span className="font-medium">{statusNames[h.to]}</span>
+                                        {h.reason && <span className="text-muted-foreground"> · {h.reason}</span>}
+                                    </span>
+                                    <span className="text-xs text-muted-foreground">
+                                        {formatMoment(h.at)} · {h.by === "platform" ? "Платформа" : h.by}
+                                    </span>
+                                </li>
+                            ))}
+                        </ol>
+                    )}
+                </Section>
+            </div>
+        </div>
+    );
+}
+
+function FeaturesTab({ tenant: t, canChange, onChange }: { tenant: TenantCardDto; canChange: boolean; onChange: (change: FeatureChange) => void }) {
+    return (
+        <>
+            <p className="text-[13px] text-muted-foreground">
+                Ядро лизинга работает в любом тарифе. Платные функции идут из тарифа «{t.plan.name}», докупаются или выдаются исключением.
+            </p>
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>Функция</TableHead>
+                        <TableHead>У компании</TableHead>
+                        <TableHead>Почему</TableHead>
+                        <TableHead className="text-right">BYN/мес</TableHead>
+                        {canChange && <TableHead className="w-48" />}
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {t.features.map((f) => {
+                        const change = featureChange(f);
+                        return (
+                            <TableRow key={f.feature} data-feature={f.feature} className="h-12">
+                                <TableCell>
+                                    <span className="flex flex-col">
+                                        <span className="font-medium">{f.name}</span>
+                                        <span className="font-mono text-xs text-muted-foreground">{f.feature}</span>
+                                    </span>
+                                </TableCell>
+                                <TableCell>
+                                    {f.enabled ? <span className="font-medium text-green-700">Есть</span> : <span className="text-muted-foreground">Нет</span>}
+                                </TableCell>
+                                <TableCell className="text-muted-foreground">
+                                    {featureSources[f.source] ?? f.source}
+                                    {f.source === "none" && f.inPlan === "AddOn" && " · можно докупить"}
+                                    {f.reason && ` · ${f.reason}`}
+                                </TableCell>
+                                <TableCell className="text-right font-mono text-xs">{f.monthlyPrice != null ? formatMoney(f.monthlyPrice) : EMPTY}</TableCell>
+                                {canChange && (
+                                    <TableCell className="text-right">
+                                        {change && (
+                                            <Button size="sm" variant={change.kind === "AddOn" ? "default" : "ghost"} onClick={() => onChange(change)}>
+                                                {featureChangeLabels[change.kind]}
+                                            </Button>
+                                        )}
+                                    </TableCell>
+                                )}
+                            </TableRow>
+                        );
+                    })}
+                </TableBody>
+            </Table>
+        </>
+    );
+}
+
+function SubscriptionTab({ tenant: t }: { tenant: TenantCardDto }) {
+    const bought = t.features.filter((f) => f.source === "addon");
+    return (
+        <div className="grid grid-cols-2 items-start gap-4">
+            <Section title="Подписка">
+                <Rows
+                    rows={[
+                        ["Тариф", `${t.plan.name} · ${t.plan.priceFrom ? "от " : ""}${formatMoney(t.plan.monthlyPrice)} BYN в месяц без НДС`],
+                        ["Докуплено", bought.length === 0 ? EMPTY : bought.map((f) => `${f.name} (${formatMoney(f.monthlyPrice)})`).join(", ")],
+                        ["Итого в месяц", <span className="font-medium">{formatMoney(t.monthlyAmount)} BYN</span>],
+                        ["Пробный период", t.trialEndsOn ? `до ${formatDate(t.trialEndsOn)}` : EMPTY],
+                    ]}
+                />
+            </Section>
+            <Section title="Счета">
+                <p className="px-5 py-4 text-[13px] text-muted-foreground">Счета, оплаты и перерасход появятся с биллингом платформы.</p>
+            </Section>
+        </div>
+    );
+}
