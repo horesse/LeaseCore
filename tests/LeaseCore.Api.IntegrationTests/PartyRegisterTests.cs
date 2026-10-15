@@ -61,6 +61,32 @@ public sealed class PartyRegisterTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Kind_tabs_count_within_the_role_and_partners_filter_by_their_kind()
+    {
+        using var minsk1 = await api.CreateClientAsync("minsk1.manager");
+        var unp = "19" + TestJson.Unique(7);
+        var supplier = PartyVisibilityTests.NewCompany(unp) with
+        {
+            Roles = [new PartyRole(PartyRoleKind.Partner, PartnerKind.Supplier)],
+        };
+        await minsk1.PostJson("/api/parties", supplier).Read<PartyDto>();
+
+        Task<PartyPage> List(string query) => minsk1.GetJson<PartyPage>($"/api/parties?search={unp}&{query}");
+
+        var organizations = await List("role=Partner&kind=Organization");
+        Assert.Single(organizations.Items);
+        Assert.Equal(new PartyKindCounts(1, 0, 0, 1), organizations.Kinds);
+        var individuals = await List("role=Partner&kind=Individual");
+        Assert.Empty(individuals.Items);
+        Assert.Equal(new PartyKindCounts(1, 0, 0, 1), individuals.Kinds);
+        Assert.Equal(new PartyKindCounts(0, 0, 0, 0), (await List("role=Client")).Kinds);
+        Assert.Single((await List("role=Partner&partnerKind=Supplier")).Items);
+        var agents = await List("role=Partner&partnerKind=Agent");
+        Assert.Empty(agents.Items);
+        Assert.Equal(new PartyRoleCounts(1, 0, 1, 0), agents.Counts);
+    }
+
+    [Fact]
     public async Task Duplicate_check_opens_the_card_only_for_those_who_see_it()
     {
         var unp = "19" + TestJson.Unique(7);

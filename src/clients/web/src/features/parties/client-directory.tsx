@@ -20,11 +20,12 @@ import {
 } from "@/components/ui/table";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
-import { Breadcrumbs } from "@/components/common/page";
+import { PageBody, PageHeader } from "@/components/common/page-header";
 import { PAGE_SIZE, Pagination } from "@/components/common/pagination";
 import { EMPTY } from "@/lib/format";
-import { kindLabels } from "./api";
-import { PartyAvatar } from "./parties-page";
+import type { PartyKind } from "@/api/generated/model";
+import { cn } from "@/lib/utils";
+import { initials, kindLabels } from "./api";
 
 /** ORG-13: «пройдены» or not; the decision itself is in the full card. */
 function Checks({ passed }: { passed: boolean }) {
@@ -65,7 +66,7 @@ export function ClientDirectory({
     );
 
     return (
-        <div className="flex flex-col gap-3 px-6 pt-3 pb-6">
+        <div className="flex flex-col gap-3">
             <div className="relative max-w-sm">
                 <Search
                     className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -176,15 +177,8 @@ export function ClientCardPage({ partyId }: { partyId: number }) {
     const card = useClientDirectoryCard(partyId);
     const data: ClientCardDto | undefined = card.data;
     return (
-        <>
-            <Breadcrumbs
-                items={[
-                    { label: "Данные" },
-                    { label: "Лица", to: "/parties" },
-                    { label: data?.name ?? "Клиент" },
-                ]}
-            />
-            <div className="flex flex-col gap-4 p-6">
+        <PageBody>
+            <PageHeader crumbs={[{ label: "Клиенты", to: "/clients" }, { label: data?.name ?? "Клиент" }]} title={data?.name ?? "Клиент"} />
                 <ErrorBanner error={card.error} />
                 {card.isLoading && <Skeleton className="h-32" />}
                 {data && (
@@ -196,9 +190,9 @@ export function ClientCardPage({ partyId }: { partyId: number }) {
                                 size="lg"
                             />
                             <div className="flex min-w-0 flex-col gap-1">
-                                <h1 className="truncate text-[22px] font-semibold tracking-tight">
+                                <span className="truncate text-base font-semibold">
                                     {data.name}
-                                </h1>
+                                </span>
                                 <span className="text-[13px] text-muted-foreground">
                                     {[
                                         kindLabels[data.kind],
@@ -249,7 +243,23 @@ export function ClientCardPage({ partyId }: { partyId: number }) {
                         </p>
                     </div>
                 )}
-            </div>
-        </>
+        </PageBody>
+    );
+}
+
+/** An organization gets a square, a person a circle. */
+function PartyAvatar({ name, kind, size = "sm" }: { name: string; kind: PartyKind; size?: "sm" | "lg" }) {
+    return (
+        <span
+            aria-hidden
+            className={cn(
+                "flex shrink-0 items-center justify-center font-semibold",
+                size === "sm" ? "size-8 bg-zinc-100 text-xs text-zinc-700" : "size-12 bg-zinc-900 text-base text-zinc-50",
+                kind === "Organization" ? (size === "sm" ? "rounded-lg" : "rounded-[10px]") : "rounded-full",
+                kind !== "Organization" && size === "lg" && "bg-zinc-100 text-zinc-700",
+            )}
+        >
+            {initials(name)}
+        </span>
     );
 }

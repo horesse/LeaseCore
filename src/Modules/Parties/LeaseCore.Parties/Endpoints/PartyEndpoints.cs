@@ -69,18 +69,13 @@ public static class PartyEndpoints
         .Column("С просрочкой", p => p.OverdueContracts, XlsxFormat.Integer, 12);
 
     /// <summary>
-    /// SRC-1: the register's filters and order, shared by the page and the export. The role counts (the register's
-    /// tabs) are taken with every filter but the role.
+    /// SRC-1: the register's filters and order, shared by the page and the export. The role counts (the role tabs) are
+    /// taken with every filter but the role, the kind counts (the kind tabs) with every filter but the kind.
     /// </summary>
-    private static async Task<(List<Party> Rows, PartyRoleCounts Counts)> ListAsync(
+    private static async Task<(List<Party> Rows, PartyRoleCounts Counts, PartyKindCounts Kinds)> ListAsync(
         PartiesDbContext db, IMessageBus bus, UnitScope scope, PartyFilter filter, string? sort, bool? desc, CancellationToken ct)
     {
         var query = db.Parties.AsNoTracking();
-        if (filter.Kind is { Length: > 0 } kinds)
-        {
-            query = query.Where(p => kinds.Contains(p.Kind));
-        }
-
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var term = filter.Search.Trim();
@@ -112,14 +107,26 @@ public static class PartyEndpoints
             query = query.Where(p => ids.Contains(p.Id));
         }
 
-        // Roles are a small jsonb list; filtering them in memory keeps the query simple for day 2.
-        var rows = await Sort(query, sort, desc ?? false).ToListAsync(ct);
+        // Roles are a small jsonb list and kinds three values: both are counted and filtered in memory.
+        var all = await Sort(query, sort, desc ?? false).ToListAsync(ct);
+        bool KindMatches(Party p) => filter.Kind is not { Length: > 0 } kinds || kinds.Contains(p.Kind);
+        bool RoleMatches(Party p) =>
+            (filter.Role is not { } role || p.HasRole(role))
+            && (filter.PartnerKind is not { } partnerKind || p.Roles.Any(r => r.Kind == PartyRoleKind.Partner && r.PartnerKind == partnerKind));
+
+        var ofKind = all.Where(KindMatches).ToList();
         var counts = new PartyRoleCounts(
-            rows.Count,
-            rows.Count(p => p.HasRole(PartyRoleKind.Client)),
-            rows.Count(p => p.HasRole(PartyRoleKind.Partner)),
-            rows.Count(p => p.HasRole(PartyRoleKind.Employee)));
-        return (filter.Role is { } role ? rows.Where(p => p.HasRole(role)).ToList() : rows, counts);
+            ofKind.Count,
+            ofKind.Count(p => p.HasRole(PartyRoleKind.Client)),
+            ofKind.Count(p => p.HasRole(PartyRoleKind.Partner)),
+            ofKind.Count(p => p.HasRole(PartyRoleKind.Employee)));
+        var ofRole = all.Where(RoleMatches).ToList();
+        var kindCounts = new PartyKindCounts(
+            ofRole.Count,
+            ofRole.Count(p => p.Kind == PartyKind.Individual),
+            ofRole.Count(p => p.Kind == PartyKind.Entrepreneur),
+            ofRole.Count(p => p.Kind == PartyKind.Organization));
+        return (ofRole.Where(KindMatches).ToList(), counts, kindCounts);
     }
 
     private static PartyListItem ToListItem(Party p, ClientAccountStat? stat) => new(
@@ -136,11 +143,11 @@ public static class PartyEndpoints
         var size = Math.Clamp(pageSize ?? 20, 1, 200);
         var number = Math.Max(page ?? 1, 1);
 
-        var (rows, counts) = await ListAsync(db, bus, scope, filter, sort, desc, ct);
+        var (rows, counts, kinds) = await ListAsync(db, bus, scope, filter, sort, desc, ct);
         var pageRows = rows.Skip((number - 1) * size).Take(size).ToList();
         var stats = await StatsAsync(bus, scope, pageRows, ct);
         var items = pageRows.Select(p => ToListItem(p, stats.GetValueOrDefault(p.Id))).ToList();
-        return new PartyPage(items, rows.Count, number, size, counts);
+        return new PartyPage(items, rows.Count, number, size, counts, kinds);
     }
 
     // SRC-4: the register with the same filters and order, as xlsx.
@@ -151,7 +158,7 @@ public static class PartyEndpoints
         PartiesDbContext db, IMessageBus bus, UnitScope scope, [AsParameters] PartyFilter filter, string? sort, bool? desc,
         HttpContext http, TimeProvider clock, CancellationToken ct)
     {
-        var (rows, _) = await ListAsync(db, bus, scope, filter, sort, desc, ct);
+        var (rows, _, _) = await ListAsync(db, bus, scope, filter, sort, desc, ct);
         var exported = rows.Take(XlsxExport<PartyListItem>.MaxRows).ToList();
         var stats = await StatsAsync(bus, scope, exported, ct);
         return Export.File(

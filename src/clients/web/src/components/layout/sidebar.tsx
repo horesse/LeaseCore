@@ -7,8 +7,6 @@ import { Features, Roles, useSession, type Feature } from "@/lib/session";
 interface NavItem {
     label: string;
     to: string;
-    /** Search params the item stands for (clients and partners are the parties register with a role filter). */
-    role?: "Client" | "Partner";
     /** Shown only to this role (the page needs it). */
     needs?: string;
     /** ORG-8, ORG-10: the few sections a partner works in. */
@@ -48,8 +46,8 @@ const navigation: NavGroup[] = [
         Icon: Users,
         items: [
             { label: "Все лица", to: "/parties", partner: true },
-            { label: "Клиенты", to: "/parties", role: "Client" },
-            { label: "Партнёры", to: "/parties", role: "Partner" },
+            { label: "Клиенты", to: "/clients" },
+            { label: "Партнёры", to: "/partners" },
         ],
     },
     {
@@ -106,12 +104,10 @@ const navigation: NavGroup[] = [
 
 const storageKey = "leasecore.nav.open";
 
-function isActive(item: NavItem, pathname: string, role: unknown) {
+function isActive(item: NavItem, pathname: string) {
     const under = (path: string) => pathname === path || (!item.exact && pathname.startsWith(`${path}/`));
     const onPage = under(item.to) || (item.also ?? []).some((p) => pathname === p || pathname.startsWith(`${p}/`));
-    if (!onPage) return false;
-    // The register with a role filter is «Клиенты» or «Партнёры»; a party card and the plain register are «Все лица».
-    return item.to === "/parties" && pathname === "/parties" ? (item.role ?? undefined) === role : !item.role;
+    return onPage;
 }
 
 /** Groups the user opened, remembered in the browser; «Работа» is open until the user folds it. */
@@ -155,7 +151,7 @@ function Logo() {
 /** The dark sidebar: sections only; search, notifications and the user live in the header. */
 export function Sidebar() {
     const { isStaff, isPartner, has, hasFeature, isAdmin } = useSession();
-    const { pathname, role } = useRouterState({ select: (s) => ({ pathname: s.location.pathname, role: (s.location.search as Record<string, unknown>).role }) });
+    const pathname = useRouterState({ select: (s) => s.location.pathname });
     const [open, toggle] = useOpenGroups();
 
     const groups = navigation
@@ -174,7 +170,7 @@ export function Sidebar() {
             </div>
             <div className="flex flex-col gap-0.5">
                 {groups.map((group) => {
-                    const current = group.items.some((i) => isActive(i, pathname, role));
+                    const current = group.items.some((i) => isActive(i, pathname));
                     const expanded = current || open.has(group.id);
                     const listId = `nav-${group.id}`;
                     return (
@@ -196,12 +192,12 @@ export function Sidebar() {
                             {expanded && (
                                 <div id={listId} className="mt-0.5 mb-1.5 ml-[17px] flex flex-col gap-px border-l border-sidebar-border pl-2">
                                     {group.items.map((item) => {
-                                        const active = isActive(item, pathname, role);
+                                        const active = isActive(item, pathname);
                                         return (
                                             <Link
                                                 key={item.label}
                                                 to={item.to}
-                                                search={item.role ? { role: item.role } : {}}
+                                                search={{}}
                                                 aria-current={active ? "page" : undefined}
                                                 activeOptions={{ includeSearch: false }}
                                                 className={cn(

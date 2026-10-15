@@ -1035,6 +1035,13 @@
             }
           },
           {
+            "name": "partnerKind",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/PartnerKind"
+            }
+          },
+          {
             "name": "kind",
             "in": "query",
             "schema": {
@@ -1181,6 +1188,13 @@
             "in": "query",
             "schema": {
               "$ref": "#/components/schemas/PartyRoleKind"
+            }
+          },
+          {
+            "name": "partnerKind",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/PartnerKind"
             }
           },
           {
@@ -15505,6 +15519,33 @@
           "Organization"
         ]
       },
+      "PartyKindCounts": {
+        "required": [
+          "all",
+          "individuals",
+          "entrepreneurs",
+          "organizations"
+        ],
+        "type": "object",
+        "properties": {
+          "all": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "individuals": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "entrepreneurs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "organizations": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PartyListItem": {
         "required": [
           "id",
@@ -15578,7 +15619,8 @@
           "total",
           "page",
           "pageSize",
-          "counts"
+          "counts",
+          "kinds"
         ],
         "type": "object",
         "properties": {
@@ -15602,6 +15644,9 @@
           },
           "counts": {
             "$ref": "#/components/schemas/PartyRoleCounts"
+          },
+          "kinds": {
+            "$ref": "#/components/schemas/PartyKindCounts"
           }
         }
       },

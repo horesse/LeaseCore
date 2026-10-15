@@ -96,13 +96,15 @@ public sealed record PartyListItem(
 
 /// <summary>
 /// The register's filters (SRC-1) from the query string; Wolverine binds an <c>[AsParameters]</c> member only by its
-/// <c>[FromQuery]</c>. <see cref="Search"/> is kept for the API; the page finds a party by Ctrl+K.
+/// <c>[FromQuery]</c>. <see cref="Search"/> is the name or the exact UNP.
 /// </summary>
+/// <param name="PartnerKind">Only partners of this kind (supplier or agent).</param>
 /// <param name="UnitId">The unit with its subunits.</param>
 /// <param name="Overdue">Only clients with an overdue contract.</param>
 public sealed record PartyFilter(
     [FromQuery] string? Search,
     [FromQuery] PartyRoleKind? Role,
+    [FromQuery] PartnerKind? PartnerKind,
     [FromQuery] PartyKind[]? Kind,
     [FromQuery] ComplianceStatus? Compliance,
     [FromQuery] long? UnitId,
@@ -111,7 +113,11 @@ public sealed record PartyFilter(
 /// <summary>The register's role tabs: how many parties each would show with the other filters.</summary>
 public sealed record PartyRoleCounts(int All, int Clients, int Partners, int Employees);
 
-public sealed record PartyPage(IReadOnlyList<PartyListItem> Items, int Total, int Page, int PageSize, PartyRoleCounts Counts);
+/// <summary>The kind tabs of a register page: how many parties each would show with the role and the other filters.</summary>
+public sealed record PartyKindCounts(int All, int Individuals, int Entrepreneurs, int Organizations);
+
+public sealed record PartyPage(
+    IReadOnlyList<PartyListItem> Items, int Total, int Page, int PageSize, PartyRoleCounts Counts, PartyKindCounts Kinds);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
