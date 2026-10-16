@@ -1,11 +1,13 @@
 using System.Net;
+using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Endpoints;
 
 namespace LeaseCore.Api.IntegrationTests;
 
 /// <summary>
-/// Вне ТЗ: an employee is bound to a Keycloak account that exists (or is created with a temporary password), the card is
-/// corrected without a dismissal, and a unit is renamed and closed once its children and employees are gone.
+/// An employee is hired with or without a Keycloak account (one that exists, or one created with a temporary password),
+/// the account is bound later, the card is corrected without a dismissal, a former employee is hired again, and a unit
+/// gets a head, is renamed and closed once its children and employees are gone (design «Структура»).
 /// </summary>
 public sealed class EmployeeEditingTests(ApiFixture api)
 {
@@ -24,7 +26,8 @@ public sealed class EmployeeEditingTests(ApiFixture api)
 
         var missing = await hq.PostJson("/api/employees", Hire(Guid.NewGuid().ToString(), null));
         var taken = await hq.PostJson("/api/employees", Hire(HqAdminSubject, null));
-        var neither = await hq.PostJson("/api/employees", Hire(null, null));
+        var neither = await hq.PostJson("/api/employees", Hire(null, null)).Read<Hired>();
+        var both = await hq.PostJson("/api/employees", Hire(HqAdminSubject, new NewAccountRequest("t" + TestJson.Unique(10), null, null)));
         var login = "t" + TestJson.Unique(10);
         var hired = await hq.PostJson("/api/employees", Hire(null, new NewAccountRequest(login, $"{login}@leasecore.local", ["deal-manager"]))).Read<Hired>();
         var account = await hq.GetJson<AccountDto>($"/api/employees/accounts?login={login}");
@@ -32,7 +35,8 @@ public sealed class EmployeeEditingTests(ApiFixture api)
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, missing.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, neither.StatusCode);
+        Assert.Null(neither.AccountSubject);
+        Assert.Equal(HttpStatusCode.BadRequest, both.StatusCode);
         Assert.Equal(12, hired.TemporaryPassword?.Length);
         Assert.Equal((hired.AccountSubject, hired.Id, true), (account.Subject, account.EmployeeId, account.Enabled));
         Assert.Equal(HttpStatusCode.Conflict, sameLogin.StatusCode);
@@ -76,27 +80,89 @@ public sealed class EmployeeEditingTests(ApiFixture api)
         var number = "T" + TestJson.Unique(8);
 
         var corrected = await hq.PutJson($"/api/employees/{employee.Id}", new UpdateEmployeeRequest(
-            number, "Менеджер", employee.AccountSubject, new DateOnly(2025, 1, 1), gomel1.Id)).Read<EmployeeDto>();
-        var stranger = await hq.PutJson($"/api/employees/{employee.Id}", new UpdateEmployeeRequest(
-            number, "Менеджер", Guid.NewGuid().ToString(), new DateOnly(2025, 1, 1), null));
-        await hq.PostJson($"/api/employees/{employee.Id}/transfer", new TransferEmployeeRequest(minsk1.Id, new DateOnly(2026, 1, 1))).Read<EmployeeDto>();
-        var unitAfterTransfer = await hq.PutJson($"/api/employees/{employee.Id}", new UpdateEmployeeRequest(
-            number, "Менеджер", employee.AccountSubject, new DateOnly(2025, 1, 1), minsk1.Id));
-        var hiredAfterTransfer = await hq.PutJson($"/api/employees/{employee.Id}", new UpdateEmployeeRequest(
-            number, "Менеджер", employee.AccountSubject, new DateOnly(2026, 2, 1), null));
+            number, "Менеджер", new DateOnly(2025, 1, 1), gomel1.Id, EmploymentContract.FixedTerm, new DateOnly(2025, 4, 1), "t@leasecore.local", "+375 17 200-00-14",
+            "214")).Read<EmployeeDto>();
+        var stranger = await hq.PutJson($"/api/employees/{employee.Id}/account", new BindAccountRequest(Guid.NewGuid().ToString()));
+        await hq.PostJson($"/api/employees/{employee.Id}/transfer", new TransferEmployeeRequest(minsk1.Id, new DateOnly(2026, 1, 1), "Ведущий менеджер", "№ 31-к"))
+            .Read<EmployeeDto>();
+        var unitAfterTransfer = await hq.PutJson($"/api/employees/{employee.Id}", new UpdateEmployeeRequest(number, "Менеджер", new DateOnly(2025, 1, 1), minsk1.Id));
+        var hiredAfterTransfer = await hq.PutJson($"/api/employees/{employee.Id}", new UpdateEmployeeRequest(number, "Менеджер", new DateOnly(2026, 2, 1), null));
         using var manager = await api.CreateClientAsync("minsk1.manager");
-        var denied = await manager.PutJson($"/api/employees/{employee.Id}", new UpdateEmployeeRequest(number, "Менеджер", employee.AccountSubject, new DateOnly(2025, 1, 1), null));
+        var denied = await manager.PutJson($"/api/employees/{employee.Id}", new UpdateEmployeeRequest(number, "Менеджер", new DateOnly(2025, 1, 1), null));
         var assignments = await hq.GetJson<List<AssignmentDto>>($"/api/employees/{employee.Id}/assignments");
+        var card = await hq.GetJson<EmployeeDto>($"/api/employees/{employee.Id}");
 
         Assert.Equal((number, "Менеджер", new DateOnly(2025, 1, 1), gomel1.Id), (corrected.PersonnelNumber, corrected.Position, corrected.HiredOn, corrected.UnitId));
+        Assert.Equal(
+            (EmploymentContract.FixedTerm, (DateOnly?)new DateOnly(2025, 4, 1), "t@leasecore.local", "+375 17 200-00-14", "214", "Ведущий менеджер"),
+            (card.Contract, card.ProbationUntil, card.WorkEmail, card.WorkPhone, card.Extension, card.Position));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, stranger.StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, unitAfterTransfer.StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, hiredAfterTransfer.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         Assert.Collection(
             assignments,
-            a => Assert.Equal((gomel1.Id, new DateOnly(2025, 1, 1)), (a.UnitId, a.From)),
-            a => Assert.Equal((minsk1.Id, new DateOnly(2026, 1, 1)), (a.UnitId, a.From)));
+            a => Assert.Equal((gomel1.Id, new DateOnly(2025, 1, 1), "Менеджер"), (a.UnitId, a.From, a.Position)),
+            a => Assert.Equal((minsk1.Id, new DateOnly(2026, 1, 1), "Ведущий менеджер", "№ 31-к"), (a.UnitId, a.From, a.Position, a.Order)));
+    }
+
+    [Fact]
+    public async Task Account_is_bound_after_the_hire_and_a_former_employee_comes_back_without_it()
+    {
+        using var hq = await api.CreateClientAsync("hq.admin");
+        var units = await hq.GetJson<List<OrgUnitDto>>("/api/org-units");
+        var minsk1 = units.Single(u => u.Code == "minsk1");
+        var gomel1 = units.Single(u => u.Code == "gomel1");
+        var employee = await hq.PostJson("/api/employees", new
+        {
+            PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = "T" + TestJson.Unique(8), Position = "Менеджер", UnitId = minsk1.Id,
+            From = new DateOnly(2025, 1, 10), Contract = "FixedTerm", ProbationUntil = new DateOnly(2025, 4, 10), Order = "№ 2-к",
+        }).Read<EmployeeDto>();
+        var login = "t" + TestJson.Unique(10);
+
+        var bound = await hq.PutJson($"/api/employees/{employee.Id}/account", new BindAccountRequest(null, new NewAccountRequest(login, null, null))).Read<Hired>();
+        var account = await hq.GetJson<AccountDto>($"/api/employees/accounts?login={login}");
+        await hq.PostJson($"/api/employees/{employee.Id}/dismiss", new DismissEmployeeRequest(new DateOnly(2025, 12, 1))).Read<EmployeeDto>();
+        var again = await hq.PostJson("/api/employees", new
+        {
+            employee.PartyId, PersonnelNumber = "T" + TestJson.Unique(8), Position = "Специалист", UnitId = gomel1.Id, From = new DateOnly(2026, 1, 12),
+        }).Read<EmployeeDto>();
+        var twice = await hq.PostJson("/api/employees", new
+        {
+            employee.PartyId, PersonnelNumber = "T" + TestJson.Unique(8), Position = "Специалист", UnitId = gomel1.Id, From = new DateOnly(2026, 1, 12),
+        });
+        var assignments = await hq.GetJson<List<AssignmentDto>>($"/api/employees/{employee.Id}/assignments");
+
+        Assert.Equal((EmploymentContract.FixedTerm, (DateOnly?)new DateOnly(2025, 4, 10), (string?)null), (employee.Contract, employee.ProbationUntil, employee.AccountSubject));
+        Assert.Equal(12, bound.TemporaryPassword?.Length);
+        Assert.Equal((bound.AccountSubject, employee.Id), (account.Subject, account.EmployeeId));
+        Assert.Equal((employee.Id, gomel1.Id, (string?)null, (DateOnly?)null), (again.Id, again.UnitId, again.AccountSubject, again.DismissedOn));
+        Assert.Equal(HttpStatusCode.Conflict, twice.StatusCode);
+        Assert.Equal(["№ 2-к", null], assignments.Select(a => a.Order));
+    }
+
+    [Fact]
+    public async Task Unit_gets_a_head_who_works_and_loses_them_at_the_dismissal()
+    {
+        using var hq = await api.CreateClientAsync("hq.admin");
+        var root = (await hq.GetJson<List<OrgUnitDto>>("/api/org-units")).Single(u => u.ParentId == null);
+        var code = "hd" + TestJson.Unique(6);
+        var from = new DateOnly(2025, 1, 1);
+        var head = await hq.PostJson("/api/employees", new
+        {
+            PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = "T" + TestJson.Unique(8), Position = "Директор", UnitId = root.Id, From = from,
+        }).Read<EmployeeDto>();
+
+        var unit = await hq.PostJson("/api/org-units", new CreateOrgUnitRequest(root.Id, code, "Филиал", from, head.Id)).Read<OrgUnitDto>();
+        var nobody = await hq.PutJson($"/api/org-units/{unit.Id}", new UpdateOrgUnitRequest("Филиал", from, null, -1));
+        await hq.PostJson($"/api/employees/{head.Id}/dismiss", new DismissEmployeeRequest(new DateOnly(2025, 12, 1))).Read<EmployeeDto>();
+        var after = (await hq.GetJson<List<OrgUnitDto>>("/api/org-units")).Single(u => u.Id == unit.Id);
+        var dismissed = await hq.PutJson($"/api/org-units/{unit.Id}", new UpdateOrgUnitRequest("Филиал", from, null, head.Id));
+
+        Assert.Equal(head.Id, unit.HeadEmployeeId);
+        Assert.Equal(HttpStatusCode.NotFound, nobody.StatusCode);
+        Assert.Null(after.HeadEmployeeId);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, dismissed.StatusCode);
     }
 
     [Fact]
@@ -135,5 +201,5 @@ public sealed class EmployeeEditingTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.UnprocessableEntity, childLater.StatusCode);
     }
 
-    private sealed record Hired(long Id, string AccountSubject, string? TemporaryPassword);
+    private sealed record Hired(long Id, string? AccountSubject, string? TemporaryPassword);
 }

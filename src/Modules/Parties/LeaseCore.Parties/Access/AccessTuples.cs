@@ -14,6 +14,16 @@ namespace LeaseCore.Parties.Access;
 /// <summary>ORG-1, ORG-2, ORG-18, ORG-19: the account's tuples in OpenFGA follow its employee, grants and unit roles. Sent after the change commits.</summary>
 public sealed record SyncAccountAccess(string Subject);
 
+/// <summary>The messages that bring the tuples of an employee's account in line; none while no account is bound.</summary>
+public static class EmployeeAccess
+{
+    public static OutgoingMessages Sync(Employee employee)
+    {
+        ArgumentNullException.ThrowIfNull(employee);
+        return employee.AccountSubject is { } subject ? [new SyncAccountAccess(subject)] : [];
+    }
+}
+
 /// <summary>ORG-1, ORG-11: the unit's tuples in OpenFGA (its company, its parent) follow the tree.</summary>
 public sealed record SyncUnitAccess(long UnitId);
 
@@ -107,7 +117,9 @@ internal sealed class PartiesAccessSource(TimeProvider clock) : IAccessTupleSour
         var db = services.GetRequiredService<PartiesDbContext>();
         var now = clock.GetUtcNow();
         var units = await db.OrgUnits.AsNoTracking().ToListAsync(cancellationToken);
-        var employees = await db.Employees.IgnoreQueryFilters().AsNoTracking().Where(e => e.DismissedOn == null).ToListAsync(cancellationToken);
+        var employees = await db.Employees.IgnoreQueryFilters().AsNoTracking()
+            .Where(e => e.DismissedOn == null && e.AccountSubject != null)
+            .ToListAsync(cancellationToken);
         var grants = await db.UnitAccessGrants.AsNoTracking().Where(g => g.RevokedAt == null && g.ExpiresAt > now).ToListAsync(cancellationToken);
         var roles = await db.EmployeeUnitRoles.AsNoTracking().Where(r => r.RevokedAt == null).ToListAsync(cancellationToken);
         var byEmployee = grants.ToLookup(g => g.EmployeeId);
@@ -115,7 +127,7 @@ internal sealed class PartiesAccessSource(TimeProvider clock) : IAccessTupleSour
         return
         [
             .. units.SelectMany(AccessTuples.ForUnit),
-            .. employees.SelectMany(e => AccessTuples.ForAccount(e.AccountSubject, e, byEmployee[e.Id], rolesByEmployee[e.Id], now)),
+            .. employees.SelectMany(e => AccessTuples.ForAccount(e.AccountSubject!, e, byEmployee[e.Id], rolesByEmployee[e.Id], now)),
         ];
     }
 }

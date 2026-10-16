@@ -99,6 +99,12 @@ public static class PartyEndpoints
             query = path is { } unitPath ? query.Where(p => p.OwnerUnitPath.IsDescendantOf(unitPath)) : query.Where(p => false);
         }
 
+        // The clients an employee manages: the dismissal (design S8) names how many to hand over.
+        if (filter.ManagerId is { } managerId)
+        {
+            query = query.Where(p => p.ManagerId == managerId);
+        }
+
         if (filter.Overdue == true)
         {
             // E7: a partner never sees overdue amounts, so it cannot filter by them either.

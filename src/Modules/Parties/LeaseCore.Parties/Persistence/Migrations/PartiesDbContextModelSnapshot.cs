@@ -127,14 +127,24 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
                     b.Property<string>("AccountSubject")
-                        .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("account_subject");
 
+                    b.Property<string>("Contract")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("contract");
+
                     b.Property<DateOnly?>("DismissedOn")
                         .HasColumnType("date")
                         .HasColumnName("dismissed_on");
+
+                    b.Property<string>("Extension")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("extension");
 
                     b.Property<DateOnly>("HiredOn")
                         .HasColumnType("date")
@@ -161,9 +171,23 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("position");
 
+                    b.Property<DateOnly?>("ProbationUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("probation_until");
+
                     b.Property<long>("UnitId")
                         .HasColumnType("bigint")
                         .HasColumnName("unit_id");
+
+                    b.Property<string>("WorkEmail")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("work_email");
+
+                    b.Property<string>("WorkPhone")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("work_phone");
 
                     b.HasKey("Id")
                         .HasName("pk_employees");
@@ -345,6 +369,10 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("code");
 
+                    b.Property<long?>("HeadEmployeeId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("head_employee_id");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -374,6 +402,9 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     b.HasIndex("Code")
                         .IsUnique()
                         .HasDatabaseName("ix_org_units_code");
+
+                    b.HasIndex("HeadEmployeeId")
+                        .HasDatabaseName("ix_org_units_head_employee_id");
 
                     b.HasIndex("ParentId")
                         .HasDatabaseName("ix_org_units_parent_id");
@@ -1216,6 +1247,16 @@ namespace LeaseCore.Parties.Persistence.Migrations
                             b1.Property<DateOnly>("From")
                                 .HasColumnType("date")
                                 .HasColumnName("from");
+
+                            b1.Property<string>("Order")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("order");
+
+                            b1.Property<string>("Position")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("position");
 
                             b1.Property<DateOnly?>("To")
                                 .HasColumnType("date")

@@ -164,7 +164,8 @@ public sealed record PartyFilter(
     [FromQuery] ComplianceStatus? Compliance,
     [FromQuery] long? UnitId,
     [FromQuery] bool? Overdue,
-    [FromQuery] string? City);
+    [FromQuery] string? City,
+    [FromQuery] long? ManagerId = null);
 
 /// <summary>The register's role tabs: how many parties each would show with the other filters.</summary>
 public sealed record PartyRoleCounts(int All, int Clients, int Partners, int Employees);

@@ -63,6 +63,7 @@ public sealed partial class DemoSeeder(Func<string, Task<HttpClient>> login, Dat
         await SeedPaymentMethodsAsync(admin, ct);
         if (!existing.Contains(ProductCode))
         {
+            await SeedStaffAsync(admin, ct);
             await SeedAgroAsync(admin, ct);
         }
 

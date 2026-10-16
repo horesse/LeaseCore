@@ -21,15 +21,19 @@ using LeaseCore.SharedKernel.Tenancy;
 namespace LeaseCore.Parties.Endpoints;
 
 /// <param name="OwnPayment">ORG-16: the unit has payment methods of its own; otherwise it inherits them.</param>
-public sealed record OrgUnitDto(long Id, long? ParentId, string Code, string Name, string Path, DateOnly ValidFrom, DateOnly? ValidTo, bool OwnPayment = false)
+/// <param name="HeadEmployeeId">The employee who heads the unit in the structure (design S6), if any.</param>
+public sealed record OrgUnitDto(
+    long Id, long? ParentId, string Code, string Name, string Path, DateOnly ValidFrom, DateOnly? ValidTo, bool OwnPayment = false,
+    long? HeadEmployeeId = null)
 {
-    internal static OrgUnitDto From(OrgUnit u, bool ownPayment = false) => new(u.Id, u.ParentId, u.Code, u.Name, u.Path.ToString(), u.ValidFrom, u.ValidTo, ownPayment);
+    internal static OrgUnitDto From(OrgUnit u, bool ownPayment = false) =>
+        new(u.Id, u.ParentId, u.Code, u.Name, u.Path.ToString(), u.ValidFrom, u.ValidTo, ownPayment, u.HeadEmployeeId);
 }
 
-public sealed record CreateOrgUnitRequest(long? ParentId, string Code, string Name, DateOnly ValidFrom);
+public sealed record CreateOrgUnitRequest(long? ParentId, string Code, string Name, DateOnly ValidFrom, long? HeadEmployeeId = null);
 
-/// <summary>Edits a unit (вне ТЗ): name and the period it is active; <paramref name="ValidTo"/> null keeps it open.</summary>
-public sealed record UpdateOrgUnitRequest(string Name, DateOnly ValidFrom, DateOnly? ValidTo);
+/// <summary>Edits a unit (design S6): name, head and the period it is active; <paramref name="ValidTo"/> null keeps it open.</summary>
+public sealed record UpdateOrgUnitRequest(string Name, DateOnly ValidFrom, DateOnly? ValidTo, long? HeadEmployeeId = null);
 
 /// <summary>ORG-11: the new parent of the unit.</summary>
 public sealed record MoveOrgUnitRequest(long ParentId);
@@ -77,7 +81,8 @@ public static class OrgUnitEndpoints
     [WolverinePost("/api/org-units")]
     [RequiresFeature(Features.OrgStructure)]
     [Authorize(Policy = Policies.ReferenceAdmin)]
-    public static async Task<(Created<OrgUnitDto>, OutgoingMessages)> Create(CreateOrgUnitRequest request, PartiesDbContext db, CancellationToken ct)
+    public static async Task<(Created<OrgUnitDto>, OutgoingMessages)> Create(
+        CreateOrgUnitRequest request, PartiesDbContext db, TimeProvider clock, CancellationToken ct)
     {
         OrgUnit unit;
         if (request.ParentId is { } parentId)
@@ -100,6 +105,7 @@ public static class OrgUnitEndpoints
             throw new ConflictException($"Подразделение с кодом «{unit.Code}» уже есть.");
         }
 
+        unit.SetHead(await HeadAsync(request.HeadEmployeeId, db, ct), DateOnly.FromDateTime(clock.GetLocalNow().Date));
         db.OrgUnits.Add(unit);
         await db.SaveChangesAsync(ct);
 
@@ -111,7 +117,7 @@ public static class OrgUnitEndpoints
     [WolverinePut("/api/org-units/{id:long}")]
     [Authorize(Policy = Policies.ReferenceAdmin)]
     public static async Task<Results<Ok<OrgUnitDto>, NotFound>> Update(
-        long id, UpdateOrgUnitRequest request, PartiesDbContext db, ILogger<OrgUnit> logger, CancellationToken ct)
+        long id, UpdateOrgUnitRequest request, PartiesDbContext db, TimeProvider clock, ILogger<OrgUnit> logger, CancellationToken ct)
     {
         var unit = await db.OrgUnits.FindAsync([id], ct);
         if (unit is null)
@@ -138,6 +144,11 @@ public static class OrgUnitEndpoints
         }
 
         unit.Change(request.Name, request.ValidFrom, request.ValidTo, parent, children);
+        if (request.HeadEmployeeId != unit.HeadEmployeeId)
+        {
+            unit.SetHead(await HeadAsync(request.HeadEmployeeId, db, ct), DateOnly.FromDateTime(clock.GetLocalNow().Date));
+        }
+
         await db.SaveChangesAsync(ct);
         PartiesLog.OrgUnitChanged(logger, unit.Id, unit.ValidTo);
         return TypedResults.Ok(OrgUnitDto.From(unit));
@@ -180,6 +191,10 @@ public static class OrgUnitEndpoints
         // OpenFGA hangs the unit under its new parent at once (ORG-17); the paths the filters compare with follow the records.
         return (TypedResults.Accepted($"/api/org-units/moves/{move.Id}", UnitMoveDto.From(move)), [new UnitMoved(from, to), new SyncUnitAccess(unit.Id)]);
     }
+
+    private static async Task<Employee?> HeadAsync(long? employeeId, PartiesDbContext db, CancellationToken ct) => employeeId is { } id
+        ? await db.Employees.AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, ct) ?? throw new NotFoundException($"Сотрудник {id} не найден.")
+        : null;
 
     [NonTransactional]
     [WolverineGet("/api/org-units/moves")]

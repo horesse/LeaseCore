@@ -27,7 +27,7 @@ public sealed class OrgUnitMoveTests(ApiFixture api)
             PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = "T" + TestJson.Unique(8), Position = "Менеджер",
             UnitId = child.Id, From = from, NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
         }).Read<EmployeeDto>();
-        var subject = employee.AccountSubject;
+        var subject = employee.AccountSubject!;
         using var tenant = api.InTenant();
         await using var scope = api.Factory.Services.CreateAsyncScope();
         var directory = scope.ServiceProvider.GetRequiredService<IUserUnitDirectory>();
