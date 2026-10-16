@@ -8,7 +8,6 @@ import { searchSearchContracts } from "@/api/generated/search/search";
 import type {
     AccountView,
     ApplicationListItem,
-    ApplicationStatus,
     ContractHit,
     ContractSearchRequest,
     PartyDto as Party,
@@ -38,7 +37,7 @@ export function usePartyContracts(clientId: number, enabled: boolean) {
 }
 
 /** PAY-8: the accounts of the contracts, for the debt and the next payment; staff only, a partner sees none. */
-function useAccounts(contracts: ContractHit[] | undefined) {
+export function useAccounts(contracts: ContractHit[] | undefined) {
     const { isStaff } = useSession();
     const results = useQueries({
         queries: (isStaff ? (contracts ?? []) : []).map((c) => ({
@@ -52,18 +51,17 @@ function useAccounts(contracts: ContractHit[] | undefined) {
     return { byContract, loaded: isStaff && results.every((r) => !r.isLoading) };
 }
 
-const inWork: ApplicationStatus[] = ["Draft", "UnderReview", "Approved"];
-const live = (c: ContractHit) => c.status === "Signed" || c.status === "Active";
+export const live = (c: ContractHit) => c.status === "Signed" || c.status === "Active";
 
 /** The search index answers the status as a plain string, so an unknown one is shown as it came. */
 const contractStatusLabel = (status: string) => (contractStatusLabels as Record<string, string | undefined>)[status] ?? status;
 
 /** Sums per currency: «119 000,00 EUR · 3 000,00 USD». */
-function byCurrency(items: { currency: string; amount: number }[]): string {
+export function byCurrency(items: { currency: string; amount: number }[]): string {
     const sums = new Map<string, number>();
     items.forEach((i) => sums.set(i.currency, (sums.get(i.currency) ?? 0) + i.amount));
     const parts = [...sums].filter(([, amount]) => amount !== 0).map(([currency, amount]) => `${formatMoney(amount)} ${currency}`);
-    return parts.length > 0 ? parts.join(" · ") : "0,00";
+    return parts.length > 0 ? parts.join(" · ") : "0,00 BYN";
 }
 
 function nextPayment(account: AccountView | undefined): string {
@@ -106,50 +104,18 @@ export function OverviewTab({
     contracts?: ContractHit[];
     applications?: ApplicationListItem[];
     versions?: PartyVersion[];
-    onTab: (tab: "deals" | "details" | "history") => void;
+    onTab: (tab: "contracts" | "details" | "history") => void;
 }) {
     const { has, isStaff } = useSession();
     const isClient = party.roles.some((r) => r.kind === "Client");
     const accounts = useAccounts(contracts);
-    const active = contracts?.filter(live) ?? [];
-    const working = applications?.filter((a) => inWork.includes(a.status)) ?? [];
-    const lastApplication = applications?.[0];
-
-    const kpis: [string, string, string][] = [
-        ["Действующие договоры", String(active.length), active.length > 0 ? `на ${byCurrency(active.map((c) => ({ currency: c.currency, amount: c.cost })))}` : "нет"],
-        [
-            "Остаток долга",
-            accounts.loaded ? byCurrency(active.flatMap((c) => (accounts.byContract.get(c.id) ? [{ currency: c.currency, amount: accounts.byContract.get(c.id)!.balance.debt }] : []))) : EMPTY,
-            "по лицевым счетам",
-        ],
-        [
-            "Просрочено",
-            byCurrency((contracts ?? []).map((c) => ({ currency: c.currency, amount: c.overdue ?? 0 }))),
-            (contracts ?? []).some((c) => (c.overdue ?? 0) > 0) ? "есть просрочка" : "нет просрочки",
-        ],
-        ["Заявления в работе", String(working.length), lastApplication ? `последнее ${formatDate(lastApplication.date)}` : "заявлений нет"],
-    ];
-
     return (
         <div className="flex flex-col gap-5">
-            {isClient && (
-                <div className="grid grid-cols-4 rounded-lg border" aria-label="Показатели клиента" role="group">
-                    {kpis.map(([label, value, hint], i) => (
-                        <div key={label} className={`flex flex-col gap-1 px-4 py-3.5 ${i > 0 ? "border-l" : ""}`}>
-                            <span className="text-xs text-muted-foreground">{label}</span>
-                            <span className="tabular text-xl font-semibold" data-testid={`kpi-${i}`}>
-                                {value}
-                            </span>
-                            <span className="text-xs text-muted-foreground">{hint}</span>
-                        </div>
-                    ))}
-                </div>
-            )}
             <div className="flex items-start gap-5">
                 <div className="flex min-w-0 grow flex-col gap-5">
                     {party.kind !== "Organization" && <PersonPanels party={party} />}
                     {isClient && (
-                        <Panel title="Договоры" action={<TabLink onClick={() => onTab("deals")}>Все договоры и заявления</TabLink>}>
+                        <Panel title="Договоры" action={<TabLink onClick={() => onTab("contracts")}>Все договоры</TabLink>}>
                             <ContractsTable contracts={contracts?.slice(0, 5)} accounts={accounts.byContract} showMoney={isStaff} />
                         </Panel>
                     )}
@@ -190,20 +156,34 @@ export function OverviewTab({
     );
 }
 
-/** PER-1: all contracts and applications of the client. */
-export function DealsTab({ contracts, applications }: { contracts?: ContractHit[]; applications?: ApplicationListItem[] }) {
+/** PER-1: all contracts of the client. */
+export function ContractsTab({ contracts }: { contracts?: ContractHit[] }) {
     const { isStaff } = useSession();
     const accounts = useAccounts(contracts);
-    return (
-        <div className="flex max-w-[1100px] flex-col gap-5">
-            <Panel title="Договоры">
-                <ContractsTable contracts={contracts} accounts={accounts.byContract} showMoney={isStaff} />
-            </Panel>
-            <Panel title="Заявления">
-                <ApplicationsTable applications={applications} />
-            </Panel>
-        </div>
-    );
+    return <ContractsTable contracts={contracts} accounts={accounts.byContract} showMoney={isStaff} />;
+}
+
+/** PER-1: all applications of the client. */
+export function ApplicationsTab({ applications }: { applications?: ApplicationListItem[] }) {
+    return <ApplicationsTable applications={applications} />;
+}
+
+/**
+ * The key facts of a client for the card's header (design P4): live contracts, the debt on their accounts and the
+ * overdue amount. Staff only see money; a partner gets the contract count.
+ */
+export function useClientFacts(contracts: ContractHit[] | undefined) {
+    const accounts = useAccounts(contracts);
+    const active = contracts?.filter(live) ?? [];
+    const overdue = (contracts ?? []).map((c) => ({ currency: c.currency, amount: c.overdue ?? 0 }));
+    return {
+        loaded: contracts !== undefined,
+        active: active.length,
+        debt: accounts.loaded
+            ? byCurrency(active.flatMap((c) => (accounts.byContract.get(c.id) ? [{ currency: c.currency, amount: accounts.byContract.get(c.id)!.balance.debt }] : [])))
+            : null,
+        overdue: overdue.some((o) => o.amount > 0) ? byCurrency(overdue) : null,
+    };
 }
 
 function ContractsTable({ contracts, accounts, showMoney }: { contracts?: ContractHit[]; accounts: Map<number, AccountView>; showMoney: boolean }) {

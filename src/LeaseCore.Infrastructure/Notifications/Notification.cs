@@ -18,6 +18,12 @@ public enum NotificationKind
 
     /// <summary>DEAL-2, DEAL-3: the deal closed an application it waited for too long.</summary>
     DealClosed,
+
+    /// <summary>A new client waits for the compliance check (design P8).</summary>
+    ComplianceRequested,
+
+    /// <summary>A power of attorney of a client's or partner's employee expires soon (design P5).</summary>
+    PowerOfAttorneyExpiring,
 }
 
 /// <summary>

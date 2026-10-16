@@ -8,6 +8,7 @@ import type {
     ComplianceStatus,
     Contact,
     PartyKind,
+    PartnerKind,
     PartyListParams,
     PartyRole,
     PartyRoleKind,
@@ -17,7 +18,7 @@ import { useInvalidate } from "@/api/query";
 import { PAGE_SIZE } from "@/components/common/pagination";
 
 export const kindLabels: Record<PartyKind, string> = { Individual: "Физлицо", Entrepreneur: "ИП", Organization: "Юрлицо" };
-export const contactKindLabels: Record<Contact["kind"], string> = { Phone: "Телефон", Email: "Эл. почта" };
+export const contactKindLabels: Record<Contact["kind"], string> = { Phone: "Телефон", Email: "Эл. почта", Website: "Сайт" };
 export const addressKindLabels: Record<Address["kind"], string> = { Legal: "Юридический", Actual: "Фактический", Residence: "Регистрации" };
 
 export function roleLabel(role: PartyRole): string {
@@ -41,17 +42,22 @@ export function initials(name: string): string {
 
 export type PartySort = "name" | "unp" | "kind";
 
+export const partnerKindLabels: Record<PartnerKind, string> = { Supplier: "Поставщик", Agent: "Агент" };
+
 export interface PartiesFilter {
-    /** Name or UNP; for pickers only, the register has no text box (Ctrl+K finds a party). */
+    /** Name or UNP. */
     q?: string;
     /** ORG-13: «company» shows every client of the company as cards instead of the caller's own register. */
     scope?: "company";
-    /** The register's tab. */
+    /** Set by the page: «Клиенты» and «Партнёры» are the register with a role. */
     role?: PartyRoleKind;
-    /** Several kinds, comma-separated in the URL. */
+    partnerKind?: PartnerKind;
+    /** The kind tab; several kinds, comma-separated, come from older links. */
     kind?: string;
     compliance?: ComplianceStatus;
     unit?: number;
+    /** Design P1: the city of the legal address. */
+    city?: string;
     overdue?: boolean;
     /** SRC-1: by name when not given. */
     sort?: PartySort;
@@ -68,9 +74,11 @@ function partyParams(filter: PartiesFilter) {
     return {
         search: filter.q || undefined,
         role: filter.role,
+        partnerKind: filter.partnerKind,
         kind: kind.length > 0 ? kind : undefined,
         compliance: filter.compliance,
         unitId: filter.unit || undefined,
+        city: filter.city || undefined,
         overdue: filter.overdue || undefined,
         sort: filter.sort,
         desc: filter.desc || undefined,

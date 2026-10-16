@@ -26,4 +26,5 @@ public sealed record ClientAccountStats(IReadOnlyList<ClientAccountStat> Clients
 
 /// <param name="Contracts">Contracts of the client that have an account (signed ones).</param>
 /// <param name="OverdueContracts">Of them, with an overdue amount at the last ledger run.</param>
-public sealed record ClientAccountStat(long ClientId, int Contracts, int OverdueContracts);
+/// <param name="OverdueByn">Their overdue amounts in BYN at today's official rate; <c>null</c> when a currency has no rate.</param>
+public sealed record ClientAccountStat(long ClientId, int Contracts, int OverdueContracts, decimal? OverdueByn = null);

@@ -48,6 +48,24 @@ public sealed class Party : IPartnerVisible
     /// <summary>ORG-8: the agents (partner parties) who brought the client in and therefore see it.</summary>
     public long[] PartnerIds { get; private set; } = [];
 
+    /// <summary>The responsible employee (<see cref="Employee"/>) who serves the party in its unit.</summary>
+    public long? ManagerId { get; private set; }
+
+    /// <summary>The client role's data; set while the party is a client.</summary>
+    public ClientProfile? Client { get; private set; }
+
+    /// <summary>The partner role's data; set while the party is a partner.</summary>
+    public PartnerProfile? Partner { get; private set; }
+
+    /// <summary>
+    /// The business date the stored version takes effect from, as the editor stated it (design P10). The history keeps
+    /// it per version; documents signed earlier keep their snapshot of the party (E4).
+    /// </summary>
+    public DateOnly? EffectiveFrom { get; private set; }
+
+    /// <summary>Why the stored version was made: a new charter, an extract from the register…</summary>
+    public string? ChangeReason { get; private set; }
+
     public long OwnerUnitId { get; private set; }
 
     public LTree OwnerUnitPath { get; private set; }
@@ -72,9 +90,15 @@ public sealed class Party : IPartnerVisible
 
     public void SetContacts(IEnumerable<Contact> contacts, IEnumerable<Address> addresses, IEnumerable<BankAccount> bankAccounts)
     {
+        var accounts = bankAccounts.ToList();
+        if (accounts.Where(a => a.Primary).GroupBy(a => a.CurrencyCode).Any(g => g.Count() > 1))
+        {
+            throw new DomainException("Основной счёт в валюте может быть только один.");
+        }
+
         Contacts = contacts.ToList();
         Addresses = addresses.ToList();
-        BankAccounts = bankAccounts.ToList();
+        BankAccounts = accounts;
     }
 
     public void AssignRole(PartyRole role)
@@ -93,6 +117,41 @@ public sealed class Party : IPartnerVisible
         {
             Roles = [.. Roles, role];
         }
+    }
+
+    public void AssignManager(long? managerId) => ManagerId = managerId;
+
+    /// <summary>The roles' own data; a profile of a role the party does not hold is dropped.</summary>
+    public void SetProfiles(ClientProfile? client, PartnerProfile? partner)
+    {
+        if (partner?.CommissionPercent is < 0 or > 100)
+        {
+            throw new DomainException("Комиссия партнёра: от 0 до 100 %.");
+        }
+
+        if (partner is { AgreementDate: { } signed, AgreementValidUntil: { } until } && until < signed)
+        {
+            throw new DomainException("Договор с партнёром не может закончиться раньше, чем подписан.");
+        }
+
+        if (partner?.PayoutIban is { } iban && BankAccounts.All(a => a.Iban != iban))
+        {
+            throw new DomainException("Счёт для выплат выбирается из счетов лица.");
+        }
+
+        Client = HasRole(PartyRoleKind.Client) ? client ?? Client ?? new ClientProfile() : null;
+        Partner = HasRole(PartyRoleKind.Partner) ? partner ?? Partner ?? new PartnerProfile() : null;
+        if (Client?.SourcePartnerId is { } introducer)
+        {
+            IntroduceBy(introducer);
+        }
+    }
+
+    /// <summary>Design P10: the date the change takes effect from and why it was made, kept with the version.</summary>
+    public void DescribeChange(DateOnly? effectiveFrom, string? reason)
+    {
+        EffectiveFrom = effectiveFrom;
+        ChangeReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
     }
 
     /// <summary>ORG-8: a partner brought the client in; the partner sees it from now on.</summary>
@@ -204,13 +263,21 @@ public sealed class Party : IPartnerVisible
         {
             Name = organization.Name.Trim(),
             LegalForm = organization.LegalForm.Trim(),
-            HeadName = string.IsNullOrWhiteSpace(organization.HeadName) ? null : organization.HeadName.Trim(),
+            HeadName = Trimmed(organization.HeadName),
+            ShortName = Trimmed(organization.ShortName),
+            HeadPosition = Trimmed(organization.HeadPosition),
+            HeadBasis = Trimmed(organization.HeadBasis),
+            RegisteredOn = organization.RegisteredOn,
+            Registrar = Trimmed(organization.Registrar),
+            Activity = Trimmed(organization.Activity),
         };
     }
 
+    private static string? Trimmed(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     private string BuildDisplayName() => Kind switch
     {
-        PartyKind.Organization => Organization!.Name,
+        PartyKind.Organization => Organization!.ShortName ?? Organization.Name,
         PartyKind.Entrepreneur => $"ИП {Person!.FullName}",
         _ => Person!.FullName,
     };

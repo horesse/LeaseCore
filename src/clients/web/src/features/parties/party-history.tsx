@@ -25,6 +25,15 @@ const pathLabels: Record<string, string> = {
     "Organization.Name": "Наименование",
     "Organization.LegalForm": "ОПФ",
     "Organization.HeadName": "Руководитель",
+    "Organization.HeadPosition": "Должность руководителя",
+    "Organization.HeadBasis": "Основание полномочий",
+    "Organization.ShortName": "Краткое наименование",
+    "Organization.RegisteredOn": "Дата регистрации",
+    "Organization.Registrar": "Регистрирующий орган",
+    "Organization.Activity": "Вид деятельности",
+    ManagerId: "Ответственный",
+    Client: "Данные клиента",
+    Partner: "Данные партнёра",
     OwnerUnitId: "Подразделение",
     OwnerUnitPath: "Подразделение",
 };
@@ -38,7 +47,7 @@ function item(value: unknown): string {
     if ("partnerKind" in v) return roleLabel(v as unknown as PartyRole);
     if ("iban" in v) return `${v.iban} ${v.currencyCode ?? ""}`.trim();
     if ("city" in v) return [v.postalCode, v.city, v.line].filter(Boolean).join(", ");
-    if ("value" in v) return `${contactKindLabels[v.kind as "Phone" | "Email"] ?? ""} ${v.value}`.trim();
+    if ("value" in v) return `${contactKindLabels[v.kind as "Phone" | "Email" | "Website"] ?? ""} ${v.value}`.trim();
     return "изменено";
 }
 
@@ -139,6 +148,13 @@ export function HistoryTab({ versions, loading, onOpen }: { versions?: PartyVers
                             {creation ? "Создание" : "Изменения"} {formatMoment(version.validFrom)}
                         </h2>
                         <span className="text-[13px] text-muted-foreground">{version.changedByName ?? version.changedBy ?? "система"}</span>
+                        {(version.effectiveFrom || version.changeReason) && (
+                            <span className="text-[13px] text-zinc-700" data-testid="history-basis">
+                                {version.effectiveFrom && <>Действует с {formatDate(version.effectiveFrom)}</>}
+                                {version.effectiveFrom && version.changeReason && " · "}
+                                {version.changeReason && <>Основание: {version.changeReason}</>}
+                            </span>
+                        )}
                     </div>
                     <Button variant="outline" size="sm" onClick={() => onOpen(version.validFrom)}>
                         Открыть карточку на этот момент

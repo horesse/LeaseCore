@@ -27,7 +27,8 @@ public sealed class Browser : IAsyncDisposable
         await page.Locator("#password").FillAsync(ApiFixture.DevPassword);
         await page.Keyboard.PressAsync("Enter");
         await page.WaitForURLAsync(url => url.StartsWith(api.WebAddress, StringComparison.Ordinal) && !url.Contains("code=", StringComparison.Ordinal));
-        await Assertions.Expect(page.GetByTestId("user-menu")).ToBeVisibleAsync();
+        // The shell waits for /api/me, whose first call after sign-in checks access in OpenFGA: slow on a busy CI runner.
+        await Assertions.Expect(page.GetByTestId("user-menu")).ToBeVisibleAsync(new() { Timeout = 20_000 });
         return page;
     }
 

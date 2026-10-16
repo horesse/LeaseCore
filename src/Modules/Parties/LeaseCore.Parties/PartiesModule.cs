@@ -9,12 +9,16 @@ using LeaseCore.Parties.Access;
 using LeaseCore.Parties.Accounts;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.Parties.Endpoints;
+using LeaseCore.Parties.Egr;
+using LeaseCore.Parties.Files;
+using LeaseCore.Parties.Handlers;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.Parties.Seeding;
 using LeaseCore.Parties.Usage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Wolverine;
 
 namespace LeaseCore.Parties;
@@ -40,12 +44,22 @@ public static class PartiesModule
         builder.Services.AddHybridCache();
         builder.Services.AddScoped<IUserUnitDirectory, UserUnitDirectory>();
         builder.Services.AddScoped<DuplicateCheck>();
+        builder.Services.AddScoped<Managers>();
         builder.Services.AddHttpClient<IAccountDirectory, KeycloakAccounts>();
         builder.Services.AddScoped<IModuleSeeder, PartiesSeeder>();
+
+        // Design P7: «Заполнить из ЕГР»; a slow register must not hold the form.
+        builder.Services.Configure<EgrOptions>(builder.Configuration.GetSection(EgrOptions.Section));
+        builder.Services.AddHttpClient<IEgrRegistry, HttpEgrRegistry>((sp, http) =>
+        {
+            http.BaseAddress = sp.GetRequiredService<IOptions<EgrOptions>>().Value.BaseUrl;
+            http.Timeout = TimeSpan.FromSeconds(10);
+        });
 
         // ORG-17, ORG-18: the org structure keeps its tuples in OpenFGA; the job repairs what a lost message left behind.
         builder.Services.AddSingleton<IAccessTupleSource, PartiesAccessSource>();
         builder.Services.AddWolverineExtension<PartiesAccessQueue>();
+        builder.Services.AddWolverineExtension<PartyFilesQueue>();
         if (builder.Configuration.GetSection("Parties:AccessJob") is var job && job.GetValue("Enabled", true))
         {
             builder.AddRecurringJob<ReconcileAccess>("parties-access", job["Cron"] ?? "17 * * * *");
@@ -56,6 +70,11 @@ public static class PartiesModule
         if (builder.Configuration.GetSection("Parties:UsageJob") is var usage && usage.GetValue("Enabled", true))
         {
             builder.AddRecurringJob<ReportUsage>("parties-usage", usage["Cron"] ?? "41 * * * *");
+        }
+
+        if (builder.Configuration.GetSection("Parties:PowersOfAttorneyJob") is var poaJob && poaJob.GetValue("Enabled", true))
+        {
+            builder.AddRecurringJob<RemindPowersOfAttorney>("parties-powers-of-attorney", poaJob["Cron"] ?? "0 8 * * *");
         }
 
         builder.Services.AddValidatorsFromAssemblyContaining<SavePartyRequestValidator>(includeInternalTypes: true);

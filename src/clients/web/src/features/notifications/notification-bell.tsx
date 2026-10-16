@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, Bell, FileClock, AlarmClock, CircleX } from "lucide-react";
+import { AlertTriangle, Bell, FileClock, AlarmClock, CircleX, FileWarning, ShieldCheck } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatMoment } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,8 @@ const kinds: Record<NotificationKind, { Icon: typeof Bell; tone: string }> = {
     Overdue: { Icon: AlertTriangle, tone: "text-amber-600" },
     DealReminder: { Icon: AlarmClock, tone: "text-amber-600" },
     DealClosed: { Icon: CircleX, tone: "text-red-600" },
+    ComplianceRequested: { Icon: ShieldCheck, tone: "text-zinc-500" },
+    PowerOfAttorneyExpiring: { Icon: FileWarning, tone: "text-amber-600" },
 };
 
 /** CMN-4: the bell in the header: unread count, the latest twenty, a click opens the record and marks it read. */

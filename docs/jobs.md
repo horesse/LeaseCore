@@ -9,6 +9,7 @@
 | `billing-ledger` | `RunLedgerJob` → `ReconcileAccount` на каждый отставший счёт | доводит лицевые счета до сегодня: пени (PAY-5), платежи, которые ждали курса (PAY-3) | `0 * * * *`, раз в час | `Billing:Ledger:Enabled`, `Billing:Ledger:Cron` |
 | `parties-access` | `ReconcileAccess` → `ReconcileAccessHandler` | сверяет кортежи OpenFGA с ролями, оргструктурой, работниками и доступами на срок, чинит то, что оставило потерянное сообщение (ORG-17, `docs/authorization.md`) | `17 * * * *`, раз в час | `Parties:AccessJob:Enabled`, `Parties:AccessJob:Cron` |
 | `parties-usage` | `ReportUsage` → `ReportUsageHandler` | меряет компанию счётчиками квот всех модулей и шлёт `TenantUsageReported` платформе (`docs/platform.md`, «Квоты») | `41 * * * *`, раз в час | `Parties:UsageJob:Enabled`, `Parties:UsageJob:Cron` |
+| `parties-powers-of-attorney` | `RemindPowersOfAttorney` → `RemindPowersOfAttorneyHandler` | уведомляет менеджеров сделок подразделения, что доверенность сотрудника клиента или партнёра истекает через 30 и через 7 дней | `0 8 * * *`, каждый день в 8:00 | `Parties:PowersOfAttorneyJob:Enabled`, `Parties:PowersOfAttorneyJob:Cron` |
 | `informing-letters` | `RunInformingJob` → `InformingJob` | планирует датированные письма, отправляет срочные и пакетные, чистит журнал (INF-1) | `* * * * *`, раз в минуту | `Informing:Job:Enabled`, `Informing:Job:Cron` |
 | `reference-nbrb-rates` | `ImportNbrbRates` → `NbrbImportJob` | загружает курсы НБ РБ за дни без курса: последние `BackfillDays` дней и завтра (REF-3) | `0 */6 * * *`, раз в 6 часов | `Reference:Nbrb:Enabled`, `Reference:Nbrb:Cron`, `Reference:Nbrb:BackfillDays` |
 
@@ -29,7 +30,7 @@ AddXModule ── AddRecurringJob<RunLedgerJob>("billing-ledger", cron) ──�
 
 - Джоба только находит работу. `RunLedgerJobHandler` возвращает по сообщению `ReconcileAccount` на каждый счёт, который не доведён до сегодня, и каждый счёт доводится своим сообщением в своей транзакции: ошибка одного счёта уходит в dead letters только с ним, а его повтор видно в CritterWatch.
 - Агент расписаний работает на одном узле кластера, его выбирает лидер Wolverine. Два экземпляра API не запустят одну джобу дважды, а у `BackgroundService` запускались оба.
-- Каждый запуск ставится в inbox PostgreSQL как отложенное сообщение и переживает перезапуск API. Пропущенные, пока API лежал, запуски не догоняются: выполнится один ближайший, и это нормально, потому что все три джобы идемпотентны (доводят состояние до сегодня).
+- Каждый запуск ставится в inbox PostgreSQL как отложенное сообщение и переживает перезапуск API. Пропущенные, пока API лежал, запуски не догоняются: выполнится один ближайший, и это нормально, потому что все джобы идемпотентны (доводят состояние до сегодня).
 - У каждой джобы своя последовательная очередь `job-<имя>`. Запуск, пришедший, пока идёт предыдущий, ждёт его, а медленная джоба не держит остальные.
 - Если обработчик упал, сообщение уходит в dead letters хранилища Wolverine (схема `wolverine`), Wolverine пишет ошибку в лог, а CritterWatch показывает его на экране Dead Letters. Следующий запуск будет по расписанию.
 - При старте джобы сами не запускаются, первый запуск будет по расписанию. Раньше счета доводились сразу при старте, теперь в пределах часа.

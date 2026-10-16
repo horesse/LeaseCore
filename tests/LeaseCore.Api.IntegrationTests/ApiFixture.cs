@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using LeaseCore.Api.IntegrationTests;
 using LeaseCore.Infrastructure.Tenancy;
+using LeaseCore.Parties.Egr;
 using platform::LeaseCore.Platform.Api.Persistence;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
@@ -456,6 +457,7 @@ public sealed class ApiFixture : IAsyncLifetime
             builder.ConfigureLogging(logging => logging.AddProvider(log)).ConfigureTestServices(services =>
             {
                 services.AddSingleton<TimeProvider>(clock);
+                services.AddSingleton<IEgrRegistry, FakeEgrRegistry>();
 
                 // Keycloak issues tokens on real time: the moved clock must not expire them.
                 services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o => o.TimeProvider = TimeProvider.System);

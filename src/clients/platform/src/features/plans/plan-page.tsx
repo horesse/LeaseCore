@@ -65,7 +65,8 @@ export function PlanPage() {
 function PlanEditor({ plan }: { plan: PlanDto }) {
     const { managePlans } = useSession();
     const invalidate = useInvalidate();
-    // The toast before the refresh: the saved plan remounts the editor, and a callback of the call would be lost with it.
+    // The toast goes here, not into mutate(): the refetch below remounts the editor (its key is the plan), and TanStack
+    // Query drops the callbacks of a mutate() whose component is gone.
     const update = usePlanUpdate({
         mutation: {
             onSuccess: (_, { data }) => {

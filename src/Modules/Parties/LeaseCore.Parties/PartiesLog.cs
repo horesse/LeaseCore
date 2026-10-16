@@ -47,4 +47,13 @@ internal static partial class PartiesLog
 
     [LoggerMessage(EventId = 2014, Level = LogLevel.Information, Message = "Company administrator {Subject} hired as employee {EmployeeId}")]
     public static partial void AdministratorOnboarded(ILogger logger, string subject, long employeeId);
+
+    [LoggerMessage(EventId = 2015, Level = LogLevel.Warning, Message = "Could not delete stored file {Key}")]
+    public static partial void StoredFileNotDeleted(ILogger logger, Exception exception, string key);
+
+    [LoggerMessage(EventId = 2016, Level = LogLevel.Information, Message = "Powers of attorney: {Count} expiring soon notified")]
+    public static partial void PowersOfAttorneyNotified(ILogger logger, int count);
+
+    [LoggerMessage(EventId = 2017, Level = LogLevel.Warning, Message = "State register (EGR) did not answer")]
+    public static partial void EgrUnavailable(ILogger logger, Exception exception);
 }
