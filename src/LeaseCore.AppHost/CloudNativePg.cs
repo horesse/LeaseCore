@@ -115,7 +115,7 @@ internal static class CloudNativePgExtensions
     }
     /// <summary>
     /// The platform drives the backups of the cluster (docs/operations.md): it reads their state, asks for copies and raises
-    /// a recovery cluster with a copying Job for a restore. Its pods get a service account with exactly that in the namespace.
+    /// a recovery cluster with a copying Job for a restore; it sets the cluster's PostgreSQL settings in its spec. Its pods get a service account with exactly that in the namespace.
     /// </summary>
     public static IResourceBuilder<ProjectResource> WithClusterBackups(
         this IResourceBuilder<ProjectResource> platform, IResourceBuilder<PostgresServerResource> postgres, string cluster)
@@ -142,7 +142,8 @@ internal static class CloudNativePgExtensions
             var role = new Role();
             // The chart writes a file per resource name: the three take names of their own.
             role.Metadata.Name = $"{account}-role";
-            role.Rules.Add(Rule("postgresql.cnpg.io", ["clusters"], ["get", "list", "create", "delete"]));
+            // patch: the PostgreSQL settings of the «Параметры» tab go into the cluster's spec.
+            role.Rules.Add(Rule("postgresql.cnpg.io", ["clusters"], ["get", "list", "create", "delete", "patch"]));
             role.Rules.Add(Rule("postgresql.cnpg.io", ["backups"], ["get", "list", "create"]));
             role.Rules.Add(Rule("postgresql.cnpg.io", ["scheduledbackups"], ["get", "list"]));
             role.Rules.Add(Rule("barmancloud.cnpg.io", ["objectstores"], ["get", "list"]));

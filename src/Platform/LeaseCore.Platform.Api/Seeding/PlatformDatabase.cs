@@ -1,6 +1,7 @@
 using LeaseCore.Platform.Api.Domain;
 using LeaseCore.Platform.Api.Persistence;
 using LeaseCore.Platform.Api.Subscriptions;
+using LeaseCore.Platform.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeaseCore.Platform.Api.Seeding;
@@ -101,17 +102,22 @@ internal sealed partial class PlatformDatabase(IServiceScopeFactory scopes, ICon
 
     /// <summary>
     /// A demo company of development gets the history of T7: a payer, three paid months and the invoice of this month,
-    /// due in ten days.
+    /// due in ten days. One on a plan with a fixed price has bought 10 GB of files on top of its plan («Квоты»).
     /// </summary>
     private async Task SeedInvoicesAsync(PlatformDbContext db, Tenant tenant, Plan plan, CancellationToken ct)
     {
         tenant.SetPayer(new Payer(tenant.Name, "591234567", "230023, г. Гродно, ул. Ожешко, 38", "BY20 0000 3012 0000 0000 0000 0000", "buh@example.by"));
+        if (!plan.PriceFrom && plan.Quota(QuotaResources.Storage) is not null)
+        {
+            tenant.SetQuotaExtra(plan, QuotaResources.Storage, 10L << 30, 45m, null, clock.GetUtcNow(), "seed");
+        }
+
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
         var month = Billing.MonthOf(today);
         for (var back = 3; back >= 0; back--)
         {
             var period = month.AddMonths(-back);
-            var lines = Billing.Lines(plan, tenant.Extras, period, period, [], null);
+            var lines = Billing.Lines(plan, tenant.Extras, tenant.QuotaExtras, period, period, [], null);
             var invoice = Invoice.Issue(await Invoicing.NextNumberAsync(db, period, ct), tenant.Id, period, lines, period, tenant.Payer);
             if (back > 0)
             {

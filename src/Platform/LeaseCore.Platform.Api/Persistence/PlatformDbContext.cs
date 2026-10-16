@@ -59,6 +59,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             b.Property<List<PlanFeature>>("_features").HasColumnName("features").HasJsonbConversion();
             b.Ignore(p => p.Quotas);
             b.Property<List<PlanQuota>>("_quotas").HasColumnName("quotas").HasJsonbConversion();
+            b.Property(p => p.Archived).HasDefaultValue(false);
         });
 
         modelBuilder.Entity<Tenant>(b =>
@@ -85,6 +86,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             b.Ignore(t => t.Extras);
             b.Ignore(t => t.History);
             b.Property<List<TenantExtra>>("_extras").HasColumnName("extras").HasJsonbConversion();
+            b.Ignore(t => t.QuotaExtras);
+            b.Property<List<QuotaExtra>>("_quotaExtras").HasColumnName("quota_extras").HasJsonbConversion();
             b.Property<List<TenantStatusChange>>("_history").HasColumnName("history").HasJsonbConversion();
             b.HasOne<Plan>().WithMany().HasForeignKey(t => t.PlanCode).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Cluster>().WithMany().HasForeignKey(t => t.Cluster).OnDelete(DeleteBehavior.Restrict);
@@ -100,6 +103,9 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             b.Property(c => c.Tier).HasConversion<string>().HasMaxLength(20);
             b.Property(c => c.Location).HasMaxLength(100);
             b.Property(c => c.Note).HasMaxLength(500);
+            b.Property(c => c.SealedConnection).HasMaxLength(2000);
+            b.Property(c => c.ConnectionDisplay).HasMaxLength(300);
+            b.Property(c => c.Settings).HasJsonbObjectConversion();
             b.Property(c => c.CreatedBy).HasMaxLength(100);
         });
 

@@ -53,8 +53,50 @@ public sealed class Plan
     /// <summary>Days after the due day of an unpaid invoice before the company is suspended.</summary>
     public int GraceDays { get; private set; } = DefaultGraceDays;
 
+    /// <summary>
+    /// Out of sale: a new company or a change of plan cannot choose it, the companies on it stay and pay as before
+    /// (docs/platform.md, «Конструктор тарифов»).
+    /// </summary>
+    public bool Archived { get; private set; }
+
     public static Plan Create(string code, string name, decimal monthlyPrice, bool priceFrom, bool trial, int order) =>
         new() { Code = code, Name = name, MonthlyPrice = monthlyPrice, PriceFrom = priceFrom, Trial = trial, Order = order };
+
+    /// <summary>A new plan of the constructor (B3): empty, or a copy of <paramref name="source"/>'s offer, limits and grace period.</summary>
+    public static Plan Design(string code, string name, decimal monthlyPrice, bool priceFrom, int order, Plan? source)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        var plan = Create(code, "", 0, false, false, order);
+        plan.Rename(name, monthlyPrice, priceFrom);
+        if (source is not null)
+        {
+            plan._features.AddRange(source._features);
+            plan._quotas.AddRange(source._quotas);
+            plan.GraceDays = source.GraceDays;
+        }
+
+        return plan;
+    }
+
+    /// <summary>Takes the plan out of sale, or back with <paramref name="archived"/> <see langword="false"/>.</summary>
+    public void Archive(bool archived)
+    {
+        if (archived && Trial)
+        {
+            throw new DomainException("Пробный тариф нужен каждой новой компании: его не убрать из продажи.");
+        }
+
+        Archived = archived;
+    }
+
+    /// <summary>A new company or a change of plan may choose it.</summary>
+    public void EnsureOnSale()
+    {
+        if (Archived)
+        {
+            throw new DomainException($"Тариф «{Name}» снят с продажи.");
+        }
+    }
 
     public void Rename(string name, decimal monthlyPrice, bool priceFrom)
     {

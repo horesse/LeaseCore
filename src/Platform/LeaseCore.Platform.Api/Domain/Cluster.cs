@@ -16,9 +16,10 @@ public enum ClusterTier
 }
 
 /// <summary>
-/// A database cluster of the registry (C1, C2). The platform connects to it with the connection string
-/// <c>ConnectionStrings:cluster-&lt;code&gt;</c>, a secret of the deployment that the registry never stores; the registry
-/// keeps what the platform decides by: its tier, how many databases it takes and whether new companies go there.
+/// A database cluster of the registry (C1, C2). The platform and LeaseCore connect to it with the connection string the
+/// engineer entered (<see cref="SealedConnection"/>, sealed under <c>Clusters:Key</c>) or, without one, with
+/// <c>ConnectionStrings:cluster-&lt;code&gt;</c> of the deployment. The registry keeps what the platform decides by: its
+/// tier, how many databases it takes and whether new companies go there.
 /// </summary>
 public sealed class Cluster
 {
@@ -46,6 +47,22 @@ public sealed class Cluster
     public bool AcceptsTenants { get; private set; }
 
     public string? Note { get; private set; }
+
+    /// <summary>
+    /// The connection string entered in the registry, sealed (<see cref="Contracts.ClusterSecrets"/>); <see langword="null"/>
+    /// when the deployment's configuration has it.
+    /// </summary>
+    public string? SealedConnection { get; private set; }
+
+    /// <summary>Where the entered connection goes, without the password: <c>postgres@pg-2.internal:5432</c>.</summary>
+    public string? ConnectionDisplay { get; private set; }
+
+    /// <summary>
+    /// The PostgreSQL settings the engineer set from the platform (<see cref="Clusters.ClusterSettings"/>): a CloudNativePG
+    /// cluster keeps them in its spec, a server of its own in <c>postgresql.auto.conf</c> (<c>ALTER SYSTEM</c>). The
+    /// registry remembers them for the tab and the journal; the server's own value is the one in force.
+    /// </summary>
+    public Dictionary<string, string> Settings { get; private set; } = [];
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -85,6 +102,43 @@ public sealed class Cluster
         MaxDatabases = maxDatabases;
         AcceptsTenants = acceptsTenants;
         Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+    }
+
+    /// <summary>The connection the engineer entered, sealed, and where it goes; <see langword="null"/> goes back to the configuration's.</summary>
+    public void Connect(string? sealedConnection, string? display)
+    {
+        SealedConnection = sealedConnection;
+        ConnectionDisplay = sealedConnection is null ? null : display;
+    }
+
+    /// <summary>Records a PostgreSQL setting set from the registry; <see langword="null"/> when it went back to the server's default.</summary>
+    public void Set(string setting, string? value)
+    {
+        if (value is null)
+        {
+            Settings.Remove(setting);
+        }
+        else
+        {
+            Settings[setting] = value;
+        }
+    }
+
+    /// <summary>
+    /// The cluster leaves the registry only empty: no company's database on it, including the closed ones the catalog
+    /// still names, and no move or restore that goes through it.
+    /// </summary>
+    public void EnsureRemovable(int databases, int moves, int restores)
+    {
+        if (databases > 0)
+        {
+            throw new DomainException($"На кластере {Id} базы компаний ({databases}): сначала перенесите их на другой кластер.");
+        }
+
+        if (moves > 0 || restores > 0)
+        {
+            throw new DomainException($"Через кластер {Id} идёт перенос или восстановление: дождитесь конца или отмените.");
+        }
     }
 
     /// <summary>The cluster of a catalog from before the registry: a shared one under its connection's name.</summary>

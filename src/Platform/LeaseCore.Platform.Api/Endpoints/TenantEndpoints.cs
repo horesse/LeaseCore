@@ -75,6 +75,7 @@ public static class TenantEndpoints
         }
 
         var plan = await PlanAsync(db, request.Plan, ct);
+        plan.EnsureOnSale();
         var cluster = await PlaceAsync(db, ct);
         var admin = request.Administrator;
         var now = clock.GetUtcNow();
@@ -131,6 +132,11 @@ public static class TenantEndpoints
         var tenant = await TenantAsync(db, id, ct);
         var before = await PlanAsync(db, tenant.PlanCode, ct);
         var plan = await PlanAsync(db, request.Plan, ct);
+        if (plan.Code != before.Code)
+        {
+            plan.EnsureOnSale();
+        }
+
         var oldMonthly = tenant.MonthlyAmount(before);
         tenant.ChangePlan(plan);
         var now = clock.GetUtcNow();
@@ -170,6 +176,40 @@ public static class TenantEndpoints
         tenant.RemoveExtra(plan, feature);
         db.Journal.Add(JournalEntry.Write(
             clock.GetUtcNow(), http.Actor(), id, "tenant.feature", $"Функция «{FeatureCatalog.Find(feature)?.Name ?? feature}» снова по тарифу"));
+        return await ChangedAsync(tenant, db, ct);
+    }
+
+    /// <summary>
+    /// T3, «Квоты»: adds to a limit of the plan for this company (more storage, more users), bought for a monthly price or
+    /// given by exception with a reason. A bought addition costs the rest of a month already invoiced.
+    /// </summary>
+    [WolverinePut("/api/tenants/{id}/quotas/{resource}")]
+    [Authorize(Policy = PlatformPolicies.Subscriptions)]
+    public static async Task<(Ok<TenantRowDto>, OutgoingMessages)> SetQuotaExtra(
+        string id, string resource, QuotaExtraRequest request, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
+    {
+        var tenant = await TenantAsync(db, id, ct);
+        var plan = await PlanAsync(db, tenant.PlanCode, ct);
+        var now = clock.GetUtcNow();
+        var oldMonthly = tenant.MonthlyAmount(plan);
+        tenant.SetQuotaExtra(plan, resource, request.Amount, request.MonthlyPrice, request.Reason, now, http.Actor());
+        var what = $"Добавка «{QuotaNames.Name(resource)}» +{QuotaNames.Amount(resource, request.Amount)}";
+        await SurchargeAsync(db, tenant, what, oldMonthly, tenant.MonthlyAmount(plan), now, http.Actor(), clock, ct);
+        db.Journal.Add(JournalEntry.Write(
+            now, http.Actor(), id, "tenant.quota",
+            request.MonthlyPrice is > 0 ? $"{what} за {request.MonthlyPrice:0.00} BYN/мес" : $"{what} исключением: {request.Reason}"));
+        return await ChangedAsync(tenant, db, ct);
+    }
+
+    [WolverineDelete("/api/tenants/{id}/quotas/{resource}")]
+    [Authorize(Policy = PlatformPolicies.Subscriptions)]
+    public static async Task<(Ok<TenantRowDto>, OutgoingMessages)> RemoveQuotaExtra(
+        string id, string resource, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
+    {
+        var tenant = await TenantAsync(db, id, ct);
+        var plan = await PlanAsync(db, tenant.PlanCode, ct);
+        tenant.RemoveQuotaExtra(plan, resource);
+        db.Journal.Add(JournalEntry.Write(clock.GetUtcNow(), http.Actor(), id, "tenant.quota", $"Лимит «{QuotaNames.Name(resource)}» снова по тарифу"));
         return await ChangedAsync(tenant, db, ct);
     }
 
@@ -273,8 +313,9 @@ public static class TenantEndpoints
             tenant.AdminEmail.Length == 0 ? null : new AdministratorDto(tenant.AdminEmail, tenant.AdminLastName, tenant.AdminFirstName, tenant.AdminMiddleName, tenant.AdminPersonnelNumber),
             tenant.CreatedAt, tenant.CreatedBy, TenantLifecycle.ManualFrom(tenant.Status), [.. tenant.History.Reverse()],
             provisioning is null ? null : ProvisioningDto.From(provisioning), [.. journal.Select(JournalEntryDto.From)],
-            [.. Billing.Use(plan, usage).Select(QuotaUseDto.From)], usage?.MeasuredAt,
+            [.. Billing.Use(plan, tenant.QuotaExtras, usage).Select(QuotaUseDto.From)], usage?.MeasuredAt,
             tenant.Status is TenantStatus.Grace or TenantStatus.Suspended or TenantStatus.Disabled ? tenant.Hold : null,
-            cluster.Name, cluster.Tier, tenant.Maintenance, move is null ? null : MoveDto.From(move), restore is null ? null : RestoreDto.From(restore));
+            cluster.Name, cluster.Tier, tenant.Maintenance, move is null ? null : MoveDto.From(move), restore is null ? null : RestoreDto.From(restore),
+            [.. tenant.QuotaExtras.Select(QuotaExtraDto.From)]);
     }
 }

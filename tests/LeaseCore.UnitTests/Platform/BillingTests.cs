@@ -97,7 +97,7 @@ public sealed class BillingTests
         var tenant = Paying("start");
         tenant.AddExtra(Plans["start"], Features.OrgStructure, ExtraKind.AddOn, null, Now, "finance.officer");
 
-        var lines = PlatformBilling.Lines(Plans["start"], tenant.Extras, new DateOnly(2026, 10, 1), tenant.PayingSince!.Value, [], null);
+        var lines = PlatformBilling.Lines(Plans["start"], tenant.Extras, tenant.QuotaExtras, new DateOnly(2026, 10, 1), tenant.PayingSince!.Value, [], null);
 
         Assert.Equal(new DateOnly(2026, 10, 22), tenant.PayingSince);
         Assert.Equal(["Тариф «Старт», 22.10–31.10.2026", "Функция «Оргструктура», 22.10–31.10.2026"], lines.Select(l => l.Text));
@@ -112,7 +112,7 @@ public sealed class BillingTests
         var september = TenantUsage.Of(tenant.Id, new DateOnly(2026, 9, 1));
         september.Measured(Now, new Dictionary<string, long> { [QuotaResources.Emails] = 2_360, [QuotaResources.Prints] = 900 });
 
-        var lines = PlatformBilling.Lines(Plans["start"], tenant.Extras, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 1), [correction], september);
+        var lines = PlatformBilling.Lines(Plans["start"], tenant.Extras, tenant.QuotaExtras, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 1), [correction], september);
 
         Assert.Equal(["Тариф «Старт», октябрь 2026", "Скидка за простой", "Перерасход «Письма в месяц» за сентябрь 2026: 360 × 0,05"], lines.Select(l => l.Text));
         Assert.Equal([690m, -100m, 18m], lines.Select(l => l.Amount));

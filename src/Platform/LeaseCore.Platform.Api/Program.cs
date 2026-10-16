@@ -38,20 +38,25 @@ builder.Services.AddDbContext<PlatformDbContext>(
 builder.Services.AddHostedService<PlatformDatabase>();
 // «Today» of the billing is the business day of Minsk (Business:TimeZone), as in LeaseCore.
 builder.AddBusinessTime();
+builder.Services.AddSingleton<ClusterConnections>();
 builder.Services.AddSingleton<ClusterDatabases>();
 builder.Services.AddSingleton<ClusterProbe>();
 builder.Services.AddSingleton<LogicalReplication>();
-// Backups and restores at a moment (docs/operations.md): CloudNativePG's on a Kubernetes stand, none elsewhere.
+builder.Services.AddSingleton<ClusterTuning>();
+// Backups and restores at a moment (docs/operations.md): CloudNativePG's on a Kubernetes stand, none elsewhere. The
+// operator keeps the PostgreSQL settings of its clusters too.
 builder.Services.Configure<BackupOptions>(builder.Configuration.GetSection(BackupOptions.Section));
 if (builder.Configuration[$"{BackupOptions.Section}:Provider"] == BackupOptions.CloudNativePg)
 {
     builder.Services.AddSingleton<k8s.IKubernetes>(_ => new k8s.Kubernetes(k8s.KubernetesClientConfiguration.BuildDefaultConfig()));
     builder.Services.PostConfigure<BackupOptions>(o => o.Namespace ??= KubernetesNamespace.Current());
     builder.Services.AddSingleton<IClusterBackups, CloudNativePgBackups>();
+    builder.Services.AddSingleton<IOperatorSettings, CloudNativePgSettings>();
 }
 else
 {
     builder.Services.AddSingleton<IClusterBackups, NoClusterBackups>();
+    builder.Services.AddSingleton<IOperatorSettings, NoOperatorSettings>();
 }
 builder.Services.AddHttpClient<KeycloakOrganizations>();
 
@@ -165,6 +170,8 @@ app.MapWolverineEndpoints(http =>
     http.UseFluentValidationProblemDetailMiddleware();
     http.WarmUpRoutes = RouteWarmup.Eager;
     http.RejectUnparseableQueryValues = true;
+    // A DELETE that takes a registered class (ClusterConnections) must not read it from the body.
+    http.AddParameterHandlingStrategy(new LeaseCore.Infrastructure.Web.RegisteredServiceParameters(builder.Services));
 });
 
 app.Run();

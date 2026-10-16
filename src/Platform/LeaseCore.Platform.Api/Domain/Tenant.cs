@@ -31,6 +31,13 @@ public enum ExtraKind
 /// <summary>A function a company has or lacks besides its plan.</summary>
 public sealed record TenantExtra(string Feature, ExtraKind Kind, decimal? MonthlyPrice, string? Reason, DateTimeOffset Since, string By);
 
+/// <summary>
+/// An addition to a limit of the plan for one company: <paramref name="Amount"/> of <paramref name="Resource"/> (bytes for
+/// storage and the database) on top of the plan's, for <paramref name="MonthlyPrice"/> a month or, without one, as an
+/// exception with <paramref name="Reason"/>.
+/// </summary>
+public sealed record QuotaExtra(string Resource, long Amount, decimal? MonthlyPrice, string? Reason, DateTimeOffset Since, string By);
+
 /// <summary>A change of a company's status: who, when and why.</summary>
 public sealed record TenantStatusChange(TenantStatus From, TenantStatus To, string? Reason, DateTimeOffset At, string By);
 
@@ -48,6 +55,7 @@ public sealed class Tenant
     public static readonly int TrialDays = 14;
 
     private readonly List<TenantExtra> _extras = [];
+    private readonly List<QuotaExtra> _quotaExtras = [];
     private readonly List<TenantStatusChange> _history = [];
 
     private Tenant()
@@ -123,6 +131,9 @@ public sealed class Tenant
 
     public IReadOnlyList<TenantExtra> Extras => _extras;
 
+    /// <summary>Limits added to the plan's for this company (T3, «Квоты»): more storage, more users.</summary>
+    public IReadOnlyList<QuotaExtra> QuotaExtras => _quotaExtras;
+
     public IReadOnlyList<TenantStatusChange> History => _history;
 
     /// <summary>A new company on <paramref name="cluster"/>, being prepared: a database <c>leasecore_&lt;code&gt;</c> and a bucket <c>lc-&lt;code&gt;</c>.</summary>
@@ -173,7 +184,7 @@ public sealed class Tenant
         CreatedBy = "seed",
         Features = Effective(plan, []),
         PlanName = plan.Name,
-        Quotas = QuotasOf(plan),
+        Quotas = QuotasOf(plan, []),
         PayingSince = Billing.MonthOf(DateOnly.FromDateTime(at.UtcDateTime)),
     };
 
@@ -321,6 +332,58 @@ public sealed class Tenant
 
         PlanCode = plan.Code;
         _extras.RemoveAll(e => e.Kind == ExtraKind.AddOn && plan.Offer(e.Feature).Availability != Availability.AddOn);
+        // An addition to a limit the new plan does not have would add to nothing.
+        _quotaExtras.RemoveAll(e => plan.Quota(e.Resource) is null);
+        Recompute(plan);
+    }
+
+    /// <summary>
+    /// Adds <paramref name="amount"/> to the plan's limit of <paramref name="resource"/> (bytes for storage and the database)
+    /// for <paramref name="monthlyPrice"/> a month; without a price it is an exception of the platform and needs a reason.
+    /// Replaces the company's previous addition to that limit.
+    /// </summary>
+    public void SetQuotaExtra(Plan plan, string resource, long amount, decimal? monthlyPrice, string? reason, DateTimeOffset at, string by)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        if (!QuotaResources.All.Contains(resource))
+        {
+            throw new DomainException($"Квоты {resource} нет.");
+        }
+
+        if (plan.Quota(resource) is null)
+        {
+            throw new DomainException($"У тарифа {plan.Name} нет лимита «{QuotaNames.Name(resource)}»: добавлять не к чему.");
+        }
+
+        if (amount <= 0)
+        {
+            throw new DomainException("Добавка к лимиту должна быть больше нуля.");
+        }
+
+        if (monthlyPrice is < 0)
+        {
+            throw new DomainException("Цена добавки не может быть отрицательной.");
+        }
+
+        if (monthlyPrice is not > 0 && string.IsNullOrWhiteSpace(reason))
+        {
+            throw new DomainException("Бесплатная добавка к лимиту это исключение из тарифа: нужна причина.");
+        }
+
+        _quotaExtras.RemoveAll(e => e.Resource == resource);
+        _quotaExtras.Add(new QuotaExtra(
+            resource, amount, monthlyPrice is > 0 ? monthlyPrice : null, string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(), at, by));
+        Recompute(plan);
+    }
+
+    /// <summary>The limit goes back to the plan's.</summary>
+    public void RemoveQuotaExtra(Plan plan, string resource)
+    {
+        if (_quotaExtras.RemoveAll(e => e.Resource == resource) == 0)
+        {
+            throw new NotFoundException($"У арендатора нет добавки к лимиту {resource}.");
+        }
+
         Recompute(plan);
     }
 
@@ -370,10 +433,11 @@ public sealed class Tenant
         ArgumentNullException.ThrowIfNull(plan);
         Features = Effective(plan, _extras);
         PlanName = plan.Name;
-        Quotas = QuotasOf(plan);
+        Quotas = QuotasOf(plan, _quotaExtras);
     }
 
-    private static TenantQuota[] QuotasOf(Plan plan) => [.. plan.Quotas.Select(q => new TenantQuota(q.Resource, q.Limit, q.Kind))];
+    private static TenantQuota[] QuotasOf(Plan plan, IEnumerable<QuotaExtra> extras) =>
+        [.. Billing.Quotas(plan, extras).Select(q => new TenantQuota(q.Resource, q.Limit, q.Kind))];
 
     /// <summary>The functions of a plan with the extras of a company, in the order of <see cref="SharedKernel.Tenancy.Features.All"/>.</summary>
     public static string[] Effective(Plan plan, IEnumerable<TenantExtra> extras)
@@ -388,12 +452,15 @@ public sealed class Tenant
         ];
     }
 
-    /// <summary>What the company pays a month: the plan and the bought functions; nothing during the trial or when closed.</summary>
+    /// <summary>
+    /// What the company pays a month: the plan, the bought functions and the bought additions to its limits; nothing
+    /// during the trial or when closed.
+    /// </summary>
     public decimal MonthlyAmount(Plan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
         return Status is TenantStatus.Active or TenantStatus.Grace or TenantStatus.Suspended
-            ? plan.MonthlyPrice + _extras.Where(e => e.Kind == ExtraKind.AddOn).Sum(e => e.MonthlyPrice ?? 0)
+            ? plan.MonthlyPrice + _extras.Where(e => e.Kind == ExtraKind.AddOn).Sum(e => e.MonthlyPrice ?? 0) + _quotaExtras.Sum(e => e.MonthlyPrice ?? 0)
             : 0;
     }
 

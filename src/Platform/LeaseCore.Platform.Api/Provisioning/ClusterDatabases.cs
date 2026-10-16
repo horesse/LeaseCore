@@ -1,15 +1,17 @@
 using System.Text.RegularExpressions;
 using LeaseCore.Infrastructure.Tenancy;
+using LeaseCore.Platform.Api.Clusters;
 using Npgsql;
 
 namespace LeaseCore.Platform.Api.Provisioning;
 
 /// <summary>
 /// The database clusters of the companies (docs/platform.md): the platform creates a company's database with the
-/// cluster's administrative connection <c>ConnectionStrings:cluster-&lt;cluster&gt;</c>. A role per company and the
-/// secrets store come with the operations of the platform (CloudNativePG, OpenBao).
+/// cluster's administrative connection (<see cref="ClusterConnections"/>: the registry's or
+/// <c>ConnectionStrings:cluster-&lt;cluster&gt;</c>). A role per company and the secrets store come with the operations of
+/// the platform (CloudNativePG, OpenBao).
 /// </summary>
-public sealed partial class ClusterDatabases(IConfiguration configuration)
+public sealed partial class ClusterDatabases(IConfiguration configuration, ClusterConnections connections)
 {
     public async Task CreateAsync(string cluster, string database, CancellationToken ct)
     {
@@ -42,13 +44,13 @@ public sealed partial class ClusterDatabases(IConfiguration configuration)
     }
 
     /// <summary>The cluster is configured: the platform has its connection string.</summary>
-    public bool IsConfigured(string cluster) => configuration.GetConnectionString(TenantCatalog.ClusterConnectionName(cluster)) is { Length: > 0 };
+    public bool IsConfigured(string cluster) => connections.Find(cluster) is not null;
 
     /// <summary>The administrative connection to the cluster, to <paramref name="database"/> or to its default one.</summary>
     public string ConnectionString(string cluster, string? database = null)
     {
-        var connectionString = configuration.GetConnectionString(TenantCatalog.ClusterConnectionName(cluster))
-            ?? throw new InvalidOperationException($"The cluster {cluster} is not configured: set the connection string '{TenantCatalog.ClusterConnectionName(cluster)}'.");
+        var connectionString = connections.Find(cluster)
+            ?? throw new InvalidOperationException($"The cluster {cluster} is not configured: enter its connection string in the registry or set '{TenantCatalog.ClusterConnectionName(cluster)}'.");
         return database is null ? connectionString : new NpgsqlConnectionStringBuilder(connectionString) { Database = database }.ConnectionString;
     }
 

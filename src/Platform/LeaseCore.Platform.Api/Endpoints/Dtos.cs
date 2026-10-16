@@ -13,9 +13,10 @@ public sealed record PlanFeatureDto(string Feature, string Name, Availability Av
 public sealed record PlanQuotaDto(string Resource, string Name, long? Limit, string Kind, decimal? OveragePrice);
 
 /// <summary>A plan (B1, B2): its price, its offer of every paid function, its limits and how many companies are on it.</summary>
+/// <param name="Archived">Out of sale: the companies on it stay, a new one cannot choose it.</param>
 public sealed record PlanDto(
     string Code, string Name, decimal MonthlyPrice, bool PriceFrom, bool Trial, int Tenants, IReadOnlyList<PlanFeatureDto> Features,
-    IReadOnlyList<PlanQuotaDto> Quotas, int GraceDays)
+    IReadOnlyList<PlanQuotaDto> Quotas, int GraceDays, bool Archived)
 {
     internal static PlanDto From(Plan plan, int tenants) => new(
         plan.Code, plan.Name, plan.MonthlyPrice, plan.PriceFrom, plan.Trial, tenants,
@@ -23,7 +24,7 @@ public sealed record PlanDto(
         [.. QuotaResources.All.Select(r => plan.Quota(r) is { } q
             ? new PlanQuotaDto(r, QuotaNames.Name(r), q.Limit, q.Kind, q.OveragePrice)
             : new PlanQuotaDto(r, QuotaNames.Name(r), null, QuotaKinds.Hard, null))],
-        plan.GraceDays);
+        plan.GraceDays, plan.Archived);
 }
 
 /// <summary>A quota of a company and its use in the last measurement (T3, T7).</summary>
@@ -124,7 +125,15 @@ public sealed record TenantCardDto(
     AdministratorDto? Administrator, DateTimeOffset CreatedAt, string CreatedBy, IReadOnlyList<TenantStatus> NextStatuses,
     IReadOnlyList<TenantStatusChange> History, ProvisioningDto? Provisioning, IReadOnlyList<JournalEntryDto> Journal,
     IReadOnlyList<QuotaUseDto> Quotas, DateTimeOffset? MeasuredAt, UnpaidInvoice? Hold,
-    string ClusterName, ClusterTier ClusterTier, string? Maintenance, MoveDto? Move, RestoreDto? Restore);
+    string ClusterName, ClusterTier ClusterTier, string? Maintenance, MoveDto? Move, RestoreDto? Restore, IReadOnlyList<QuotaExtraDto> QuotaExtras);
+
+/// <summary>An addition to a limit of the plan for one company (T3, «Квоты»).</summary>
+/// <param name="Amount">Added to the plan's limit: bytes for storage and the database.</param>
+/// <param name="MonthlyPrice">What it costs a month; <see langword="null"/> for an exception.</param>
+public sealed record QuotaExtraDto(string Resource, string Name, long Amount, decimal? MonthlyPrice, string? Reason, DateTimeOffset Since, string By)
+{
+    internal static QuotaExtraDto From(QuotaExtra e) => new(e.Resource, QuotaNames.Name(e.Resource), e.Amount, e.MonthlyPrice, e.Reason, e.Since, e.By);
+}
 
 public sealed record JournalEntryDto(long Id, DateTimeOffset At, string Actor, string? TenantId, string Action, string Details)
 {
@@ -237,6 +246,37 @@ public sealed class UpdatePlanRequestValidator : AbstractValidator<UpdatePlanReq
                 .WithMessage("У квоты с перерасходом должна быть цена перерасхода.");
         });
         RuleFor(r => r.GraceDays).InclusiveBetween(0, 90);
+    }
+}
+
+/// <summary>B3: a new plan, empty or a copy of <paramref name="CopyOf"/>; it is edited in B2 after.</summary>
+public sealed record CreatePlanRequest(string Code, string Name, decimal MonthlyPrice, bool PriceFrom, string? CopyOf);
+
+public sealed partial class CreatePlanRequestValidator : AbstractValidator<CreatePlanRequest>
+{
+    public CreatePlanRequestValidator()
+    {
+        RuleFor(r => r.Code).Matches(Code()).WithMessage("Код: латинские строчные буквы, цифры и дефис, от 2 до 30 знаков, первая буква.");
+        RuleFor(r => r.Name).NotEmpty().MaximumLength(100);
+        RuleFor(r => r.MonthlyPrice).GreaterThanOrEqualTo(0).PrecisionScale(12, 2, ignoreTrailingZeros: true);
+        RuleFor(r => r.CopyOf).MaximumLength(30);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("^[a-z][a-z0-9-]{1,29}$")]
+    private static partial System.Text.RegularExpressions.Regex Code();
+}
+
+/// <summary>T3: <paramref name="Amount"/> on top of the plan's limit (bytes for storage and the database), bought or by exception.</summary>
+public sealed record QuotaExtraRequest(long Amount, decimal? MonthlyPrice, string? Reason);
+
+public sealed class QuotaExtraRequestValidator : AbstractValidator<QuotaExtraRequest>
+{
+    public QuotaExtraRequestValidator()
+    {
+        RuleFor(r => r.Amount).GreaterThan(0);
+        RuleFor(r => r.MonthlyPrice).GreaterThanOrEqualTo(0).PrecisionScale(12, 2, ignoreTrailingZeros: true).When(r => r.MonthlyPrice is not null);
+        RuleFor(r => r.Reason).NotEmpty().When(r => r.MonthlyPrice is not > 0).WithMessage("Бесплатная добавка к лимиту это исключение: нужна причина.");
+        RuleFor(r => r.Reason).MaximumLength(500);
     }
 }
 

@@ -221,6 +221,7 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable(
             $"ConnectionStrings__{TenantCatalog.ClusterConnectionName("shared")}-replication", "Host=postgres;Port=5432;Username=postgres;Password=postgres");
         Environment.SetEnvironmentVariable("Tenancy__RestartOnMove", "false");
+        Environment.SetEnvironmentVariable("Clusters__Key", ClustersKey);
 
         _factory = new LeaseCoreFactory(Clock, SecurityLog);
         _factory.UseKestrel(_webPort);
@@ -250,6 +251,9 @@ public sealed class ApiFixture : IAsyncLifetime
             Environment.SetEnvironmentVariable("Web__Root", WebRoot());
         }
     }
+
+    /// <summary>The key the registry seals the entered connection strings under, the platform's and the API's.</summary>
+    public const string ClustersKey = "test-clusters-key-of-at-least-thirty-two-chars";
 
     /// <summary>The second database cluster, the target of the moves.</summary>
     public const string SecondCluster = "second";
@@ -390,6 +394,9 @@ public sealed class ApiFixture : IAsyncLifetime
         reset.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin);
         (await http.SendAsync(reset)).EnsureSuccessStatusCode();
     }
+
+    /// <summary>The platform's catalog, without the pool.</summary>
+    public string PlatformDatabase => new NpgsqlConnectionStringBuilder(Database("leasecore_platform")) { Pooling = false }.ConnectionString;
 
     private string Database(string name) =>
         new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Database = name }.ConnectionString;

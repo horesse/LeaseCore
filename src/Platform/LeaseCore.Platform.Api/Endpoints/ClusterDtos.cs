@@ -23,9 +23,10 @@ public sealed record ClusterHealthDto(
 /// <summary>A cluster of the registry (C1).</summary>
 /// <param name="Databases">The companies' databases on it.</param>
 /// <param name="NextForNewTenants">New companies go to it now (<see cref="ClusterPlacement"/>).</param>
+/// <param name="Connection">Where the connection entered in the registry goes, without the password; <see langword="null"/> when it is the configuration's.</param>
 public sealed record ClusterRowDto(
     string Id, string Name, ClusterTier Tier, string? Location, int? DiskGb, int MaxDatabases, bool AcceptsTenants, string? Note,
-    int Databases, bool NextForNewTenants, ClusterHealthDto Health);
+    int Databases, bool NextForNewTenants, ClusterHealthDto Health, string? Connection);
 
 /// <summary>A company's database on a cluster (C2).</summary>
 /// <param name="SizeBytes">Its size; <see langword="null"/> when the cluster did not answer or the database is not there yet.</param>
@@ -50,11 +51,18 @@ public sealed record MoveDto(
 /// <summary>The card of a cluster (C2): the registry's record, its state, the companies on it and the moves to and from it.</summary>
 public sealed record ClusterCardDto(ClusterRowDto Cluster, IReadOnlyList<ClusterDatabaseDto> Databases, IReadOnlyList<MoveDto> Moves);
 
-/// <summary>A new cluster of the registry; its connection string <c>cluster-&lt;id&gt;</c> is a secret of the deployment.</summary>
+/// <summary>A new cluster of the registry.</summary>
+/// <param name="ConnectionString">
+/// The administrative connection string; kept sealed in the registry. Without it the platform takes <c>ConnectionStrings:cluster-&lt;id&gt;</c>.
+/// </param>
 public sealed record CreateClusterRequest(
-    string Id, string Name, ClusterTier Tier, string? Location, int? DiskGb, int MaxDatabases, bool AcceptsTenants, string? Note);
+    string Id, string Name, ClusterTier Tier, string? Location, int? DiskGb, int MaxDatabases, bool AcceptsTenants, string? Note,
+    string? ConnectionString = null);
 
 public sealed record UpdateClusterRequest(string Name, ClusterTier Tier, string? Location, int? DiskGb, int MaxDatabases, bool AcceptsTenants, string? Note);
+
+/// <summary>A new connection string of the cluster in the registry; <see langword="null"/> goes back to the configuration's.</summary>
+public sealed record ConnectClusterRequest(string? ConnectionString);
 
 /// <summary>Moves the company's database to <paramref name="Cluster"/>.</summary>
 public sealed record MoveTenantRequest(string Cluster);
@@ -69,6 +77,7 @@ public sealed partial class CreateClusterRequestValidator : AbstractValidator<Cr
         RuleFor(r => r.Note).MaximumLength(500);
         RuleFor(r => r.MaxDatabases).InclusiveBetween(1, 1000);
         RuleFor(r => r.DiskGb).InclusiveBetween(1, 1_000_000).When(r => r.DiskGb is not null);
+        RuleFor(r => r.ConnectionString).MaximumLength(1000);
     }
 
     [System.Text.RegularExpressions.GeneratedRegex("^[a-z][a-z0-9-]{1,39}$")]
@@ -85,6 +94,11 @@ public sealed class UpdateClusterRequestValidator : AbstractValidator<UpdateClus
         RuleFor(r => r.MaxDatabases).InclusiveBetween(1, 1000);
         RuleFor(r => r.DiskGb).InclusiveBetween(1, 1_000_000).When(r => r.DiskGb is not null);
     }
+}
+
+public sealed class ConnectClusterRequestValidator : AbstractValidator<ConnectClusterRequest>
+{
+    public ConnectClusterRequestValidator() => RuleFor(r => r.ConnectionString).MaximumLength(1000);
 }
 
 public sealed class MoveTenantRequestValidator : AbstractValidator<MoveTenantRequest>

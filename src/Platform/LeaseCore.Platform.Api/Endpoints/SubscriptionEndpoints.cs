@@ -41,7 +41,7 @@ public static class SubscriptionEndpoints
             tenant.Status is TenantStatus.Grace or TenantStatus.Suspended or TenantStatus.Disabled ? tenant.Hold : null, tenant.Payer, expected,
             [.. charges.Select(ChargeDto.From)],
             [.. invoices.Select(i => InvoiceDto.From(i, tenant.Name, today))],
-            [.. Billing.Use(plan, usage).Select(QuotaUseDto.From)],
+            [.. Billing.Use(plan, tenant.QuotaExtras, usage).Select(QuotaUseDto.From)],
             usage?.MeasuredAt));
     }
 

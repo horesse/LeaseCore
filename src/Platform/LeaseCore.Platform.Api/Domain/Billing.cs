@@ -317,10 +317,12 @@ public static class Billing
     /// overage of the month before when that month was invoiced too.
     /// </summary>
     public static List<InvoiceLine> Lines(
-        Plan plan, IEnumerable<TenantExtra> extras, DateOnly month, DateOnly from, IEnumerable<Charge> charges, TenantUsage? previous)
+        Plan plan, IEnumerable<TenantExtra> extras, IEnumerable<QuotaExtra> quotaExtras, DateOnly month, DateOnly from, IEnumerable<Charge> charges,
+        TenantUsage? previous)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(extras);
+        ArgumentNullException.ThrowIfNull(quotaExtras);
         ArgumentNullException.ThrowIfNull(charges);
         var whole = from <= MonthOf(month);
         var span = whole ? MonthName(month) : $"{from:dd.MM}–{EndOfMonth(month):dd.MM.yyyy}";
@@ -331,10 +333,18 @@ public static class Billing
             lines.Add(new($"Функция «{name}», {span}", whole ? extra.MonthlyPrice!.Value : Prorate(extra.MonthlyPrice!.Value, from)));
         }
 
+        var added = quotaExtras.ToList();
+        foreach (var extra in added.Where(e => e.MonthlyPrice is > 0))
+        {
+            lines.Add(new(
+                $"Добавка «{QuotaNames.Name(extra.Resource)}» +{QuotaNames.Amount(extra.Resource, extra.Amount)}, {span}",
+                whole ? extra.MonthlyPrice!.Value : Prorate(extra.MonthlyPrice!.Value, from)));
+        }
+
         lines.AddRange(charges.OrderBy(c => c.At).Select(c => new InvoiceLine(c.Text, c.Amount)));
         if (previous is not null)
         {
-            foreach (var quota in plan.Quotas.Where(q => q.Kind == QuotaKinds.Overage))
+            foreach (var quota in Quotas(plan, added).Where(q => q.Kind == QuotaKinds.Overage))
             {
                 if (previous.Of(quota.Resource) is { } used && Overage(quota, used) is > 0 and var amount)
                 {
@@ -351,16 +361,30 @@ public static class Billing
     }
 
     /// <summary>A quota and its use in the last measurement of the month; the monthly counters only of this month.</summary>
-    public static IReadOnlyList<QuotaUse> Use(Plan plan, TenantUsage? usage)
+    public static IReadOnlyList<QuotaUse> Use(Plan plan, IEnumerable<QuotaExtra> extras, TenantUsage? usage)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        return [.. plan.Quotas.Select(q => new QuotaUse(q.Resource, q.Limit, q.Kind, q.OveragePrice, usage?.Of(q.Resource)))];
+        return [.. Quotas(plan, extras).Select(q => new QuotaUse(q.Resource, q.Limit, q.Kind, q.OveragePrice, usage?.Of(q.Resource)))];
+    }
+
+    /// <summary>The limits of a company: the plan's, each with the company's addition to it.</summary>
+    public static IReadOnlyList<PlanQuota> Quotas(Plan plan, IEnumerable<QuotaExtra> extras)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(extras);
+        var added = extras.GroupBy(e => e.Resource).ToDictionary(g => g.Key, g => g.Sum(e => e.Amount), StringComparer.Ordinal);
+        return [.. plan.Quotas.Select(q => added.TryGetValue(q.Resource, out var more) ? q with { Limit = q.Limit + more } : q)];
     }
 }
 
 /// <summary>The quotas in words for the screens and the journal.</summary>
 public static class QuotaNames
 {
+    /// <summary>An amount of the resource for a person: gigabytes of storage and the database, a count of the rest.</summary>
+    public static string Amount(string resource, long amount) => resource is QuotaResources.Storage or QuotaResources.Database
+        ? string.Create(CultureInfo.InvariantCulture, $"{amount / (double)(1L << 30):0.##} ГБ")
+        : amount.ToString(CultureInfo.InvariantCulture);
+
     public static string Name(string resource) => resource switch
     {
         QuotaResources.Users => "Пользователи",

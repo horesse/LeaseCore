@@ -285,6 +285,27 @@
           }
         }
       },
+      "delete": {
+        "tags": [
+          "Clusters"
+        ],
+        "operationId": "clusterDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
       "put": {
         "tags": [
           "Clusters"
@@ -305,6 +326,56 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/UpdateClusterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterRowDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusters/{id}/connection": {
+      "put": {
+        "tags": [
+          "Clusters"
+        ],
+        "operationId": "clusterConnect",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectClusterRequest"
               }
             }
           },
@@ -426,6 +497,94 @@
         "responses": {
           "202": {
             "description": "Accepted"
+          }
+        }
+      }
+    },
+    "/api/clusters/{id}/settings": {
+      "get": {
+        "tags": [
+          "Clusters"
+        ],
+        "operationId": "clusterSettingsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterTuningDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusters/{id}/settings/{name}": {
+      "put": {
+        "tags": [
+          "Clusters"
+        ],
+        "operationId": "clusterSettingsSet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetClusterSettingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterSettingDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -737,9 +896,108 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Plans"
+        ],
+        "operationId": "planCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plans/{code}/archive": {
+      "post": {
+        "tags": [
+          "Plans"
+        ],
+        "operationId": "planArchive",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchivePlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDto"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/plans/{code}": {
+      "delete": {
+        "tags": [
+          "Plans"
+        ],
+        "operationId": "planDelete",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
       "put": {
         "tags": [
           "Plans"
@@ -1331,6 +1589,100 @@
         }
       }
     },
+    "/api/tenants/{id}/quotas/{resource}": {
+      "put": {
+        "tags": [
+          "Tenants"
+        ],
+        "operationId": "tenantSetQuotaExtra",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotaExtraRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRowDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Tenants"
+        ],
+        "operationId": "tenantRemoveQuotaExtra",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRowDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenants/{id}/provisioning/retry": {
       "post": {
         "tags": [
@@ -1428,6 +1780,68 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "AdviceDto": {
+        "required": [
+          "code",
+          "level",
+          "title",
+          "detail",
+          "setting",
+          "value",
+          "tenantId"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/AdviceLevel"
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "setting": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "value": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tenantId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AdviceLevel": {
+        "enum": [
+          "Info",
+          "Warning",
+          "Critical"
+        ]
+      },
+      "ArchivePlanRequest": {
+        "required": [
+          "archived"
+        ],
+        "type": "object",
+        "properties": {
+          "archived": {
+            "type": "boolean"
           }
         }
       },
@@ -1846,7 +2260,8 @@
           "note",
           "databases",
           "nextForNewTenants",
-          "health"
+          "health",
+          "connection"
         ],
         "type": "object",
         "properties": {
@@ -1894,6 +2309,92 @@
           },
           "health": {
             "$ref": "#/components/schemas/ClusterHealthDto"
+          },
+          "connection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ClusterSettingDto": {
+        "required": [
+          "name",
+          "group",
+          "purpose",
+          "value",
+          "display",
+          "unit",
+          "type",
+          "min",
+          "max",
+          "choices",
+          "default",
+          "needsRestart",
+          "pendingRestart",
+          "setFromRegistry"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "display": {
+            "type": "string"
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type": {
+            "type": "string"
+          },
+          "min": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "max": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "default": {
+            "type": "string"
+          },
+          "needsRestart": {
+            "type": "boolean"
+          },
+          "pendingRestart": {
+            "type": "boolean"
+          },
+          "setFromRegistry": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -1903,6 +2404,95 @@
           "Dedicated",
           "TenantServer"
         ]
+      },
+      "ClusterTuningDto": {
+        "required": [
+          "writer",
+          "connections",
+          "maxConnections",
+          "cacheHit",
+          "tempFiles",
+          "tempBytes",
+          "statsSince",
+          "settings",
+          "advice",
+          "databases",
+          "statements"
+        ],
+        "type": "object",
+        "properties": {
+          "writer": {
+            "type": "string"
+          },
+          "connections": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxConnections": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cacheHit": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "tempFiles": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tempBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "statsSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterSettingDto"
+            }
+          },
+          "advice": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdviceDto"
+            }
+          },
+          "databases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatabaseLoadDto"
+            }
+          },
+          "statements": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/StatementLoadDto"
+            }
+          }
+        }
+      },
+      "ConnectClusterRequest": {
+        "type": "object",
+        "properties": {
+          "connectionString": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "CreateClusterRequest": {
         "required": [
@@ -1948,6 +2538,42 @@
               "null",
               "string"
             ]
+          },
+          "connectionString": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CreatePlanRequest": {
+        "required": [
+          "code",
+          "name",
+          "monthlyPrice",
+          "priceFrom"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "monthlyPrice": {
+            "type": "number",
+            "format": "double"
+          },
+          "priceFrom": {
+            "type": "boolean"
+          },
+          "copyOf": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -1971,6 +2597,62 @@
           },
           "administrator": {
             "$ref": "#/components/schemas/AdministratorDto"
+          }
+        }
+      },
+      "DatabaseLoadDto": {
+        "required": [
+          "database",
+          "tenantId",
+          "tenantName",
+          "sizeBytes",
+          "connections",
+          "commits",
+          "deadRows",
+          "liveRows"
+        ],
+        "type": "object",
+        "properties": {
+          "database": {
+            "type": "string"
+          },
+          "tenantId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tenantName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "connections": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "commits": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "deadRows": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "liveRows": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -2572,7 +3254,8 @@
           "tenants",
           "features",
           "quotas",
-          "graceDays"
+          "graceDays",
+          "archived"
         ],
         "type": "object",
         "properties": {
@@ -2611,6 +3294,9 @@
           "graceDays": {
             "type": "integer",
             "format": "int32"
+          },
+          "archived": {
+            "type": "boolean"
           }
         }
       },
@@ -2845,6 +3531,75 @@
           }
         }
       },
+      "QuotaExtraDto": {
+        "required": [
+          "resource",
+          "name",
+          "amount",
+          "monthlyPrice",
+          "reason",
+          "since",
+          "by"
+        ],
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "monthlyPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string"
+          }
+        }
+      },
+      "QuotaExtraRequest": {
+        "required": [
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "monthlyPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "QuotaUseDto": {
         "required": [
           "resource",
@@ -3048,6 +3803,47 @@
           }
         }
       },
+      "SetClusterSettingRequest": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "StatementLoadDto": {
+        "required": [
+          "database",
+          "query",
+          "calls",
+          "totalMs",
+          "meanMs"
+        ],
+        "type": "object",
+        "properties": {
+          "database": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "calls": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalMs": {
+            "type": "number",
+            "format": "double"
+          },
+          "meanMs": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "SubscriptionDto": {
         "required": [
           "tenantId",
@@ -3220,7 +4016,8 @@
           "clusterTier",
           "maintenance",
           "move",
-          "restore"
+          "restore",
+          "quotaExtras"
         ],
         "type": "object",
         "properties": {
@@ -3381,6 +4178,12 @@
                 "$ref": "#/components/schemas/RestoreDto"
               }
             ]
+          },
+          "quotaExtras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuotaExtraDto"
+            }
           }
         }
       },
