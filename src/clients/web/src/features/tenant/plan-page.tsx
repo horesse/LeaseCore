@@ -35,7 +35,7 @@ function QuotaCard({ quota }: { quota: Quota }) {
         <div className="flex flex-col gap-2 rounded-xl border bg-card px-4 py-3.5" data-quota={quota.resource}>
             <span className="text-[13px] text-muted-foreground">{quota.name}</span>
             <span className="flex items-baseline gap-1.5">
-                <span className={cn("text-xl font-semibold tracking-tight", p >= 100 && quota.kind !== "overage" && "text-red-700 dark:text-red-400")}>
+                <span className={cn("text-xl font-semibold tracking-tight", p >= 100 && quota.kind !== "overage" && "text-red-700")}>
                     {formatQuota(quota.resource, quota.used)}
                 </span>
                 <span className="text-[13px] text-muted-foreground">из {formatQuota(quota.resource, quota.limit)}</span>
@@ -75,7 +75,7 @@ export function TenantPlanPage() {
                         {s.unpaidInvoice && (
                             <div
                                 role="alert"
-                                className="rounded-xl border border-red-200 bg-red-50 px-5 py-3.5 text-[13px] text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+                                className="rounded-xl border border-red-200 bg-red-50 px-5 py-3.5 text-[13px] text-red-800"
                             >
                                 <span className="font-medium">Не оплачен счёт {s.unpaidInvoice.number}</span> на {formatMoney(s.unpaidInvoice.total)} BYN, срок
                                 оплаты был {formatDate(s.unpaidInvoice.dueOn)}. После оплаты компания продолжит работу сама, обычно в течение дня после

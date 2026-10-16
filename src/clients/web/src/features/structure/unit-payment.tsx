@@ -81,7 +81,7 @@ export function UnitPayment({ unit, canEdit, onOpenUnit }: { unit: OrgUnit; canE
                                 onClick={() => setOwn(m.value)}
                                 className={cn(
                                     "inline-flex h-[26px] items-center rounded-full border px-3 text-xs font-medium disabled:cursor-default",
-                                    on ? "border-foreground bg-foreground text-background" : "bg-card text-zinc-700 dark:text-zinc-300",
+                                    on ? "border-foreground bg-foreground text-background" : "bg-card text-zinc-700",
                                     !m.value && isRoot && "opacity-50",
                                 )}
                             >
@@ -120,7 +120,7 @@ export function UnitPayment({ unit, canEdit, onOpenUnit }: { unit: OrgUnit; canE
                         </div>
                     </div>
                 ) : editing && !own ? (
-                    <p className="text-[13px] text-zinc-700 dark:text-zinc-300">
+                    <p className="text-[13px] text-zinc-700">
                         {data.own ? "Свои реквизиты удалятся, клиенты будут платить по реквизитам вышестоящего." : "Клиенты платят по реквизитам вышестоящего."}
                     </p>
                 ) : data.own || data.sourceUnitId ? (

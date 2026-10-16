@@ -39,7 +39,7 @@ export function AccountsPage() {
     return (
         <PageBody>
             <PageHeader crumbs={[{ label: "Администрирование" }]} title="Учётные записи">
-                <p className="text-[13px] text-zinc-600 dark:text-zinc-400">Вход в систему, роли в подразделениях и доступ к чужим подразделениям. Кадровые данные ведутся в «Структуре».</p>
+                <p className="text-[13px] text-zinc-600">Вход в систему, роли в подразделениях и доступ к чужим подразделениям. Кадровые данные ведутся в «Структуре».</p>
             </PageHeader>
             <ErrorBanner error={employees.error ?? units.error} />
             <label className="flex items-center gap-2 text-[13px]">
@@ -99,7 +99,7 @@ export function AccountsPage() {
 
 function AccountLogin({ subject }: { subject: string | null }) {
     const account = useAccount({ subject: subject ?? undefined });
-    if (!subject) return <span className="text-[13px] text-orange-700 dark:text-orange-400">Нет</span>;
+    if (!subject) return <span className="text-[13px] text-orange-700">Нет</span>;
     if (account.isLoading) return <Skeleton className="h-4 w-28" />;
     if (!account.data) return <span className="text-[13px] text-destructive">Не найдена в Keycloak</span>;
     return (

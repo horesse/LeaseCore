@@ -124,7 +124,7 @@ function EmployeeCard({ employee, units, employees }: { employee: Employee; unit
     return (
         <PageBody>
             <PageHeader crumbs={[{ label: "Структура", to: "/structure" }, { label: unit?.name ?? "Подразделение" }]} title={employee.fullName}>
-                <p className="text-[13px] text-zinc-600 dark:text-zinc-400" data-testid="employee-subtitle">
+                <p className="text-[13px] text-zinc-600" data-testid="employee-subtitle">
                     {subtitle}
                     {!working && employee.dismissedOn && <span className="ml-2 font-medium text-destructive">уволен(а) с {formatDate(employee.dismissedOn)}</span>}
                 </p>
@@ -178,7 +178,7 @@ function EmployeeCard({ employee, units, employees }: { employee: Employee; unit
                                 Карточка лица
                             </Link>
                         </SideNote>
-                        <p className="px-4 text-[13px] leading-[1.45] text-zinc-600 dark:text-zinc-400">
+                        <p className="px-4 text-[13px] leading-[1.45] text-zinc-600">
                             Здесь только кадровые данные. Учётная запись и доступ — в{" "}
                             <Link to="/admin/accounts" className="text-foreground underline underline-offset-4">
                                 Администрировании

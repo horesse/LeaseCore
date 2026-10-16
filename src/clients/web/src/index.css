@@ -72,6 +72,8 @@
     --sidebar-border: #1f2126;
     --scrollbar: #3a3c43;
     --scrollbar-hover: #5b5d65;
+    /* The palette scales below turn over in the dark theme, so a class like bg-orange-50 already reads right in both.
+       Never add a dark: colour variant on top (dark:bg-orange-950 turns light again). */
     --color-zinc-50: #1f2025;
     --color-zinc-100: #25272c;
     --color-zinc-200: #2c2e34;

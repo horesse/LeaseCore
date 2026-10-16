@@ -50,7 +50,7 @@ export function UnitHistory({ unit, employees }: { unit: OrgUnit; employees: Emp
                     <span className="tabular text-muted-foreground">{formatDate(e.date)}</span>
                     <span className="flex flex-col gap-[3px]">
                         <b className="font-semibold">{e.what}</b>
-                        {e.detail && <span className="text-zinc-600 dark:text-zinc-400">{e.detail}</span>}
+                        {e.detail && <span className="text-zinc-600">{e.detail}</span>}
                         <span className="text-xs text-muted-foreground">{e.who}</span>
                     </span>
                 </div>
