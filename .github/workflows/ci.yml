@@ -80,3 +80,7 @@ jobs:
         # A hung test is named in the log after two minutes, and the run stops itself before the job's limit, so the
         # log survives instead of a cancelled job without one.
         run: dotnet test --solution LeaseCore.slnx --no-build --configuration Release --long-running 120 --timeout 14m
+        env:
+          # Kafka, Npgsql and the hosts' threads each got a glibc malloc arena of their own: the test process grew to 9 GB of
+          # fragmented native memory and the runner ran out of it (PostgreSQL and Kafka stopped answering). Two arenas: 5 GB.
+          MALLOC_ARENA_MAX: "2"
