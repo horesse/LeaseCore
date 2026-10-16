@@ -1,3 +1,4 @@
+using LeaseCore.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LeaseCore.Infrastructure.Tenancy;
@@ -14,6 +15,13 @@ public interface ITenantResource
 
     /// <summary>The company is new: the process that prepares it creates what the resource needs (schema objects, an index).</summary>
     Task PrepareAsync(LeaseCoreTenant tenant, CancellationToken ct);
+
+    /// <summary>
+    /// The company moves to another database (docs/operations.md): the resource creates its own schema objects of
+    /// <paramref name="source"/> in the empty database <paramref name="target"/>, without rows. Most resources keep
+    /// nothing in the database and do nothing.
+    /// </summary>
+    Task CopySchemaAsync(LeaseCoreTenant source, string target, CancellationToken ct) => Task.CompletedTask;
 }
 
 /// <summary>Adds the companies of the platform to the running API: the catalog and every <see cref="ITenantResource"/>.</summary>
@@ -46,6 +54,31 @@ public sealed class TenantDatabases(TenantCatalog catalog, IServiceProvider serv
         foreach (var resource in services.GetServices<ITenantResource>())
         {
             await resource.PrepareAsync(tenant, ct);
+        }
+    }
+
+    /// <summary>
+    /// The schema of <paramref name="source"/> in the database of <paramref name="target"/>, the same company on another
+    /// cluster (a move, docs/operations.md): the modules' migrations, Marten's and Wolverine's tables, no rows of
+    /// LeaseCore's own (no seeders, no rights). Can run again.
+    /// </summary>
+    public async Task CopySchemaAsync(LeaseCoreTenant source, LeaseCoreTenant target, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        var tenants = services.GetRequiredService<CurrentTenant>();
+        using (tenants.Use(target))
+        {
+            await using var scope = services.CreateAsyncScope();
+            foreach (var database in services.GetServices<IModuleDatabase>())
+            {
+                await database.MigrateAsync(scope.ServiceProvider, ct);
+            }
+        }
+
+        foreach (var resource in services.GetServices<ITenantResource>())
+        {
+            await resource.CopySchemaAsync(source, target.ConnectionString, ct);
         }
     }
 }

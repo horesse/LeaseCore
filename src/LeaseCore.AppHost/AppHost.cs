@@ -20,6 +20,8 @@ else
 var postgres = builder.AddPostgres("postgres")
     .WithImageTag("17")
     .WithDataVolume("leasecore-postgres")
+    // A company moves to another cluster by logical replication (docs/operations.md): the source writes the logical WAL.
+    .WithArgs("-c", "wal_level=logical")
     // A browser over the database in the dashboard: Marten's event streams (origination.mt_events, contracts.mt_events),
     // the deal sagas (deals.mt_doc_deal) and Wolverine's outbox next to the EF tables of the modules.
     .WithPgWeb();
@@ -199,6 +201,9 @@ var platformDatabase = postgres.AddDatabase("platform-db", "leasecore_platform")
 var platform = builder.AddProject<Projects.LeaseCore_Platform_Api>("platform")
     .WithReference(platformDatabase, "platform")
     .WithReference(postgres, "cluster-shared")
+    // The target of a move connects to the source inside the containers' network, by the resource's name.
+    .WithEnvironment("ConnectionStrings__cluster-shared-replication", ReferenceExpression.Create(
+        $"Host={postgres.Resource.Name};Port=5432;Username=postgres;Password={postgres.Resource.PasswordParameter}"))
     .WaitFor(platformDatabase)
     .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/platform"))
     .WithEnvironment("Platform__Keycloak__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
@@ -211,6 +216,16 @@ var platform = builder.AddProject<Projects.LeaseCore_Platform_Api>("platform")
 foreach (var broker in kafkaBrokers)
 {
     platform.WaitFor(broker);
+}
+
+// A second cluster of `dotnet run`, to try a move between clusters (C2, docs/operations.md); it joins the registry as a
+// dedicated one. A stand gets its clusters from the operator (CloudNativePG, docs/kubernetes.md).
+var dedicated = builder.ExecutionContext.IsPublishMode
+    ? null
+    : builder.AddPostgres("postgres-dedicated").WithImageTag("17").WithDataVolume("leasecore-postgres-dedicated");
+if (dedicated is not null)
+{
+    platform.WithReference(dedicated, "cluster-dedicated").WaitFor(dedicated);
 }
 
 for (var i = 0; i < tenants.Length; i++)
@@ -245,6 +260,8 @@ IResourceBuilder<ProjectResource> Backend(string name, string role)
         .WithReference(platformDatabase, "platform")
         .WithReference(postgres, "cluster-shared")
         .WaitFor(platform)
+        // A company moved to another cluster restarts the processes (docs/operations.md): the compose stand starts them again.
+        .PublishAsDockerComposeService((_, service) => service.Restart = role == "migrator" ? "no" : "unless-stopped")
         // The SPA's proxy (Vite, the YARP container, an ingress) passes the browser's host in X-Forwarded-Host.
         .WithEnvironment("Tenancy__TrustForwardedHost", "true")
         .WithReference(redis)
@@ -281,6 +298,11 @@ IResourceBuilder<ProjectResource> Backend(string name, string role)
     {
         // The seeded companies' databases exist before they are migrated.
         backend.WaitFor(database);
+    }
+
+    if (dedicated is not null)
+    {
+        backend.WithReference(dedicated, "cluster-dedicated");
     }
 
     if (!string.IsNullOrWhiteSpace(jasperFxLicense))

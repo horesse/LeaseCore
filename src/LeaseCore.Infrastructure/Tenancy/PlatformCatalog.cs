@@ -38,7 +38,7 @@ public static class PlatformCatalog
         {
             connection.Open();
             using var command = new NpgsqlCommand(
-                $"select id, name, status, reason, since, data_kept_until, features, cluster, database, bucket, demo, plan, quotas::text, unpaid_invoice::text from {View} order by id",
+                $"select id, name, status, reason, since, data_kept_until, features, cluster, database, bucket, demo, plan, quotas::text, unpaid_invoice::text, maintenance from {View} order by id",
                 connection);
             using var reader = command.ExecuteReader();
             while (reader.Read())
@@ -57,7 +57,8 @@ public static class PlatformCatalog
                     reader.GetBoolean(10),
                     reader.IsDBNull(11) ? null : reader.GetString(11),
                     reader.IsDBNull(12) ? null : JsonSerializer.Deserialize<TenantQuota[]>(reader.GetString(12), Json),
-                    reader.IsDBNull(13) ? null : JsonSerializer.Deserialize<UnpaidInvoice>(reader.GetString(13), Json)));
+                    reader.IsDBNull(13) ? null : JsonSerializer.Deserialize<UnpaidInvoice>(reader.GetString(13), Json),
+                    reader.IsDBNull(14) ? null : reader.GetString(14)));
             }
         }
 
@@ -76,10 +77,14 @@ public static class PlatformCatalog
         ArgumentNullException.ThrowIfNull(builder);
         return builder
             .AddIncomingIntegrationTopic(PlatformTopics.Tenants, PlatformTopics.Partitions, t => t.Event<TenantChanged>(e => e.Tenant.Id), broadcast: true)
-            .AddIncomingIntegrationTopic(PlatformTopics.Provisioning, PlatformTopics.Partitions, t => t.Event<TenantProvisioningRequested>(e => e.Tenant.Id))
+            .AddIncomingIntegrationTopic(PlatformTopics.Provisioning, PlatformTopics.Partitions, t => t
+                .Event<TenantProvisioningRequested>(e => e.Tenant.Id)
+                .Event<TenantMoveSchemaRequested>(e => e.Tenant.Id))
             .AddOutgoingIntegrationTopic(PlatformTopics.Tenancy, PlatformTopics.Partitions, t => t
                 .Event<TenantPrepared>(e => e.TenantId)
                 .Event<TenantPreparationFailed>(e => e.TenantId)
+                .Event<TenantMoveSchemaPrepared>(e => e.TenantId)
+                .Event<TenantMoveSchemaFailed>(e => e.TenantId)
                 .Event<TenantUsageReported>(e => e.TenantId));
     }
 }

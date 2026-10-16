@@ -16,4 +16,13 @@ public static partial class TenancyLog
 
     [LoggerMessage(EventId = 9104, Level = LogLevel.Error, Message = "Tenant {Tenant} could not be prepared")]
     public static partial void PreparationFailed(ILogger logger, Exception exception, string tenant);
+
+    [LoggerMessage(EventId = 9105, Level = LogLevel.Information, Message = "Tenant {Tenant}: schema created in {Database} on {Cluster} for the move")]
+    public static partial void MoveSchemaPrepared(ILogger logger, string tenant, string cluster, string database);
+
+    [LoggerMessage(EventId = 9106, Level = LogLevel.Error, Message = "Tenant {Tenant}: the schema for the move to {Cluster} could not be created")]
+    public static partial void MoveSchemaFailed(ILogger logger, Exception exception, string tenant, string cluster);
+
+    [LoggerMessage(EventId = 9107, Level = LogLevel.Warning, Message = "Tenant {Tenant} moved to {Database} on {Cluster}; the process restarts: {Restarts}")]
+    public static partial void Moved(ILogger logger, string tenant, string cluster, string database, bool restarts);
 }

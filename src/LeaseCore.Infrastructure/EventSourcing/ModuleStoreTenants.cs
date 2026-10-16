@@ -42,4 +42,11 @@ internal sealed class ModuleStoreTenants<TStore>(TStore store) : ITenantResource
         var database = await store.Storage.FindOrCreateDatabase(tenant.Id);
         await database.ApplyAllConfiguredChangesToDatabaseAsync(ct: ct);
     }
+
+    public async Task CopySchemaAsync(LeaseCoreTenant source, string target, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var database = await store.Storage.FindOrCreateDatabase(source.Id);
+        await SchemaObjects.ApplyAsync(target, database.AllObjects(), ct);
+    }
 }

@@ -1,0 +1,174 @@
+using LeaseCore.Platform.Api.Clusters;
+using LeaseCore.Platform.Api.Domain;
+using LeaseCore.Platform.Api.Persistence;
+using LeaseCore.Platform.Api.Security;
+using LeaseCore.SharedKernel.Errors;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
+using Wolverine;
+using Wolverine.Attributes;
+using Wolverine.Http;
+
+namespace LeaseCore.Platform.Api.Endpoints;
+
+/// <summary>
+/// The registry of the database clusters (C1, C2) and the moves of companies between them (docs/operations.md). The
+/// state of a cluster is asked of it on every read, with a short timeout: a cluster that does not answer is shown so.
+/// </summary>
+[Tags("Clusters")]
+public static class ClusterEndpoints
+{
+    [NonTransactional]
+    [WolverineGet("/api/clusters")]
+    [Authorize(Policy = PlatformPolicies.Read)]
+    public static async Task<Ok<List<ClusterRowDto>>> List(PlatformDbContext db, ClusterProbe probe, CancellationToken ct)
+    {
+        var clusters = await db.Clusters.AsNoTracking().OrderBy(c => c.Tier).ThenBy(c => c.Id).ToListAsync(ct);
+        var tenants = await db.Tenants.AsNoTracking().Where(t => t.Status != TenantStatus.Deleted).Select(t => new { t.Cluster, t.Database }).ToListAsync(ct);
+        var databases = tenants.GroupBy(t => t.Cluster).ToDictionary(g => g.Key, g => g.Select(t => t.Database).ToList());
+        var counts = databases.ToDictionary(d => d.Key, d => d.Value.Count);
+        var next = ClusterPlacement.Choose(clusters, counts);
+        var states = await Task.WhenAll(clusters.Select(c => probe.ProbeAsync(c.Id, databases.GetValueOrDefault(c.Id) ?? [], ct)));
+        return TypedResults.Ok(clusters.Select((c, i) => Row(c, counts.GetValueOrDefault(c.Id), next?.Id == c.Id, states[i])).ToList());
+    }
+
+    [NonTransactional]
+    [WolverineGet("/api/clusters/{id}")]
+    [Authorize(Policy = PlatformPolicies.Read)]
+    public static async Task<Results<Ok<ClusterCardDto>, NotFound>> Get(string id, PlatformDbContext db, ClusterProbe probe, CancellationToken ct)
+    {
+        var clusters = await db.Clusters.AsNoTracking().ToListAsync(ct);
+        if (clusters.SingleOrDefault(c => c.Id == id) is not { } cluster)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var tenants = await db.Tenants.AsNoTracking().Where(t => t.Status != TenantStatus.Deleted).ToListAsync(ct);
+        var counts = tenants.GroupBy(t => t.Cluster).ToDictionary(g => g.Key, g => g.Count());
+        var here = tenants.Where(t => t.Cluster == id).OrderBy(t => t.Name).ToList();
+        var moves = await db.Moves.AsNoTracking().Where(m => m.FromCluster == id || m.ToCluster == id)
+            .OrderByDescending(m => m.StartedAt).Take(20).ToListAsync(ct);
+
+        // The databases of the companies on it, and the sources of the moves away from it that are kept read-only.
+        var state = await probe.ProbeAsync(id, [.. here.Select(t => t.Database), .. moves.Where(m => m.FromCluster == id).Select(m => m.Database)], ct);
+        var stats = state.Databases.ToDictionary(d => d.Database);
+        var databases = here.Select(t => (Tenant: t, Stats: stats.GetValueOrDefault(t.Database)))
+            .Select(x => new ClusterDatabaseDto(
+                x.Tenant.Id, x.Tenant.Name, x.Tenant.Status, x.Tenant.Database, x.Stats?.SizeBytes, x.Stats?.Connections, x.Stats?.ReadOnly ?? false,
+                x.Tenant.Maintenance))
+            .ToList();
+        var next = ClusterPlacement.Choose(clusters, counts);
+        return TypedResults.Ok(new ClusterCardDto(
+            Row(cluster, here.Count, next?.Id == id, state), databases, [.. moves.Select(MoveDto.From)]));
+    }
+
+    [WolverinePost("/api/clusters")]
+    [Authorize(Policy = PlatformPolicies.ManageClusters)]
+    public static async Task<Created<ClusterRowDto>> Create(
+        CreateClusterRequest request, PlatformDbContext db, ClusterProbe probe, HttpContext http, TimeProvider clock, CancellationToken ct)
+    {
+        if (await db.Clusters.AnyAsync(c => c.Id == request.Id, ct))
+        {
+            throw new ConflictException($"Кластер {request.Id} уже есть.");
+        }
+
+        var now = clock.GetUtcNow();
+        var cluster = Cluster.Register(
+            request.Id, request.Name, request.Tier, request.Location, request.DiskGb, request.MaxDatabases, request.AcceptsTenants, request.Note, now, http.Actor());
+        db.Clusters.Add(cluster);
+        db.Journal.Add(JournalEntry.Write(now, http.Actor(), null, "cluster.created", $"Кластер {cluster.Id} «{cluster.Name}»: {Cluster.Title(cluster.Tier)}, до {cluster.MaxDatabases} баз"));
+        var state = await probe.ProbeAsync(cluster.Id, [], ct);
+        return TypedResults.Created($"/api/clusters/{cluster.Id}", Row(cluster, 0, false, state));
+    }
+
+    [WolverinePut("/api/clusters/{id}")]
+    [Authorize(Policy = PlatformPolicies.ManageClusters)]
+    public static async Task<Ok<ClusterRowDto>> Update(
+        string id, UpdateClusterRequest request, PlatformDbContext db, ClusterProbe probe, HttpContext http, TimeProvider clock, CancellationToken ct)
+    {
+        var cluster = await db.Clusters.SingleOrDefaultAsync(c => c.Id == id, ct) ?? throw new NotFoundException($"Кластера {id} нет.");
+        var databases = await db.Tenants.Where(t => t.Cluster == id && t.Status != TenantStatus.Deleted).Select(t => t.Database).ToListAsync(ct);
+        if (request.MaxDatabases < databases.Count)
+        {
+            throw new DomainException($"На кластере уже {databases.Count} баз: меньше не поставить.");
+        }
+
+        cluster.Update(request.Name, request.Tier, request.Location, request.DiskGb, request.MaxDatabases, request.AcceptsTenants, request.Note);
+        db.Journal.Add(JournalEntry.Write(
+            clock.GetUtcNow(), http.Actor(), null, "cluster.changed",
+            $"Кластер {cluster.Id}: {Cluster.Title(cluster.Tier)}, до {cluster.MaxDatabases} баз, новые компании {(cluster.AcceptsTenants ? "принимает" : "не принимает")}"));
+        return TypedResults.Ok(Row(cluster, databases.Count, false, await probe.ProbeAsync(id, databases, ct)));
+    }
+
+    /// <summary>Moves the company's database to another cluster (docs/operations.md, «Перенос между кластерами»).</summary>
+    [WolverinePost("/api/tenants/{id}/move")]
+    [Authorize(Policy = PlatformPolicies.ManageClusters)]
+    public static async Task<(Accepted<MoveDto>, OutgoingMessages)> Move(
+        string id, MoveTenantRequest request, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
+    {
+        var tenant = await TenantEndpoints.TenantAsync(db, id, ct);
+        if (tenant.Status is TenantStatus.Provisioning)
+        {
+            throw new DomainException("Арендатор ещё готовится: перенесите его после подготовки.");
+        }
+
+        if (await db.Moves.AnyAsync(m => m.TenantId == id && m.Step != MoveStep.Done && m.Step != MoveStep.Cancelled, ct))
+        {
+            throw new ConflictException("Арендатор уже переносится.");
+        }
+
+        if (request.Cluster == tenant.Cluster)
+        {
+            throw new DomainException($"Арендатор уже на кластере {tenant.Cluster}.");
+        }
+
+        var target = await db.Clusters.AsNoTracking().SingleOrDefaultAsync(c => c.Id == request.Cluster, ct)
+            ?? throw new NotFoundException($"Кластера {request.Cluster} нет.");
+        var onTarget = await db.Tenants.CountAsync(t => t.Cluster == target.Id && t.Status != TenantStatus.Deleted, ct);
+        if (onTarget >= target.MaxDatabases)
+        {
+            throw new DomainException($"На кластере {target.Id} нет места: {onTarget} из {target.MaxDatabases} баз.");
+        }
+
+        var number = await db.Moves.CountAsync(m => m.TenantId == id, ct) + 1;
+        var now = clock.GetUtcNow();
+        var move = new TenantMove
+        {
+            Id = $"{id}-{number}", TenantId = id, FromCluster = tenant.Cluster, ToCluster = target.Id, Database = tenant.Database, Step = MoveStep.Database,
+            StartedAt = now, UpdatedAt = now, StartedBy = http.Actor(),
+        };
+        return (TypedResults.Accepted($"/api/tenants/{id}", MoveDto.From(move)), [new StartTenantMove(move.Id, id, target.Id, http.Actor())]);
+    }
+
+    /// <summary>The retry button of a failed step of the move.</summary>
+    [WolverinePost("/api/tenants/{id}/move/retry")]
+    [Authorize(Policy = PlatformPolicies.ManageClusters)]
+    public static async Task<(Accepted, OutgoingMessages)> RetryMove(string id, PlatformDbContext db, CancellationToken ct)
+    {
+        var move = await ActiveMoveAsync(db, id, ct);
+        if (move.Error is null)
+        {
+            throw new ConflictException("Шаг переноса ещё выполняется.");
+        }
+
+        return (TypedResults.Accepted($"/api/tenants/{id}"), [new RetryTenantMove(move.Id)]);
+    }
+
+    /// <summary>Stops the move: the company stays on its cluster.</summary>
+    [WolverinePost("/api/tenants/{id}/move/cancel")]
+    [Authorize(Policy = PlatformPolicies.ManageClusters)]
+    public static async Task<(Accepted, OutgoingMessages)> CancelMove(string id, PlatformDbContext db, HttpContext http, CancellationToken ct)
+    {
+        var move = await ActiveMoveAsync(db, id, ct);
+        return (TypedResults.Accepted($"/api/tenants/{id}"), [new CancelTenantMove(move.Id, http.Actor())]);
+    }
+
+    private static async Task<TenantMove> ActiveMoveAsync(PlatformDbContext db, string id, CancellationToken ct) =>
+        await db.Moves.AsNoTracking().Where(m => m.TenantId == id && m.Step != MoveStep.Done && m.Step != MoveStep.Cancelled)
+            .OrderByDescending(m => m.StartedAt).FirstOrDefaultAsync(ct)
+        ?? throw new NotFoundException($"Арендатор {id} не переносится.");
+
+    private static ClusterRowDto Row(Cluster c, int databases, bool next, ClusterState state) => new(
+        c.Id, c.Name, c.Tier, c.Location, c.DiskGb, c.MaxDatabases, c.AcceptsTenants, c.Note, databases, next, ClusterHealthDto.From(state));
+}

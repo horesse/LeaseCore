@@ -214,6 +214,9 @@ public static class TenantProblems
     /// <summary>423: the company is suspended, a write is refused (X3).</summary>
     public const string ReadOnly = "TENANT_READ_ONLY";
 
+    /// <summary>423: the platform works on the company's database (a move to another cluster), a write is refused for its duration.</summary>
+    public const string Maintenance = "TENANT_MAINTENANCE";
+
     /// <summary>403: the endpoint belongs to a paid function the company's plan lacks (X7).</summary>
     public const string FeatureNotInPlan = "FEATURE_NOT_IN_PLAN";
 }

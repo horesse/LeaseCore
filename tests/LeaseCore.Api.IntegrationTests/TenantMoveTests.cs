@@ -1,0 +1,142 @@
+extern alias platform;
+
+using System.Net;
+using Npgsql;
+using platform::LeaseCore.Platform.Api.Endpoints;
+using MoveStep = platform::LeaseCore.Platform.Api.Clusters.MoveStep;
+using PlatformStatus = platform::LeaseCore.Platform.Api.Domain.TenantStatus;
+
+namespace LeaseCore.Api.IntegrationTests;
+
+/// <summary>
+/// The registry of the clusters and a move of a company's database between them (docs/operations.md, «Перенос между
+/// кластерами»): the platform creates the database on the target, LeaseCore its schema, PostgreSQL's logical replication
+/// copies the rows, and the switch freezes the source, carries the sequences over and points the catalog at the target.
+/// </summary>
+public sealed class TenantMoveTests(ApiFixture api)
+{
+    [Fact]
+    public async Task The_registry_shows_both_clusters_and_their_state()
+    {
+        using var platform = await api.CreatePlatformClientAsync();
+
+        var clusters = await platform.GetJson<List<ClusterRowDto>>("/api/clusters");
+
+        var shared = Assert.Single(clusters, c => c.Id == "shared");
+        var second = Assert.Single(clusters, c => c.Id == ApiFixture.SecondCluster);
+        Assert.True(shared.Health.Reachable, shared.Health.Error);
+        Assert.Equal("logical", shared.Health.WalLevel);
+        Assert.True(shared.NextForNewTenants);
+        Assert.True(second.Health.Reachable, second.Health.Error);
+        Assert.False(second.AcceptsTenants);
+    }
+
+    [Fact]
+    public async Task A_company_moves_to_another_cluster_with_its_rows_and_sequences()
+    {
+        using var platform = await api.CreatePlatformClientAsync();
+        var id = $"m{Guid.NewGuid():N}"[..12];
+        (await platform.PostJson("/api/tenants", new CreateTenantRequest(
+            id, $"Лизинг {id}", "start", new AdministratorDto($"{id}.admin@leasecore.local", "Жук", "Ольга", null, null)))).EnsureSuccessStatusCode();
+        var prepared = await WaitAsync(platform, id, c => c.Status != PlatformStatus.Provisioning || c.Provisioning?.Error is not null);
+        Assert.Null(prepared.Provisioning?.Error);
+        Assert.Equal("shared", prepared.Cluster);
+
+        // A move to where it is, to an unknown cluster or by an officer of finance is refused.
+        using var finance = await api.CreatePlatformClientAsync("finance.officer");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await platform.PostJson($"/api/tenants/{id}/move", new MoveTenantRequest("shared"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await platform.PostJson($"/api/tenants/{id}/move", new MoveTenantRequest("nowhere"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await finance.PostJson($"/api/tenants/{id}/move", new MoveTenantRequest(ApiFixture.SecondCluster))).StatusCode);
+
+        var started = await platform.PostJson($"/api/tenants/{id}/move", new MoveTenantRequest(ApiFixture.SecondCluster));
+        Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
+        var moved = await WaitAsync(platform, id, c => c.Move is { Step: MoveStep.Done } || c.Move?.Error is not null);
+
+        Assert.Null(moved.Move!.Error);
+        Assert.Equal(MoveStep.Done, moved.Move.Step);
+        Assert.Equal(ApiFixture.SecondCluster, moved.Cluster);
+        Assert.Null(moved.Maintenance);
+
+        var source = api.ClusterDatabase("shared", moved.Database);
+        var target = api.ClusterDatabase(ApiFixture.SecondCluster, moved.Database);
+        var rows = await RowsAsync(source);
+        Assert.Contains(rows, r => r.Value > 0);
+        Assert.Equal(rows, await RowsAsync(target));
+        Assert.Equal(await SequencesAsync(source), await SequencesAsync(target));
+
+        // The old database is kept read-only, the replication is gone from both servers.
+        Assert.Equal("on", await ScalarAsync(source, "show default_transaction_read_only"));
+        Assert.Equal(0L, await ScalarAsync(source, "select count(*) from pg_publication"));
+        Assert.Equal(0L, await ScalarAsync(source, "select count(*) from pg_replication_slots"));
+        Assert.Equal(0L, await ScalarAsync(target, "select count(*) from pg_subscription"));
+        Assert.Contains(moved.Journal, j => j.Action == "tenant.move" && j.Details.Contains("работает на кластере", StringComparison.Ordinal));
+    }
+
+    /// <summary>The preparation and the move run fresh databases through every module's migrations: longer than a request.</summary>
+    private static async Task<TenantCardDto> WaitAsync(HttpClient platform, string id, Func<TenantCardDto, bool> done)
+    {
+        var deadline = DateTime.UtcNow.AddMinutes(3);
+        while (true)
+        {
+            var card = await platform.GetJson<TenantCardDto>($"/api/tenants/{id}");
+            if (done(card) || DateTime.UtcNow > deadline)
+            {
+                return card;
+            }
+
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+        }
+    }
+
+    private static async Task<Dictionary<string, long>> RowsAsync(string connectionString)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        var tables = new List<string>();
+        await using (var list = new NpgsqlCommand(
+            """
+            select format('%I.%I', n.nspname, c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+            where c.relkind = 'r' and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg\_%' order by 1
+            """, connection))
+        await using (var reader = await list.ExecuteReaderAsync(TestContext.Current.CancellationToken))
+        {
+            while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+            {
+                tables.Add(reader.GetString(0));
+            }
+        }
+
+        var rows = new Dictionary<string, long>();
+        foreach (var table in tables)
+        {
+            await using var count = new NpgsqlCommand($"select count(*) from {table}", connection);
+            rows[table] = (long)(await count.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
+        }
+
+        return rows;
+    }
+
+    private static async Task<Dictionary<string, long?>> SequencesAsync(string connectionString)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var command = new NpgsqlCommand(
+            "select format('%I.%I', schemaname, sequencename), last_value from pg_sequences where schemaname not like 'pg\\_%' order by 1", connection);
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        var sequences = new Dictionary<string, long?>();
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        {
+            sequences[reader.GetString(0)] = reader.IsDBNull(1) ? null : reader.GetInt64(1);
+        }
+
+        return sequences;
+    }
+
+    private static async Task<object?> ScalarAsync(string connectionString, string sql)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var command = new NpgsqlCommand(sql, connection);
+        return await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+    }
+}

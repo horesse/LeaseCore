@@ -38,6 +38,9 @@ public static class PlatformPolicies
     /// <summary>Edits the plans.</summary>
     public const string ManagePlans = nameof(ManagePlans);
 
+    /// <summary>Registers the database clusters and moves companies between them (docs/operations.md).</summary>
+    public const string ManageClusters = nameof(ManageClusters);
+
     public static IReadOnlyDictionary<string, string[]> Roles { get; } = new Dictionary<string, string[]>
     {
         [Read] = [.. PlatformRoles.All],
@@ -45,6 +48,7 @@ public static class PlatformPolicies
         [Provisioning] = [PlatformRoles.Owner, PlatformRoles.TenantManager, PlatformRoles.Support],
         [Subscriptions] = [PlatformRoles.Owner, PlatformRoles.TenantManager, PlatformRoles.Finance],
         [ManagePlans] = [PlatformRoles.Owner, PlatformRoles.Finance],
+        [ManageClusters] = [PlatformRoles.Owner, PlatformRoles.Support],
     };
 }
 

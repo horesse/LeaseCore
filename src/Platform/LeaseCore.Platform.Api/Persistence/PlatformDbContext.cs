@@ -1,4 +1,5 @@
 using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.Platform.Api.Clusters;
 using LeaseCore.Platform.Api.Domain;
 using LeaseCore.Platform.Api.Provisioning;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,9 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
 
+    /// <summary>The registry of the database clusters (C1, C2).</summary>
+    public DbSet<Cluster> Clusters => Set<Cluster>();
+
     public DbSet<JournalEntry> Journal => Set<JournalEntry>();
 
     public DbSet<Invoice> Invoices => Set<Invoice>();
@@ -32,6 +36,9 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 
     /// <summary>The provisioning sagas: one per company, kept after it is done for the card's «Подготовка».</summary>
     public DbSet<TenantProvisioning> Provisionings => Set<TenantProvisioning>();
+
+    /// <summary>The moves of companies between clusters, kept after they end for the cards.</summary>
+    public DbSet<TenantMove> Moves => Set<TenantMove>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -76,8 +83,20 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             b.Property<List<TenantExtra>>("_extras").HasColumnName("extras").HasJsonbConversion();
             b.Property<List<TenantStatusChange>>("_history").HasColumnName("history").HasJsonbConversion();
             b.HasOne<Plan>().WithMany().HasForeignKey(t => t.PlanCode).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Cluster>().WithMany().HasForeignKey(t => t.Cluster).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(t => t.Status);
             b.HasIndex(t => t.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<Cluster>(b =>
+        {
+            b.HasKey(c => c.Id);
+            b.Property(c => c.Id).HasMaxLength(60);
+            b.Property(c => c.Name).HasMaxLength(100);
+            b.Property(c => c.Tier).HasConversion<string>().HasMaxLength(20);
+            b.Property(c => c.Location).HasMaxLength(100);
+            b.Property(c => c.Note).HasMaxLength(500);
+            b.Property(c => c.CreatedBy).HasMaxLength(100);
         });
 
         modelBuilder.Entity<JournalEntry>(b =>
@@ -144,6 +163,23 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             b.Property(p => p.Id).HasMaxLength(30);
             b.Property(p => p.Step).HasConversion<string>().HasMaxLength(20);
             b.Property(p => p.Error).HasMaxLength(4000);
+        });
+
+        modelBuilder.Entity<TenantMove>(b =>
+        {
+            b.ToTable("moves");
+            b.HasKey(m => m.Id);
+            b.Property(m => m.Id).HasMaxLength(60);
+            b.Property(m => m.TenantId).HasMaxLength(30);
+            b.Property(m => m.FromCluster).HasMaxLength(60);
+            b.Property(m => m.ToCluster).HasMaxLength(60);
+            b.Property(m => m.Database).HasMaxLength(63);
+            b.Property(m => m.Step).HasConversion<string>().HasMaxLength(20);
+            b.Property(m => m.Error).HasMaxLength(4000);
+            b.Property(m => m.FrozenAt).HasMaxLength(30);
+            b.Property(m => m.StartedBy).HasMaxLength(100);
+            b.HasIndex(m => new { m.TenantId, m.StartedAt });
+            b.HasOne<Tenant>().WithMany().HasForeignKey(m => m.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

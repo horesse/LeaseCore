@@ -27,6 +27,22 @@ public sealed class TenantStateTests
         Assert.Equal(problem, refusal?.Code);
     }
 
+    [Theory]
+    [InlineData("GET", null)]
+    [InlineData("POST", 423)]
+    [InlineData("DELETE", 423)]
+    public void A_company_in_maintenance_reads_and_refuses_writes(string method, int? code)
+    {
+        var state = new TenantState(TenantStatus.Active, Maintenance: "Переносим базу");
+
+        var refusal = state.Refuses(method);
+
+        Assert.Equal(code, refusal?.Status);
+        Assert.Equal(code is null ? null : "TENANT_MAINTENANCE", refusal?.Code);
+        Assert.True(state.ReadOnly);
+        Assert.False(state.Works);
+    }
+
     [Fact]
     public void Only_trial_active_and_grace_run_jobs_and_letters()
     {
