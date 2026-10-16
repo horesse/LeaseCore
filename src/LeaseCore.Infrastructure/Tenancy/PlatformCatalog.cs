@@ -103,12 +103,15 @@ public static class PlatformCatalog
             .AddIncomingIntegrationTopic(PlatformTopics.Tenants, PlatformTopics.Partitions, t => t.Event<TenantChanged>(e => e.Tenant.Id), broadcast: true)
             .AddIncomingIntegrationTopic(PlatformTopics.Provisioning, PlatformTopics.Partitions, t => t
                 .Event<TenantProvisioningRequested>(e => e.Tenant.Id)
-                .Event<TenantMoveSchemaRequested>(e => e.Tenant.Id))
+                .Event<TenantMoveSchemaRequested>(e => e.Tenant.Id)
+                .Event<TenantRestoreSchemaRequested>(e => e.Tenant.Id))
             .AddOutgoingIntegrationTopic(PlatformTopics.Tenancy, PlatformTopics.Partitions, t => t
                 .Event<TenantPrepared>(e => e.TenantId)
                 .Event<TenantPreparationFailed>(e => e.TenantId)
                 .Event<TenantMoveSchemaPrepared>(e => e.TenantId)
                 .Event<TenantMoveSchemaFailed>(e => e.TenantId)
+                .Event<TenantRestoreSchemaPrepared>(e => e.TenantId)
+                .Event<TenantRestoreSchemaFailed>(e => e.TenantId)
                 .Event<TenantUsageReported>(e => e.TenantId));
     }
 }

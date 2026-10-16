@@ -93,3 +93,18 @@ public sealed record TenantMoveSchemaPrepared(string MoveId, string TenantId) : 
 
 /// <summary>LeaseCore could not create the schema in the target database; <paramref name="Error"/> is for the platform's engineer.</summary>
 public sealed record TenantMoveSchemaFailed(string MoveId, string TenantId, string Error) : IIntegrationEvent;
+
+/// <summary>
+/// The platform restored the company's database as it was at a moment into <paramref name="Database"/> beside the current
+/// one, on the company's cluster (docs/operations.md, «Восстановление на момент времени»), and is about to switch the
+/// company to it: LeaseCore brings that database's schema up to its own version (the modules' migrations, Marten's and
+/// Wolverine's tables) and answers <see cref="TenantRestoreSchemaPrepared"/> or <see cref="TenantRestoreSchemaFailed"/>.
+/// Can run again.
+/// </summary>
+public sealed record TenantRestoreSchemaRequested(string RestoreId, TenantRecord Tenant, string Database) : IIntegrationEvent;
+
+/// <summary>LeaseCore updated the schema of the restored database.</summary>
+public sealed record TenantRestoreSchemaPrepared(string RestoreId, string TenantId) : IIntegrationEvent;
+
+/// <summary>LeaseCore could not update the restored database; <paramref name="Error"/> is for the platform's engineer.</summary>
+public sealed record TenantRestoreSchemaFailed(string RestoreId, string TenantId, string Error) : IIntegrationEvent;

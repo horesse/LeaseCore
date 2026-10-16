@@ -1,6 +1,8 @@
+using FluentValidation;
 using JasperFx;
 using JasperFx.Resources;
 using LeaseCore.Infrastructure.Messaging;
+using LeaseCore.Platform.Api.Backups;
 using LeaseCore.Platform.Api.Clusters;
 using LeaseCore.Infrastructure.Time;
 using LeaseCore.Infrastructure.Web;
@@ -39,8 +41,22 @@ builder.AddBusinessTime();
 builder.Services.AddSingleton<ClusterDatabases>();
 builder.Services.AddSingleton<ClusterProbe>();
 builder.Services.AddSingleton<LogicalReplication>();
+// Backups and restores at a moment (docs/operations.md): CloudNativePG's on a Kubernetes stand, none elsewhere.
+builder.Services.Configure<BackupOptions>(builder.Configuration.GetSection(BackupOptions.Section));
+if (builder.Configuration[$"{BackupOptions.Section}:Provider"] == BackupOptions.CloudNativePg)
+{
+    builder.Services.AddSingleton<k8s.IKubernetes>(_ => new k8s.Kubernetes(k8s.KubernetesClientConfiguration.BuildDefaultConfig()));
+    builder.Services.PostConfigure<BackupOptions>(o => o.Namespace ??= KubernetesNamespace.Current());
+    builder.Services.AddSingleton<IClusterBackups, CloudNativePgBackups>();
+}
+else
+{
+    builder.Services.AddSingleton<IClusterBackups, NoClusterBackups>();
+}
 builder.Services.AddHttpClient<KeycloakOrganizations>();
 
+// The requests' validators: the HTTP middleware applies the ones the container has.
+builder.Services.AddValidatorsFromAssemblyContaining<MoveTenantRequestValidator>(includeInternalTypes: true);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
@@ -60,12 +76,15 @@ builder.Services.AddWolverineHttp();
 builder.AddOutgoingIntegrationTopic(PlatformTopics.Tenants, PlatformTopics.Partitions, t => t.Event<TenantChanged>(e => e.Tenant.Id));
 builder.AddOutgoingIntegrationTopic(PlatformTopics.Provisioning, PlatformTopics.Partitions, t => t
     .Event<TenantProvisioningRequested>(e => e.Tenant.Id)
-    .Event<TenantMoveSchemaRequested>(e => e.Tenant.Id));
+    .Event<TenantMoveSchemaRequested>(e => e.Tenant.Id)
+    .Event<TenantRestoreSchemaRequested>(e => e.Tenant.Id));
 builder.AddIncomingIntegrationTopic(PlatformTopics.Tenancy, PlatformTopics.Partitions, t => t
     .Event<TenantPrepared>(e => e.TenantId)
     .Event<TenantPreparationFailed>(e => e.TenantId)
     .Event<TenantMoveSchemaPrepared>(e => e.TenantId)
     .Event<TenantMoveSchemaFailed>(e => e.TenantId)
+    .Event<TenantRestoreSchemaPrepared>(e => e.TenantId)
+    .Event<TenantRestoreSchemaFailed>(e => e.TenantId)
     .Event<TenantUsageReported>(e => e.TenantId));
 var kafka = KafkaSettings.From(builder.Configuration) with
 {
@@ -100,6 +119,15 @@ builder.UseWolverine(opts =>
     {
         opts.PublishMessage(step).ToLocalQueue("moves");
     }
+
+    // The steps of a restore at a moment (docs/operations.md): one queue, the checks of the recovery wait in it as scheduled messages.
+    foreach (var step in new[] { typeof(StartTenantRestore), typeof(CheckTenantRestore), typeof(SwitchTenantRestore), typeof(RetryTenantRestore), typeof(CancelTenantRestore), typeof(PurgeRestoreLeftovers) })
+    {
+        opts.PublishMessage(step).ToLocalQueue("restores");
+    }
+
+    // What the restores left past their keeping is dropped once a day.
+    opts.Schedules.ScheduleRecurring("platform-restore-leftovers", new CronSchedule("30 3 * * *", BusinessTime.Zone(builder.Configuration)), _ => new PurgeRestoreLeftovers());
 
     // The billing's daily run (docs/platform.md, «Биллинг»): every company in a message and a transaction of its own.
     if (builder.Configuration.GetValue("Platform:Billing:Enabled", true))

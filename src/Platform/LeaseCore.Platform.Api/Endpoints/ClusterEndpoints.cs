@@ -118,6 +118,11 @@ public static class ClusterEndpoints
             throw new ConflictException("Арендатор уже переносится.");
         }
 
+        if (await db.Restores.AnyAsync(r => r.TenantId == id && r.Step != Backups.RestoreStep.Done && r.Step != Backups.RestoreStep.Cancelled, ct))
+        {
+            throw new ConflictException("Арендатор восстанавливается из копии: перенесите его после восстановления.");
+        }
+
         if (request.Cluster == tenant.Cluster)
         {
             throw new DomainException($"Арендатор уже на кластере {tenant.Cluster}.");

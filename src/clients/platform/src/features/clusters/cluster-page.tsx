@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EMPTY, formatBytes, formatMoment, formatNumber } from "@/lib/format";
 import { actorName } from "@/lib/labels";
 import { useSession } from "@/lib/session";
+import { ClusterBackups } from "./cluster-backups";
 import { ClusterDialog } from "./cluster-dialog";
 import { Bar, ClusterStateBadge, FillBox, MoveStepBadge, Pill, TierBadge, percentOf } from "./cluster-parts";
 
@@ -259,7 +260,7 @@ export function ClusterPage() {
                         </Table>
                     )}
                 </TableSection>
-                <p className="text-xs text-muted-foreground">Резервные копии и восстановление появятся с CloudNativePG.</p>
+                <ClusterBackups clusterId={c.id} canManage={manageClusters} />
             </div>
             {editing && <ClusterDialog cluster={c} open onOpenChange={(open) => !open && setEditing(false)} />}
         </div>

@@ -129,6 +129,10 @@ var rustfs = builder.AddContainer("rustfs", "rustfs/rustfs", "1.0.1")
     .WithEnvironment("RUSTFS_SECRET_KEY", rustfsSecretKey)
     .WithVolume("leasecore-rustfs", "/data");
 
+// In the Helm chart PostgreSQL is a CloudNativePG cluster that archives the WAL and takes nightly copies into RustFS
+// (CloudNativePg.cs, docs/operations.md «Резервные копии»).
+postgres.PublishAsCloudNativePg(rustfs);
+
 // Letters leave through SMTP: the API's letters to clients (Informing) and Keycloak's password-reset links. Locally Mailpit
 // takes them and shows every letter in its web UI (the «mailpit» link in the dashboard); in production
 // ConnectionStrings:smtp and the realm's SMTP settings point at the real server.
@@ -203,8 +207,9 @@ var platform = builder.AddProject<Projects.LeaseCore_Platform_Api>("platform")
     .WithReference(postgres, "cluster-shared")
     // The target of a move connects to the source inside the containers' network, by the resource's name.
     .WithEnvironment("ConnectionStrings__cluster-shared-replication", ReferenceExpression.Create(
-        $"Host={postgres.Resource.Name};Port=5432;Username=postgres;Password={postgres.Resource.PasswordParameter}"))
+        $"Host={(kubernetes ? $"{postgres.Resource.Name}-service" : postgres.Resource.Name)};Port=5432;Username=postgres;Password={postgres.Resource.PasswordParameter}"))
     .WaitFor(platformDatabase)
+    .WithClusterBackups(postgres, "shared")
     .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/platform"))
     .WithEnvironment("Platform__Keycloak__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
     .WithEnvironment("Platform__Keycloak__ClientSecret", "leasecore-platform-dev-secret")

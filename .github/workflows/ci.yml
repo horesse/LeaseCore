@@ -79,8 +79,25 @@ jobs:
         # Integration tests start PostgreSQL and Keycloak through Testcontainers (Docker is preinstalled on the runner).
         # A hung test is named in the log after two minutes, and the run stops itself before the job's limit, so the
         # log survives instead of a cancelled job without one.
-        run: dotnet test --solution LeaseCore.slnx --no-build --configuration Release --long-running 120 --timeout 14m
+        run: dotnet test --solution LeaseCore.slnx --no-build --configuration Release --long-running 120 --timeout 14m --report-xunit-trx --results-directory "$GITHUB_WORKSPACE/artifacts/tests"
         env:
           # Kafka, Npgsql and the hosts' threads each got a glibc malloc arena of their own: the test process grew to 9 GB of
           # fragmented native memory and the runner ran out of it (PostgreSQL and Kafka stopped answering). Two arenas: 5 GB.
           MALLOC_ARENA_MAX: "2"
+
+      # The run's log is cut to its last lines and the failures scroll out of it behind the shutdown: the failed tests
+      # with their messages again, from the TRX reports, at the very end.
+      - name: Failed tests
+        if: failure()
+        run: |
+          python3 - "$GITHUB_WORKSPACE/artifacts/tests" <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+          ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
+          for report in glob.glob(f"{sys.argv[1]}/*.trx"):
+              for result in ET.parse(report).getroot().iterfind(".//t:UnitTestResult[@outcome='Failed']", ns):
+                  print(f"::group::{result.get('testName')}")
+                  for tag in ("Message", "StackTrace"):
+                      node = result.find(f".//t:ErrorInfo/t:{tag}", ns)
+                      print((node.text or "")[:4000] if node is not None else "")
+                  print("::endgroup::")
+          PY

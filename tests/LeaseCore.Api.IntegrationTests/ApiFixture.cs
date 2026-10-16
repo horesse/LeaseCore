@@ -236,7 +236,10 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Web__Root", WebRoot("platform"));
         try
         {
-            _platform = new WebApplicationFactory<PlatformDbContext>();
+            // Backups need Kubernetes; the test's cluster `shared` gets a stand-in that copies the database as it is now.
+            var backups = new FakeClusterBackups(_postgres.GetConnectionString(), DateTimeOffset.UtcNow.AddHours(-1));
+            // A subclass, not WithWebHostBuilder: the factory that one returns does not listen on the Kestrel port.
+            _platform = new PlatformFactory(backups);
             _platform.UseKestrel(_platformWebPort);
             _platform.StartServer();
         }
@@ -493,6 +496,12 @@ public sealed class ApiFixture : IAsyncLifetime
                 // Keycloak issues tokens on real time: the moved clock must not expire them.
                 services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o => o.TimeProvider = TimeProvider.System);
             });
+    }
+
+    private sealed class PlatformFactory(FakeClusterBackups backups) : WebApplicationFactory<PlatformDbContext>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+            builder.ConfigureTestServices(services => services.AddSingleton<platform::LeaseCore.Platform.Api.Backups.IClusterBackups>(backups));
     }
 
     private sealed record TokenResponse([property: JsonPropertyName("access_token")] string AccessToken);

@@ -3,7 +3,7 @@ using Npgsql;
 
 namespace LeaseCore.Infrastructure.Tenancy;
 
-/// <summary>Healthy when every tenant's database answers; the names of those that do not are in the description.</summary>
+/// <summary>Healthy when every tenant's database answers; those that do not are in the description with the error.</summary>
 internal sealed class TenantDatabasesHealthCheck(TenantCatalog catalog) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
@@ -13,14 +13,17 @@ internal sealed class TenantDatabasesHealthCheck(TenantCatalog catalog) : IHealt
         {
             try
             {
-                await using var connection = new NpgsqlConnection(tenant.ConnectionString);
+                // A fresh connection, not the pool's: an idle pooled connection a move or a restore terminated on the server
+                // (57P01) would fail the check once although the database answers.
+                var unpooled = new NpgsqlConnectionStringBuilder(tenant.ConnectionString) { Pooling = false }.ConnectionString;
+                await using var connection = new NpgsqlConnection(unpooled);
                 await connection.OpenAsync(cancellationToken);
                 await using var command = new NpgsqlCommand("select 1", connection);
                 await command.ExecuteScalarAsync(cancellationToken);
             }
             catch (Exception e) when (e is NpgsqlException or TimeoutException or InvalidOperationException)
             {
-                failed.Add(tenant.Id);
+                failed.Add($"{tenant.Id} ({e.Message})");
             }
         }
 

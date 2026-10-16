@@ -42,6 +42,9 @@ public sealed class TenantMoveTests(ApiFixture api)
         Assert.Null(prepared.Provisioning?.Error);
         Assert.Equal("shared", prepared.Cluster);
 
+        // Another service's schema in the company's database (CritterWatch in the local demo one) stays behind.
+        await ScalarAsync(api.ClusterDatabase("shared", prepared.Database), "create schema console; create table console.nodes (id int primary key); insert into console.nodes values (1)");
+
         // A move to where it is, to an unknown cluster or by an officer of finance is refused.
         using var finance = await api.CreatePlatformClientAsync("finance.officer");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await platform.PostJson($"/api/tenants/{id}/move", new MoveTenantRequest("shared"))).StatusCode);
@@ -61,6 +64,7 @@ public sealed class TenantMoveTests(ApiFixture api)
         var target = api.ClusterDatabase(ApiFixture.SecondCluster, moved.Database);
         var rows = await RowsAsync(source);
         Assert.Contains(rows, r => r.Value > 0);
+        Assert.Equal(1L, rows.Remove("console.nodes") ? 1L : 0L);
         Assert.Equal(rows, await RowsAsync(target));
         Assert.Equal(await SequencesAsync(source), await SequencesAsync(target));
 

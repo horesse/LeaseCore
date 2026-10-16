@@ -1,6 +1,6 @@
-import type { ClusterHealthDto, ClusterTier, MoveDto } from "@/api/generated/model";
+import type { ClusterHealthDto, ClusterTier, MoveDto, RestoreDto } from "@/api/generated/model";
 import { formatNumber } from "@/lib/format";
-import { clusterTierNames } from "@/lib/labels";
+import { backupPhases, clusterTierNames } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
 const pill = "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap";
@@ -128,6 +128,24 @@ export function MoveStepBadge({ move }: { move: Pick<MoveDto, "step" | "stepTitl
             {tone === "red" && <span className="font-normal opacity-80">· ошибка</span>}
         </Pill>
     );
+}
+
+/** The step of a restore, in the colours of {@link MoveStepBadge}. */
+export function RestoreStepBadge({ restore }: { restore: Pick<RestoreDto, "step" | "stepTitle" | "error"> }) {
+    const tone =
+        restore.error && restore.step !== "Done" && restore.step !== "Cancelled" ? "red" : restore.step === "Done" ? "green" : restore.step === "Cancelled" ? "zinc" : "blue";
+    return (
+        <Pill tone={tone} title={restore.error ?? undefined}>
+            {restore.stepTitle}
+            {tone === "red" && <span className="font-normal opacity-80">· ошибка</span>}
+        </Pill>
+    );
+}
+
+/** The phase of a full copy of CloudNativePG: green done, red failed, blue running. */
+export function BackupPhaseBadge({ phase }: { phase: string }) {
+    const known = backupPhases[phase];
+    return <Pill tone={known?.tone ?? "zinc"}>{known?.name ?? phase}</Pill>;
 }
 
 /** The share of max, 0 when there is no max. */

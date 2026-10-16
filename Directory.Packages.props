@@ -32,6 +32,8 @@
     <!-- Multi-tenancy (docs/multitenancy.md): the tenant of a request from its host name. -->
     <PackageVersion Include="Finbuckle.MultiTenant.AspNetCore" Version="10.1.4" />
     <PackageVersion Include="FluentValidation" Version="12.1.1" />
+    <!-- The platform drives CloudNativePG through the Kubernetes API: backups and restores at a moment (docs/operations.md). -->
+    <PackageVersion Include="KubernetesClient" Version="21.0.8" />
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.1.1" />
     <PackageVersion Include="Hindsight.EntityFrameworkCore.PostgreSQL" Version="1.4.3" />
     <!-- Event store and document store of the Critter Stack: applications, contracts and the deal saga (docs/marten.md). At least the version WolverineFx.Marten requires; CritterWatch is built with 9.43. -->

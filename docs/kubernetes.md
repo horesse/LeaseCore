@@ -14,6 +14,7 @@ helm template leasecore artifacts/helm
 
 ## Как поставить
 
+0. Один раз на кластер поставьте операторы, которые чарт ожидает: cert-manager, CloudNativePG 1.30 и плагин Barman Cloud 0.15 в пространство `cnpg-system` (команды и версии в `deploy/kind/backups.sh`).
 1. Соберите и опубликуйте образы в свой реестр: API и CritterWatch через `dotnet publish -t:PublishContainer`, SPA по `web.Dockerfile` и админку платформы по `platform-web.Dockerfile`, Keycloak по `deploy/keycloak/Dockerfile` (realm и тема входа запечены в образ: bind mount в Kubernetes не бывает).
 2. Заполните `values.yaml` или свой файл значений: `parameters.*.*_image`, все `secrets.*` (пароли, строки подключения `ConnectionStrings__system` и `ConnectionStrings__tenant_<id>`), `config.api.Tenancy__DefaultTenant` (пусто в кластере, где у каждой компании свой хост).
 3. `helm upgrade --install leasecore artifacts/helm -f my-values.yaml -n leasecore --create-namespace`.
@@ -28,9 +29,11 @@ API в чарте это три ресурса одного образа (`docs/
 
 - Elasticsearch получает настройки как `ES_SETTING_*`: Helm читает имя с точкой (`discovery.type`) как путь в values, и чарт не рендерится.
 - Ingress чарт не создаёт: внешние адреса (`*.leasecore.by` на SPA, Keycloak) описывает ingress-контроллер кластера. Он должен передавать исходный хост в `X-Forwarded-Host`, по нему API выбирает компанию (`docs/multitenancy.md`).
-- Базы данных, Kafka, Redis, Elasticsearch и RustFS в чарте это одиночные StatefulSet для стенда. Для продуктива их заменяют операторы и управляемые сервисы (CloudNativePG, Strimzi), а API получает только строки подключения.
+- PostgreSQL в чарте это кластер CloudNativePG (`Cluster` `postgres`, `src/LeaseCore.AppHost/CloudNativePg.cs`) вместо StatefulSet Aspire: три экземпляра (`Deploy:Postgres:Instances`), архив WAL и ночные полные копии в RustFS через плагин Barman Cloud (`ObjectStore` `postgres-backups`, `ScheduledBackup` `postgres-daily`). Сервис `postgres-service` смотрит на текущий первичный экземпляр, поэтому строки подключения чарта остаются такими, как их пишет Aspire. Пароль суперпользователя это тот же `secrets.postgres.postgres_password`. Как копии и восстановление работают, в `docs/operations.md`.
+- Платформа ходит в API Kubernetes за копиями и восстановлением под сервисным аккаунтом `platform-backups` (Role и RoleBinding в чарте).
+- Kafka, Redis, Elasticsearch и RustFS в чарте это одиночные StatefulSet и Deployment для стенда; для продуктива их заменяют операторы и управляемые сервисы (Strimzi, свой S3), а API получает только строки подключения.
 
 ## Ограничения
 
 - `Aspire.Hosting.Kubernetes` пока preview: формат чарта может меняться между версиями Aspire, поэтому после обновления Aspire смотрим diff артефакта.
-- Резервные копии и кластеры CloudNativePG в чарт ещё не входят: PostgreSQL в чарте одиночный StatefulSet.
+- Чарт не ставит операторы (cert-manager, CloudNativePG, Barman Cloud): без их CRD `helm install` откажет.
