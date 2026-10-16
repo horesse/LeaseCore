@@ -1,3 +1,4 @@
+using System.Text.Json;
 using LeaseCore.Platform.Api.Domain;
 using LeaseCore.Platform.Api.Persistence;
 using LeaseCore.Platform.Api.Security;
@@ -41,13 +42,24 @@ public static class PlanEndpoints
             plan.SetOffer(offer.Feature, offer.Availability, offer.AddOnPrice);
         }
 
+        foreach (var quota in request.Quotas ?? [])
+        {
+            plan.SetQuota(quota.Resource, quota.Limit, quota.Kind, quota.OveragePrice);
+        }
+
+        if (request.GraceDays is { } graceDays)
+        {
+            plan.SetGraceDays(graceDays);
+        }
+
+        // A company's record carries the plan's name, functions and limits: LeaseCore gets the ones that changed.
         var tenants = await db.Tenants.Where(t => t.PlanCode == code && t.Status != TenantStatus.Deleted).ToListAsync(ct);
         var changed = new OutgoingMessages();
         foreach (var tenant in tenants)
         {
-            var before = tenant.Features;
+            var before = JsonSerializer.Serialize(tenant.ToRecord());
             tenant.Recompute(plan);
-            if (!before.SequenceEqual(tenant.Features))
+            if (before != JsonSerializer.Serialize(tenant.ToRecord()))
             {
                 changed.Add(new TenantChanged(tenant.ToRecord()));
             }
@@ -55,7 +67,7 @@ public static class PlanEndpoints
 
         db.Journal.Add(JournalEntry.Write(
             clock.GetUtcNow(), http.Actor(), null, "plan.changed",
-            $"Тариф {plan.Name}: {plan.MonthlyPrice:0.##} BYN/мес, функции изменились у {changed.Count} арендаторов"));
+            $"Тариф {plan.Name}: {plan.MonthlyPrice:0.##} BYN/мес, функции или лимиты изменились у {changed.Count} арендаторов"));
         return (TypedResults.Ok(PlanDto.From(plan, tenants.Count)), changed);
     }
 }

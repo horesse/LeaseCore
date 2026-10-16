@@ -1,7 +1,7 @@
 import { Link, Navigate, Outlet } from "@tanstack/react-router";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { useSession } from "@/lib/session";
-import { ReadOnlyDialog, TenantBanner } from "@/features/tenant/tenant-banner";
+import { QuotaBanner, QuotaExceededToast, ReadOnlyDialog, TenantBanner } from "@/features/tenant/tenant-banner";
 import { OnboardingForm, usePendingOnboarding } from "@/features/tenant/onboarding";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
@@ -15,6 +15,7 @@ export function AppShell() {
             <div className="flex min-w-0 grow flex-col">
                 <Topbar />
                 <TenantBanner />
+                <QuotaBanner />
                 {/* The page scrolls under the header, so sticky table heads and action bars keep working. */}
                 <main className="flex min-h-0 grow flex-col overflow-auto">
                     {error ? (
@@ -29,6 +30,7 @@ export function AppShell() {
                 </main>
             </div>
             <ReadOnlyDialog />
+            <QuotaExceededToast />
         </div>
     );
 }

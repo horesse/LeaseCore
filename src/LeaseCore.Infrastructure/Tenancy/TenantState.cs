@@ -1,3 +1,4 @@
+using LeaseCore.Platform.Contracts;
 using LeaseCore.SharedKernel.Tenancy;
 using Microsoft.AspNetCore.Http;
 
@@ -31,13 +32,22 @@ public enum TenantStatus
 /// <param name="Since">When the status began.</param>
 /// <param name="DataKeptUntil">A closed company's data is kept until this day, then removed.</param>
 /// <param name="Features">The paid functions of the plan (<see cref="Features"/>); <see langword="null"/> is all of them.</param>
+/// <param name="Plan">The name of the plan, for the administrators.</param>
+/// <param name="Quotas">The limits of the plan (docs/platform.md, «Квоты»); <see langword="null"/> or a resource it does not name is no limit.</param>
+/// <param name="UnpaidInvoice">The overdue invoice that holds the company in the grace period, suspended or closed.</param>
 public sealed record TenantState(
     TenantStatus Status,
     string? Reason = null,
     DateTimeOffset? Since = null,
     DateOnly? DataKeptUntil = null,
-    IReadOnlySet<string>? Features = null)
+    IReadOnlySet<string>? Features = null,
+    string? Plan = null,
+    IReadOnlyList<TenantQuota>? Quotas = null,
+    UnpaidInvoice? UnpaidInvoice = null)
 {
+    /// <summary>The plan's limit of <paramref name="resource"/> (<see cref="QuotaResources"/>), or <see langword="null"/>.</summary>
+    public TenantQuota? Quota(string resource) => Quotas?.FirstOrDefault(q => q.Resource == resource);
+
     /// <summary>A working company with every function: the state of a company the configuration says nothing about.</summary>
     public static TenantState Working { get; } = new(TenantStatus.Active);
 

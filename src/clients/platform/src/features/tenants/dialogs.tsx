@@ -1,6 +1,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { usePlanList } from "@/api/generated/plans/plans";
+import { useSubscriptionPreviewPlanChange } from "@/api/generated/subscriptions/subscriptions";
 import {
     useTenantAddFeature,
     useTenantChangePlan,
@@ -17,9 +18,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { formatMoney } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { availabilityNames, statusActions, statusEffects, statusNames, statusNeedsReason } from "@/lib/labels";
 import { cn } from "@/lib/utils";
+import { formatQuota } from "@/features/billing/quotas";
 
 /** What every change of a company refreshes: its card, the list, the overview and the journal. */
 function useRefresh() {
@@ -111,7 +113,11 @@ function OfferCell({ availability, price }: { availability: Availability; price?
     return <span className="text-muted-foreground">—</span>;
 }
 
-/** W1: another plan for the company; what changes in its functions is shown before the change. */
+function QuotaCell({ resource, limit }: { resource: string; limit: number | null | undefined }) {
+    return <span className="font-mono text-xs">{limit == null ? "без лимита" : formatQuota(resource, limit)}</span>;
+}
+
+/** W1: another plan for the company; what changes in its functions and limits, and the surcharge, before the change. */
 export function ChangePlanDialog({ tenant, open, onOpenChange }: DialogProps) {
     const refresh = useRefresh();
     const plans = usePlanList();
@@ -120,6 +126,8 @@ export function ChangePlanDialog({ tenant, open, onOpenChange }: DialogProps) {
     const [code, setCode] = React.useState("");
     const target = choices.find((p) => p.code === code) ?? choices[0];
     const bought = tenant.features.filter((f) => f.source === "addon");
+    const preview = useSubscriptionPreviewPlanChange(tenant.id, { plan: target?.code ?? "" }, { query: { enabled: !!target } });
+    const surcharge = preview.data?.plan === target?.code ? preview.data : undefined;
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -161,7 +169,27 @@ export function ChangePlanDialog({ tenant, open, onOpenChange }: DialogProps) {
                                 </div>
                             );
                         })}
+                        {tenant.plan.quotas.map((q) => {
+                            const next = target.quotas.find((t) => t.resource === q.resource);
+                            if (!next || (next.limit === q.limit && next.kind === q.kind)) return null;
+                            return (
+                                <div key={q.resource} className="grid grid-cols-[1fr_140px_140px] border-t px-3 py-2" data-quota={q.resource}>
+                                    <span>{q.name}</span>
+                                    <QuotaCell resource={q.resource} limit={q.limit} />
+                                    <QuotaCell resource={next.resource} limit={next.limit} />
+                                </div>
+                            );
+                        })}
                     </div>
+                )}
+                {surcharge && (
+                    <p className="rounded-lg bg-muted px-3 py-2.5 text-[13px]" data-testid="plan-surcharge">
+                        {!surcharge.billed
+                            ? "Этот месяц ещё не выставлен: новая цена войдёт в ближайший счёт целиком."
+                            : surcharge.surcharge > 0
+                              ? `Доплата за ${formatDate(surcharge.from)}–${formatDate(surcharge.to)}: ${formatMoney(surcharge.surcharge)} BYN без НДС, строкой в следующем счёте.`
+                              : "Тариф дешевле: доплаты нет, новая цена со следующего счёта. Уже выставленный счёт не меняется."}
+                    </p>
                 )}
                 {target && bought.some((f) => target.features.find((t) => t.feature === f.feature)?.availability !== "AddOn") && (
                     <p className="text-[13px] text-muted-foreground">

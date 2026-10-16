@@ -1,12 +1,14 @@
 using JasperFx;
 using JasperFx.Resources;
 using LeaseCore.Infrastructure.Messaging;
+using LeaseCore.Infrastructure.Time;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Platform.Api.Endpoints;
 using LeaseCore.Platform.Api.Persistence;
 using LeaseCore.Platform.Api.Provisioning;
 using LeaseCore.Platform.Api.Security;
 using LeaseCore.Platform.Api.Seeding;
+using LeaseCore.Platform.Api.Subscriptions;
 using LeaseCore.Platform.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
@@ -31,7 +33,8 @@ builder.Services.AddDbContext<PlatformDbContext>(
         .UseSnakeCaseNamingConvention(),
     optionsLifetime: ServiceLifetime.Singleton);
 builder.Services.AddHostedService<PlatformDatabase>();
-builder.Services.AddSingleton(TimeProvider.System);
+// «Today» of the billing is the business day of Minsk (Business:TimeZone), as in LeaseCore.
+builder.AddBusinessTime();
 builder.Services.AddSingleton<ClusterDatabases>();
 builder.Services.AddHttpClient<KeycloakOrganizations>();
 
@@ -55,7 +58,8 @@ builder.AddOutgoingIntegrationTopic(PlatformTopics.Tenants, PlatformTopics.Parti
 builder.AddOutgoingIntegrationTopic(PlatformTopics.Provisioning, PlatformTopics.Partitions, t => t.Event<TenantProvisioningRequested>(e => e.Tenant.Id));
 builder.AddIncomingIntegrationTopic(PlatformTopics.Tenancy, PlatformTopics.Partitions, t => t
     .Event<TenantPrepared>(e => e.TenantId)
-    .Event<TenantPreparationFailed>(e => e.TenantId));
+    .Event<TenantPreparationFailed>(e => e.TenantId)
+    .Event<TenantUsageReported>(e => e.TenantId));
 var kafka = KafkaSettings.From(builder.Configuration) with
 {
     ConsumerGroup = builder.Configuration["Kafka:ConsumerGroup"] ?? "leasecore-platform",
@@ -83,6 +87,16 @@ builder.UseWolverine(opts =>
     opts.PublishMessage<CreateTenantOrganization>().ToLocalQueue("provisioning");
     opts.PublishMessage<RequestTenantPreparation>().ToLocalQueue("provisioning");
     opts.PublishMessage<RetryTenantProvisioning>().ToLocalQueue("provisioning");
+
+    // The billing's daily run (docs/platform.md, «Биллинг»): every company in a message and a transaction of its own.
+    if (builder.Configuration.GetValue("Platform:Billing:Enabled", true))
+    {
+        var cron = builder.Configuration["Platform:Billing:Cron"] is { Length: > 0 } c ? c : "0 6 * * *";
+        opts.Schedules.ScheduleRecurring("platform-billing", new CronSchedule(cron, BusinessTime.Zone(builder.Configuration)), _ => new RunBilling());
+    }
+
+    opts.PublishMessage<RunBilling>().ToLocalQueue("billing").Sequential();
+    opts.PublishMessage<BillTenant>().ToLocalQueue("billing").Sequential();
 
     opts.UseFluentValidationProblemDetail();
     opts.Services.AddResourceSetupOnStartup();

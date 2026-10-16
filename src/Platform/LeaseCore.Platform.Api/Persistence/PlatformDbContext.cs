@@ -19,6 +19,17 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 
     public DbSet<JournalEntry> Journal => Set<JournalEntry>();
 
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+
+    /// <summary>The sums that wait for the next invoice of their company.</summary>
+    public DbSet<Charge> Charges => Set<Charge>();
+
+    /// <summary>LeaseCore's last measurement of every company and month.</summary>
+    public DbSet<TenantUsage> Usage => Set<TenantUsage>();
+
+    /// <summary>The sequence of the invoices' numbers.</summary>
+    public const string InvoiceNumbers = "invoice_numbers";
+
     /// <summary>The provisioning sagas: one per company, kept after it is done for the card's «Подготовка».</summary>
     public DbSet<TenantProvisioning> Provisionings => Set<TenantProvisioning>();
 
@@ -35,6 +46,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             b.Property(p => p.MonthlyPrice).HasPrecision(12, 2);
             b.Ignore(p => p.Features);
             b.Property<List<PlanFeature>>("_features").HasColumnName("features").HasJsonbConversion();
+            b.Ignore(p => p.Quotas);
+            b.Property<List<PlanQuota>>("_quotas").HasColumnName("quotas").HasJsonbConversion();
         });
 
         modelBuilder.Entity<Tenant>(b =>
@@ -54,6 +67,10 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             b.Property(t => t.AdminMiddleName).HasMaxLength(100);
             b.Property(t => t.AdminPersonnelNumber).HasMaxLength(20);
             b.Property(t => t.CreatedBy).HasMaxLength(100);
+            b.Property(t => t.PlanName).HasMaxLength(100);
+            b.Property(t => t.Quotas).HasJsonbObjectConversion();
+            b.Property(t => t.Payer!).HasJsonbObjectConversion();
+            b.Property(t => t.Hold!).HasJsonbObjectConversion();
             b.Ignore(t => t.Extras);
             b.Ignore(t => t.History);
             b.Property<List<TenantExtra>>("_extras").HasColumnName("extras").HasJsonbConversion();
@@ -73,6 +90,51 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             b.Property(j => j.Details).HasMaxLength(2000);
             b.HasIndex(j => j.At);
             b.HasIndex(j => new { j.TenantId, j.At });
+        });
+
+        modelBuilder.HasSequence<long>(InvoiceNumbers);
+        modelBuilder.Entity<Invoice>(b =>
+        {
+            b.Property(i => i.Id).UseIdentityByDefaultColumn();
+            b.Property(i => i.Number).HasMaxLength(30);
+            b.Property(i => i.TenantId).HasMaxLength(30);
+            b.Property(i => i.Status).HasConversion<string>().HasMaxLength(20);
+            b.Property(i => i.Net).HasPrecision(12, 2);
+            b.Property(i => i.Vat).HasPrecision(12, 2);
+            b.Property(i => i.Total).HasPrecision(12, 2);
+            b.Property(i => i.Reference).HasMaxLength(500);
+            b.Property(i => i.ClosedBy).HasMaxLength(100);
+            b.Property(i => i.Payer!).HasJsonbObjectConversion();
+            b.Ignore(i => i.Lines);
+            b.Property<List<InvoiceLine>>("_lines").HasColumnName("lines").HasJsonbConversion();
+            b.HasIndex(i => i.Number).IsUnique();
+            b.HasIndex(i => i.Status);
+
+            // One invoice a month per company; a voided one leaves room for its replacement.
+            b.HasIndex(i => new { i.TenantId, i.Period }).IsUnique().HasFilter("status <> 'Void'");
+            b.HasOne<Tenant>().WithMany().HasForeignKey(i => i.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Charge>(b =>
+        {
+            b.Property(c => c.Id).UseIdentityByDefaultColumn();
+            b.Property(c => c.TenantId).HasMaxLength(30);
+            b.Property(c => c.Kind).HasConversion<string>().HasMaxLength(20);
+            b.Property(c => c.Text).HasMaxLength(300);
+            b.Property(c => c.Amount).HasPrecision(12, 2);
+            b.Property(c => c.By).HasMaxLength(100);
+            b.Property(c => c.InvoiceNumber).HasMaxLength(30);
+            b.HasIndex(c => new { c.TenantId, c.InvoiceNumber });
+            b.HasOne<Tenant>().WithMany().HasForeignKey(c => c.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<TenantUsage>(b =>
+        {
+            b.ToTable("usage");
+            b.HasKey(u => new { u.TenantId, u.Month });
+            b.Property(u => u.TenantId).HasMaxLength(30);
+            b.Property(u => u.Values).HasJsonbObjectConversion();
+            b.HasOne<Tenant>().WithMany().HasForeignKey(u => u.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<TenantProvisioning>(b =>

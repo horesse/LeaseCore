@@ -10,6 +10,7 @@ using LeaseCore.Infrastructure.Files;
 using LeaseCore.Infrastructure.Locks;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
+using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Origination.Checking;
 using LeaseCore.Origination.Contracts;
@@ -17,6 +18,7 @@ using LeaseCore.Origination.Domain;
 using LeaseCore.Origination.Domain.Events;
 using LeaseCore.Origination.Files;
 using LeaseCore.Parties.Contracts;
+using LeaseCore.Platform.Contracts;
 using LeaseCore.Products.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
@@ -442,7 +444,7 @@ public static class ApplicationEndpoints
     [WolverinePost("/api/applications/{id:long}/files")]
     [Authorize(Policy = Policies.Origination)]
     public static async Task<Results<Created<ApplicationFileDto>, NotFound>> UploadFile(
-        long id, HttpRequest http, IDocumentSession session, IFileStorage storage, UnitScope scope, TimeProvider clock, CancellationToken ct)
+        long id, HttpRequest http, IDocumentSession session, IFileStorage storage, TenantUsage usage, UnitScope scope, TimeProvider clock, CancellationToken ct)
     {
         var current = await LoadVisibleAsync(session, scope, id, ct);
         if (current is null)
@@ -453,6 +455,7 @@ public static class ApplicationEndpoints
         EnsureEditableBy(scope, current);
         var actor = Author(http.HttpContext.User);
         await using var upload = await FileUpload.ReadAsync(http, FileLimits.MaxFileBytes, ct);
+        await usage.EnsureRoomAsync(QuotaResources.Storage, upload.Size, ct);
 
         // ORG-10: staff may mark a file internal; a partner never sees such files, so its own uploads are not.
         var isInternal = !scope.IsPartner && bool.TryParse(http.Query["internal"], out var flag) && flag;

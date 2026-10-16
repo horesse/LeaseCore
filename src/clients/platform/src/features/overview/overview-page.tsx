@@ -55,14 +55,14 @@ export function OverviewPage() {
             <div className="flex flex-col gap-5 px-6">
                 <ErrorBanner error={overview.error} />
                 {!data ? (
-                    <div className="grid grid-cols-4 gap-4">
-                        {[0, 1, 2, 3].map((i) => (
+                    <div className="grid grid-cols-5 gap-4">
+                        {[0, 1, 2, 3, 4].map((i) => (
                             <Skeleton key={i} className="h-[104px] rounded-xl" />
                         ))}
                     </div>
                 ) : (
                     <>
-                        <div className="grid grid-cols-4 gap-4">
+                        <div className="grid grid-cols-5 gap-4">
                             <Kpi label="Активные арендаторы" value={data.byStatus.Active ?? 0} hint={`всего ${data.tenants}`} />
                             <Kpi label="Выручка в месяц, BYN" value={formatMoney(data.monthlyRevenue)} hint="по тарифам и докупкам, без НДС" />
                             <Kpi label="Пробный период" value={data.byStatus.Trial ?? 0} hint={`готовятся ${data.byStatus.Provisioning ?? 0}`} />
@@ -71,6 +71,16 @@ export function OverviewPage() {
                                 value={data.attention.length}
                                 hint={`льготный период ${data.byStatus.Grace ?? 0}, приостановлены ${data.byStatus.Suspended ?? 0}`}
                                 accent={data.attention.length > 0}
+                            />
+                            <Kpi
+                                label="К оплате, BYN"
+                                value={
+                                    <Link to="/invoices" search={{ overdue: data.overdueInvoices > 0 ? true : undefined }} className="hover:underline">
+                                        {formatMoney(data.unpaid)}
+                                    </Link>
+                                }
+                                hint={data.overdueInvoices > 0 ? `просрочено ${formatMoney(data.overdue)} в ${data.overdueInvoices} сч.` : "просроченных счетов нет"}
+                                accent={data.overdueInvoices > 0}
                             />
                         </div>
                         <div className="grid grid-cols-[3fr_2fr] items-start gap-4">

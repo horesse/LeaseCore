@@ -9397,6 +9397,31 @@
           }
         }
       }
+    },
+    "/api/tenant/subscription": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "operationId": "tenantGetSubscription",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantSubscription"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -20428,6 +20453,46 @@
           }
         }
       },
+      "TenantQuotaUse": {
+        "required": [
+          "resource",
+          "name",
+          "limit",
+          "kind",
+          "used",
+          "percent"
+        ],
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "used": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "percent": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "TenantStatus": {
         "enum": [
           "Provisioning",
@@ -20437,6 +20502,47 @@
           "Suspended",
           "Disabled"
         ]
+      },
+      "TenantSubscription": {
+        "required": [
+          "plan",
+          "status",
+          "quotas",
+          "unpaidInvoice",
+          "measuredAt"
+        ],
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/TenantStatus"
+          },
+          "quotas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TenantQuotaUse"
+            }
+          },
+          "unpaidInvoice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UnpaidInvoice"
+              }
+            ]
+          },
+          "measuredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "TermsSnapshot": {
         "required": [
@@ -20872,6 +20978,27 @@
           "Accountant",
           "Head"
         ]
+      },
+      "UnpaidInvoice": {
+        "required": [
+          "number",
+          "total",
+          "dueOn"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number",
+            "format": "double"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          }
+        }
       },
       "UpdateDictionaryRequest": {
         "required": [

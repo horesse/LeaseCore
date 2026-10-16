@@ -10,8 +10,9 @@ namespace LeaseCore.Api.IntegrationTests;
 /// ORG-23: OpenFGA under the load of many callers at once, past the API's cache: the questions every request asks (a
 /// batch check of the company relations and the visible units) run in parallel against the store. The bound is generous,
 /// it catches a model that turned slow (a deep recursion, a missing index), not a busy CI runner; the numbers go to the
-/// test output.
+/// test output. The test runs alone, after the parallel ones: next to them it measured the runner's other work.
 /// </summary>
+[Collection(nameof(AuthorizationLoadCollection))]
 public sealed class AuthorizationLoadTests(ApiFixture api)
 {
     private const int Calls = 400;
@@ -63,3 +64,7 @@ public sealed class AuthorizationLoadTests(ApiFixture api)
 
     private sealed record Me(string? Subject, string? UserName, string? PartyId, string[] Roles);
 }
+
+/// <summary>The OpenFGA load test: alone, so the bound measures OpenFGA, not the tests that run beside it.</summary>
+[CollectionDefinition(nameof(AuthorizationLoadCollection), DisableParallelization = true)]
+public sealed class AuthorizationLoadCollection;

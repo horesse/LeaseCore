@@ -2,8 +2,10 @@ import type { ReactNode } from "react";
 import { useAuth } from "react-oidc-context";
 import { Loader2, Lock, MapPinOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ApiError } from "@/api/client";
+import { useTenantGetSubscription } from "@/api/generated/account/account";
 import type { TenantInfo } from "@/api/generated/model";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** Support of the platform, the same on every screen about the company itself. */
@@ -55,7 +57,9 @@ function TenantScreen({
                     <span
                         className={cn(
                             "flex size-12 items-center justify-center rounded-xl border",
-                            tone === "danger" ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300" : "bg-muted text-muted-foreground",
+                            tone === "danger"
+                                ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
+                                : "bg-muted text-muted-foreground",
                         )}
                     >
                         {icon}
@@ -102,6 +106,58 @@ function SignOut({ label }: { label: string }) {
     );
 }
 
+/**
+ * X2: the company's administrator signs in on the closed company's screen and sees the invoice that closed it and how
+ * to pay; anyone else signed in is told that only the administrator sees it.
+ */
+function OwnerInvoice() {
+    const auth = useAuth();
+    const subscription = useTenantGetSubscription({
+        query: { enabled: auth.isAuthenticated, retry: false },
+    });
+
+    if (!auth.isAuthenticated) {
+        return (
+            <div className="flex flex-col gap-2 rounded-[10px] border px-4 py-3.5 text-[13px]">
+                <span>Администратор компании может войти и увидеть неоплаченный счёт.</span>
+                <Button variant="outline" className="self-start" onClick={() => void auth.signinRedirect()}>
+                    Войти как администратор
+                </Button>
+            </div>
+        );
+    }
+
+    if (subscription.error) {
+        const forbidden = subscription.error instanceof ApiError && subscription.error.status === 403;
+        return (
+            <p className="text-[13px] text-muted-foreground">
+                {forbidden ? "Счёт и условия видит только администратор компании." : "Не удалось загрузить счёт, попробуйте позже."}
+            </p>
+        );
+    }
+
+    const invoice = subscription.data?.unpaidInvoice;
+    if (!subscription.data) return null;
+    if (!invoice) return <p className="text-[13px] text-muted-foreground">Неоплаченных счетов нет. Узнайте причину закрытия в поддержке платформы.</p>;
+
+    return (
+        <div className="flex flex-col gap-2" data-testid="unpaid-invoice">
+            <Facts
+                rows={[
+                    ["Неоплаченный счёт", <span className="font-mono">{invoice.number}</span>],
+                    ["Сумма с НДС", `${formatMoney(invoice.total)} BYN`],
+                    ["Срок оплаты был", formatDate(invoice.dueOn)],
+                    ["Тариф", subscription.data.plan ?? "—"],
+                ]}
+            />
+            <p className="text-[13px] leading-relaxed text-foreground/85">
+                Оплатите счёт по реквизитам из письма и пришлите платёжное поручение на support@leasecore.by: после отметки об оплате компания заработает сама,
+                данные на месте.
+            </p>
+        </div>
+    );
+}
+
 /** X1: the company is closed (403 TENANT_DISABLED). Nobody works in it; the data waits until the date. */
 export function TenantDisabled({ tenant }: { tenant: TenantInfo }) {
     const rows: [string, ReactNode][] = [];
@@ -109,12 +165,19 @@ export function TenantDisabled({ tenant }: { tenant: TenantInfo }) {
     if (tenant.since) rows.push(["Закрыт", formatDate(tenant.since.slice(0, 10))]);
     rows.push(["Что делать", "Обратитесь к администратору вашей компании"]);
     return (
-        <TenantScreen company={tenant.name} tone="danger" icon={<Lock className="size-[22px]" aria-hidden />} title="Доступ к LeaseCore закрыт" code="TENANT_DISABLED">
+        <TenantScreen
+            company={tenant.name}
+            tone="danger"
+            icon={<Lock className="size-[22px]" aria-hidden />}
+            title="Доступ к LeaseCore закрыт"
+            code="TENANT_DISABLED"
+        >
             <p className="leading-relaxed text-foreground/85">
                 Работа «{tenant.name}» в LeaseCore остановлена. Войти и смотреть данные сейчас нельзя.
                 {tenant.dataKeptUntil ? ` Данные не удалены и хранятся до ${formatDate(tenant.dataKeptUntil)}.` : " Данные не удалены."}
             </p>
             <Facts rows={rows} />
+            <OwnerInvoice />
             <SignOut label="Выйти из учётной записи" />
         </TenantScreen>
     );
@@ -125,8 +188,8 @@ export function TenantNotFound() {
     return (
         <TenantScreen tone="neutral" icon={<MapPinOff className="size-[22px]" aria-hidden />} title="Такого адреса нет" code="TENANT_NOT_FOUND">
             <p className="leading-relaxed text-foreground/85">
-                По адресу <span className="font-mono text-[13px]">{window.location.host}</span> нет компании в LeaseCore. Проверьте адрес в ссылке или в письме с
-                приглашением.
+                По адресу <span className="font-mono text-[13px]">{window.location.host}</span> нет компании в LeaseCore. Проверьте адрес в ссылке или в письме
+                с приглашением.
             </p>
             <div className="flex flex-wrap gap-2">
                 <Button asChild>
@@ -143,9 +206,16 @@ export function TenantNotFound() {
 /** X5: the company is being prepared (503 TENANT_PROVISIONING); the gate asks again on its own. */
 export function TenantProvisioning({ tenant }: { tenant: TenantInfo }) {
     return (
-        <TenantScreen company={tenant.name} tone="neutral" icon={<Loader2 className="size-[22px] animate-spin motion-reduce:animate-none" aria-hidden />} title="Готовим ваш LeaseCore" code="TENANT_PROVISIONING">
+        <TenantScreen
+            company={tenant.name}
+            tone="neutral"
+            icon={<Loader2 className="size-[22px] animate-spin motion-reduce:animate-none" aria-hidden />}
+            title="Готовим ваш LeaseCore"
+            code="TENANT_PROVISIONING"
+        >
             <p role="status" className="leading-relaxed text-foreground/85">
-                Создаём базу, справочники и права для «{tenant.name}». Обычно это занимает несколько минут. Страница обновится сама, а администратору придёт письмо.
+                Создаём базу, справочники и права для «{tenant.name}». Обычно это занимает несколько минут. Страница обновится сама, а администратору придёт
+                письмо.
             </p>
             <SignOut label="Выйти" />
         </TenantScreen>

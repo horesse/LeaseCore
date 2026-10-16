@@ -9,7 +9,9 @@ import { PlansPage } from "@/features/plans/plans-page";
 import { PlanPage } from "@/features/plans/plan-page";
 import { FeaturesPage } from "@/features/features/features-page";
 import { JournalPage } from "@/features/journal/journal-page";
-import { statusNames } from "@/lib/labels";
+import { InvoicesPage, type InvoicesSearch } from "@/features/billing/invoices-page";
+import { InvoicePage } from "@/features/billing/invoice-page";
+import { invoiceStatusNames, statusNames } from "@/lib/labels";
 
 const text = (value: unknown) => (typeof value === "string" && value.length > 0 ? value : undefined);
 
@@ -49,6 +51,19 @@ const plansRoute = createRoute({ getParentRoute: () => rootRoute, path: "/plans"
 const planRoute = createRoute({ getParentRoute: () => rootRoute, path: "/plans/$code", component: PlanPage });
 const featuresRoute = createRoute({ getParentRoute: () => rootRoute, path: "/features", component: FeaturesPage });
 
+const invoicesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/invoices",
+    validateSearch: (s: Record<string, unknown>): InvoicesSearch => ({
+        status: typeof s.status === "string" && s.status in invoiceStatusNames ? (s.status as InvoicesSearch["status"]) : undefined,
+        overdue: s.overdue === true || s.overdue === "true" ? true : undefined,
+        q: text(s.q),
+    }),
+    component: InvoicesPage,
+});
+
+const invoiceRoute = createRoute({ getParentRoute: () => rootRoute, path: "/invoices/$number", component: InvoicePage });
+
 const journalRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/journal",
@@ -64,6 +79,8 @@ const routeTree = rootRoute.addChildren([
     plansRoute,
     planRoute,
     featuresRoute,
+    invoicesRoute,
+    invoiceRoute,
     journalRoute,
 ]);
 

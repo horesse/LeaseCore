@@ -9,9 +9,13 @@ export function AppShell() {
 
     return (
         <div className="flex h-full">
-            <Sidebar />
+            <div className="contents print:hidden">
+                <Sidebar />
+            </div>
             <div className="flex min-w-0 grow flex-col">
-                <Topbar />
+                <div className="contents print:hidden">
+                    <Topbar />
+                </div>
                 <main className="flex min-h-0 grow flex-col overflow-auto">
                     {error ? (
                         <div className="p-6">

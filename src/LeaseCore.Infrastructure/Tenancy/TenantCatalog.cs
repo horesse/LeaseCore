@@ -196,7 +196,9 @@ public sealed partial class TenantCatalog
         }
 
         // A function this version does not know yet is the platform's business: it is kept, nothing asks for it.
-        return new TenantState(status, record.Reason, record.Since, record.DataKeptUntil, record.Features.ToHashSet(StringComparer.Ordinal));
+        return new TenantState(
+            status, record.Reason, record.Since, record.DataKeptUntil, record.Features.ToHashSet(StringComparer.Ordinal), record.Plan, record.Quotas,
+            record.UnpaidInvoice);
     }
 
     /// <summary>

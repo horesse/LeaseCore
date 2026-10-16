@@ -77,3 +77,37 @@ export const journalAction = (code: string) => journalActions[code] ?? code;
 
 /** «Платформа» for the platform's own steps, the login otherwise. */
 export const actorName = (actor: string) => (actor === "platform" ? "Платформа" : actor);
+
+/** What happens over a quota (B2, M1 «Что тарифицируется»). */
+export const quotaKindNames: Record<string, string> = {
+    hard: "Жёсткий",
+    soft: "Мягкий +10%",
+    overage: "Перерасход",
+    rate: "Ограничение скорости",
+};
+
+export const quotaKindHints: Record<string, string> = {
+    hard: "блокирует создание",
+    soft: "ещё 10% сверх лимита, затем блок",
+    overage: "работает дальше, сверх лимита в счёт",
+    rate: "запросы сверх лимита ждут следующих суток",
+};
+
+/** The unit an overage is priced in. */
+export const quotaUnits: Record<string, string> = {
+    storage: "ГБ",
+    database: "ГБ",
+    emails: "письмо",
+    prints: "документ",
+    users: "пользователь",
+    "portal-accounts": "учётка",
+    "active-contracts": "договор",
+    "api-calls": "запрос",
+};
+
+/** Invoice states. */
+export const invoiceStatusNames: Record<string, string> = {
+    Issued: "Выставлен",
+    Paid: "Оплачен",
+    Void: "Аннулирован",
+};

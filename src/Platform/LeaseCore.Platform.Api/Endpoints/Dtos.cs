@@ -2,19 +2,79 @@ using FluentValidation;
 using TenantCatalog = LeaseCore.Infrastructure.Tenancy.TenantCatalog;
 using LeaseCore.Platform.Api.Domain;
 using LeaseCore.Platform.Api.Provisioning;
+using LeaseCore.Platform.Contracts;
 
 namespace LeaseCore.Platform.Api.Endpoints;
 
 /// <summary>What a plan offers of a function.</summary>
 public sealed record PlanFeatureDto(string Feature, string Name, Availability Availability, decimal? AddOnPrice);
 
-/// <summary>A plan (B1, B2): its price, its offer of every paid function and how many companies are on it.</summary>
-public sealed record PlanDto(string Code, string Name, decimal MonthlyPrice, bool PriceFrom, bool Trial, int Tenants, IReadOnlyList<PlanFeatureDto> Features)
+/// <summary>A limit of a plan in words (B1, B2): <paramref name="Limit"/> is in bytes for storage and the database, <see langword="null"/> is no limit.</summary>
+public sealed record PlanQuotaDto(string Resource, string Name, long? Limit, string Kind, decimal? OveragePrice);
+
+/// <summary>A plan (B1, B2): its price, its offer of every paid function, its limits and how many companies are on it.</summary>
+public sealed record PlanDto(
+    string Code, string Name, decimal MonthlyPrice, bool PriceFrom, bool Trial, int Tenants, IReadOnlyList<PlanFeatureDto> Features,
+    IReadOnlyList<PlanQuotaDto> Quotas, int GraceDays)
 {
     internal static PlanDto From(Plan plan, int tenants) => new(
         plan.Code, plan.Name, plan.MonthlyPrice, plan.PriceFrom, plan.Trial, tenants,
-        [.. FeatureCatalog.All.Select(f => (Info: f, Offer: plan.Offer(f.Code))).Select(x => new PlanFeatureDto(x.Info.Code, x.Info.Name, x.Offer.Availability, x.Offer.AddOnPrice))]);
+        [.. FeatureCatalog.All.Select(f => (Info: f, Offer: plan.Offer(f.Code))).Select(x => new PlanFeatureDto(x.Info.Code, x.Info.Name, x.Offer.Availability, x.Offer.AddOnPrice))],
+        [.. QuotaResources.All.Select(r => plan.Quota(r) is { } q
+            ? new PlanQuotaDto(r, QuotaNames.Name(r), q.Limit, q.Kind, q.OveragePrice)
+            : new PlanQuotaDto(r, QuotaNames.Name(r), null, QuotaKinds.Hard, null))],
+        plan.GraceDays);
 }
+
+/// <summary>A quota of a company and its use in the last measurement (T3, T7).</summary>
+/// <param name="Used">The last measurement, <see langword="null"/> when LeaseCore has not reported it yet.</param>
+/// <param name="Percent">Used of the limit.</param>
+public sealed record QuotaUseDto(string Resource, string Name, long Limit, string Kind, decimal? OveragePrice, long? Used, int? Percent)
+{
+    internal static QuotaUseDto From(QuotaUse use) =>
+        new(use.Resource, QuotaNames.Name(use.Resource), use.Limit, use.Kind, use.OveragePrice, use.Used, use.Percent);
+}
+
+/// <summary>An invoice of a company (T7, the invoices' list, the printable invoice).</summary>
+/// <param name="Overdue">Unpaid after its due day.</param>
+public sealed record InvoiceDto(
+    string Number, string TenantId, string TenantName, DateOnly Period, IReadOnlyList<InvoiceLine> Lines, decimal Net, decimal Vat, decimal Total,
+    DateOnly IssuedOn, DateOnly DueOn, InvoiceStatus Status, DateOnly? PaidOn, string? Reference, string? ClosedBy, Payer? Payer, bool Overdue)
+{
+    internal static InvoiceDto From(Invoice i, string tenantName, DateOnly today) => new(
+        i.Number, i.TenantId, tenantName, i.Period, i.Lines, i.Net, i.Vat, i.Total, i.IssuedOn, i.DueOn, i.Status, i.PaidOn, i.Reference, i.ClosedBy,
+        i.Payer, i.OverdueOn(today));
+}
+
+/// <summary>A sum waiting for the next invoice: a prorated surcharge or a correction of finance.</summary>
+public sealed record ChargeDto(long Id, ChargeKind Kind, string Text, decimal Amount, DateTimeOffset At, string By)
+{
+    internal static ChargeDto From(Charge c) => new(c.Id, c.Kind, c.Text, c.Amount, c.At, c.By);
+}
+
+/// <summary>An invoice as it would be issued now: its month, lines and totals.</summary>
+public sealed record ExpectedInvoiceDto(DateOnly Month, IReadOnlyList<InvoiceLine> Lines, decimal Net, decimal Vat, decimal Total);
+
+/// <summary>A bought function and its monthly price.</summary>
+public sealed record AddOnDto(string Feature, string Name, decimal MonthlyPrice);
+
+/// <summary>
+/// T7 «Подписка и счета»: the plan and what is bought, the period and the grace period, who pays, the next invoice as it
+/// would be now, the charges that wait for it, the invoices and the quotas with their use.
+/// </summary>
+/// <param name="Hold">The overdue invoice that holds the company in the grace period or suspended.</param>
+public sealed record SubscriptionDto(
+    string TenantId, TenantStatus Status, string Plan, string PlanName, decimal PlanPrice, bool PriceFrom, IReadOnlyList<AddOnDto> AddOns,
+    decimal MonthlyAmount, DateOnly PeriodStart, DateOnly PeriodEnd, DateOnly? PayingSince, DateOnly? TrialEndsOn, int GraceDays,
+    int PaymentTermDays, UnpaidInvoice? Hold, Payer? Payer, ExpectedInvoiceDto? Expected, IReadOnlyList<ChargeDto> Charges,
+    IReadOnlyList<InvoiceDto> Invoices, IReadOnlyList<QuotaUseDto> Quotas, DateTimeOffset? MeasuredAt);
+
+/// <summary>W1: what the new plan costs for the rest of the month already invoiced.</summary>
+/// <param name="Surcharge">BYN without VAT; it goes into the next invoice.</param>
+/// <param name="From">The first day it is counted from: today.</param>
+/// <param name="To">The last day of the month.</param>
+/// <param name="Billed">The month is invoiced already: without it the next invoice simply has the new price.</param>
+public sealed record PlanChangeDto(string Plan, decimal Surcharge, DateOnly From, DateOnly To, bool Billed);
 
 /// <summary>A row of the list of companies (T2).</summary>
 public sealed record TenantRowDto(
@@ -54,11 +114,14 @@ public sealed record AdministratorDto(string Email, string LastName, string Firs
 
 /// <summary>The card of a company (T3–T7).</summary>
 /// <param name="NextStatuses">The statuses an administrator may move it to now (W4 and the like).</param>
+/// <param name="Quotas">The plan's limits and their use in the last measurement of the month.</param>
+/// <param name="Hold">The overdue invoice that holds it in the grace period or suspended.</param>
 public sealed record TenantCardDto(
     string Id, string Name, TenantStatus Status, string? Reason, DateTimeOffset StatusSince, DateOnly? DataKeptUntil, DateOnly? TrialEndsOn,
     PlanDto Plan, decimal MonthlyAmount, IReadOnlyList<TenantFeatureDto> Features, string Host, string Cluster, string Database, string Bucket,
     AdministratorDto? Administrator, DateTimeOffset CreatedAt, string CreatedBy, IReadOnlyList<TenantStatus> NextStatuses,
-    IReadOnlyList<TenantStatusChange> History, ProvisioningDto? Provisioning, IReadOnlyList<JournalEntryDto> Journal);
+    IReadOnlyList<TenantStatusChange> History, ProvisioningDto? Provisioning, IReadOnlyList<JournalEntryDto> Journal,
+    IReadOnlyList<QuotaUseDto> Quotas, DateTimeOffset? MeasuredAt, UnpaidInvoice? Hold);
 
 public sealed record JournalEntryDto(long Id, DateTimeOffset At, string Actor, string? TenantId, string Action, string Details)
 {
@@ -67,10 +130,13 @@ public sealed record JournalEntryDto(long Id, DateTimeOffset At, string Actor, s
 
 public sealed record PlanCountDto(string Plan, string Name, int Tenants);
 
-/// <summary>The overview (T1): how many companies in each status and plan, the monthly revenue, what needs attention.</summary>
+/// <summary>
+/// The overview (T1): how many companies in each status and plan, the monthly revenue, the unpaid and overdue invoices
+/// (with VAT), what needs attention.
+/// </summary>
 public sealed record OverviewDto(
     int Tenants, IReadOnlyDictionary<TenantStatus, int> ByStatus, IReadOnlyList<PlanCountDto> ByPlan, decimal MonthlyRevenue,
-    IReadOnlyList<TenantRowDto> Attention, IReadOnlyList<JournalEntryDto> Recent);
+    IReadOnlyList<TenantRowDto> Attention, IReadOnlyList<JournalEntryDto> Recent, decimal Unpaid, int OverdueInvoices, decimal Overdue);
 
 /// <summary>A paid function in words and what each plan offers of it (F1).</summary>
 public sealed record FeatureDto(string Code, string Name, string Description, IReadOnlyDictionary<string, Availability> Plans, int Tenants);
@@ -139,8 +205,13 @@ public sealed class AddFeatureRequestValidator : AbstractValidator<AddFeatureReq
 
 public sealed record PlanOfferRequest(string Feature, Availability Availability, decimal? AddOnPrice);
 
-/// <summary>B2: the plan's name, price and offer of every function it names.</summary>
-public sealed record UpdatePlanRequest(string Name, decimal MonthlyPrice, bool PriceFrom, IReadOnlyList<PlanOfferRequest> Features);
+/// <summary>A limit of B2; <see langword="null"/> <paramref name="Limit"/> takes it away.</summary>
+public sealed record PlanQuotaRequest(string Resource, long? Limit, string Kind, decimal? OveragePrice);
+
+/// <summary>B2: the plan's name, price, offer of every function it names, its limits and its grace period.</summary>
+public sealed record UpdatePlanRequest(
+    string Name, decimal MonthlyPrice, bool PriceFrom, IReadOnlyList<PlanOfferRequest> Features, IReadOnlyList<PlanQuotaRequest>? Quotas = null,
+    int? GraceDays = null);
 
 public sealed class UpdatePlanRequestValidator : AbstractValidator<UpdatePlanRequest>
 {
@@ -154,5 +225,57 @@ public sealed class UpdatePlanRequestValidator : AbstractValidator<UpdatePlanReq
             f.RuleFor(x => x.AddOnPrice).GreaterThan(0).When(x => x.Availability == Availability.AddOn)
                 .WithMessage("У докупаемой функции должна быть цена.");
         });
+        RuleForEach(r => r.Quotas).ChildRules(q =>
+        {
+            q.RuleFor(x => x.Resource).Must(QuotaResources.All.Contains).WithMessage("Такой квоты нет.");
+            q.RuleFor(x => x.Limit).GreaterThanOrEqualTo(0);
+            q.RuleFor(x => x.Kind).Must(QuotaKinds.All.Contains).WithMessage("Такого вида превышения нет.");
+            q.RuleFor(x => x.OveragePrice).GreaterThan(0).When(x => x.Kind == QuotaKinds.Overage && x.Limit is not null)
+                .WithMessage("У квоты с перерасходом должна быть цена перерасхода.");
+        });
+        RuleFor(r => r.GraceDays).InclusiveBetween(0, 90);
     }
+}
+
+/// <summary>T7: who pays the company's invoices; they go into the invoices issued from now on.</summary>
+public sealed record PayerRequest(string Name, string? Unp, string? Address, string? Account, string? Email);
+
+public sealed class PayerRequestValidator : AbstractValidator<PayerRequest>
+{
+    public PayerRequestValidator()
+    {
+        RuleFor(r => r.Name).NotEmpty().MaximumLength(200);
+        RuleFor(r => r.Unp).Matches("^[0-9]{9}$").When(r => !string.IsNullOrEmpty(r.Unp)).WithMessage("УНП: 9 цифр.");
+        RuleFor(r => r.Address).MaximumLength(300);
+        RuleFor(r => r.Account).MaximumLength(40);
+        RuleFor(r => r.Email).EmailAddress().MaximumLength(200).When(r => !string.IsNullOrEmpty(r.Email));
+    }
+}
+
+/// <summary>T7, «Разовые корректировки»: a discount (negative) or a charge into the next invoice, with a reason for the journal.</summary>
+public sealed record ChargeRequest(string Text, decimal Amount);
+
+public sealed class ChargeRequestValidator : AbstractValidator<ChargeRequest>
+{
+    public ChargeRequestValidator()
+    {
+        RuleFor(r => r.Text).NotEmpty().MaximumLength(300);
+        RuleFor(r => r.Amount).NotEqual(0).PrecisionScale(12, 2, ignoreTrailingZeros: true);
+    }
+}
+
+/// <summary>The money came: the day and the payment order.</summary>
+public sealed record PaymentRequest(DateOnly PaidOn, string? Reference);
+
+public sealed class PaymentRequestValidator : AbstractValidator<PaymentRequest>
+{
+    public PaymentRequestValidator() => RuleFor(r => r.Reference).MaximumLength(500);
+}
+
+/// <summary>Why the invoice is cancelled.</summary>
+public sealed record CancelInvoiceRequest(string Reason);
+
+public sealed class CancelInvoiceRequestValidator : AbstractValidator<CancelInvoiceRequest>
+{
+    public CancelInvoiceRequestValidator() => RuleFor(r => r.Reason).NotEmpty().MaximumLength(500);
 }

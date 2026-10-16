@@ -28,6 +28,162 @@
         }
       }
     },
+    "/api/invoices": {
+      "get": {
+        "tags": [
+          "Invoices"
+        ],
+        "operationId": "invoiceList",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InvoiceStatus"
+            }
+          },
+          {
+            "name": "overdue",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "tenant",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvoiceDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invoices/{number}": {
+      "get": {
+        "tags": [
+          "Invoices"
+        ],
+        "operationId": "invoiceGet",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invoices/{number}/payment": {
+      "post": {
+        "tags": [
+          "Invoices"
+        ],
+        "operationId": "invoicePay",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invoices/{number}/cancel": {
+      "post": {
+        "tags": [
+          "Invoices"
+        ],
+        "operationId": "invoiceCancel",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelInvoiceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/journal": {
       "get": {
         "tags": [
@@ -174,6 +330,185 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/tenants/{id}/subscription": {
+      "get": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "operationId": "subscriptionGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{id}/plan-change": {
+      "get": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "operationId": "subscriptionPreviewPlanChange",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "plan",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanChangeDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{id}/payer": {
+      "put": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "operationId": "subscriptionSetPayer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{id}/charges": {
+      "post": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "operationId": "subscriptionAddCharge",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChargeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargeDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{id}/charges/{chargeId}": {
+      "delete": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "operationId": "subscriptionRemoveCharge",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chargeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -528,6 +863,26 @@
           }
         }
       },
+      "AddOnDto": {
+        "required": [
+          "feature",
+          "name",
+          "monthlyPrice"
+        ],
+        "type": "object",
+        "properties": {
+          "feature": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "monthlyPrice": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "AdministratorDto": {
         "required": [
           "email",
@@ -569,6 +924,17 @@
         ],
         "type": "string"
       },
+      "CancelInvoiceRequest": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "ChangePlanRequest": {
         "required": [
           "plan"
@@ -597,6 +963,62 @@
           }
         }
       },
+      "ChargeDto": {
+        "required": [
+          "id",
+          "kind",
+          "text",
+          "amount",
+          "at",
+          "by"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ChargeKind"
+          },
+          "text": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string"
+          }
+        }
+      },
+      "ChargeKind": {
+        "enum": [
+          "Proration",
+          "Correction"
+        ]
+      },
+      "ChargeRequest": {
+        "required": [
+          "text",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "CreateTenantRequest": {
         "required": [
           "id",
@@ -617,6 +1039,40 @@
           },
           "administrator": {
             "$ref": "#/components/schemas/AdministratorDto"
+          }
+        }
+      },
+      "ExpectedInvoiceDto": {
+        "required": [
+          "month",
+          "lines",
+          "net",
+          "vat",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLine"
+            }
+          },
+          "net": {
+            "type": "number",
+            "format": "double"
+          },
+          "vat": {
+            "type": "number",
+            "format": "double"
+          },
+          "total": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
@@ -657,6 +1113,126 @@
             "format": "int32"
           }
         }
+      },
+      "InvoiceDto": {
+        "required": [
+          "number",
+          "tenantId",
+          "tenantName",
+          "period",
+          "lines",
+          "net",
+          "vat",
+          "total",
+          "issuedOn",
+          "dueOn",
+          "status",
+          "paidOn",
+          "reference",
+          "closedBy",
+          "payer",
+          "overdue"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "tenantName": {
+            "type": "string"
+          },
+          "period": {
+            "type": "string",
+            "format": "date"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLine"
+            }
+          },
+          "net": {
+            "type": "number",
+            "format": "double"
+          },
+          "vat": {
+            "type": "number",
+            "format": "double"
+          },
+          "total": {
+            "type": "number",
+            "format": "double"
+          },
+          "issuedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InvoiceStatus"
+          },
+          "paidOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "reference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "closedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "payer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Payer"
+              }
+            ]
+          },
+          "overdue": {
+            "type": "boolean"
+          }
+        }
+      },
+      "InvoiceLine": {
+        "required": [
+          "text",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "InvoiceStatus": {
+        "enum": [
+          "Issued",
+          "Paid",
+          "Void"
+        ]
       },
       "JournalEntryDto": {
         "required": [
@@ -701,7 +1277,10 @@
           "byPlan",
           "monthlyRevenue",
           "attention",
-          "recent"
+          "recent",
+          "unpaid",
+          "overdueInvoices",
+          "overdue"
         ],
         "type": "object",
         "properties": {
@@ -737,6 +1316,140 @@
             "items": {
               "$ref": "#/components/schemas/JournalEntryDto"
             }
+          },
+          "unpaid": {
+            "type": "number",
+            "format": "double"
+          },
+          "overdueInvoices": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overdue": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "Payer": {
+        "required": [
+          "name",
+          "unp",
+          "address",
+          "account",
+          "email"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "unp": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "account": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PayerRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "unp": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "account": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PaymentRequest": {
+        "required": [
+          "paidOn"
+        ],
+        "type": "object",
+        "properties": {
+          "paidOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "reference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PlanChangeDto": {
+        "required": [
+          "plan",
+          "surcharge",
+          "from",
+          "to",
+          "billed"
+        ],
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string"
+          },
+          "surcharge": {
+            "type": "number",
+            "format": "double"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "billed": {
+            "type": "boolean"
           }
         }
       },
@@ -768,7 +1481,9 @@
           "priceFrom",
           "trial",
           "tenants",
-          "features"
+          "features",
+          "quotas",
+          "graceDays"
         ],
         "type": "object",
         "properties": {
@@ -797,6 +1512,16 @@
             "items": {
               "$ref": "#/components/schemas/PlanFeatureDto"
             }
+          },
+          "quotas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanQuotaDto"
+            }
+          },
+          "graceDays": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -841,6 +1566,70 @@
             "$ref": "#/components/schemas/Availability"
           },
           "addOnPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PlanQuotaDto": {
+        "required": [
+          "resource",
+          "name",
+          "limit",
+          "kind",
+          "overagePrice"
+        ],
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "limit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "overagePrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PlanQuotaRequest": {
+        "required": [
+          "resource",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "limit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "overagePrice": {
             "type": [
               "null",
               "number"
@@ -967,6 +1756,54 @@
           }
         }
       },
+      "QuotaUseDto": {
+        "required": [
+          "resource",
+          "name",
+          "limit",
+          "kind",
+          "overagePrice",
+          "used",
+          "percent"
+        ],
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "overagePrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "used": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "percent": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "RenameTenantRequest": {
         "required": [
           "name"
@@ -975,6 +1812,148 @@
         "properties": {
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "SubscriptionDto": {
+        "required": [
+          "tenantId",
+          "status",
+          "plan",
+          "planName",
+          "planPrice",
+          "priceFrom",
+          "addOns",
+          "monthlyAmount",
+          "periodStart",
+          "periodEnd",
+          "payingSince",
+          "trialEndsOn",
+          "graceDays",
+          "paymentTermDays",
+          "hold",
+          "payer",
+          "expected",
+          "charges",
+          "invoices",
+          "quotas",
+          "measuredAt"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TenantStatus"
+          },
+          "plan": {
+            "type": "string"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "planPrice": {
+            "type": "number",
+            "format": "double"
+          },
+          "priceFrom": {
+            "type": "boolean"
+          },
+          "addOns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddOnDto"
+            }
+          },
+          "monthlyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "payingSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "trialEndsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "graceDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "paymentTermDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hold": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UnpaidInvoice"
+              }
+            ]
+          },
+          "payer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Payer"
+              }
+            ]
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExpectedInvoiceDto"
+              }
+            ]
+          },
+          "charges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChargeDto"
+            }
+          },
+          "invoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceDto"
+            }
+          },
+          "quotas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuotaUseDto"
+            }
+          },
+          "measuredAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -1000,7 +1979,10 @@
           "nextStatuses",
           "history",
           "provisioning",
-          "journal"
+          "journal",
+          "quotas",
+          "measuredAt",
+          "hold"
         ],
         "type": "object",
         "properties": {
@@ -1106,6 +2088,29 @@
             "items": {
               "$ref": "#/components/schemas/JournalEntryDto"
             }
+          },
+          "quotas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuotaUseDto"
+            }
+          },
+          "measuredAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "hold": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UnpaidInvoice"
+              }
+            ]
           }
         }
       },
@@ -1267,6 +2272,27 @@
           }
         }
       },
+      "UnpaidInvoice": {
+        "required": [
+          "number",
+          "total",
+          "dueOn"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number",
+            "format": "double"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "UpdatePlanRequest": {
         "required": [
           "name",
@@ -1291,6 +2317,22 @@
             "items": {
               "$ref": "#/components/schemas/PlanOfferRequest"
             }
+          },
+          "quotas": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PlanQuotaRequest"
+            }
+          },
+          "graceDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       }
@@ -1299,6 +2341,9 @@
   "tags": [
     {
       "name": "Features"
+    },
+    {
+      "name": "Invoices"
     },
     {
       "name": "Journal"
@@ -1311,6 +2356,9 @@
     },
     {
       "name": "Plans"
+    },
+    {
+      "name": "Subscriptions"
     },
     {
       "name": "Tenants"

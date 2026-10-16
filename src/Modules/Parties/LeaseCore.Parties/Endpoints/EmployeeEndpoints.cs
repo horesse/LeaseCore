@@ -1,11 +1,13 @@
 using System.Text.RegularExpressions;
 using FluentValidation;
 using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Parties.Access;
 using LeaseCore.Parties.Accounts;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
+using LeaseCore.Platform.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Authorization;
@@ -193,10 +195,13 @@ public static class EmployeeEndpoints
     [Authorize(Policy = Policies.ReferenceAdmin)]
     public static async Task<(Created<HiredEmployeeDto>, OutgoingMessages)> Hire(
         HireEmployeeRequest request, PartiesDbContext db, DuplicateCheck duplicates, IUserUnitDirectory directory,
-        IAccountDirectory accounts, ILogger<Employee> logger, CancellationToken ct)
+        IAccountDirectory accounts, TenantUsage usage, ILogger<Employee> logger, CancellationToken ct)
     {
         var unit = await db.OrgUnits.FindAsync([request.UnitId], ct)
             ?? throw new NotFoundException($"Подразделение {request.UnitId} не найдено.");
+
+        // The plan's limit of users is checked before an account is made for the new employee.
+        await usage.EnsureRoomAsync(QuotaResources.Users, 1, ct);
         if (request.AccountSubject is { } subject)
         {
             await EnsureAccountAsync(subject.Trim(), null, db, accounts, ct);

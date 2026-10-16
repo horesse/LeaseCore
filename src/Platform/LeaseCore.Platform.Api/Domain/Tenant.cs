@@ -71,6 +71,27 @@ public sealed class Tenant
 
     public string PlanCode { get; private set; } = null!;
 
+    /// <summary>The plan's name, kept with the company for LeaseCore's record.</summary>
+    public string PlanName { get; private set; } = null!;
+
+    /// <summary>The limits of its plan, kept with the company: LeaseCore reads them in its record.</summary>
+    public TenantQuota[] Quotas { get; private set; } = [];
+
+    /// <summary>Who pays its invoices.</summary>
+    public Payer? Payer { get; private set; }
+
+    /// <summary>
+    /// The first day it pays for (the end of the trial, the day it was seeded): its first invoice is for the rest of that
+    /// month. <see langword="null"/> during the trial.
+    /// </summary>
+    public DateOnly? PayingSince { get; private set; }
+
+    /// <summary>
+    /// The overdue invoice that put it into the grace period or suspended it; the payment of it lets it work again. Kept
+    /// when an administrator lets it work before the payment, so the billing does not hold it again for the same invoice.
+    /// </summary>
+    public UnpaidInvoice? Hold { get; private set; }
+
     /// <summary>The functions it has now: the plan's, the bought ones and the exceptions.</summary>
     public string[] Features { get; private set; } = [];
 
@@ -113,6 +134,7 @@ public sealed class Tenant
             Status = TenantStatus.Provisioning,
             StatusSince = at,
             PlanCode = plan.Code,
+            PlanName = plan.Name,
             Cluster = SharedCluster,
             Database = DatabaseOf(id),
             Bucket = $"lc-{id}",
@@ -147,6 +169,9 @@ public sealed class Tenant
         CreatedAt = at,
         CreatedBy = "seed",
         Features = Effective(plan, []),
+        PlanName = plan.Name,
+        Quotas = QuotasOf(plan),
+        PayingSince = Billing.MonthOf(DateOnly.FromDateTime(at.UtcDateTime)),
     };
 
     /// <summary>The cluster every company starts on; dedicated clusters come with the operations of the platform.</summary>
@@ -160,6 +185,69 @@ public sealed class Tenant
         Move(TenantStatus.Trial, null, at, "platform");
         TrialEndsOn = today.AddDays(TrialDays);
         Recompute(plan);
+    }
+
+    /// <summary>The trial is over on <paramref name="today"/>: the company pays from today (the billing's daily run).</summary>
+    public bool TrialEnds(DateOnly today, DateTimeOffset at)
+    {
+        if (Status != TenantStatus.Trial || TrialEndsOn is not { } end || end > today)
+        {
+            return false;
+        }
+
+        Move(TenantStatus.Active, null, at, "billing", today);
+        return true;
+    }
+
+    /// <summary>
+    /// The billing holds the company for an overdue invoice: the grace period first, then suspension. Nothing happens
+    /// when it is held for this invoice already in this status, or an administrator let it work in spite of it.
+    /// </summary>
+    public bool HoldFor(UnpaidInvoice invoice, TenantStatus to, string? reason, DateTimeOffset at, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(invoice);
+        if (to is not (TenantStatus.Grace or TenantStatus.Suspended))
+        {
+            throw new ArgumentOutOfRangeException(nameof(to), to, "The billing moves a company only to the grace period or suspends it.");
+        }
+
+        var expected = to == TenantStatus.Grace ? TenantStatus.Active : TenantStatus.Grace;
+        if (Status != expected || (to == TenantStatus.Grace && Hold?.Number == invoice.Number))
+        {
+            return false;
+        }
+
+        Move(to, reason, at, "billing", today);
+        Hold = invoice;
+        return true;
+    }
+
+    /// <summary>
+    /// The invoice that held the company is paid: it works again when the billing had stopped it, and it is held by the
+    /// next overdue invoice when there is one.
+    /// </summary>
+    public bool Paid(string number, UnpaidInvoice? nextOverdue, DateTimeOffset at, string by)
+    {
+        if (Hold?.Number != number)
+        {
+            return false;
+        }
+
+        Hold = nextOverdue;
+        if (nextOverdue is null && Status is TenantStatus.Grace or TenantStatus.Suspended or TenantStatus.Disabled)
+        {
+            Move(TenantStatus.Active, null, at, by);
+        }
+
+        return true;
+    }
+
+    /// <summary>Who pays the company's invoices.</summary>
+    public void SetPayer(Payer payer)
+    {
+        ArgumentNullException.ThrowIfNull(payer);
+        ArgumentException.ThrowIfNullOrWhiteSpace(payer.Name);
+        Payer = payer;
     }
 
     /// <summary>The platform moves the company (<see cref="TenantLifecycle"/>); closing it keeps its data for <see cref="DataKeptDays"/>.</summary>
@@ -176,6 +264,11 @@ public sealed class Tenant
         }
 
         _history.Add(new TenantStatusChange(Status, to, reason, at, by));
+        if (Status == TenantStatus.Trial && to == TenantStatus.Active)
+        {
+            PayingSince = today ?? DateOnly.FromDateTime(at.UtcDateTime);
+        }
+
         Status = to;
         Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         StatusSince = at;
@@ -255,7 +348,11 @@ public sealed class Tenant
     {
         ArgumentNullException.ThrowIfNull(plan);
         Features = Effective(plan, _extras);
+        PlanName = plan.Name;
+        Quotas = QuotasOf(plan);
     }
+
+    private static TenantQuota[] QuotasOf(Plan plan) => [.. plan.Quotas.Select(q => new TenantQuota(q.Resource, q.Limit, q.Kind))];
 
     /// <summary>The functions of a plan with the extras of a company, in the order of <see cref="SharedKernel.Tenancy.Features.All"/>.</summary>
     public static string[] Effective(Plan plan, IEnumerable<TenantExtra> extras)
@@ -281,7 +378,8 @@ public sealed class Tenant
 
     /// <summary>The record LeaseCore reads.</summary>
     public TenantRecord ToRecord() => new(
-        Id, Name, Status.ToString(), Reason, StatusSince, DataKeptUntil, Features, Cluster, Database, Bucket, Demo);
+        Id, Name, Status.ToString(), Reason, StatusSince, DataKeptUntil, Features, Cluster, Database, Bucket, Demo, PlanName, Quotas,
+        Status is TenantStatus.Grace or TenantStatus.Suspended or TenantStatus.Disabled ? Hold : null);
 
     public TenantAdministrator Administrator() => new(AdminEmail, AdminLastName, AdminFirstName, AdminMiddleName, AdminPersonnelNumber);
 }
