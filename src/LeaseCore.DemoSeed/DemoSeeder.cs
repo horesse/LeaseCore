@@ -89,6 +89,12 @@ public sealed partial class DemoSeeder(Func<string, Task<HttpClient>> login, Dat
         var gomelAgro = await PartyAsync(gomel, Organization("ОАО «Гомельагро»", "490000044", "Гомельский Г. Г.", PartyRoleKind.Client), ct);
         await ApproveComplianceAsync(officer, [alfa, omega, gomelAgro], ct);
 
+        log.WriteLine("Сотрудник организации: бухгалтер Альфа Агро подписывает по доверенности.");
+        await SendAsync(minsk.PostAsJsonAsync($"/api/parties/{alfa.Id}/employees", new SaveOrgEmployeeRequest(
+            null, new PersonDto("Ольхова", "Анна", "Сергеевна", new DateOnly(1986, 3, 14), "passport", "MP7654321"), "Главный бухгалтер", "Бухгалтерия",
+            new DateOnly(2019, 2, 1), "+375 17 200-00-01", "buh@alfa-agro.by", ["contracts"], SigningAuthority.PowerOfAttorney,
+            new PowerOfAttorney("12/2026", today.AddDays(-335), today.AddDays(30), "договоры лизинга, акты"), null), Json, ct), ct);
+
         log.WriteLine("Заявления: черновик, на рассмотрении и два одобренных.");
         var tractors = new[] { Tractor(catalog, 85_000, 1, "green", sigma.Id), Tractor(catalog, 85_000, 7, "red", sigma.Id) };
         var alfaApplication = await ApproveAsync(minsk, productId, Document(alfa.Id, tractors, 30, [new(ParticipantRole.Guarantor, omega.Id), new(ParticipantRole.Agent, AgentPartnerId)]), ct);
@@ -220,12 +226,20 @@ public sealed partial class DemoSeeder(Func<string, Task<HttpClient>> login, Dat
         string name, string unp, string head, PartyRoleKind role, PartnerKind? partner = null, string city = "Минск", string street = "ул. Демонстрационная, 1") => new(
         PartyKind.Organization,
         null,
-        new OrganizationDto(name, "ooo", head),
+        new OrganizationDto(name, "ooo", head, HeadPosition: "Директор", HeadBasis: HeadBases.Charter, RegisteredOn: new DateOnly(2015, 6, 1),
+            Registrar: city == "Минск" ? "Мингорисполком" : "Гомельский облисполком"),
         unp,
         [new PartyRole(role, partner)],
         [new Contact(ContactKind.Phone, "+375 17 200-00-00")],
         [new Address(AddressKind.Legal, "BY", city, street)],
-        [new BankAccount("BY13NBRB3600900000002Z00AB00", "BYN", "NBRBBY2X")]);
+        [new BankAccount(DemoIban, "BYN", "NBRBBY2X", Primary: true)],
+        Client: role == PartyRoleKind.Client ? new ClientProfile("medium", ClientSource.Direct) : null,
+        Partner: role == PartyRoleKind.Partner
+            ? new PartnerProfile(AgreementNumber: $"П-{unp[^3..]}", AgreementDate: new DateOnly(2026, 1, 15), CommissionPercent: 1.5m,
+                CommissionBase: CommissionBase.AssetCost, CommissionPayout: CommissionPayout.AfterSigning, PayoutIban: DemoIban)
+            : null);
+
+    private const string DemoIban = "BY13NBRB3600900000002Z00AB00";
 
     private static SavePartyRequest Person(string lastName, string firstName, string middleName, string document, string? unp = null) => new(
         unp is null ? PartyKind.Individual : PartyKind.Entrepreneur,

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -65,6 +66,10 @@ public sealed class PartiesScenario(ApiFixture api, Browser browser)
         await Expect(found).ToHaveCountAsync(1);
         await Expect(found).ToContainTextAsync("пока не клиент");
         await found.ClickAsync();
+        await Expect(page.Locator("#service-manager")).ToBeVisibleAsync();
+        await sections.GetByRole(AriaRole.Tab, new() { Name = "Клиент" }).ClickAsync();
+        await page.Locator("#client-segment").SelectOptionAsync("medium");
+        await ScreenshotAsync(page, "new-client.png");
         await page.GetByRole(AriaRole.Button, new() { Name = "Сделать клиентом" }).ClickAsync();
         await Expect(page.GetByTestId("party-name")).ToHaveTextAsync(name);
         await Expect(page.GetByTestId("compliance-status")).ToBeVisibleAsync();
@@ -80,4 +85,79 @@ public sealed class PartiesScenario(ApiFixture api, Browser browser)
         await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/clients\\?.*kind=Organization"));
         await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("compliance="));
     }
+
+    /// <summary>
+    /// Design P7, P4, P10: the organization is filled from the ЕГР by its UNP, gets a signer with a power of attorney on
+    /// the «Сотрудники организации» tab and a file on the «Файлы» tab, and an edit with its basis shows in the history.
+    /// </summary>
+    [Fact]
+    public async Task Manager_fills_an_organization_from_the_register_and_adds_a_signer_and_a_file()
+    {
+        var unp = "18" + TestJson.Unique(7);
+        var name = $"ООО «ЕГР {unp}»";
+        var today = api.Clock.Today;
+        var page = await browser.SignInAsync(api, "minsk1.manager");
+        var sections = page.GetByRole(AriaRole.Tablist, new() { Name = "Разделы формы" });
+        var cardTabs = page.GetByRole(AriaRole.Tablist, new() { Name = "Разделы лица" });
+
+        // «Заполнить из ЕГР» подставляет наименование и регистрацию.
+        await page.GotoAsync("/parties/new");
+        await page.GetByLabel("УНП", new() { Exact = true }).FillAsync(unp);
+        await Expect(page.GetByText("В базе такого лица нет, дубля не будет.")).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Заполнить из ЕГР" }).ClickAsync();
+        await Expect(page.Locator("#org-name")).ToHaveValueAsync($"Общество с ограниченной ответственностью «ЕГР {unp}»");
+        await Expect(page.Locator("#org-short")).ToHaveValueAsync(name);
+        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Данные ЕГР" })).ToBeVisibleAsync();
+        await ScreenshotAsync(page, "new-party-egr.png");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Создать лицо" }).ClickAsync();
+        await Expect(page.GetByTestId("party-name")).ToHaveTextAsync(name);
+
+        // Подписант по доверенности на вкладке «Сотрудники организации».
+        await cardTabs.GetByRole(AriaRole.Tab, new() { Name = "Сотрудники организации" }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Добавить сотрудника" }).ClickAsync();
+        await page.Locator("#oe-last").FillAsync("Ольхова");
+        await page.Locator("#oe-first").FillAsync("Анна");
+        await page.Locator("#oe-birth").FillAsync("14.03.1986");
+        await page.Locator("#oe-doc-number").FillAsync("MP" + TestJson.Unique(7));
+        await sections.GetByRole(AriaRole.Tab, new() { Name = "Работа" }).ClickAsync();
+        await page.Locator("#oe-position").FillAsync("Главный бухгалтер");
+        await sections.GetByRole(AriaRole.Tab, new() { Name = "Полномочия" }).ClickAsync();
+        await page.GetByRole(AriaRole.Radio, new() { Name = "По доверенности" }).ClickAsync();
+        await page.Locator("#oe-poa-number").FillAsync("12/" + today.Year);
+        await page.Locator("#oe-poa-issued").FillAsync(Format(today.AddDays(-10)));
+        await page.Locator("#oe-poa-until").FillAsync(Format(today.AddDays(20)));
+        await ScreenshotAsync(page, "org-employee.png");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
+        await Expect(page.GetByTestId("party-name")).ToHaveTextAsync(name);
+        await Expect(page.GetByRole(AriaRole.Table, new() { Name = "Сотрудники организации" })).ToContainTextAsync("Главный бухгалтер");
+        await ScreenshotAsync(page, "card-employees.png");
+
+        // Файл на вкладке «Файлы».
+        await cardTabs.GetByRole(AriaRole.Tab, new() { Name = "Файлы" }).ClickAsync();
+        await page.GetByLabel("Файл лица").SetInputFilesAsync(new FilePayload { Name = "устав.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4 test"u8.ToArray() });
+        await Expect(page.GetByRole(AriaRole.Table, new() { Name = "Файлы лица" })).ToContainTextAsync("устав.pdf");
+        await ScreenshotAsync(page, "card-files.png");
+
+        // Правка с основанием: основание видно в истории.
+        await page.GetByRole(AriaRole.Link, new() { Name = "Изменить" }).ClickAsync();
+        await page.Locator("#change-reason").FillAsync("Письмо клиента");
+        await sections.GetByRole(AriaRole.Tab, new() { Name = "Руководитель" }).ClickAsync();
+        await page.Locator("#org-head").FillAsync("Клён К. К.");
+        await ScreenshotAsync(page, "edit-basis.png");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Сохранить изменения" }).ClickAsync();
+        await Expect(page.GetByTestId("party-name")).ToHaveTextAsync(name);
+        await cardTabs.GetByRole(AriaRole.Tab, new() { Name = "История" }).ClickAsync();
+        await Expect(page.GetByTestId("history-basis")).ToContainTextAsync("Основание: Письмо клиента");
+        await ScreenshotAsync(page, "history-basis.png");
+    }
+
+    private static async Task ScreenshotAsync(IPage page, string name)
+    {
+        if (Environment.GetEnvironmentVariable("LEASECORE_SCREENSHOTS") is { Length: > 0 } folder)
+        {
+            await page.ScreenshotAsync(new() { Path = Path.Combine(folder, name), FullPage = true });
+        }
+    }
+
+    private static string Format(DateOnly date) => date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
 }

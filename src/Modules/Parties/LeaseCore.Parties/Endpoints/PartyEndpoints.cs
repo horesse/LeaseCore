@@ -143,7 +143,7 @@ public static class PartyEndpoints
         string? partner = null;
         if (party.Client?.SourcePartnerId is { } partnerId)
         {
-            partner = await db.Parties.AsNoTracking().Where(p => p.Id == partnerId).Select(p => p.DisplayName).SingleOrDefaultAsync(ct);
+            partner = await managersLookup.PartnerNameAsync(partnerId, ct);
         }
 
         string? contact = null;
@@ -428,8 +428,7 @@ public static class PartyEndpoints
         var client = request.Client;
         if (client?.SourcePartnerId is { } introducer && introducer != party.Client?.SourcePartnerId)
         {
-            var source = await db.Parties.AsNoTracking().SingleOrDefaultAsync(p => p.Id == introducer, ct);
-            if (source is null || !source.HasRole(PartyRoleKind.Partner))
+            if (await managers.PartnerNameAsync(introducer, ct) is null)
             {
                 throw new DomainException("Клиента привёл партнёр, которого нет среди партнёров.");
             }

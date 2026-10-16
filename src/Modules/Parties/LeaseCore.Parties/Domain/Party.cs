@@ -277,7 +277,7 @@ public sealed class Party : IPartnerVisible
 
     private string BuildDisplayName() => Kind switch
     {
-        PartyKind.Organization => Organization!.Name,
+        PartyKind.Organization => Organization!.ShortName ?? Organization.Name,
         PartyKind.Entrepreneur => $"ИП {Person!.FullName}",
         _ => Person!.FullName,
     };

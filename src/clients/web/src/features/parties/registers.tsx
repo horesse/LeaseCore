@@ -159,7 +159,7 @@ function PartyRegister({ register }: { register: Register }) {
                     { head: <SortHead label="Клиент" field="name" {...sorting} />, cell: (p) => <NameCell party={p} sub /> },
                     { head: <SortHead label="УНП" field="unp" {...sorting} className="w-[130px]" />, cell: (p) => <Unp value={p.unp} /> },
                     { head: <TableHead>Проверка</TableHead>, cell: (p) => <CompliancePill status={p.compliance} /> },
-                    { head: <TableHead>Обслуживает</TableHead>, cell: (p) => unitName(p.ownerUnitId) },
+                    { head: <TableHead>Обслуживает</TableHead>, cell: (p) => <Serving unit={unitName(p.ownerUnitId)} manager={p.managerName} /> },
                     { head: <TableHead className="text-right">Договоров</TableHead>, cell: (p) => (p.contracts > 0 ? p.contracts : EMPTY), className: "tabular text-right" },
                     {
                         head: <TableHead className="text-right">С просрочкой</TableHead>,
@@ -182,7 +182,7 @@ function PartyRegister({ register }: { register: Register }) {
                         ),
                     },
                     { head: <SortHead label="УНП" field="unp" {...sorting} className="w-[130px]" />, cell: (p) => <Unp value={p.unp} /> },
-                    { head: <TableHead>Курирует</TableHead>, cell: (p) => unitName(p.ownerUnitId) },
+                    { head: <TableHead>Курирует</TableHead>, cell: (p) => <Serving unit={unitName(p.ownerUnitId)} manager={p.managerName} /> },
                 ];
 
     return (
@@ -397,3 +397,13 @@ function RegisterSearch({ label, value, onChange }: { label: string; value?: str
 export const AllPartiesPage = () => <PartyRegister register="all" />;
 export const ClientsPage = () => <PartyRegister register="clients" />;
 export const PartnersPage = () => <PartyRegister register="partners" />;
+
+/** Design P1, P2: the serving unit and, under it, the responsible employee. */
+function Serving({ unit, manager }: { unit: string; manager?: string | null }) {
+    return (
+        <span className="flex flex-col">
+            <span>{unit}</span>
+            {manager && <span className="text-xs text-muted-foreground">{manager}</span>}
+        </span>
+    );
+}

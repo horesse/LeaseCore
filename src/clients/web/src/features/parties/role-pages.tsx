@@ -14,9 +14,12 @@ import { EMPTY } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { partnerKindLabels, roleLabel, useParties, useParty, usePartyMutations } from "./api";
 import { fromParty } from "./party-editor";
+import { ClientSection, PartnerSection, ServiceSection, useMyEmployeeId } from "./role-fields";
+import type { ClientProfile, PartnerProfile } from "@/api/generated/model";
 import { kindName, Pill } from "./registers";
 
 type Target = "Client" | "Partner";
+type Step = "party" | "kind" | "service" | "client" | "partner";
 
 /** Design canvas P8: a client is a party that got the client role; the party is found first and created only if absent. */
 export const NewClientPage = () => <RolePage target="Client" />;
@@ -37,7 +40,12 @@ function RolePage({ target }: { target: Target }) {
     const [query, setQuery] = React.useState("");
     const [selected, setSelected] = React.useState<number>();
     const [kinds, setKinds] = React.useState<PartnerKind[]>(["Supplier"]);
-    const [current, setCurrent] = React.useState<"party" | "kind">("party");
+    const [current, setCurrent] = React.useState<Step>("party");
+    const myId = useMyEmployeeId();
+    const [managerId, setManagerId] = React.useState<number | null | undefined>();
+    const [client, setClient] = React.useState<ClientProfile>({ source: "Direct" });
+    const [partner, setPartner] = React.useState<PartnerProfile>({});
+    const [requestCompliance, setRequestCompliance] = React.useState(true);
     React.useEffect(() => {
         const t = setTimeout(() => setQuery(q.trim()), 300);
         return () => clearTimeout(t);
@@ -54,6 +62,14 @@ function RolePage({ target }: { target: Target }) {
     // ORG-20: the role is added by editing the party, which the server offers only to a deal manager with pii.read.
     const canEdit = data?.actions.includes("Edit") ?? false;
     const ready = !!data && !already && canEdit && (isClient || kinds.length > 0);
+    // The party keeps its responsible employee unless one is picked here; a party without one gets the caller.
+    const manager = managerId === undefined ? (data?.managerId ?? myId) : managerId;
+    const choose = (id: number) => {
+        setSelected(id);
+        setManagerId(undefined);
+        setClient({ source: "Direct" });
+        setPartner({});
+    };
 
     const submit = () => {
         if (!data) return;
@@ -62,7 +78,17 @@ function RolePage({ target }: { target: Target }) {
             : kinds.filter((k) => !hasTarget(data.roles, "Partner", [k])).map((k) => ({ kind: "Partner", partnerKind: k }));
         const body = fromParty(data);
         update.mutate(
-            { id: data.id, data: { ...body, roles: [...body.roles, ...roles] } },
+            {
+                id: data.id,
+                data: {
+                    ...body,
+                    roles: [...body.roles, ...roles],
+                    managerId: manager,
+                    client: isClient ? client : body.client,
+                    partner: isClient ? body.partner : { ...(data.partner ?? {}), ...partner },
+                    requestCompliance: isClient && requestCompliance,
+                },
+            },
             {
                 onSuccess: (p) => {
                     toast.success(isClient ? `«${p.displayName}» теперь клиент` : `«${p.displayName}» теперь партнёр`);
@@ -74,7 +100,15 @@ function RolePage({ target }: { target: Target }) {
 
     const sections = [
         { key: "party", label: "Лицо", done: !!data },
-        ...(isClient ? [] : [{ key: "kind", label: "Вид партнёрства", done: kinds.length > 0 }]),
+        ...(isClient
+            ? [
+                  { key: "service", label: "Обслуживание", done: manager != null },
+                  { key: "client", label: "Клиент", done: !!client.segment || !!client.source },
+              ]
+            : [
+                  { key: "kind", label: "Вид партнёрства", done: kinds.length > 0 },
+                  { key: "partner", label: "Соглашение", done: !!partner.agreementNumber },
+              ]),
     ];
 
     return (
@@ -83,7 +117,7 @@ function RolePage({ target }: { target: Target }) {
             <FormTabsLayout
                 sections={sections}
                 current={current}
-                onSelect={(k) => setCurrent(k as "party" | "kind")}
+                onSelect={(k) => setCurrent(k as Step)}
                 actions={
                     <>
                         <span className="text-[13px] text-muted-foreground">
@@ -120,8 +154,8 @@ function RolePage({ target }: { target: Target }) {
                             target={target}
                             selected={selected}
                             onSelect={(id) => {
-                                setSelected(id);
-                                if (!isClient) setCurrent("kind");
+                                choose(id);
+                                setCurrent(isClient ? "service" : "kind");
                             }}
                         />
                         <p className="text-[13px] text-muted-foreground">
@@ -136,7 +170,20 @@ function RolePage({ target }: { target: Target }) {
                             , {isClient ? "оно сразу станет клиентом" : "оно сразу станет партнёром"}.
                         </p>
                     </FormSection>
+                ) : current === "service" ? (
+                    <ServiceSection unitId={data?.ownerUnitId} managerId={manager ?? null} onChange={setManagerId} />
+                ) : current === "client" ? (
+                    <ClientSection
+                        value={client}
+                        onChange={setClient}
+                        organizationId={data && data.kind !== "Individual" ? data.id : undefined}
+                        requestCompliance={requestCompliance}
+                        onRequestCompliance={setRequestCompliance}
+                    />
+                ) : current === "partner" ? (
+                    <PartnerSection value={partner} onChange={setPartner} accounts={data?.bankAccounts ?? []} partyId={data?.id} />
                 ) : (
+                    <>
                     <FormSection title="Вид партнёрства" hint="Поставщик продаёт имущество, агент приводит клиентов. Можно отметить оба.">
                         <div className="flex flex-col gap-2.5">
                             {partnerKinds.map((k) => (
@@ -150,6 +197,8 @@ function RolePage({ target }: { target: Target }) {
                             ))}
                         </div>
                     </FormSection>
+                        <ServiceSection unitId={data?.ownerUnitId} managerId={manager ?? null} onChange={setManagerId} />
+                    </>
                 )}
             </FormTabsLayout>
         </PageBody>

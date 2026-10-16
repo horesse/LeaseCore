@@ -5,6 +5,7 @@ import { EMPTY, formatDate } from "@/lib/format";
 import { useOrgUnits } from "@/features/admin/api";
 import { useEntries } from "@/features/reference/api";
 import { addressKindLabels, contactKindLabels, roleLabel } from "./api";
+import { commissionBaseLabels, commissionPayoutLabels, segmentLabels, sourceLabels } from "./role-fields";
 
 export function useNames(code: string) {
     const entries = useEntries(code);
@@ -56,9 +57,20 @@ export function PartyDetails({ party }: { party: Party }) {
                     items={[
                         ...(o
                             ? ([
-                                  ["Наименование", o.name],
+                                  [o.shortName ? "Полное наименование" : "Наименование", o.name],
+                                  ...(o.shortName ? ([["Краткое наименование", o.shortName]] as [string, React.ReactNode][]) : []),
                                   ["Организационно-правовая форма", legalForms.name(o.legalForm)],
-                                  ["Руководитель", o.headName],
+                                  [
+                                      "Руководитель",
+                                      o.headName &&
+                                          [o.headName, o.headPosition, o.headBasis === "poa" ? "по доверенности" : o.headBasis === "charter" ? "по уставу" : null]
+                                              .filter(Boolean)
+                                              .join(", "),
+                                  ],
+                                  ...(o.registeredOn || o.registrar
+                                      ? ([["Регистрация", [o.registeredOn && formatDate(o.registeredOn), o.registrar].filter(Boolean).join(", ")]] as [string, React.ReactNode][])
+                                      : []),
+                                  ...(o.activity ? ([["Вид деятельности", o.activity]] as [string, React.ReactNode][]) : []),
                               ] as [string, React.ReactNode][])
                             : []),
                         ...(p
@@ -80,9 +92,60 @@ export function PartyDetails({ party }: { party: Party }) {
                             </span>,
                         ],
                         ["Обслуживает подразделение", units.data?.find((u) => u.id === party.ownerUnitId)?.name],
+                        ["Ответственный", party.names?.manager ?? EMPTY],
                     ]}
                 />
             </Section>
+            {party.client && (
+                <Section title="Клиент">
+                    <Facts
+                        items={[
+                            ["Сегмент", party.client.segment ? (segmentLabels[party.client.segment] ?? party.client.segment) : EMPTY],
+                            [
+                                "Откуда пришёл",
+                                party.client.source
+                                    ? [sourceLabels[party.client.source], party.names?.sourcePartner].filter(Boolean).join(": ")
+                                    : EMPTY,
+                            ],
+                            ["Клиент с", party.client.since ? formatDate(party.client.since) : EMPTY],
+                            ...(party.kind !== "Individual" ? ([["Контактное лицо", party.names?.contactPerson ?? EMPTY]] as [string, React.ReactNode][]) : []),
+                        ]}
+                    />
+                </Section>
+            )}
+            {party.partner && (
+                <Section title="Партнёр">
+                    <Facts
+                        items={[
+                            [
+                                "Соглашение",
+                                party.partner.agreementNumber
+                                    ? [
+                                          `№ ${party.partner.agreementNumber}`,
+                                          party.partner.agreementDate && `от ${formatDate(party.partner.agreementDate)}`,
+                                          party.partner.agreementValidUntil && `до ${formatDate(party.partner.agreementValidUntil)}`,
+                                      ]
+                                          .filter(Boolean)
+                                          .join(" ")
+                                    : EMPTY,
+                            ],
+                            [
+                                "Комиссия",
+                                party.partner.commissionPercent != null
+                                    ? [
+                                          `${String(party.partner.commissionPercent).replace(".", ",")} %`,
+                                          party.partner.commissionBase && `от ${commissionBaseLabels[party.partner.commissionBase].toLowerCase()}`,
+                                          party.partner.commissionPayout && commissionPayoutLabels[party.partner.commissionPayout],
+                                      ]
+                                          .filter(Boolean)
+                                          .join(", ")
+                                    : EMPTY,
+                            ],
+                            ["Счёт для выплат", party.partner.payoutIban ? <span className="font-mono">{party.partner.payoutIban}</span> : EMPTY],
+                        ]}
+                    />
+                </Section>
+            )}
             <Section title="Контакты">
                 {party.contacts.length === 0 ? (
                     <p className="text-[13px] text-muted-foreground">Контактов нет</p>
@@ -106,7 +169,7 @@ export function PartyDetails({ party }: { party: Party }) {
                 {party.bankAccounts.length === 0 ? (
                     <p className="text-[13px] text-muted-foreground">Счетов нет</p>
                 ) : (
-                    <Facts items={party.bankAccounts.map((b) => [`${b.currencyCode}`, <span><span className="font-mono">{b.iban}</span> · {banks.name(b.bankBic)}</span>])} />
+                    <Facts items={party.bankAccounts.map((b) => [`${b.currencyCode}`, <span><span className="font-mono">{b.iban}</span> · {banks.name(b.bankBic)}{b.primary && " · основной"}</span>])} />
                 )}
             </Section>
         </>

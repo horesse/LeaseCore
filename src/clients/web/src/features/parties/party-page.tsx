@@ -19,9 +19,12 @@ import { partnerKindLabels, useParty, usePartyApplications } from "./api";
 import { PartyDetails } from "./party-form";
 import { ApplicationsTab, ContractsTab, OverviewTab, useClientFacts, usePartyContracts } from "./party-overview";
 import { HistoryTab } from "./party-history";
+import { OrgEmployeesTab, useOrgEmployees } from "./org-employees-tab";
+import { PartyFilesTab } from "./files-tab";
+import { usePartyFileList } from "@/api/generated/parties/parties";
 import { complianceShort, kindName, Pill } from "./registers";
 
-export type PartyTab = "overview" | "contracts" | "applications" | "details" | "history";
+export type PartyTab = "overview" | "contracts" | "applications" | "details" | "employees" | "files" | "history";
 
 interface PartySearch {
     tab?: PartyTab;
@@ -52,6 +55,9 @@ export function PartyPage({ partyId }: { partyId: number }) {
     const isClient = data?.roles.some((r) => r.kind === "Client") ?? false;
     const contracts = usePartyContracts(partyId, isClient);
     const applications = usePartyApplications(partyId, isClient);
+    const isOrg = !!data && data.kind !== "Individual";
+    const employees = useOrgEmployees(partyId, isOrg && isStaff);
+    const files = usePartyFileList(partyId, { query: { enabled: isStaff } });
     // ORG-20: the server offers editing (a deal manager with pii.read, ORG-9) and the compliance decision per party.
     const canEdit = !search.asOf && (data?.actions.includes("Edit") ?? false);
     const canDecide = !search.asOf && (data?.actions.includes("DecideCompliance") ?? false);
@@ -91,6 +97,8 @@ export function PartyPage({ partyId }: { partyId: number }) {
               ]
             : []),
         { key: "details" as const, label: "Реквизиты и счета" },
+        ...(isOrg && isStaff ? [{ key: "employees" as const, label: "Сотрудники организации", count: employees.data?.length }] : []),
+        ...(isStaff ? [{ key: "files" as const, label: "Файлы", count: files.data?.length }] : []),
         ...(isStaff ? [{ key: "history" as const, label: "История", count: history.data?.length }] : []),
     ];
 
@@ -167,6 +175,8 @@ export function PartyPage({ partyId }: { partyId: number }) {
                     <PartyDetails party={data} />
                 </div>
             )}
+            {tab === "employees" && <OrgEmployeesTab party={data} />}
+            {tab === "files" && <PartyFilesTab party={data} />}
             {tab === "history" && (
                 <HistoryTab versions={history.data} loading={history.isLoading} onOpen={(asOf) => setSearch({ asOf, tab: "details" })} />
             )}
@@ -227,7 +237,10 @@ function PartyFacts({ party, contracts }: { party: PartyDto; contracts?: Paramet
     const facts = useClientFacts(contracts);
     const isClient = party.roles.some((r) => r.kind === "Client");
     const items: [string, React.ReactNode][] = [
-        ["Обслуживает", units.data?.find((u) => u.id === party.ownerUnitId)?.name ?? EMPTY],
+        [
+            "Обслуживает",
+            [units.data?.find((u) => u.id === party.ownerUnitId)?.name, party.names?.manager].filter(Boolean).join(" · ") || EMPTY,
+        ],
         ...(party.organization ? ([["Руководитель", party.organization.headName || EMPTY]] as [string, React.ReactNode][]) : []),
         ...(isClient
             ? ([

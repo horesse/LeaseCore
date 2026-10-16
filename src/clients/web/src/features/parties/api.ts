@@ -18,7 +18,7 @@ import { useInvalidate } from "@/api/query";
 import { PAGE_SIZE } from "@/components/common/pagination";
 
 export const kindLabels: Record<PartyKind, string> = { Individual: "Физлицо", Entrepreneur: "ИП", Organization: "Юрлицо" };
-export const contactKindLabels: Record<Contact["kind"], string> = { Phone: "Телефон", Email: "Эл. почта" };
+export const contactKindLabels: Record<Contact["kind"], string> = { Phone: "Телефон", Email: "Эл. почта", Website: "Сайт" };
 export const addressKindLabels: Record<Address["kind"], string> = { Legal: "Юридический", Actual: "Фактический", Residence: "Регистрации" };
 
 export function roleLabel(role: PartyRole): string {

@@ -14,6 +14,7 @@ import { AllPartiesPage, ClientsPage, PartnersPage } from "@/features/parties/re
 import { PartyPage, type PartyTab } from "@/features/parties/party-page";
 import { EditPartyPage, NewPartyPage, type NewPartyRole } from "@/features/parties/party-editor";
 import { NewClientPage, NewPartnerPage } from "@/features/parties/role-pages";
+import { NewOrgEmployeePage, OrgEmployeePage } from "@/features/parties/org-employee-page";
 import { OrgUnitsPage } from "@/features/admin/org-units-page";
 import { AuditPage } from "@/features/audit/audit-page";
 import type { AuditSearch } from "@/features/audit/api";
@@ -185,7 +186,7 @@ const partySorts: PartySort[] = ["name", "unp", "kind"];
 const partyRoles: PartyRoleKind[] = ["Client", "Partner", "Employee"];
 const partnerKinds: PartnerKind[] = ["Supplier", "Agent"];
 const complianceStatuses: ComplianceStatus[] = ["NotChecked", "Approved", "ManualReview", "Rejected"];
-const partyTabs: PartyTab[] = ["overview", "contracts", "applications", "details", "history"];
+const partyTabs: PartyTab[] = ["overview", "contracts", "applications", "details", "employees", "files", "history"];
 const newPartyRoles: NewPartyRole[] = ["Client", "Supplier", "Agent"];
 
 /** The registers' filters; the role is the page's own («Клиенты», «Партнёры»), so it is read only on «Все лица». */
@@ -262,6 +263,24 @@ const editPartyRoute = createRoute({
     component: function EditPartyRoute() {
         const { partyId } = editPartyRoute.useParams();
         return <EditPartyPage partyId={Number(partyId)} />;
+    },
+});
+
+const newOrgEmployeeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/parties/$partyId/employees/new",
+    component: function NewOrgEmployeeRoute() {
+        const { partyId } = newOrgEmployeeRoute.useParams();
+        return <NewOrgEmployeePage partyId={Number(partyId)} />;
+    },
+});
+
+const orgEmployeeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/parties/$partyId/employees/$employeeId",
+    component: function OrgEmployeeRoute() {
+        const { partyId, employeeId } = orgEmployeeRoute.useParams();
+        return <OrgEmployeePage partyId={Number(partyId)} employeeId={Number(employeeId)} />;
     },
 });
 
@@ -519,6 +538,8 @@ const routeTree = rootRoute.addChildren([
     newPartyRoute,
     partyRoute,
     editPartyRoute,
+    newOrgEmployeeRoute,
+    orgEmployeeRoute,
     dealsRoute,
     applicationsRoute,
     newApplicationRoute,

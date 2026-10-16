@@ -455,6 +455,44 @@
         ]
       }
     },
+    "/api/parties/egr/{unp}": {
+      "get": {
+        "tags": [
+          "Parties"
+        ],
+        "operationId": "egrFind",
+        "parameters": [
+          {
+            "name": "unp",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EgrRecord"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/employees": {
       "get": {
         "tags": [
@@ -791,6 +829,219 @@
           },
           "404": {
             "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/parties/{id}/employees": {
+      "get": {
+        "tags": [
+          "Parties"
+        ],
+        "operationId": "orgEmployeeList",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrgEmployeeDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Parties"
+        ],
+        "operationId": "orgEmployeeCreate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveOrgEmployeeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgEmployeeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/parties/{id}/employees/{employeeId}": {
+      "get": {
+        "tags": [
+          "Parties"
+        ],
+        "operationId": "orgEmployeeGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgEmployeeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Parties"
+        ],
+        "operationId": "orgEmployeeUpdate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveOrgEmployeeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgEmployeeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1431,6 +1682,162 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/parties/{id}/files": {
+      "get": {
+        "tags": [
+          "Parties"
+        ],
+        "operationId": "partyFileList",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PartyFileDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Parties"
+        ],
+        "operationId": "partyFileUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyFileDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/parties/{id}/files/{fileId}": {
+      "get": {
+        "tags": [
+          "Parties"
+        ],
+        "operationId": "partyFileDownload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Parties"
+        ],
+        "operationId": "partyFileDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           },
           "404": {
             "description": "Not Found"
@@ -10410,6 +10817,9 @@
           },
           "bankBic": {
             "type": "string"
+          },
+          "primary": {
+            "type": "boolean"
           }
         }
       },
@@ -10931,6 +11341,48 @@
           }
         }
       },
+      "ClientProfile": {
+        "type": "object",
+        "properties": {
+          "segment": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ClientSource"
+              }
+            ]
+          },
+          "sourcePartnerId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "contactPersonId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "ClientRef": {
         "required": [
           "partyId"
@@ -10945,6 +11397,15 @@
             "format": "int64"
           }
         }
+      },
+      "ClientSource": {
+        "enum": [
+          "Direct",
+          "Partner",
+          "Website",
+          "Recommendation"
+        ],
+        "type": "string"
       },
       "ClientType": {
         "enum": [
@@ -10965,6 +11426,21 @@
             "format": "date"
           }
         }
+      },
+      "CommissionBase": {
+        "enum": [
+          "AssetCost",
+          "FinancedAmount"
+        ],
+        "type": "string"
+      },
+      "CommissionPayout": {
+        "enum": [
+          "AfterSigning",
+          "AfterFirstPayment",
+          "AfterFullPayment"
+        ],
+        "type": "string"
       },
       "CompleteOnboardingRequest": {
         "required": [
@@ -11192,7 +11668,8 @@
       "ContactKind": {
         "enum": [
           "Phone",
-          "Email"
+          "Email",
+          "Website"
         ]
       },
       "ContactSnapshot": {
@@ -13204,6 +13681,89 @@
           }
         }
       },
+      "EgrRecord": {
+        "required": [
+          "unp",
+          "entrepreneur",
+          "status",
+          "fullName",
+          "shortName",
+          "legalForm",
+          "registeredOn",
+          "registrar",
+          "postalCode",
+          "city",
+          "addressLine",
+          "activity"
+        ],
+        "type": "object",
+        "properties": {
+          "unp": {
+            "type": "string"
+          },
+          "entrepreneur": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "shortName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "legalForm": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "registeredOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "registrar": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "postalCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "city": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "addressLine": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "activity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "EligibilityRule": {
         "required": [
           "code",
@@ -15004,7 +15564,9 @@
           "ApplicationUnderReview",
           "Overdue",
           "DealReminder",
-          "DealClosed"
+          "DealClosed",
+          "ComplianceRequested",
+          "PowerOfAttorneyExpiring"
         ]
       },
       "NotificationsPage": {
@@ -15144,6 +15706,43 @@
               "null",
               "string"
             ]
+          },
+          "shortName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "headPosition": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "headBasis": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "registeredOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "registrar": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "activity": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -15166,6 +15765,99 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "OrgEmployeeDto": {
+        "required": [
+          "id",
+          "organizationId",
+          "personId",
+          "name",
+          "position",
+          "department",
+          "since",
+          "workPhone",
+          "workEmail",
+          "mailings",
+          "authority",
+          "powerOfAttorney",
+          "leftOn",
+          "canSign"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "organizationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "personId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string"
+          },
+          "department": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "workPhone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "workEmail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mailings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "authority": {
+            "$ref": "#/components/schemas/SigningAuthority"
+          },
+          "powerOfAttorney": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PowerOfAttorney"
+              }
+            ]
+          },
+          "leftOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "canSign": {
+            "type": "boolean"
           }
         }
       },
@@ -15365,6 +16057,81 @@
         ],
         "type": "string"
       },
+      "PartnerProfile": {
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "agreementNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "agreementDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "agreementValidUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "agreementFileId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "commissionPercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "commissionBase": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CommissionBase"
+              }
+            ]
+          },
+          "commissionPayout": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CommissionPayout"
+              }
+            ]
+          },
+          "payoutIban": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PartyAction": {
         "enum": [
           "Edit",
@@ -15426,7 +16193,13 @@
           "bankAccounts",
           "compliance",
           "ownerUnitId",
-          "actions"
+          "actions",
+          "managerId",
+          "client",
+          "partner",
+          "effectiveFrom",
+          "changeReason",
+          "names"
         ],
         "type": "object",
         "properties": {
@@ -15509,6 +16282,93 @@
             "items": {
               "$ref": "#/components/schemas/PartyAction"
             }
+          },
+          "managerId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "client": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ClientProfile"
+              }
+            ]
+          },
+          "partner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerProfile"
+              }
+            ]
+          },
+          "effectiveFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "changeReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "names": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartyNames"
+              }
+            ]
+          }
+        }
+      },
+      "PartyFileDto": {
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "size",
+          "uploadedAt",
+          "uploadedByName"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FileKind"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "uploadedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -15557,7 +16417,9 @@
           "ownerUnitId",
           "headName",
           "contracts",
-          "overdueContracts"
+          "overdueContracts",
+          "managerName",
+          "city"
         ],
         "type": "object",
         "properties": {
@@ -15610,6 +16472,46 @@
           "overdueContracts": {
             "type": "integer",
             "format": "int32"
+          },
+          "managerName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "city": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartyNames": {
+        "required": [
+          "manager",
+          "sourcePartner",
+          "contactPerson"
+        ],
+        "type": "object",
+        "properties": {
+          "manager": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourcePartner": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "contactPerson": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -15801,7 +16703,9 @@
           "changedBy",
           "changedByName",
           "displayName",
-          "changes"
+          "changes",
+          "effectiveFrom",
+          "changeReason"
         ],
         "type": "object",
         "properties": {
@@ -15836,6 +16740,19 @@
             "items": {
               "$ref": "#/components/schemas/PartyChangeDto"
             }
+          },
+          "effectiveFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "changeReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -16387,6 +17304,40 @@
           },
           "documentNumber": {
             "type": "string"
+          }
+        }
+      },
+      "PowerOfAttorney": {
+        "required": [
+          "number",
+          "issuedOn",
+          "validUntil"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "issuedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "validUntil": {
+            "type": "string",
+            "format": "date"
+          },
+          "scope": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fileId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -17826,6 +18777,89 @@
           }
         }
       },
+      "SaveOrgEmployeeRequest": {
+        "required": [
+          "position",
+          "authority"
+        ],
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "person": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonDto"
+              }
+            ]
+          },
+          "position": {
+            "type": "string"
+          },
+          "department": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "workPhone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "workEmail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mailings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "authority": {
+            "$ref": "#/components/schemas/SigningAuthority"
+          },
+          "powerOfAttorney": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PowerOfAttorney"
+              }
+            ]
+          },
+          "leftOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
+      },
       "SavePartyRequest": {
         "required": [
           "kind"
@@ -17896,6 +18930,50 @@
             "items": {
               "$ref": "#/components/schemas/BankAccount"
             }
+          },
+          "managerId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "client": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ClientProfile"
+              }
+            ]
+          },
+          "partner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerProfile"
+              }
+            ]
+          },
+          "effectiveFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "changeReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requestCompliance": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -18482,6 +19560,13 @@
             "default": 7
           }
         }
+      },
+      "SigningAuthority": {
+        "enum": [
+          "None",
+          "Charter",
+          "PowerOfAttorney"
+        ]
       },
       "SmtpCheckDto": {
         "required": [
