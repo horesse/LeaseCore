@@ -32,13 +32,15 @@ public sealed partial class LogicalReplication(ClusterDatabases clusters)
     }
 
     /// <summary>
-    /// Publishes every table of the company's schemas. A table without a primary key (Hindsight's history) is published
-    /// with its whole row as the replica identity, or its updates and deletes would fail on the source.
+    /// Publishes every table of the company's schemas: those LeaseCore created on the target. Another service's schemas
+    /// in the same database (the CritterWatch console's in the local demo database) stay behind, or the subscription would
+    /// fail on tables the target does not have. A table without a primary key (Hindsight's history) is published with its
+    /// whole row as the replica identity, or its updates and deletes would fail on the source.
     /// </summary>
-    public async Task PublishAsync(string cluster, string database, CancellationToken ct)
+    public async Task PublishAsync(string cluster, string target, string database, CancellationToken ct)
     {
         await using var connection = await OpenAsync(clusters.ConnectionString(cluster, database), ct);
-        var schemas = await SchemasAsync(connection, ct);
+        var schemas = await CompanySchemasAsync(connection, target, database, ct);
         if (schemas.Count == 0)
         {
             throw new InvalidOperationException($"В базе {database} нет таблиц: переносить нечего.");
@@ -154,7 +156,7 @@ public sealed partial class LogicalReplication(ClusterDatabases clusters)
         List<(string Name, long? Value)> sequences = [];
         await using (var from = await OpenAsync(clusters.ConnectionString(source, database), ct))
         {
-            var schemas = await SchemasAsync(from, ct);
+            var schemas = await CompanySchemasAsync(from, target, database, ct);
             await using var command = new NpgsqlCommand(
                 "select format('%I.%I', schemaname, sequencename), last_value from pg_sequences where schemaname = any(@schemas)", from);
             command.Parameters.Add(new NpgsqlParameter("schemas", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = schemas.ToArray() });
@@ -199,6 +201,15 @@ public sealed partial class LogicalReplication(ClusterDatabases clusters)
     }
 
     /// <summary>The schemas that hold the company's tables.</summary>
+    /// <summary>The source's schemas with tables that the target has too: the company's, as LeaseCore created them there.</summary>
+    private async Task<List<string>> CompanySchemasAsync(NpgsqlConnection source, string target, string database, CancellationToken ct)
+    {
+        var schemas = await SchemasAsync(source, ct);
+        await using var to = await OpenAsync(clusters.ConnectionString(target, database), ct);
+        var there = await SchemasAsync(to, ct);
+        return [.. schemas.Intersect(there, StringComparer.Ordinal)];
+    }
+
     private static async Task<List<string>> SchemasAsync(NpgsqlConnection connection, CancellationToken ct)
     {
         await using var command = new NpgsqlCommand(

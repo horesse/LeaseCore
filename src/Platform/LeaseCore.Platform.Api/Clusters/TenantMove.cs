@@ -342,7 +342,7 @@ public sealed class TenantMove : Saga
     {
         try
         {
-            await replication.PublishAsync(FromCluster, Database, ct);
+            await replication.PublishAsync(FromCluster, ToCluster, Database, ct);
             await replication.SubscribeAsync(FromCluster, ToCluster, Database, ct);
         }
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException)
