@@ -46,7 +46,7 @@ function FeatureOff({ feature }: { feature: Feature }) {
     return (
         <div className="flex grow items-start justify-center px-6 py-12">
             <section aria-labelledby="feature-title" className="flex w-[620px] max-w-full flex-col gap-5 rounded-xl border bg-card p-8">
-                <span className="w-fit rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-xs font-medium text-orange-800 dark:border-orange-900 dark:bg-orange-950 dark:text-orange-200">
+                <span className="w-fit rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-xs font-medium text-orange-800">
                     Платная функция
                 </span>
                 <div className="flex flex-col gap-2">
@@ -97,7 +97,7 @@ export function FeatureOffBanner({ feature, className }: { feature: Feature; cla
         <section
             aria-labelledby="feature-banner-title"
             className={cn(
-                "flex flex-wrap items-center justify-between gap-4 rounded-xl border border-orange-200 bg-orange-50 px-5 py-4 dark:border-orange-900 dark:bg-orange-950",
+                "flex flex-wrap items-center justify-between gap-4 rounded-xl border border-orange-200 bg-orange-50 px-5 py-4",
                 className,
             )}
         >

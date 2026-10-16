@@ -233,7 +233,7 @@ function UnitTree({
                             key={e.id}
                             to="/structure/employees/$employeeId"
                             params={{ employeeId: String(e.id) }}
-                            className="flex flex-col rounded-[7px] px-2 py-1.5 hover:bg-zinc-200/60 dark:hover:bg-zinc-800"
+                            className="flex flex-col rounded-[7px] px-2 py-1.5 hover:bg-zinc-200/60"
                         >
                             <span className="truncate">{e.fullName}</span>
                             <span className="truncate text-xs text-muted-foreground">
@@ -261,7 +261,7 @@ function UnitTree({
                     })}
                 </div>
             )}
-            <label className="flex items-center gap-2 px-2 text-[13px] text-zinc-700 dark:text-zinc-300">
+            <label className="flex items-center gap-2 px-2 text-[13px] text-zinc-700">
                 <Checkbox checked={showClosed} onCheckedChange={(v) => onShowClosed(v === true)} />
                 Показать закрытые
             </label>
@@ -299,8 +299,8 @@ function TreeRow({
             style={{ paddingLeft: 6 + depth * 16 }}
             className={cn(
                 "flex min-h-8 items-center gap-1.5 rounded-[7px] pr-2 text-left text-[13px]",
-                selected ? "bg-card font-semibold text-foreground shadow-[0_0_0_1px_var(--border)]" : "text-zinc-700 hover:bg-zinc-200/60 dark:text-zinc-300 dark:hover:bg-zinc-800",
-                isClosed(unit) && !selected && "text-zinc-400 dark:text-zinc-500",
+                selected ? "bg-card font-semibold text-foreground shadow-[0_0_0_1px_var(--border)]" : "text-zinc-700 hover:bg-zinc-200/60",
+                isClosed(unit) && !selected && "text-zinc-400",
             )}
         >
             <span
@@ -357,7 +357,7 @@ function UnitHeader({
                     <span className="rounded-md border bg-card px-[7px] py-0.5 font-mono text-xs text-muted-foreground uppercase">{unit.code}</span>
                     {isClosed(unit) && <Pill>закрыто</Pill>}
                 </div>
-                <div className="text-[13px] text-zinc-600 dark:text-zinc-400" data-testid="unit-summary">
+                <div className="text-[13px] text-zinc-600" data-testid="unit-summary">
                     {facts.join(" · ")}
                 </div>
             </div>
@@ -418,7 +418,7 @@ function UnitStaff({
 
     return (
         <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-4 text-[13px] text-zinc-700 dark:text-zinc-300">
+            <div className="flex flex-wrap items-center gap-4 text-[13px] text-zinc-700">
                 <label className="flex items-center gap-2">
                     <Checkbox checked={withChildren} onCheckedChange={(v) => onSearch({ own: v === true ? undefined : true, page: undefined }, true)} />С дочерними отделами
                 </label>
@@ -452,7 +452,7 @@ function UnitStaff({
                               ))
                             : paginate(rows, page).map((e) => (
                                   <TableRow key={e.id} className={cn(!isWorking(e) && "text-muted-foreground")}>
-                                      <TableCell className="font-mono text-xs text-zinc-600 dark:text-zinc-400">{e.personnelNumber}</TableCell>
+                                      <TableCell className="font-mono text-xs text-zinc-600">{e.personnelNumber}</TableCell>
                                       <TableCell>
                                           <Link to="/structure/employees/$employeeId" params={{ employeeId: String(e.id) }} className="font-medium hover:underline">
                                               {e.fullName}
@@ -460,7 +460,7 @@ function UnitStaff({
                                           {!isWorking(e) && <Pill className="ml-2">уволен(а) {formatDate(e.dismissedOn)}</Pill>}
                                       </TableCell>
                                       <TableCell>{e.position}</TableCell>
-                                      <TableCell className="text-zinc-600 dark:text-zinc-400">{department(e)}</TableCell>
+                                      <TableCell className="text-zinc-600">{department(e)}</TableCell>
                                       <TableCell className="tabular">{formatDate(e.unitSince)}</TableCell>
                                       <TableCell className="text-right">
                                           <DropdownMenu>
@@ -507,7 +507,7 @@ function MoveStatus({ move }: { move: UnitMove }) {
             data-testid="unit-move-status"
             className={cn(
                 "rounded-[10px] px-3.5 py-2.5 text-[13px]",
-                running ? "border border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-900 dark:bg-orange-950 dark:text-orange-200" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
+                running ? "border border-orange-200 bg-orange-50 text-orange-800" : "bg-zinc-100 text-zinc-700",
             )}
         >
             {running ? (

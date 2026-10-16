@@ -91,7 +91,7 @@ export function TransferDialog({ employee, units, onClose }: { employee: Employe
                 </Field>
             </div>
             {closing.length > 0 && target && (
-                <div role="status" className="rounded-[10px] border border-orange-200 bg-orange-50 px-3.5 py-3 text-[13px] leading-[1.45] text-orange-800 dark:border-orange-900 dark:bg-orange-950 dark:text-orange-200">
+                <div role="status" className="rounded-[10px] border border-orange-200 bg-orange-50 px-3.5 py-3 text-[13px] leading-[1.45] text-orange-800">
                     С переводом {closing.length === 1 ? "закроется роль" : "закроются роли"}{" "}
                     {closing.map((r, i) => (
                         <React.Fragment key={r.id}>

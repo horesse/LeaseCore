@@ -37,7 +37,7 @@ export function TenantBanner() {
         return (
             <div
                 role="status"
-                className="flex items-start gap-3 border-b border-sky-200 bg-sky-50 px-8 py-3 text-[13px] text-sky-900 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200"
+                className="flex items-start gap-3 border-b border-sky-200 bg-sky-50 px-8 py-3 text-[13px] text-sky-900"
             >
                 <Wrench className="mt-0.5 size-4 shrink-0" aria-hidden />
                 <div className="flex flex-col gap-0.5">
@@ -52,7 +52,7 @@ export function TenantBanner() {
         return (
             <div
                 role="status"
-                className="flex items-start gap-3 border-b border-red-200 bg-red-50 px-8 py-3 text-[13px] text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+                className="flex items-start gap-3 border-b border-red-200 bg-red-50 px-8 py-3 text-[13px] text-red-800"
             >
                 <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
                 <div className="flex flex-col gap-0.5">
@@ -77,7 +77,7 @@ export function TenantBanner() {
         return (
             <div
                 role="status"
-                className="flex items-start gap-3 border-b border-amber-200 bg-amber-50 px-8 py-3 text-[13px] text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                className="flex items-start gap-3 border-b border-amber-200 bg-amber-50 px-8 py-3 text-[13px] text-amber-900"
             >
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
                 <span className="grow">
@@ -176,7 +176,7 @@ export function QuotaBanner() {
     return (
         <div
             role="status"
-            className="flex items-start gap-3 border-b border-amber-200 bg-amber-50 px-8 py-3 text-[13px] text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
+            className="flex items-start gap-3 border-b border-amber-200 bg-amber-50 px-8 py-3 text-[13px] text-amber-900"
         >
             <Gauge className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="grow">

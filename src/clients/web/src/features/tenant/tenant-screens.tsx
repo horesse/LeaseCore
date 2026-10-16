@@ -58,7 +58,7 @@ function TenantScreen({
                         className={cn(
                             "flex size-12 items-center justify-center rounded-xl border",
                             tone === "danger"
-                                ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
+                                ? "border-red-200 bg-red-50 text-red-700"
                                 : "bg-muted text-muted-foreground",
                         )}
                     >

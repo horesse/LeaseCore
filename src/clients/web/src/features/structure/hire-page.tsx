@@ -201,7 +201,7 @@ function HireEditor({ units, employees, unitId }: { units: OrgUnit[]; employees:
                             <li>• с учётной записью видит данные своего отдела</li>
                         </ul>
                     </SideNote>
-                    <p className="px-4 text-[13px] leading-[1.45] text-zinc-600 dark:text-zinc-400">Учётную запись для входа создаёт администратор, здесь её нет.</p>
+                    <p className="px-4 text-[13px] leading-[1.45] text-zinc-600">Учётную запись для входа создаёт администратор, здесь её нет.</p>
                 </>
             }
         >
@@ -256,7 +256,7 @@ function HireEditor({ units, employees, unitId }: { units: OrgUnit[]; employees:
                             <Input id="hire-position" value={form.position} onChange={(e) => set({ position: e.target.value })} />
                         </Field>
                         <Field label="Руководитель" htmlFor="hire-manager" hint="Руководитель подразделения из структуры">
-                            <Input id="hire-manager" value={manager ? shortName(manager.fullName) : "Не назначен"} disabled className="disabled:bg-zinc-50 disabled:opacity-100 dark:disabled:bg-zinc-900" />
+                            <Input id="hire-manager" value={manager ? shortName(manager.fullName) : "Не назначен"} disabled className="disabled:bg-zinc-50 disabled:opacity-100" />
                         </Field>
                         <Field label="Испытательный срок до" htmlFor="hire-probation" error={errors.probationUntil}>
                             <DateInput id="hire-probation" className="w-full" value={form.probationUntil} onValueChange={(probationUntil) => set({ probationUntil })} />
