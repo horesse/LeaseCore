@@ -135,7 +135,8 @@ public sealed class PartiesScenario(ApiFixture api, Browser browser)
         // Файл на вкладке «Файлы».
         await cardTabs.GetByRole(AriaRole.Tab, new() { Name = "Файлы" }).ClickAsync();
         await page.GetByLabel("Файл лица").SetInputFilesAsync(new FilePayload { Name = "устав.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4 test"u8.ToArray() });
-        await Expect(page.GetByRole(AriaRole.Table, new() { Name = "Файлы лица" })).ToContainTextAsync("устав.pdf");
+        // The upload goes to S3 (RustFS) before the list refreshes: slow on a busy CI runner.
+        await Expect(page.GetByRole(AriaRole.Table, new() { Name = "Файлы лица" })).ToContainTextAsync("устав.pdf", new() { Timeout = 20_000 });
         await ScreenshotAsync(page, "card-files.png");
 
         // Правка с основанием: основание видно в истории.
