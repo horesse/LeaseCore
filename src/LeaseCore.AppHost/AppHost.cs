@@ -71,7 +71,8 @@ var openfgaMigrate = builder.AddContainer("openfga-migrate", "openfga/openfga", 
     .WithArgs("migrate")
     .WithEnvironment("OPENFGA_DATASTORE_ENGINE", "postgres")
     .WithEnvironment("OPENFGA_DATASTORE_URI", openfgaDatabase.Resource.UriExpression)
-    .WaitFor(openfgaDatabase);
+    .WaitFor(openfgaDatabase)
+    .PublishAsKubernetesJob(weight: -1);
 var openfga = builder.AddContainer("openfga", "openfga/openfga", OpenFgaTag)
     .WithArgs("run")
     .WithHttpEndpoint(targetPort: 8080, name: "http")
@@ -230,56 +231,82 @@ for (var i = 0; i < tenants.Length; i++)
 // empty, and every company works on its own address (neman.leasecore.by).
 var defaultTenant = builder.AddParameter("default-tenant", tenants[0].Id);
 
-var api = builder.AddProject<Projects.LeaseCore_Api>("api")
+// One image of the API, three processes on a stand (docs/operations.md): the migrator updates the companies' databases in
+// waves and exits, then the API answers requests and the worker consumes Kafka and runs the jobs. `dotnet run` keeps one
+// process that does all of it, as the tests do.
+IResourceBuilder<ProjectResource> Backend(string name, string role)
+{
+    var backend = builder.AddProject<Projects.LeaseCore_Api>(name)
+        .WithEnvironment("Host__Role", role)
+        .WithReference(systemDatabase)
+        .WaitFor(systemDatabase)
+        .WithEnvironment("Tenancy__DefaultTenant", defaultTenant)
+        // The catalog of the companies is the platform's (PlatformCatalog), their databases are on the cluster `shared`.
+        .WithReference(platformDatabase, "platform")
+        .WithReference(postgres, "cluster-shared")
+        .WaitFor(platform)
+        // The SPA's proxy (Vite, the YARP container, an ingress) passes the browser's host in X-Forwarded-Host.
+        .WithEnvironment("Tenancy__TrustForwardedHost", "true")
+        .WithReference(redis)
+        .WithReference(elasticsearch)
+        .WithEnvironment("CritterWatch__Enabled", "true")
+        .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
+        .WithEnvironment("ConnectionStrings__openfga", openfga.GetEndpoint("http"))
+        .WithEnvironment("Authorization__OpenFga__ApiToken", openfgaKey)
+        // The API runs on the host under `dotnet run` and in the compose network after `aspire publish`.
+        .WithEnvironment("ConnectionStrings__kafka", builder.ExecutionContext.IsPublishMode ? KafkaCluster.NetworkBootstrapServers : KafkaCluster.HostBootstrapServers)
+        .WithEnvironment("Kafka__ReplicationFactor", KafkaCluster.ReplicationFactor.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        // Employee accounts: the confidential client of the realm that checks and creates Keycloak users. The secret is the
+        // development one from deploy/keycloak; a real realm gets its own through configuration.
+        .WithEnvironment("Auth__Admin__ClientSecret", "leasecore-api-admin-dev-secret")
+        .WithEnvironment("Storage__ServiceUrl", rustfs.GetEndpoint("s3"))
+        .WithEnvironment("Storage__AccessKey", rustfsAccessKey)
+        .WithEnvironment("Storage__SecretKey", rustfsSecretKey)
+        .WithEnvironment("ConnectionStrings__gotenberg", gotenberg.GetEndpoint("http"))
+        .WithEnvironment("ConnectionStrings__smtp", ReferenceExpression.Create($"smtp://{mailpit.GetEndpoint("smtp").Property(EndpointProperty.HostAndPort)}"))
+        .WaitFor(redis)
+        .WaitFor(openfga)
+        .WaitFor(elasticsearch)
+        .WaitFor(keycloak)
+        .WaitFor(rustfs)
+        .WaitFor(gotenberg)
+        .WaitFor(mailpit)
+        .WaitFor(critterWatch);
+    foreach (var broker in kafkaBrokers)
+    {
+        backend.WaitFor(broker);
+    }
+
+    foreach (var database in tenantDatabases)
+    {
+        // The seeded companies' databases exist before they are migrated.
+        backend.WaitFor(database);
+    }
+
+    if (!string.IsNullOrWhiteSpace(jasperFxLicense))
+    {
+        // Operator commands (run a job now, pause it, replay a dead letter) run in the API and check the license there.
+        backend.WithEnvironment("JasperFx__LicenseKey", jasperFxLicense);
+    }
+
+    return backend;
+}
+
+var api = Backend("api", builder.ExecutionContext.IsPublishMode ? "api" : "all")
     .WithExternalHttpEndpoints()
-    .WithReference(systemDatabase)
-    .WaitFor(systemDatabase)
-    .WithEnvironment("Tenancy__DefaultTenant", defaultTenant)
-    // The catalog of the companies is the platform's (PlatformCatalog), their databases are on the cluster `shared`.
-    .WithReference(platformDatabase, "platform")
-    .WithReference(postgres, "cluster-shared")
-    .WaitFor(platform)
-    // The SPA's proxy (Vite, the YARP container, an ingress) passes the browser's host in X-Forwarded-Host.
-    .WithEnvironment("Tenancy__TrustForwardedHost", "true")
-    .WithReference(redis)
-    .WithReference(elasticsearch)
-    .WithEnvironment("CritterWatch__Enabled", "true")
-    .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
-    .WithEnvironment("ConnectionStrings__openfga", openfga.GetEndpoint("http"))
-    .WithEnvironment("Authorization__OpenFga__ApiToken", openfgaKey)
-    // The API runs on the host under `dotnet run` and in the compose network after `aspire publish`.
-    .WithEnvironment("ConnectionStrings__kafka", builder.ExecutionContext.IsPublishMode ? KafkaCluster.NetworkBootstrapServers : KafkaCluster.HostBootstrapServers)
-    .WithEnvironment("Kafka__ReplicationFactor", KafkaCluster.ReplicationFactor.ToString(System.Globalization.CultureInfo.InvariantCulture))
-    // Employee accounts (вне ТЗ): the confidential client of the realm that checks and creates Keycloak users. The secret
-    // is the development one from deploy/keycloak; a real realm gets its own through configuration.
-    .WithEnvironment("Auth__Admin__ClientSecret", "leasecore-api-admin-dev-secret")
     .WithEnvironment("OpenApi__Enabled", "true")
-    .WithUrlForEndpoint("http", _ => new ResourceUrlAnnotation { Url = "/scalar", DisplayText = "Scalar" })
-    .WithEnvironment("Storage__ServiceUrl", rustfs.GetEndpoint("s3"))
-    .WithEnvironment("Storage__AccessKey", rustfsAccessKey)
-    .WithEnvironment("Storage__SecretKey", rustfsSecretKey)
-    .WithEnvironment("ConnectionStrings__gotenberg", gotenberg.GetEndpoint("http"))
-    .WithEnvironment("ConnectionStrings__smtp", ReferenceExpression.Create($"smtp://{mailpit.GetEndpoint("smtp").Property(EndpointProperty.HostAndPort)}"))
-    .WaitFor(redis)
-    .WaitFor(openfga)
-    .WaitFor(elasticsearch)
-    .WaitFor(keycloak)
-    .WaitFor(rustfs)
-    .WaitFor(gotenberg)
-    .WaitFor(mailpit)
-    .WaitFor(critterWatch);
-foreach (var broker in kafkaBrokers)
+    .WithUrlForEndpoint("http", _ => new ResourceUrlAnnotation { Url = "/scalar", DisplayText = "Scalar" });
+if (builder.ExecutionContext.IsPublishMode)
 {
-    api.WaitFor(broker);
+    // The canary is the demo company: a broken migration stops on it, before the companies of the clients.
+    var migrator = Backend("migrator", "migrator")
+        .WithEnvironment("Migrator__Canary", tenants[0].Id)
+        .PublishAsKubernetesJob();
+    var worker = Backend("worker", "worker");
+    api.WaitForCompletion(migrator);
+    worker.WaitForCompletion(migrator);
 }
-
-foreach (var database in tenantDatabases)
-{
-    // The seeded companies' databases exist before the API migrates them.
-    api.WaitFor(database);
-}
-
-if (builder.ExecutionContext.IsRunMode)
+else
 {
     // Locally a company can also be picked with the X-Tenant header (Scalar, curl); the token's organization is checked anyway.
     api.WithEnvironment("Tenancy__TenantHeader", "true");
@@ -287,9 +314,7 @@ if (builder.ExecutionContext.IsRunMode)
 
 if (!string.IsNullOrWhiteSpace(jasperFxLicense))
 {
-    // Operator commands (run a job now, pause it, replay a dead letter) run in the API and check the license there.
     critterWatch.WithEnvironment("JasperFx__LicenseKey", jasperFxLicense);
-    api.WithEnvironment("JasperFx__LicenseKey", jasperFxLicense);
 }
 
 // Day 13 demo data: started by hand with the ▶ button in the dashboard, fills every company of an empty stand through the

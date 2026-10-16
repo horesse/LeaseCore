@@ -18,6 +18,10 @@ public interface IModuleDatabase
     /// <summary>Applies pending migrations; returns their names, empty when the schema is up to date.</summary>
     Task<IReadOnlyList<string>> MigrateAsync(IServiceProvider services, CancellationToken cancellationToken);
 
+    /// <summary>The migrations the database of the current tenant still lacks; Marten's stores have none, they update themselves.</summary>
+    Task<IReadOnlyList<string>> PendingAsync(IServiceProvider services, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>>([]);
+
     /// <summary>ORG-11: moves every record of the unit <paramref name="from"/> and below under <paramref name="to"/>; returns how many.</summary>
     Task<int> MoveUnitAsync(string from, string to, CancellationToken cancellationToken);
 }
@@ -31,6 +35,12 @@ internal sealed class ModuleDatabase<TContext>(IServiceScopeFactory scopes) : IM
     {
         await using var scope = scopes.CreateAsyncScope();
         return await Scoping.UnitPaths.RewriteAsync(scope.ServiceProvider.GetRequiredService<TContext>(), from, to, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<string>> PendingAsync(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        var database = services.GetRequiredService<TContext>().Database;
+        return database.GetMigrations().Any() ? [.. await database.GetPendingMigrationsAsync(cancellationToken)] : [];
     }
 
     public async Task<IReadOnlyList<string>> MigrateAsync(IServiceProvider services, CancellationToken cancellationToken)
@@ -114,31 +124,93 @@ public sealed partial class TenantInitializer(
         return migrations;
     }
 
+    /// <summary>The migrations <paramref name="tenant"/> still lacks, <c>module: migration</c>.</summary>
+    public async Task<IReadOnlyList<string>> PendingAsync(LeaseCoreTenant tenant, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        using (tenants.Use(tenant))
+        {
+            await using var scope = services.CreateAsyncScope();
+            var pending = new List<string>();
+            foreach (var database in databases)
+            {
+                pending.AddRange((await database.PendingAsync(scope.ServiceProvider, cancellationToken)).Select(m => $"{database.Name}: {m}"));
+            }
+
+            return pending;
+        }
+    }
+
     [LoggerMessage(Level = LogLevel.Information, Message = "{Tenant} {Database}: {Count} migrations applied: {Migrations}")]
     private static partial void Migrated(ILogger logger, string tenant, string database, int count, string migrations);
 }
 
 /// <summary>
-/// Prepares every tenant's database before the app starts serving requests, one after another, in a process that does
-/// everything (<see cref="HostRole.All"/>: <c>dotnet run</c>, the tests). On a stand the migrator does it before the API
-/// and the worker start (docs/operations.md), and they leave the schemas alone.
+/// Before the app starts serving requests and messages. In a process that does everything (<see cref="HostRole.All"/>:
+/// <c>dotnet run</c>, the tests) prepares every tenant's database, one after another. On a stand the migrator does it
+/// (docs/operations.md), and the API and the worker only wait until every company's schema is the one they were built
+/// for: the first install starts them next to the migrator's Job, and they must not touch the tables before it is done.
 /// </summary>
-internal sealed class DatabaseInitializer(TenantInitializer initializer, CurrentTenant tenants, IConfiguration configuration) : IHostedService
+internal sealed partial class DatabaseInitializer(
+    TenantInitializer initializer, TenantCatalog catalog, IConfiguration configuration, TimeProvider clock, ILogger<DatabaseInitializer> logger)
+    : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        if (HostRoles.Of(configuration) is not HostRole.All)
+        switch (HostRoles.Of(configuration))
         {
-            return;
-        }
+            case HostRole.All:
+                foreach (var tenant in catalog.All)
+                {
+                    await initializer.InitializeAsync(tenant, cancellationToken);
+                }
 
-        foreach (var tenant in tenants.All)
-        {
-            await initializer.InitializeAsync(tenant, cancellationToken);
+                break;
+            case HostRole.Api or HostRole.Worker when configuration.GetValue("Database:WaitForMigrator", true):
+                await WaitForMigratorAsync(cancellationToken);
+                break;
         }
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    private async Task WaitForMigratorAsync(CancellationToken cancellationToken)
+    {
+        var poll = configuration.GetValue("Database:MigratorPollSeconds", 5);
+        foreach (var tenant in catalog.All.Where(t => catalog.StateOf(t).Status is not TenantStatus.Provisioning))
+        {
+            var waited = false;
+            while (true)
+            {
+                IReadOnlyList<string> pending;
+                try
+                {
+                    pending = await initializer.PendingAsync(tenant, cancellationToken);
+                }
+                catch (Exception e) when (e is Npgsql.NpgsqlException)
+                {
+                    // The database is not up yet (the first install starts everything at once).
+                    pending = [e.Message];
+                }
+
+                if (pending.Count == 0)
+                {
+                    break;
+                }
+
+                if (!waited)
+                {
+                    WaitingForMigrator(logger, tenant.Id, pending.Count, pending[0]);
+                    waited = true;
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(poll), clock, cancellationToken);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Tenant} waits for the migrator: {Count} pending, first {Migration}")]
+    private static partial void WaitingForMigrator(ILogger logger, string tenant, int count, string migration);
 }
 
 public static class DatabaseInitializerRegistration
