@@ -77,4 +77,8 @@ jobs:
 
       - name: Test
         # Integration tests start PostgreSQL and Keycloak through Testcontainers (Docker is preinstalled on the runner).
+        # Two glibc malloc arenas: with the default (8 per core) the test process grew to ~9 GB of native memory and
+        # the runner slowed to timeouts.
+        env:
+          MALLOC_ARENA_MAX: "2"
         run: dotnet test --solution LeaseCore.slnx --no-build --configuration Release
