@@ -256,6 +256,80 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     b.ToTable("employee_unit_roles", "parties");
                 });
 
+            modelBuilder.Entity("LeaseCore.Parties.Domain.OrgEmployee", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Authority")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("authority");
+
+                    b.Property<string>("Department")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("department");
+
+                    b.Property<DateOnly?>("LeftOn")
+                        .HasColumnType("date")
+                        .HasColumnName("left_on");
+
+                    b.PrimitiveCollection<string[]>("Mailings")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("mailings");
+
+                    b.Property<long>("OrganizationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("organization_id");
+
+                    b.Property<long>("PersonId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("person_id");
+
+                    b.Property<string>("Position")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("position");
+
+                    b.Property<string>("PowerOfAttorney")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("power_of_attorney");
+
+                    b.Property<DateOnly?>("Since")
+                        .HasColumnType("date")
+                        .HasColumnName("since");
+
+                    b.Property<string>("WorkEmail")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("work_email");
+
+                    b.Property<string>("WorkPhone")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("work_phone");
+
+                    b.HasKey("Id")
+                        .HasName("pk_org_employees");
+
+                    b.HasIndex("PersonId")
+                        .HasDatabaseName("ix_org_employees_person_id");
+
+                    b.HasIndex("OrganizationId", "PersonId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_org_employees_organization_id_person_id");
+
+                    b.ToTable("org_employees", "parties");
+                });
+
             modelBuilder.Entity("LeaseCore.Parties.Domain.OrgUnit", b =>
                 {
                     b.Property<long>("Id")
@@ -332,6 +406,15 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("bank_accounts");
 
+                    b.Property<string>("ChangeReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("change_reason");
+
+                    b.Property<string>("Client")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("client");
+
                     b.Property<string>("Compliance")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -349,11 +432,19 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasColumnType("character varying(400)")
                         .HasColumnName("display_name");
 
+                    b.Property<DateOnly?>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("kind");
+
+                    b.Property<long?>("ManagerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("manager_id");
 
                     b.Property<long>("OwnerUnitId")
                         .HasColumnType("bigint")
@@ -363,6 +454,10 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("ltree")
                         .HasColumnName("owner_unit_path");
+
+                    b.Property<string>("Partner")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("partner");
 
                     b.PrimitiveCollection<long[]>("PartnerIds")
                         .IsRequired()
@@ -381,10 +476,25 @@ namespace LeaseCore.Parties.Persistence.Migrations
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "Organization", "LeaseCore.Parties.Domain.Party.Organization#OrganizationDetails", b1 =>
                         {
+                            b1.Property<string>("Activity")
+                                .HasMaxLength(400)
+                                .HasColumnType("character varying(400)")
+                                .HasColumnName("organization_activity");
+
+                            b1.Property<string>("HeadBasis")
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("organization_head_basis");
+
                             b1.Property<string>("HeadName")
                                 .HasMaxLength(200)
                                 .HasColumnType("character varying(200)")
                                 .HasColumnName("organization_head_name");
+
+                            b1.Property<string>("HeadPosition")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("organization_head_position");
 
                             b1.Property<string>("LegalForm")
                                 .IsRequired()
@@ -397,6 +507,20 @@ namespace LeaseCore.Parties.Persistence.Migrations
                                 .HasMaxLength(400)
                                 .HasColumnType("character varying(400)")
                                 .HasColumnName("organization_name");
+
+                            b1.Property<DateOnly?>("RegisteredOn")
+                                .HasColumnType("date")
+                                .HasColumnName("organization_registered_on");
+
+                            b1.Property<string>("Registrar")
+                                .HasMaxLength(400)
+                                .HasColumnType("character varying(400)")
+                                .HasColumnName("organization_registrar");
+
+                            b1.Property<string>("ShortName")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("organization_short_name");
                         });
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "Person", "LeaseCore.Parties.Domain.Party.Person#PersonDetails", b1 =>
@@ -441,6 +565,9 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     b.HasIndex("DisplayName")
                         .HasDatabaseName("ix_parties_display_name");
 
+                    b.HasIndex("ManagerId")
+                        .HasDatabaseName("ix_parties_manager_id");
+
                     b.HasIndex("OwnerUnitPath")
                         .HasDatabaseName("ix_parties_owner_unit_path");
 
@@ -482,6 +609,11 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("bank_accounts");
 
+                    b.Property<string>("change_reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("change_reason");
+
                     b.Property<string>("changed_by")
                         .HasColumnType("text")
                         .HasColumnName("changed_by");
@@ -489,6 +621,10 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     b.Property<string>("changed_by_name")
                         .HasColumnType("text")
                         .HasColumnName("changed_by_name");
+
+                    b.Property<string>("client")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("client");
 
                     b.Property<string>("compliance")
                         .HasMaxLength(20)
@@ -508,6 +644,10 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasColumnType("character varying(400)")
                         .HasColumnName("display_name");
 
+                    b.Property<DateOnly?>("effective_from")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
                     b.Property<string>("extra")
                         .HasColumnType("jsonb")
                         .HasColumnName("extra");
@@ -521,14 +661,33 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("kind");
 
+                    b.Property<long?>("manager_id")
+                        .HasColumnType("bigint")
+                        .HasColumnName("manager_id");
+
                     b.Property<short>("operation")
                         .HasColumnType("smallint")
                         .HasColumnName("operation");
+
+                    b.Property<string>("organization_activity")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("organization_activity");
+
+                    b.Property<string>("organization_head_basis")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("organization_head_basis");
 
                     b.Property<string>("organization_head_name")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("organization_head_name");
+
+                    b.Property<string>("organization_head_position")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("organization_head_position");
 
                     b.Property<string>("organization_legal_form")
                         .HasMaxLength(40)
@@ -540,6 +699,20 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasColumnType("character varying(400)")
                         .HasColumnName("organization_name");
 
+                    b.Property<DateOnly?>("organization_registered_on")
+                        .HasColumnType("date")
+                        .HasColumnName("organization_registered_on");
+
+                    b.Property<string>("organization_registrar")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("organization_registrar");
+
+                    b.Property<string>("organization_short_name")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("organization_short_name");
+
                     b.Property<long?>("owner_unit_id")
                         .HasColumnType("bigint")
                         .HasColumnName("owner_unit_id");
@@ -547,6 +720,10 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     b.Property<string>("owner_unit_path")
                         .HasColumnType("ltree")
                         .HasColumnName("owner_unit_path");
+
+                    b.Property<string>("partner")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("partner");
 
                     b.PrimitiveCollection<long[]>("partner_ids")
                         .HasColumnType("bigint[]")
@@ -614,6 +791,64 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     b.ToTable("parties_history", "parties");
 
                     b.HasAnnotation("Hindsight:IsHistoryTable", true);
+                });
+
+            modelBuilder.Entity("LeaseCore.Parties.Domain.PartyFile", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("name");
+
+                    b.Property<long>("PartyId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("party_id");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("storage_key");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("uploaded_at");
+
+                    b.Property<string>("UploadedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("uploaded_by");
+
+                    b.Property<string>("UploadedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("uploaded_by_name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_party_files");
+
+                    b.HasIndex("PartyId")
+                        .HasDatabaseName("ix_party_files_party_id");
+
+                    b.ToTable("party_files", "parties");
                 });
 
             modelBuilder.Entity("LeaseCore.Parties.Domain.PendingAdministrator", b =>
@@ -1028,6 +1263,23 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasConstraintName("fk_employee_unit_roles_org_units_unit_id");
                 });
 
+            modelBuilder.Entity("LeaseCore.Parties.Domain.OrgEmployee", b =>
+                {
+                    b.HasOne("LeaseCore.Parties.Domain.Party", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_org_employees_parties_organization_id");
+
+                    b.HasOne("LeaseCore.Parties.Domain.Party", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_org_employees_parties_person_id");
+                });
+
             modelBuilder.Entity("LeaseCore.Parties.Domain.OrgUnit", b =>
                 {
                     b.HasOne("LeaseCore.Parties.Domain.OrgUnit", null)
@@ -1035,6 +1287,16 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_org_units_org_units_parent_id");
+                });
+
+            modelBuilder.Entity("LeaseCore.Parties.Domain.PartyFile", b =>
+                {
+                    b.HasOne("LeaseCore.Parties.Domain.Party", null)
+                        .WithMany()
+                        .HasForeignKey("PartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_party_files_parties_party_id");
                 });
 
             modelBuilder.Entity("LeaseCore.Parties.Domain.UnitAccessGrant", b =>

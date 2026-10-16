@@ -32,12 +32,38 @@ public sealed record PersonDto(
         p is null ? null : new(p.LastName, p.FirstName, p.MiddleName, p.BirthDate, p.DocumentType, p.DocumentNumber);
 }
 
-public sealed record OrganizationDto(string Name, string LegalForm, string? HeadName)
+/// <param name="HeadBasis">What the head acts on: <c>charter</c> or <c>poa</c>.</param>
+/// <param name="Activity">The main activity, «46690 · Оптовая торговля машинами».</param>
+public sealed record OrganizationDto(
+    string Name,
+    string LegalForm,
+    string? HeadName,
+    string? ShortName = null,
+    string? HeadPosition = null,
+    string? HeadBasis = null,
+    DateOnly? RegisteredOn = null,
+    string? Registrar = null,
+    string? Activity = null)
 {
-    internal OrganizationDetails ToDomain() => new() { Name = Name, LegalForm = LegalForm, HeadName = HeadName };
+    internal OrganizationDetails ToDomain() => new()
+    {
+        Name = Name,
+        LegalForm = LegalForm,
+        HeadName = HeadName,
+        ShortName = ShortName,
+        HeadPosition = HeadPosition,
+        HeadBasis = HeadBasis,
+        RegisteredOn = RegisteredOn,
+        Registrar = Registrar,
+        Activity = Activity,
+    };
 
-    internal static OrganizationDto? From(OrganizationDetails? o) => o is null ? null : new(o.Name, o.LegalForm, o.HeadName);
+    internal static OrganizationDto? From(OrganizationDetails? o) =>
+        o is null ? null : new(o.Name, o.LegalForm, o.HeadName, o.ShortName, o.HeadPosition, o.HeadBasis, o.RegisteredOn, o.Registrar, o.Activity);
 }
+
+/// <summary>The names the card shows next to the ids of a party: its manager, the partner who brought it, its contact.</summary>
+public sealed record PartyNames(string? Manager, string? SourcePartner, string? ContactPerson);
 
 /// <param name="Actions">ORG-20: what the caller may do with the party now; none for the party as it was (PER-4).</param>
 public sealed record PartyDto(
@@ -53,12 +79,19 @@ public sealed record PartyDto(
     IReadOnlyList<BankAccount> BankAccounts,
     [property: Sensitive] ComplianceStatus Compliance,
     long OwnerUnitId,
-    IReadOnlyList<PartyAction> Actions)
+    IReadOnlyList<PartyAction> Actions,
+    long? ManagerId = null,
+    ClientProfile? Client = null,
+    PartnerProfile? Partner = null,
+    DateOnly? EffectiveFrom = null,
+    string? ChangeReason = null,
+    PartyNames? Names = null)
 {
     /// <param name="http">The request whose caller the actions are for; <c>null</c> for the party as it was.</param>
-    internal static PartyDto From(Party p, HttpContext? http) => new(
+    internal static PartyDto From(Party p, HttpContext? http, PartyNames? names = null) => new(
         p.Id, p.Kind, p.DisplayName, p.Unp, PersonDto.From(p.Person), OrganizationDto.From(p.Organization),
-        p.Roles, p.Contacts, p.Addresses, p.BankAccounts, p.Compliance, p.OwnerUnitId, http is null ? [] : ActionsOf(p, http));
+        p.Roles, p.Contacts, p.Addresses, p.BankAccounts, p.Compliance, p.OwnerUnitId, http is null ? [] : ActionsOf(p, http),
+        p.ManagerId, p.Client, p.Partner, p.EffectiveFrom, p.ChangeReason, names);
 
     /// <summary>ORG-20: editing asks a deal manager who reads the sensitive fields (ORG-9); the decision asks compliance.</summary>
     private static IReadOnlyList<PartyAction> ActionsOf(Party p, HttpContext http)
@@ -80,6 +113,8 @@ public enum PartyAction
 }
 
 /// <param name="HeadName">The organization's head, for the register's second line.</param>
+/// <param name="ManagerName">The responsible employee.</param>
+/// <param name="City">Of the legal address, or of the residence for a person (masked without pii.read).</param>
 /// <param name="Contracts">Contracts of the client that have an account, as the caller sees them.</param>
 /// <param name="OverdueContracts">Of them, with an overdue amount.</param>
 public sealed record PartyListItem(
@@ -92,7 +127,9 @@ public sealed record PartyListItem(
     long OwnerUnitId,
     string? HeadName,
     int Contracts,
-    int OverdueContracts);
+    int OverdueContracts,
+    string? ManagerName = null,
+    string? City = null);
 
 /// <summary>
 /// The register's filters (SRC-1) from the query string; Wolverine binds an <c>[AsParameters]</c> member only by its
@@ -121,6 +158,12 @@ public sealed record PartyPage(
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
+/// <param name="ManagerId">The responsible employee of the serving unit.</param>
+/// <param name="Client">The client role's data; ignored unless the party is a client.</param>
+/// <param name="Partner">The partner role's data; ignored unless the party is a partner.</param>
+/// <param name="EffectiveFrom">Design P10: the date the change takes effect from; today when not given.</param>
+/// <param name="ChangeReason">Why the change is made, kept in the history.</param>
+/// <param name="RequestCompliance">Design P8: tell the compliance officers the new client waits for the check.</param>
 public sealed record SavePartyRequest(
     PartyKind Kind,
     PersonDto? Person,
@@ -129,7 +172,13 @@ public sealed record SavePartyRequest(
     IReadOnlyList<PartyRole>? Roles,
     IReadOnlyList<Contact>? Contacts,
     IReadOnlyList<Address>? Addresses,
-    IReadOnlyList<BankAccount>? BankAccounts);
+    IReadOnlyList<BankAccount>? BankAccounts,
+    long? ManagerId = null,
+    ClientProfile? Client = null,
+    PartnerProfile? Partner = null,
+    DateOnly? EffectiveFrom = null,
+    string? ChangeReason = null,
+    bool RequestCompliance = false);
 
 public sealed class SavePartyRequestValidator : AbstractValidator<SavePartyRequest>
 {
@@ -148,6 +197,9 @@ public sealed class SavePartyRequestValidator : AbstractValidator<SavePartyReque
         RuleForEach(r => r.Contacts).Must(c => !string.IsNullOrWhiteSpace(c.Value)).WithMessage("Пустой контакт.");
         RuleForEach(r => r.BankAccounts).Must(a => a.CurrencyCode is { Length: 3 } && !string.IsNullOrWhiteSpace(a.Iban))
             .WithMessage("Счёт: IBAN и валюта (ISO 4217) обязательны.");
+        RuleFor(r => r.ChangeReason).MaximumLength(500);
+        RuleFor(r => r.Partner!.CommissionPercent).InclusiveBetween(0, 100).When(r => r.Partner?.CommissionPercent is not null)
+            .WithMessage("Комиссия партнёра: от 0 до 100 %.");
     }
 }
 
@@ -158,6 +210,7 @@ public sealed record DuplicateCheckResult(
     bool Exists, string? ServingUnitName, long? PartyId, string? DisplayName, IReadOnlyList<PartyRole>? Roles);
 
 /// <summary>One stored version of a party and what changed in it compared with the previous one.</summary>
+/// <param name="EffectiveFrom">Design P10: the date the editor said the change takes effect from.</param>
 public sealed record PartyVersionDto(
     DateTimeOffset ValidFrom,
     DateTimeOffset ValidTo,
@@ -165,7 +218,9 @@ public sealed record PartyVersionDto(
     string? ChangedBy,
     string? ChangedByName,
     string DisplayName,
-    IReadOnlyList<PartyChangeDto> Changes);
+    IReadOnlyList<PartyChangeDto> Changes,
+    DateOnly? EffectiveFrom = null,
+    string? ChangeReason = null);
 
 /// <summary>A changed field: <see cref="Path"/> is the property path, e.g. <c>Person.LastName</c>.</summary>
 public sealed record PartyChangeDto(string Path, object? OldValue, object? NewValue);

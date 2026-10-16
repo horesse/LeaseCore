@@ -35,6 +35,12 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
     /// <summary>ORG-13: the clients as every employee sees them (a view, read only).</summary>
     public DbSet<ClientDirectoryRow> ClientDirectory => Set<ClientDirectoryRow>();
 
+    /// <summary>Design P4, P5: people who act for the client and partner organizations.</summary>
+    public DbSet<OrgEmployee> OrgEmployees => Set<OrgEmployee>();
+
+    /// <summary>CMN-2: the files of a party.</summary>
+    public DbSet<PartyFile> PartyFiles => Set<PartyFile>();
+
     /// <summary>PER-6: append-only; the party's history of compliance decisions.</summary>
     public DbSet<ComplianceDecision> ComplianceDecisions => Set<ComplianceDecision>();
 
@@ -119,15 +125,55 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
                 c.Property(x => x.Name).HasMaxLength(400);
                 c.Property(x => x.LegalForm).HasMaxLength(40);
                 c.Property(x => x.HeadName).HasMaxLength(200);
+                c.Property(x => x.ShortName).HasMaxLength(200);
+                c.Property(x => x.HeadPosition).HasMaxLength(200);
+                c.Property(x => x.HeadBasis).HasMaxLength(20);
+                c.Property(x => x.Registrar).HasMaxLength(400);
+                c.Property(x => x.Activity).HasMaxLength(400);
             });
 
             b.Property(p => p.Roles).HasJsonbConversion();
             b.Property(p => p.Contacts).HasJsonbConversion();
             b.Property(p => p.Addresses).HasJsonbConversion();
             b.Property(p => p.BankAccounts).HasJsonbConversion();
+            b.Property(p => p.Client).HasJsonbObjectConversion();
+            b.Property(p => p.Partner).HasJsonbObjectConversion();
+            b.Property(p => p.ChangeReason).HasMaxLength(500);
+            b.HasIndex(p => p.ManagerId);
 
             // PER-4: every version is kept in parties_history with who and when.
             b.IsTemporal(t => t.HasPeriodStart(TemporalColumns.From).HasPeriodEnd(TemporalColumns.To));
+        });
+
+        modelBuilder.Entity<OrgEmployee>(b =>
+        {
+            b.ToTable("org_employees");
+            b.Property(e => e.Id).UseIdentityByDefaultColumn();
+            b.Property(e => e.Position).HasMaxLength(200);
+            b.Property(e => e.Department).HasMaxLength(200);
+            b.Property(e => e.WorkPhone).HasMaxLength(100);
+            b.Property(e => e.WorkEmail).HasMaxLength(200);
+            b.Property(e => e.Authority).HasConversion<string>().HasMaxLength(20);
+            b.Property(e => e.PowerOfAttorney).HasJsonbObjectConversion();
+
+            // A person works for an organization once; the organization's list and the person's jobs are both read.
+            b.HasIndex(e => new { e.OrganizationId, e.PersonId }).IsUnique();
+            b.HasIndex(e => e.PersonId);
+            b.HasOne<Party>().WithMany().HasForeignKey(e => e.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Party>().WithMany().HasForeignKey(e => e.PersonId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PartyFile>(b =>
+        {
+            b.ToTable("party_files");
+            b.Property(f => f.Id).UseIdentityByDefaultColumn();
+            b.Property(f => f.Name).HasMaxLength(255);
+            b.Property(f => f.Kind).HasConversion<string>().HasMaxLength(10);
+            b.Property(f => f.StorageKey).HasMaxLength(200);
+            b.Property(f => f.UploadedBy).HasMaxLength(64);
+            b.Property(f => f.UploadedByName).HasMaxLength(200);
+            b.HasIndex(f => f.PartyId);
+            b.HasOne<Party>().WithMany().HasForeignKey(f => f.PartyId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ComplianceDecision>(b =>
