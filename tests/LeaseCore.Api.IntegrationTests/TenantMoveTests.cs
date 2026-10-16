@@ -143,7 +143,12 @@ public sealed class TenantMoveTests(ApiFixture api)
         Assert.Contains(rows, r => r.Value > 0);
         Assert.True(rows.Remove("console.nodes"));
         Assert.True(rows.Remove("origination.wolverine_outgoing_envelopes"));
-        Assert.Equal(rows, await RowsAsync(target));
+        var copied = await RowsAsync(target);
+        Assert.True(
+            rows.Count == copied.Count && rows.All(r => copied.TryGetValue(r.Key, out var n) && n == r.Value),
+            "Tables that differ (source → target): " + string.Join(", ", rows.Keys.Union(copied.Keys)
+                .Where(k => rows.GetValueOrDefault(k, -1) != copied.GetValueOrDefault(k, -1))
+                .Select(k => $"{k} {rows.GetValueOrDefault(k, -1)} → {copied.GetValueOrDefault(k, -1)}")));
         var sequences = await SequencesAsync(source);
         Assert.True(sequences.Remove("origination.wolverine_outgoing_envelopes_id_seq"));
         Assert.Equal(sequences, await SequencesAsync(target));
