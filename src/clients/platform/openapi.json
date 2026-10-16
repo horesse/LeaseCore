@@ -5,6 +5,193 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/clusters/{id}/backups": {
+      "get": {
+        "tags": [
+          "Backups"
+        ],
+        "operationId": "backupCluster",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterBackupsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Backups"
+        ],
+        "operationId": "backupBackupNow",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{id}/backups": {
+      "get": {
+        "tags": [
+          "Backups"
+        ],
+        "operationId": "backupTenant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterBackupsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{id}/restore": {
+      "post": {
+        "tags": [
+          "Backups"
+        ],
+        "operationId": "backupRestore",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreTenantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{id}/restore/retry": {
+      "post": {
+        "tags": [
+          "Backups"
+        ],
+        "operationId": "backupRetryRestore",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
+    "/api/tenants/{id}/restore/cancel": {
+      "post": {
+        "tags": [
+          "Backups"
+        ],
+        "operationId": "backupCancelRestore",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
     "/api/clusters": {
       "get": {
         "tags": [
@@ -49,6 +236,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ClusterRowDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -123,6 +320,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -160,6 +367,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MoveDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -348,6 +565,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -385,6 +612,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InvoiceDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -538,6 +775,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -645,6 +892,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -682,6 +939,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ChargeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -791,6 +1058,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -862,6 +1139,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -899,6 +1186,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TenantRowDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -979,6 +1276,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TenantRowDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -1132,6 +1439,48 @@
         ],
         "type": "string"
       },
+      "BackupDto": {
+        "required": [
+          "name",
+          "phase",
+          "startedAt",
+          "stoppedAt",
+          "scheduled",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "stoppedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "scheduled": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CancelInvoiceRequest": {
         "required": [
           "reason"
@@ -1224,6 +1573,137 @@
           "amount": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "ClusterBackupsDto": {
+        "required": [
+          "cluster",
+          "configured",
+          "error",
+          "windowFrom",
+          "windowTo",
+          "lastBackup",
+          "lastFailedBackup",
+          "archiving",
+          "archivingError",
+          "retention",
+          "schedule",
+          "nextBackup",
+          "destination",
+          "image",
+          "instances",
+          "readyInstances",
+          "backups",
+          "restores"
+        ],
+        "type": "object",
+        "properties": {
+          "cluster": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "windowFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "windowTo": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastBackup": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastFailedBackup": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "archiving": {
+            "type": "boolean"
+          },
+          "archivingError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "retention": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "schedule": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "nextBackup": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "destination": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "image": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instances": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "readyInstances": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "backups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupDto"
+            }
+          },
+          "restores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestoreDto"
+            }
           }
         }
       },
@@ -1563,6 +2043,59 @@
           "tenants": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "HttpValidationProblemDetails": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         }
       },
@@ -2371,6 +2904,150 @@
           }
         }
       },
+      "RestoreDto": {
+        "required": [
+          "id",
+          "tenantId",
+          "cluster",
+          "database",
+          "copyDatabase",
+          "at",
+          "mode",
+          "reason",
+          "step",
+          "stepTitle",
+          "progress",
+          "error",
+          "retries",
+          "startedAt",
+          "startedBy",
+          "updatedAt",
+          "finishedAt",
+          "keepUntil",
+          "purgedAt",
+          "active"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "database": {
+            "type": "string"
+          },
+          "copyDatabase": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RestoreMode"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "step": {
+            "$ref": "#/components/schemas/RestoreStep"
+          },
+          "stepTitle": {
+            "type": "string"
+          },
+          "progress": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "retries": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedBy": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "keepUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "purgedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RestoreMode": {
+        "enum": [
+          "Beside",
+          "Replace"
+        ]
+      },
+      "RestoreStep": {
+        "enum": [
+          "Recover",
+          "Schema",
+          "Switch",
+          "Done",
+          "Cancelled"
+        ]
+      },
+      "RestoreTenantRequest": {
+        "required": [
+          "at",
+          "mode",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RestoreMode"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "SubscriptionDto": {
         "required": [
           "tenantId",
@@ -2542,7 +3219,8 @@
           "clusterName",
           "clusterTier",
           "maintenance",
-          "move"
+          "move",
+          "restore"
         ],
         "type": "object",
         "properties": {
@@ -2691,6 +3369,16 @@
               },
               {
                 "$ref": "#/components/schemas/MoveDto"
+              }
+            ]
+          },
+          "restore": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RestoreDto"
               }
             ]
           }
@@ -2975,6 +3663,9 @@
     }
   },
   "tags": [
+    {
+      "name": "Backups"
+    },
     {
       "name": "Clusters"
     },

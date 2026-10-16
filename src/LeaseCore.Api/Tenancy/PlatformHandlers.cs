@@ -80,6 +80,34 @@ public static class TenantMoveSchemaHandler
 }
 
 /// <summary>
+/// The platform restored a company's database at a moment beside the current one and switches the company to it: the
+/// copy's schema is as old as the moment, so the modules' migrations and the tables of Marten and Wolverine bring it to
+/// this version first, as the migrator would. The rows stay as they were at the moment.
+/// </summary>
+public static class TenantRestoreSchemaHandler
+{
+    public static async Task<object> Handle(
+        TenantRestoreSchemaRequested message, TenantCatalog catalog, TenantDatabases databases, IConfiguration configuration,
+        ILogger<TenantDatabases> logger, CancellationToken ct)
+    {
+        var record = message.Tenant;
+        try
+        {
+            var source = catalog.Find(record.Id) ?? throw new InvalidOperationException($"Компании {record.Id} нет в каталоге LeaseCore.");
+            var target = TenantCatalog.TenantOf(record with { Database = message.Database }, configuration);
+            await databases.CopySchemaAsync(source, target, ct);
+            TenancyLog.RestoreSchemaPrepared(logger, record.Id, message.Database);
+            return new TenantRestoreSchemaPrepared(message.RestoreId, record.Id);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            TenancyLog.RestoreSchemaFailed(logger, e, record.Id, message.Database);
+            return new TenantRestoreSchemaFailed(message.RestoreId, record.Id, e.Message);
+        }
+    }
+}
+
+/// <summary>
 /// The platform asks to prepare a company whose database and Keycloak organization it has created: the catalog and the
 /// Marten stores learn about it, its schemas are created and migrated, the reference data seeded, OpenFGA's tuples written,
 /// and its first administrator invited. Every step can run again; the platform's retry button sends the request again.

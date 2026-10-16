@@ -250,6 +250,7 @@ public static class TenantEndpoints
         var provisioning = await db.Provisionings.AsNoTracking().SingleOrDefaultAsync(p => p.Id == tenant.Id, ct);
         var cluster = await db.Clusters.AsNoTracking().SingleAsync(c => c.Id == tenant.Cluster, ct);
         var move = await db.Moves.AsNoTracking().Where(m => m.TenantId == tenant.Id).OrderByDescending(m => m.StartedAt).FirstOrDefaultAsync(ct);
+        var restore = await db.Restores.AsNoTracking().Where(r => r.TenantId == tenant.Id).OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct);
         var journal = await db.Journal.AsNoTracking().Where(j => j.TenantId == tenant.Id).OrderByDescending(j => j.At).ThenByDescending(j => j.Id).Take(50).ToListAsync(ct);
         var extras = tenant.Extras.ToDictionary(e => e.Feature);
         var features = FeatureCatalog.All.Select(f =>
@@ -274,6 +275,6 @@ public static class TenantEndpoints
             provisioning is null ? null : ProvisioningDto.From(provisioning), [.. journal.Select(JournalEntryDto.From)],
             [.. Billing.Use(plan, usage).Select(QuotaUseDto.From)], usage?.MeasuredAt,
             tenant.Status is TenantStatus.Grace or TenantStatus.Suspended or TenantStatus.Disabled ? tenant.Hold : null,
-            cluster.Name, cluster.Tier, tenant.Maintenance, move is null ? null : MoveDto.From(move));
+            cluster.Name, cluster.Tier, tenant.Maintenance, move is null ? null : MoveDto.From(move), restore is null ? null : RestoreDto.From(restore));
     }
 }

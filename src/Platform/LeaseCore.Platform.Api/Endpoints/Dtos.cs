@@ -117,13 +117,14 @@ public sealed record AdministratorDto(string Email, string LastName, string Firs
 /// <param name="NextStatuses">The statuses an administrator may move it to now (W4 and the like).</param>
 /// <param name="Quotas">The plan's limits and their use in the last measurement of the month.</param>
 /// <param name="Hold">The overdue invoice that holds it in the grace period or suspended.</param>
+/// <param name="Restore">Its last restore at a moment (T5, W7).</param>
 public sealed record TenantCardDto(
     string Id, string Name, TenantStatus Status, string? Reason, DateTimeOffset StatusSince, DateOnly? DataKeptUntil, DateOnly? TrialEndsOn,
     PlanDto Plan, decimal MonthlyAmount, IReadOnlyList<TenantFeatureDto> Features, string Host, string Cluster, string Database, string Bucket,
     AdministratorDto? Administrator, DateTimeOffset CreatedAt, string CreatedBy, IReadOnlyList<TenantStatus> NextStatuses,
     IReadOnlyList<TenantStatusChange> History, ProvisioningDto? Provisioning, IReadOnlyList<JournalEntryDto> Journal,
     IReadOnlyList<QuotaUseDto> Quotas, DateTimeOffset? MeasuredAt, UnpaidInvoice? Hold,
-    string ClusterName, ClusterTier ClusterTier, string? Maintenance, MoveDto? Move);
+    string ClusterName, ClusterTier ClusterTier, string? Maintenance, MoveDto? Move, RestoreDto? Restore);
 
 public sealed record JournalEntryDto(long Id, DateTimeOffset At, string Actor, string? TenantId, string Action, string Details)
 {

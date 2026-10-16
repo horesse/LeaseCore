@@ -25,4 +25,10 @@ public static partial class TenancyLog
 
     [LoggerMessage(EventId = 9107, Level = LogLevel.Warning, Message = "Tenant {Tenant} moved to {Database} on {Cluster}; the process restarts: {Restarts}")]
     public static partial void Moved(ILogger logger, string tenant, string cluster, string database, bool restarts);
+
+    [LoggerMessage(EventId = 9108, Level = LogLevel.Information, Message = "Tenant {Tenant}: schema of the restored database {Database} brought to this version")]
+    public static partial void RestoreSchemaPrepared(ILogger logger, string tenant, string database);
+
+    [LoggerMessage(EventId = 9109, Level = LogLevel.Error, Message = "Tenant {Tenant}: the schema of the restored database {Database} could not be updated")]
+    public static partial void RestoreSchemaFailed(ILogger logger, Exception exception, string tenant, string database);
 }

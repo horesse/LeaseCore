@@ -1,3 +1,4 @@
+using LeaseCore.Platform.Api.Backups;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Platform.Api.Clusters;
 using LeaseCore.Platform.Api.Domain;
@@ -39,6 +40,9 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 
     /// <summary>The moves of companies between clusters, kept after they end for the cards.</summary>
     public DbSet<TenantMove> Moves => Set<TenantMove>();
+
+    /// <summary>The restores of companies' databases at a moment, kept after they end for the cards and the purge.</summary>
+    public DbSet<TenantRestore> Restores => Set<TenantRestore>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -180,6 +184,27 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             b.Property(m => m.StartedBy).HasMaxLength(100);
             b.HasIndex(m => new { m.TenantId, m.StartedAt });
             b.HasOne<Tenant>().WithMany().HasForeignKey(m => m.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<TenantRestore>(b =>
+        {
+            b.ToTable("restores");
+            b.HasKey(r => r.Id);
+            b.Property(r => r.Id).HasMaxLength(40);
+            b.Property(r => r.TenantId).HasMaxLength(30);
+            b.Property(r => r.Cluster).HasMaxLength(60);
+            b.Property(r => r.Database).HasMaxLength(63);
+            b.Property(r => r.CopyDatabase).HasMaxLength(63);
+            b.Property(r => r.Mode).HasConversion<string>().HasMaxLength(20);
+            b.Property(r => r.Reason).HasMaxLength(500);
+            b.Property(r => r.Step).HasConversion<string>().HasMaxLength(20);
+            b.Property(r => r.Progress).HasMaxLength(500);
+            b.Property(r => r.Error).HasMaxLength(4000);
+            b.Property(r => r.StartedBy).HasMaxLength(100);
+            b.Ignore(r => r.Leftover);
+            b.Ignore(r => r.Request);
+            b.HasIndex(r => new { r.TenantId, r.StartedAt });
+            b.HasOne<Tenant>().WithMany().HasForeignKey(r => r.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

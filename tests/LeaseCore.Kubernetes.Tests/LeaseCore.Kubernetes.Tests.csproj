@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Runs only against a Kubernetes cluster with CloudNativePG and the chart's PostgreSQL (deploy/kind/backups.sh, the
+    workflow kubernetes.yml): not in LeaseCore.slnx, so the solution's test run does not start it without one.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Platform\LeaseCore.Platform.Api\LeaseCore.Platform.Api.csproj" />
+  </ItemGroup>
+</Project>

@@ -236,7 +236,10 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Web__Root", WebRoot("platform"));
         try
         {
-            _platform = new WebApplicationFactory<PlatformDbContext>();
+            // Backups need Kubernetes; the test's cluster `shared` gets a stand-in that copies the database as it is now.
+            var backups = new FakeClusterBackups(_postgres.GetConnectionString(), DateTimeOffset.UtcNow.AddHours(-1));
+            _platform = new WebApplicationFactory<PlatformDbContext>().WithWebHostBuilder(host => host.ConfigureTestServices(
+                services => services.AddSingleton<platform::LeaseCore.Platform.Api.Backups.IClusterBackups>(backups)));
             _platform.UseKestrel(_platformWebPort);
             _platform.StartServer();
         }
