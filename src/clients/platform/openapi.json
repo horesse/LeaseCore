@@ -5,6 +5,214 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/clusters": {
+      "get": {
+        "tags": [
+          "Clusters"
+        ],
+        "operationId": "clusterList",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ClusterRowDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Clusters"
+        ],
+        "operationId": "clusterCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateClusterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterRowDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusters/{id}": {
+      "get": {
+        "tags": [
+          "Clusters"
+        ],
+        "operationId": "clusterGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterCardDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Clusters"
+        ],
+        "operationId": "clusterUpdate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateClusterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterRowDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{id}/move": {
+      "post": {
+        "tags": [
+          "Clusters"
+        ],
+        "operationId": "clusterMove",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveTenantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{id}/move/retry": {
+      "post": {
+        "tags": [
+          "Clusters"
+        ],
+        "operationId": "clusterRetryMove",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
+    "/api/tenants/{id}/move/cancel": {
+      "post": {
+        "tags": [
+          "Clusters"
+        ],
+        "operationId": "clusterCancelMove",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
     "/api/features": {
       "get": {
         "tags": [
@@ -1019,6 +1227,250 @@
           }
         }
       },
+      "ClusterCardDto": {
+        "required": [
+          "cluster",
+          "databases",
+          "moves"
+        ],
+        "type": "object",
+        "properties": {
+          "cluster": {
+            "$ref": "#/components/schemas/ClusterRowDto"
+          },
+          "databases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterDatabaseDto"
+            }
+          },
+          "moves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MoveDto"
+            }
+          }
+        }
+      },
+      "ClusterDatabaseDto": {
+        "required": [
+          "tenantId",
+          "tenantName",
+          "status",
+          "database",
+          "sizeBytes",
+          "connections",
+          "readOnly",
+          "maintenance"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string"
+          },
+          "tenantName": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TenantStatus"
+          },
+          "database": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "connections": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "maintenance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ClusterHealthDto": {
+        "required": [
+          "reachable",
+          "version",
+          "walLevel",
+          "connections",
+          "maxConnections",
+          "latencyMs",
+          "sizeBytes",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "reachable": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "walLevel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "connections": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxConnections": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "latencyMs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ClusterRowDto": {
+        "required": [
+          "id",
+          "name",
+          "tier",
+          "location",
+          "diskGb",
+          "maxDatabases",
+          "acceptsTenants",
+          "note",
+          "databases",
+          "nextForNewTenants",
+          "health"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/ClusterTier"
+          },
+          "location": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "diskGb": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "maxDatabases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "acceptsTenants": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "databases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextForNewTenants": {
+            "type": "boolean"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ClusterHealthDto"
+          }
+        }
+      },
+      "ClusterTier": {
+        "enum": [
+          "Shared",
+          "Dedicated",
+          "TenantServer"
+        ]
+      },
+      "CreateClusterRequest": {
+        "required": [
+          "id",
+          "name",
+          "tier",
+          "maxDatabases",
+          "acceptsTenants"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/ClusterTier"
+          },
+          "location": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "diskGb": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "maxDatabases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "acceptsTenants": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CreateTenantRequest": {
         "required": [
           "id",
@@ -1266,6 +1718,110 @@
             "type": "string"
           },
           "details": {
+            "type": "string"
+          }
+        }
+      },
+      "MoveDto": {
+        "required": [
+          "id",
+          "tenantId",
+          "fromCluster",
+          "toCluster",
+          "database",
+          "step",
+          "stepTitle",
+          "error",
+          "retries",
+          "copied",
+          "tables",
+          "startedAt",
+          "startedBy",
+          "updatedAt",
+          "finishedAt",
+          "active"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "fromCluster": {
+            "type": "string"
+          },
+          "toCluster": {
+            "type": "string"
+          },
+          "database": {
+            "type": "string"
+          },
+          "step": {
+            "$ref": "#/components/schemas/MoveStep"
+          },
+          "stepTitle": {
+            "type": "string"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "retries": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "copied": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tables": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedBy": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MoveStep": {
+        "enum": [
+          "Database",
+          "Schema",
+          "Copy",
+          "Switch",
+          "Done",
+          "Cancelled"
+        ]
+      },
+      "MoveTenantRequest": {
+        "required": [
+          "cluster"
+        ],
+        "type": "object",
+        "properties": {
+          "cluster": {
             "type": "string"
           }
         }
@@ -1982,7 +2538,11 @@
           "journal",
           "quotas",
           "measuredAt",
-          "hold"
+          "hold",
+          "clusterName",
+          "clusterTier",
+          "maintenance",
+          "move"
         ],
         "type": "object",
         "properties": {
@@ -2111,6 +2671,28 @@
                 "$ref": "#/components/schemas/UnpaidInvoice"
               }
             ]
+          },
+          "clusterName": {
+            "type": "string"
+          },
+          "clusterTier": {
+            "$ref": "#/components/schemas/ClusterTier"
+          },
+          "maintenance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "move": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MoveDto"
+              }
+            ]
           }
         }
       },
@@ -2169,7 +2751,9 @@
           "monthlyAmount",
           "createdAt",
           "provisioning",
-          "provisioningError"
+          "provisioningError",
+          "cluster",
+          "maintenance"
         ],
         "type": "object",
         "properties": {
@@ -2223,6 +2807,15 @@
             ]
           },
           "provisioningError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "maintenance": {
             "type": [
               "null",
               "string"
@@ -2293,6 +2886,49 @@
           }
         }
       },
+      "UpdateClusterRequest": {
+        "required": [
+          "name",
+          "tier",
+          "maxDatabases",
+          "acceptsTenants"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/ClusterTier"
+          },
+          "location": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "diskGb": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "maxDatabases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "acceptsTenants": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "UpdatePlanRequest": {
         "required": [
           "name",
@@ -2339,6 +2975,9 @@
     }
   },
   "tags": [
+    {
+      "name": "Clusters"
+    },
     {
       "name": "Features"
     },

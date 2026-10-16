@@ -15,7 +15,8 @@ export interface Problem {
  * What the API said about the company in the middle of the work (docs/multitenancy.md): «tenant-changed» when its
  * status no longer lets the user in (closed, being prepared), so the screen of the status replaces the app;
  * «read-only» when a write met 423, so the app explains why nothing was saved; «quota-exceeded» when the company
- * reached a limit of its plan (422 QUOTA_EXCEEDED), with the problem as the event's detail.
+ * reached a limit of its plan (422 QUOTA_EXCEEDED), with the problem as the event's detail; «maintenance» when the
+ * platform moves the company's database (423 TENANT_MAINTENANCE) and writes wait for a few minutes.
  */
 export const tenantEvents = new EventTarget();
 
@@ -24,6 +25,7 @@ const tenantCodes: Record<string, string> = {
     TENANT_PROVISIONING: "tenant-changed",
     TENANT_NOT_FOUND: "tenant-changed",
     TENANT_READ_ONLY: "read-only",
+    TENANT_MAINTENANCE: "maintenance",
     QUOTA_EXCEEDED: "quota-exceeded",
 };
 

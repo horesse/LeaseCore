@@ -18,6 +18,12 @@ helm template leasecore artifacts/helm
 2. Заполните `values.yaml` или свой файл значений: `parameters.*.*_image`, все `secrets.*` (пароли, строки подключения `ConnectionStrings__system` и `ConnectionStrings__tenant_<id>`), `config.api.Tenancy__DefaultTenant` (пусто в кластере, где у каждой компании свой хост).
 3. `helm upgrade --install leasecore artifacts/helm -f my-values.yaml -n leasecore --create-namespace`.
 
+## Мигратор и процессы
+
+API в чарте это три ресурса одного образа (`docs/operations.md`): Job `migrator-job` с Helm-хуком `post-install,pre-upgrade` обновляет схемы баз компаний волнами до раскатки подов, Deployment `api` отвечает на HTTP, Deployment `worker` слушает Kafka и запускает джобы. Упавший мигратор валит `helm upgrade`, старые поды продолжают работать на прежней версии. `openfga migrate` тоже Job-хук, с весом `-1`. Job пишет `PublishAsKubernetesJob` (`src/LeaseCore.AppHost/KubernetesJob.cs`): Aspire сам умеет только Deployment и StatefulSet.
+
+Когда базу компании переносят на другой кластер, поды `api` и `worker` завершаются сами и Kubernetes запускает их на новой строке каталога.
+
 ## Что отличается от compose
 
 - Elasticsearch получает настройки как `ES_SETTING_*`: Helm читает имя с точкой (`discovery.type`) как путь в values, и чарт не рендерится.
@@ -27,4 +33,4 @@ helm template leasecore artifacts/helm
 ## Ограничения
 
 - `Aspire.Hosting.Kubernetes` пока preview: формат чарта может меняться между версиями Aspire, поэтому после обновления Aspire смотрим diff артефакта.
-- Миграции баз компаний выполняет API при старте; отдельная Job мигратора появится вместе с платформой арендаторов.
+- Резервные копии и кластеры CloudNativePG в чарт ещё не входят: PostgreSQL в чарте одиночный StatefulSet.

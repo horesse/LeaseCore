@@ -6,7 +6,10 @@ import { TenantDisabled, TenantNotFound, TenantProvisioning, TenantUnreachable }
 
 /** The company of the address, its status and plan (anonymous /api/tenant); asked again every few minutes. */
 export function useTenant() {
-    return useTenantGetTenant({ query: { staleTime: 60_000, refetchInterval: 5 * 60_000 } });
+    // During maintenance (a move of the company's database) the strip goes away soon after the platform finishes.
+    return useTenantGetTenant({
+        query: { staleTime: 60_000, refetchInterval: (query) => (query.state.data?.maintenance ? 15_000 : 5 * 60_000) },
+    });
 }
 
 /**
