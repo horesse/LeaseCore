@@ -212,6 +212,9 @@ var platform = builder.AddProject<Projects.LeaseCore_Platform_Api>("platform")
     .WithEnvironment("Kafka__ReplicationFactor", KafkaCluster.ReplicationFactor.ToString(System.Globalization.CultureInfo.InvariantCulture))
     .WithEnvironment("OpenApi__Enabled", "true")
     .WithUrlForEndpoint("http", _ => new ResourceUrlAnnotation { Url = "/scalar", DisplayText = "Scalar" })
+    // Healthy once it answers, and it answers after its start has migrated the catalog and seeded the companies
+    // (PlatformDatabase): the API reads the catalog's view at its own start and waits for this, not for the process.
+    .WithHttpHealthCheck("/health")
     .WaitFor(keycloak);
 foreach (var broker in kafkaBrokers)
 {
@@ -320,6 +323,8 @@ IResourceBuilder<ProjectResource> Backend(string name, string role)
 }
 
 var api = Backend("api", builder.ExecutionContext.IsPublishMode ? "api" : "all")
+    // Healthy once it answers, after its start has migrated the companies' databases: the SPA and the demo seed wait for it.
+    .WithHttpHealthCheck("/health")
     .WithExternalHttpEndpoints()
     .WithEnvironment("OpenApi__Enabled", "true")
     .WithUrlForEndpoint("http", _ => new ResourceUrlAnnotation { Url = "/scalar", DisplayText = "Scalar" });

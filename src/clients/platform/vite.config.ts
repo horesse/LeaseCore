@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 // Under Aspire the platform's address comes from the service reference; standalone, its launch profile.
-const api = process.env.services__platform__http__0 ?? process.env.PLATFORM_HTTP ?? "http://localhost:5090";
+const api = process.env.services__platform__http__0 ?? process.env.PLATFORM_HTTP ?? "http://localhost:5100";
 
 export default defineConfig({
     plugins: [react(), tailwindcss()],
