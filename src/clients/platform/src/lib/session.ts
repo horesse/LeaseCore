@@ -17,7 +17,8 @@ export const roleNames: Record<string, string> = {
 
 /**
  * What the signed-in administrator may do, by the platform's policies: the buttons follow it, the platform enforces it.
- * <c>ManageTenants</c> creates, renames and changes the status; <c>Subscriptions</c> changes the plan and the functions.
+ * <c>ManageTenants</c> creates, renames and changes the status; <c>Subscriptions</c> changes the plan and the functions;
+ * <c>ManageClusters</c> registers the database clusters and moves companies between them.
  */
 export function useSession() {
     const me = useMeGet({ query: { staleTime: Infinity } });
@@ -31,5 +32,6 @@ export function useSession() {
         provisioning: any(Roles.Owner, Roles.TenantManager, Roles.Support),
         subscriptions: any(Roles.Owner, Roles.TenantManager, Roles.Finance),
         managePlans: any(Roles.Owner, Roles.Finance),
+        manageClusters: any(Roles.Owner, Roles.Support),
     };
 }

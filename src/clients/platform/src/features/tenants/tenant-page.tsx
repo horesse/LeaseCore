@@ -17,7 +17,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EMPTY, formatDate, formatMoment, formatMoney } from "@/lib/format";
-import { featureSources, statusActions, statusNames } from "@/lib/labels";
+import { clusterTierNames, featureSources, statusActions, statusNames } from "@/lib/labels";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { JournalTable } from "@/features/journal/journal-table";
@@ -31,6 +31,7 @@ import {
     type FeatureChange,
 } from "./dialogs";
 import { ProvisioningSteps } from "./provisioning-steps";
+import { MoveDialog, MoveProgress } from "./move";
 import { QuotaGrid, QuotaPressure } from "@/features/billing/quotas";
 import { SubscriptionTab } from "@/features/billing/subscription-tab";
 
@@ -44,7 +45,12 @@ export const tenantTabs = [
 
 export type TenantTab = (typeof tenantTabs)[number]["id"];
 
-type Dialog = { kind: "status"; status: TenantStatus } | { kind: "plan" } | { kind: "rename" } | { kind: "feature"; change: FeatureChange };
+type Dialog =
+    | { kind: "status"; status: TenantStatus }
+    | { kind: "plan" }
+    | { kind: "rename" }
+    | { kind: "feature"; change: FeatureChange }
+    | { kind: "move" };
 
 /** Days left of the trial: from today's date in the browser to the last day, as the platform counts 14. */
 function daysLeft(date: string | null | undefined) {
@@ -93,8 +99,10 @@ export function TenantPage() {
     const { id } = useParams({ from: "/tenants/$id" });
     const { tab = "overview" } = useSearch({ from: "/tenants/$id" });
     const session = useSession();
-    // A company being prepared refreshes itself until the saga ends.
-    const tenant = useTenantGet(id, { query: { refetchInterval: (q) => (q.state.data?.status === "Provisioning" ? 2000 : false) } });
+    // A company being prepared or moved refreshes itself until the saga ends.
+    const tenant = useTenantGet(id, {
+        query: { refetchInterval: (q) => (q.state.data?.status === "Provisioning" || q.state.data?.move?.active ? 2000 : false) },
+    });
     const [dialog, setDialog] = React.useState<Dialog | null>(null);
     const close = (open: boolean) => !open && setDialog(null);
     const t = tenant.data;
@@ -123,6 +131,8 @@ export function TenantPage() {
     const trialDays = t.status === "Trial" ? daysLeft(t.trialEndsOn) : null;
     const canChangePlan = session.subscriptions && t.status !== "Provisioning" && t.status !== "Deleted";
     const tabs = tenantTabs.filter((x) => x.id !== "provisioning" || t.provisioning);
+    const moving = t.move?.active ? t.move : null;
+    const canMove = session.manageClusters && t.status !== "Provisioning" && t.status !== "Deleted" && !moving;
 
     return (
         <div className="flex flex-col pb-8">
@@ -156,7 +166,7 @@ export function TenantPage() {
                             Сменить тариф
                         </Button>
                     )}
-                    {session.manageTenants && (
+                    {(session.manageTenants || canMove) && (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Button variant="outline" size="icon" aria-label="Ещё действия">
@@ -164,8 +174,11 @@ export function TenantPage() {
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-60">
-                                <DropdownMenuItem onSelect={() => setDialog({ kind: "rename" })}>Переименовать</DropdownMenuItem>
-                                {statusMoves.length > 0 && <DropdownMenuSeparator />}
+                                {session.manageTenants && <DropdownMenuItem onSelect={() => setDialog({ kind: "rename" })}>Переименовать</DropdownMenuItem>}
+                                {canMove && (
+                                    <DropdownMenuItem onSelect={() => setDialog({ kind: "move" })}>Перенести на другой кластер</DropdownMenuItem>
+                                )}
+                                {statusMoves.length > 0 && (session.manageTenants || canMove) && <DropdownMenuSeparator />}
                                 {statusMoves.map((s) => (
                                     <DropdownMenuItem
                                         key={s}
@@ -188,11 +201,27 @@ export function TenantPage() {
                     {t.status === "Trial" ? formatDate(t.trialEndsOn) : t.status === "Disabled" ? formatDate(t.dataKeptUntil) : formatDate(t.statusSince)}
                 </Fact>
                 <Fact label="Размещение">
-                    {t.cluster} · {t.database}
+                    <Link to="/clusters/$id" params={{ id: t.cluster }} className="hover:underline" title={`${t.cluster} · ${t.database}`}>
+                        {t.clusterName}
+                    </Link>{" "}
+                    <span className="font-normal text-muted-foreground">· {clusterTierNames[t.clusterTier].toLowerCase()}</span>
                 </Fact>
                 <Fact label="Создан">{formatDate(t.createdAt)}</Fact>
                 <Fact label="Администратор">{t.administrator ? `${t.administrator.lastName} ${t.administrator.firstName}` : EMPTY}</Fact>
             </div>
+            {(t.maintenance || moving) && (
+                <div className="mx-6 mb-4 flex flex-col gap-4">
+                    {t.maintenance && (
+                        <div
+                            role="status"
+                            className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-3.5 text-[13px] text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                        >
+                            <span className="font-medium">Арендатор только для чтения:</span> {t.maintenance}
+                        </div>
+                    )}
+                    {moving && <MoveProgress tenant={t} move={moving} canManage={session.manageClusters} />}
+                </div>
+            )}
             <nav className="flex gap-1 border-b px-6" aria-label="Разделы арендатора">
                 {tabs.map((x) => (
                     <Link
@@ -223,6 +252,7 @@ export function TenantPage() {
             {dialog?.kind === "plan" && <ChangePlanDialog tenant={t} open onOpenChange={close} />}
             {dialog?.kind === "rename" && <RenameDialog tenant={t} open onOpenChange={close} />}
             {dialog?.kind === "feature" && <FeatureDialog tenant={t} change={dialog.change} open onOpenChange={close} />}
+            {dialog?.kind === "move" && <MoveDialog tenant={t} open onOpenChange={close} />}
         </div>
     );
 }
@@ -283,9 +313,25 @@ function OverviewTab({ tenant: t }: { tenant: TenantCardDto }) {
                     <Section title="Данные и размещение">
                         <Rows
                             rows={[
-                                ["Кластер", t.cluster],
+                                [
+                                    "Кластер",
+                                    <span>
+                                        <Link to="/clusters/$id" params={{ id: t.cluster }} className="font-medium hover:underline">
+                                            {t.clusterName}
+                                        </Link>{" "}
+                                        <span className="font-mono text-xs text-muted-foreground">{t.cluster}</span> · {clusterTierNames[t.clusterTier].toLowerCase()}
+                                    </span>,
+                                ],
                                 ["База", <span className="font-mono">{t.database}</span>],
                                 ["Бакет файлов", <span className="font-mono">{t.bucket}</span>],
+                                ...(t.move && !t.move.active
+                                    ? ([
+                                          [
+                                              "Последний перенос",
+                                              `${t.move.fromCluster} → ${t.move.toCluster} · ${t.move.step === "Done" ? `готово ${formatMoment(t.move.finishedAt)}` : `отменён ${formatMoment(t.move.finishedAt)}`}`,
+                                          ],
+                                      ] as [string, React.ReactNode][])
+                                    : []),
                             ]}
                         />
                     </Section>
