@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using FluentValidation;
 using LeaseCore.Infrastructure.Authorization;
 using LeaseCore.Parties.Domain;
@@ -114,9 +115,13 @@ public enum PartyAction
 
 /// <param name="HeadName">The organization's head, for the register's second line.</param>
 /// <param name="ManagerName">The responsible employee.</param>
-/// <param name="City">Of the legal address, or of the residence for a person (masked without pii.read).</param>
+/// <param name="City">Of the legal address, or of the residence for a person (ORG-9: masked without pii.read).</param>
 /// <param name="Contracts">Contracts of the client that have an account, as the caller sees them.</param>
 /// <param name="OverdueContracts">Of them, with an overdue amount.</param>
+/// <param name="OverdueByn">Design P2: their overdue amounts in BYN at today's rate; never shown to a partner (E7).</param>
+/// <param name="Agreement">Design P3: the partner's agreement with the company.</param>
+/// <param name="PartnerApplications">Design P3: applications of the last 30 days the partner takes part in.</param>
+/// <param name="PartnerContracts">Design P3: contracts the partner takes part in.</param>
 public sealed record PartyListItem(
     long Id,
     PartyKind Kind,
@@ -129,7 +134,19 @@ public sealed record PartyListItem(
     int Contracts,
     int OverdueContracts,
     string? ManagerName = null,
-    string? City = null);
+    [property: Sensitive(MaskMode.Full, When = nameof(PartyListItem.CityIsResidence))] string? City = null,
+    decimal? OverdueByn = null,
+    PartnerAgreementSummary? Agreement = null,
+    int PartnerApplications = 0,
+    int PartnerContracts = 0)
+{
+    /// <summary>The city comes from the residence address, which ORG-9 hides.</summary>
+    [JsonIgnore]
+    public bool CityIsResidence { get; init; }
+}
+
+/// <summary>Design P3 «Договор с партнёром»: the number, the end date and the commission.</summary>
+public sealed record PartnerAgreementSummary(string? Number, DateOnly? ValidUntil, decimal? CommissionPercent);
 
 /// <summary>
 /// The register's filters (SRC-1) from the query string; Wolverine binds an <c>[AsParameters]</c> member only by its
@@ -138,6 +155,7 @@ public sealed record PartyListItem(
 /// <param name="PartnerKind">Only partners of this kind (supplier or agent).</param>
 /// <param name="UnitId">The unit with its subunits.</param>
 /// <param name="Overdue">Only clients with an overdue contract.</param>
+/// <param name="City">Design P1: the city of the legal address, or of the residence for a caller with pii.read.</param>
 public sealed record PartyFilter(
     [FromQuery] string? Search,
     [FromQuery] PartyRoleKind? Role,
@@ -145,7 +163,8 @@ public sealed record PartyFilter(
     [FromQuery] PartyKind[]? Kind,
     [FromQuery] ComplianceStatus? Compliance,
     [FromQuery] long? UnitId,
-    [FromQuery] bool? Overdue);
+    [FromQuery] bool? Overdue,
+    [FromQuery] string? City);
 
 /// <summary>The register's role tabs: how many parties each would show with the other filters.</summary>
 public sealed record PartyRoleCounts(int All, int Clients, int Partners, int Employees);
@@ -153,8 +172,9 @@ public sealed record PartyRoleCounts(int All, int Clients, int Partners, int Emp
 /// <summary>The kind tabs of a register page: how many parties each would show with the role and the other filters.</summary>
 public sealed record PartyKindCounts(int All, int Individuals, int Entrepreneurs, int Organizations);
 
+/// <param name="Cities">Design P1: the cities of the parties the other filters leave, for the «Город» filter.</param>
 public sealed record PartyPage(
-    IReadOnlyList<PartyListItem> Items, int Total, int Page, int PageSize, PartyRoleCounts Counts, PartyKindCounts Kinds);
+    IReadOnlyList<PartyListItem> Items, int Total, int Page, int PageSize, PartyRoleCounts Counts, PartyKindCounts Kinds, IReadOnlyList<string> Cities);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 

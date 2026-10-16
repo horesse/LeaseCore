@@ -1325,6 +1325,13 @@
             }
           },
           {
+            "name": "city",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "schema": {
@@ -1478,6 +1485,13 @@
             "in": "query",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -16050,6 +16064,36 @@
         ],
         "type": "string"
       },
+      "PartnerAgreementSummary": {
+        "required": [
+          "number",
+          "validUntil",
+          "commissionPercent"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "commissionPercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "PartnerKind": {
         "enum": [
           "Supplier",
@@ -16419,7 +16463,11 @@
           "contracts",
           "overdueContracts",
           "managerName",
-          "city"
+          "city",
+          "overdueByn",
+          "agreement",
+          "partnerApplications",
+          "partnerContracts"
         ],
         "type": "object",
         "properties": {
@@ -16484,6 +16532,31 @@
               "null",
               "string"
             ]
+          },
+          "overdueByn": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "agreement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerAgreementSummary"
+              }
+            ]
+          },
+          "partnerApplications": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "partnerContracts": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -16522,7 +16595,8 @@
           "page",
           "pageSize",
           "counts",
-          "kinds"
+          "kinds",
+          "cities"
         ],
         "type": "object",
         "properties": {
@@ -16549,6 +16623,12 @@
           },
           "kinds": {
             "$ref": "#/components/schemas/PartyKindCounts"
+          },
+          "cities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

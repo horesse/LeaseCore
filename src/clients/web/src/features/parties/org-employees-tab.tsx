@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { useOrgEmployeeList } from "@/api/generated/parties/parties";
 import type { OrgEmployeeDto, PartyDto } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { Box } from "@/components/common/page-header";
 import { EMPTY, formatDate, today } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { Pill } from "./registers";
 
 /** How many days ahead an expiring power of attorney is announced. */
 export const POA_WARNING_DAYS = 30;
@@ -61,7 +62,7 @@ export function OrgEmployeesTab({ party }: { party: PartyDto }) {
             <div className="flex items-center justify-between gap-3">
                 <p className="text-[13px] text-muted-foreground">Люди, которые действуют от имени организации: подписывают договоры и ведут переписку.</p>
                 {canEdit && (
-                    <Button variant="outline" size="sm" asChild>
+                    <Button asChild>
                         <Link to="/parties/$partyId/employees/new" params={{ partyId }}>
                             <Plus aria-hidden /> Добавить сотрудника
                         </Link>
@@ -102,6 +103,7 @@ export function OrgEmployeesTab({ party }: { party: PartyDto }) {
                                 <TableHead>Должность</TableHead>
                                 <TableHead>Контакты</TableHead>
                                 <TableHead>Полномочия</TableHead>
+                                {canEdit && <TableHead className="w-10" />}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -130,7 +132,7 @@ export function OrgEmployeesTab({ party }: { party: PartyDto }) {
                                             </span>
                                         </TableCell>
                                         <TableCell>
-                                            <span className="flex flex-col text-[13px]">
+                                            <span className="flex flex-col text-xs leading-normal text-zinc-600">
                                                 {!e.workPhone && !e.workEmail && EMPTY}
                                                 {e.workPhone && <span className="tabular">{e.workPhone}</span>}
                                                 {e.workEmail && <span>{e.workEmail}</span>}
@@ -139,6 +141,18 @@ export function OrgEmployeesTab({ party }: { party: PartyDto }) {
                                         <TableCell>
                                             <Authority employee={e} left={left} />
                                         </TableCell>
+                                        {canEdit && (
+                                            <TableCell className="text-right">
+                                                <Link
+                                                    to="/parties/$partyId/employees/$employeeId"
+                                                    params={{ partyId, employeeId: String(e.id) }}
+                                                    aria-label={`Изменить: ${e.name}`}
+                                                    className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                                                >
+                                                    <Pencil className="size-3.5" aria-hidden />
+                                                </Link>
+                                            </TableCell>
+                                        )}
                                     </TableRow>
                                 );
                             })}
@@ -153,23 +167,31 @@ export function OrgEmployeesTab({ party }: { party: PartyDto }) {
     );
 }
 
-/** «По уставу», «Доверенность № 12 до 31.12.2026», «—»; an expired one or a person who left is marked in muted red. */
-export function authorityText(e: Pick<OrgEmployeeDto, "authority" | "powerOfAttorney">): string {
-    if (e.authority === "Charter") return "По уставу";
-    if (e.authority === "PowerOfAttorney" && e.powerOfAttorney) return `Доверенность № ${e.powerOfAttorney.number} до ${formatDate(e.powerOfAttorney.validUntil)}`;
-    return EMPTY;
-}
-
+/** Design P4: the signing right as a badge, green by the charter, orange for a power of attorney about to end. */
 function Authority({ employee, left }: { employee: OrgEmployeeDto; left: boolean }) {
     const poa = employee.authority === "PowerOfAttorney" ? employee.powerOfAttorney : null;
+    if (employee.authority === "None" || (!poa && employee.authority !== "Charter")) return <span className="text-muted-foreground">{EMPTY}</span>;
     const expired = !!poa && daysUntil(poa.validUntil) < 0;
     const soon = expiringSoon(employee) !== null;
-    const text = authorityText(employee);
+    const tone =
+        left || expired
+            ? "border-red-200 bg-red-50 text-red-700"
+            : soon
+              ? "border-orange-200 bg-orange-50 text-orange-800"
+              : employee.authority === "Charter"
+                ? "border-green-200 bg-green-50 text-green-700"
+                : "";
     return (
-        <span className="flex flex-col text-[13px]">
-            <span className={cn("tabular", (expired || (left && employee.authority !== "None")) && "text-red-700/70", soon && "text-orange-700")}>{text}</span>
-            {expired && !left && <span className="text-xs text-red-700/70">истекла</span>}
-            {poa?.scope && !expired && !left && <span className="text-xs text-muted-foreground">{poa.scope}</span>}
+        <span className="flex flex-col items-start gap-1 text-[13px]">
+            <Pill className={cn("tabular", tone)}>
+                {poa ? `Доверенность до ${formatDate(poa.validUntil)}${expired ? " · истекла" : ""}` : "Подписант по уставу"}
+            </Pill>
+            {poa && !expired && !left && (
+                <span className="text-xs text-muted-foreground">
+                    № {poa.number}
+                    {poa.scope && ` · ${poa.scope}`}
+                </span>
+            )}
         </span>
     );
 }

@@ -23,6 +23,8 @@ export function FormTabsLayout({
     children,
     actions,
     aside,
+    banner,
+    doneLabel = "заполнено",
 }: {
     sections: FormSection[];
     current: string;
@@ -32,8 +34,14 @@ export function FormTabsLayout({
     /** The action bar under the section. */
     actions: React.ReactNode;
     aside?: React.ReactNode;
+    /** A full-width block above the sections, e.g. the date an edit takes effect from (design P10). */
+    banner?: React.ReactNode;
+    /** What a check in the list means: «заполнено» in a new record, «изменено» in an edit. */
+    doneLabel?: string;
 }) {
     return (
+        <div className="flex flex-col gap-4">
+        {banner}
         <div className="grid grid-cols-[220px_minmax(0,1fr)_300px] items-start gap-6">
             <div role="tablist" aria-orientation="vertical" aria-label="Разделы формы" className="sticky top-6 flex flex-col gap-0.5">
                 {sections.map((s) => {
@@ -55,7 +63,7 @@ export function FormTabsLayout({
                             <span className="grow">{s.label}</span>
                             <span
                                 role="img"
-                                aria-label={s.invalid ? "есть ошибки" : s.done ? "заполнено" : "не заполнено"}
+                                aria-label={s.invalid ? "есть ошибки" : s.done ? doneLabel : `не ${doneLabel}`}
                                 className={cn(
                                     "flex size-[18px] items-center justify-center rounded-full",
                                     s.invalid ? "bg-red-600 text-[11px] font-bold text-white" : s.done ? "bg-green-700 text-white" : "border-[1.5px] border-zinc-300",
@@ -72,6 +80,7 @@ export function FormTabsLayout({
                 <div className="flex items-center justify-between gap-3 rounded-xl border bg-card px-[18px] py-3.5">{actions}</div>
             </div>
             <aside className="sticky top-6 flex flex-col gap-3">{aside}</aside>
+        </div>
         </div>
     );
 }

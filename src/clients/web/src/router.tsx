@@ -196,6 +196,7 @@ const partiesSearch = (s: Record<string, unknown>): PartiesFilter => ({
     compliance: complianceStatuses.includes(s.compliance as ComplianceStatus) ? (s.compliance as ComplianceStatus) : undefined,
     partnerKind: partnerKinds.includes(s.partnerKind as PartnerKind) ? (s.partnerKind as PartnerKind) : undefined,
     unit: id(s.unit),
+    city: text(s.city),
     overdue: s.overdue === true || s.overdue === "true" ? true : undefined,
     sort: partySorts.includes(s.sort as PartySort) ? (s.sort as PartySort) : undefined,
     desc: s.desc === true || s.desc === "true" ? true : undefined,

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Search, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
@@ -199,7 +199,7 @@ function EmployeeEditor({ party, initial }: { party: PartyDto; initial: OrgEmplo
     const invalidate = useInvalidate();
     const isNew = initial === null;
     const [form, setForm] = React.useState<EmployeeForm>(() => (initial ? fromEmployee(initial) : blank));
-    const [current, setCurrent] = React.useState<SectionKey>(isNew ? "human" : "work");
+    const [current, setCurrent] = React.useState<SectionKey>("human");
     const mutation = { onSuccess: () => invalidate("/api/parties") };
     const create = useOrgEmployeeCreate({ mutation });
     const update = useOrgEmployeeUpdate({ mutation });
@@ -216,7 +216,7 @@ function EmployeeEditor({ party, initial }: { party: PartyDto; initial: OrgEmplo
     const back = () => void navigate({ to: "/parties/$partyId", params: { partyId: String(party.id) }, search: { tab: "employees" } as never });
 
     const sections: { key: SectionKey; label: string }[] = [
-        ...(isNew ? [{ key: "human" as const, label: "Человек" }] : []),
+        { key: "human", label: "Человек" },
         { key: "work", label: "Работа" },
         { key: "contacts", label: "Контакты" },
         { key: "authority", label: "Полномочия" },
@@ -297,6 +297,21 @@ function EmployeeEditor({ party, initial }: { party: PartyDto; initial: OrgEmplo
                         ) : (
                             <PersonSearch partyId={party.id} selected={form.personId} onSelect={(personId) => set({ personId })} />
                         )}
+                    </FormSection>
+                )}
+
+                {current === "human" && initial && (
+                    <FormSection title="Человек" hint="Сотрудник привязан к физлицу из базы. Чтобы указать другого человека, добавьте нового сотрудника.">
+                        <div className="flex items-center justify-between gap-3 rounded-[10px] border-[1.5px] border-foreground px-4 py-3 text-[13px]">
+                            <span className="font-medium">{initial.name}</span>
+                            <Link
+                                to="/parties/$partyId"
+                                params={{ partyId: String(initial.personId) }}
+                                className="shrink-0 text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                            >
+                                Карточка физлица
+                            </Link>
+                        </div>
                     </FormSection>
                 )}
 

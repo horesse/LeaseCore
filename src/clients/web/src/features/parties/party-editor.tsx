@@ -263,14 +263,15 @@ function PartyEditor({
     const sections: { key: SectionKey; label: string }[] = [
         { key: "main", label: kind === "Organization" ? "Наименование" : "Основное" },
         ...(kind !== "Organization" ? [{ key: "document" as const, label: "Документ" }] : []),
-        ...(kind === "Organization" ? [{ key: "head" as const, label: "Руководитель" }] : []),
         { key: "addresses", label: "Адреса" },
+        ...(kind === "Organization" ? [{ key: "head" as const, label: "Руководитель" }] : []),
         { key: "contacts", label: "Контакты" },
         { key: "accounts", label: "Счета" },
         { key: "service", label: "Обслуживание" },
         ...(isClient ? [{ key: "client" as const, label: "Клиент" }] : []),
         ...(isPartner ? [{ key: "partner" as const, label: "Партнёр" }] : []),
     ];
+    const changedSections = new Set(initial ? changes(start, form).map(([, section]) => section) : []);
     const required = done.main && (kind === "Organization" || done.document);
     const blocked = !initial && (duplicate.state === "exists" || duplicate.state === "checking");
 
@@ -329,7 +330,32 @@ function PartyEditor({
 
     return (
         <FormTabsLayout
-            sections={sections.map((s) => ({ ...s, done: done[s.key], invalid: invalid.has(s.key) }))}
+            sections={sections.map((s) => ({ ...s, done: initial ? changedSections.has(s.key) : done[s.key], invalid: invalid.has(s.key) }))}
+            doneLabel={initial ? "изменено" : undefined}
+            banner={
+                initial && (
+                    <div className="flex flex-col gap-2.5 rounded-xl border border-orange-200 bg-orange-50 px-5 py-4">
+                        <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-3.5">
+                            <Field label="Изменения действуют с" htmlFor="change-from" error={errors.effectiveFrom}>
+                                <DateInput id="change-from" className="w-full bg-card" value={form.effectiveFrom ?? null} onValueChange={(v) => set({ effectiveFrom: v })} />
+                            </Field>
+                            <Field label="Основание" htmlFor="change-reason" error={errors.changeReason}>
+                                <Input
+                                    id="change-reason"
+                                    className="bg-card"
+                                    placeholder="Например, письмо клиента от 12.10.2026"
+                                    value={form.changeReason ?? ""}
+                                    onChange={(e) => set({ changeReason: e.target.value || null })}
+                                />
+                            </Field>
+                        </div>
+                        <p className="text-xs text-orange-800">
+                            Без даты изменения действуют с сегодня. Старые значения останутся в истории, документы, подписанные до этой даты, печатаются со
+                            старыми данными.
+                        </p>
+                    </div>
+                )
+            }
             current={current}
             onSelect={(k) => setCurrent(k as SectionKey)}
             actions={
@@ -377,38 +403,27 @@ function PartyEditor({
             }
         >
             <ErrorBanner error={mutation.error} />
-            {initial && (
-                <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-3.5 rounded-xl border bg-zinc-50/60 px-5 py-4 dark:bg-zinc-900/40">
-                    <Field label="Изменения действуют с" htmlFor="change-from" error={errors.effectiveFrom} hint="По умолчанию сегодня">
-                        <DateInput id="change-from" className="w-full" value={form.effectiveFrom ?? null} onValueChange={(v) => set({ effectiveFrom: v })} />
-                    </Field>
-                    <Field label="Основание" htmlFor="change-reason" error={errors.changeReason} hint="Попадёт в историю карточки">
-                        <Input id="change-reason" placeholder="Например, письмо клиента от 12.10.2026" value={form.changeReason ?? ""} onChange={(e) => set({ changeReason: e.target.value || null })} />
-                    </Field>
-                </div>
-            )}
             {current === "main" && (
                 <FormSection
                     title={kind === "Organization" ? "Наименование и УНП" : "Основное"}
-                    action={
-                        <Segmented
-                            label="Тип лица"
-                            items={kindItems}
-                            value={kind}
-                            disabled={!!initial}
-                            onChange={(k) => onKind?.(k)}
-                        />
-                    }
+                    action={!initial && <Segmented label="Тип лица" items={kindItems} value={kind} onChange={(k) => onKind?.(k)} />}
                 >
                     {kind === "Organization" && form.organization ? (
                         <div className="grid grid-cols-3 gap-3.5">
                             <UnpField form={form} fixed={!!initial} onChange={(unp) => set({ unp })} error={errors.unp} />
-                            <Field label="Форма" htmlFor="org-form">
+                            <div className="col-span-2 flex flex-col gap-2">
+                                <span aria-hidden className="invisible text-sm leading-none">ЕГР</span>
+                                {!initial && (
+                                    <div className="flex items-center gap-3">
+                                        <EgrButton unp={form.unp} onFound={fillFromEgr} />
+                                        <span className="text-xs text-muted-foreground">Заполнит наименование, адрес и руководителя</span>
+                                    </div>
+                                )}
+                            </div>
+                            <Field label="Форма" htmlFor="org-form" className="col-span-2">
                                 <LegalFormSelect value={form.organization.legalForm} onChange={(legalForm) => set({ organization: { ...form.organization!, legalForm } })} />
                             </Field>
-                            <div className="flex items-end">
-                                <EgrButton unp={form.unp} onFound={fillFromEgr} />
-                            </div>
+                            <span />
                             <Field label="Полное наименование" htmlFor="org-name" error={errors.organization} className="col-span-3" hint="Как в выписке из ЕГР">
                                 <Input id="org-name" value={form.organization.name} onChange={(e) => set({ organization: { ...form.organization!, name: e.target.value } })} />
                             </Field>
@@ -544,9 +559,13 @@ function EgrButton({ unp, onFound }: { unp: string | null | undefined; onFound: 
 
 function EgrNote({ record }: { record: EgrRecord }) {
     return (
-        <SideNote tone="ok" role="status" title="Данные ЕГР">
+        <SideNote tone="box" role="status" title="Данные ЕГР">
             <dl className="flex flex-col gap-1">
-                {record.status && <EgrRow label="Статус">{record.status}</EgrRow>}
+                {record.status && (
+                    <EgrRow label="Статус">
+                        <span className="text-green-700">{record.status}</span>
+                    </EgrRow>
+                )}
                 {record.registeredOn && <EgrRow label="Зарегистрирована">{formatDate(record.registeredOn)}</EgrRow>}
                 {record.registrar && <EgrRow label="Орган">{record.registrar}</EgrRow>}
             </dl>
@@ -890,32 +909,35 @@ function LastChange({ partyId }: { partyId: number }) {
     return last ? <>Последнее изменение {formatMoment(last.validFrom)}, {last.changedByName ?? last.changedBy ?? "система"}</> : null;
 }
 
-const fieldLabels: [string, (f: SaveParty) => unknown][] = [
-    ["Наименование", (f) => f.organization?.name],
-    ["Форма", (f) => f.organization?.legalForm],
-    ["Руководитель", (f) => f.organization?.headName],
-    ["Фамилия", (f) => f.person?.lastName],
-    ["Имя", (f) => f.person?.firstName],
-    ["Отчество", (f) => f.person?.middleName],
-    ["Дата рождения", (f) => f.person?.birthDate],
-    ["Документ", (f) => `${f.person?.documentType ?? ""} ${f.person?.documentNumber ?? ""}`],
-    ["Адреса", (f) => JSON.stringify(f.addresses)],
-    ["Контакты", (f) => JSON.stringify(f.contacts.filter((c) => filled(c.value)))],
-    ["Счета", (f) => JSON.stringify(f.bankAccounts)],
-    ["Краткое наименование", (f) => f.organization?.shortName],
-    ["Регистрация", (f) => `${f.organization?.registeredOn ?? ""} ${f.organization?.registrar ?? ""}`.trim()],
-    ["Вид деятельности", (f) => f.organization?.activity],
-    ["Должность руководителя", (f) => f.organization?.headPosition],
-    ["Основание полномочий", (f) => f.organization?.headBasis],
-    ["Ответственный", (f) => f.managerId],
-    ["Данные клиента", (f) => JSON.stringify(f.client ?? null)],
-    ["Данные партнёра", (f) => JSON.stringify(f.partner ?? null)],
+const fieldLabels: [string, SectionKey, (f: SaveParty) => unknown][] = [
+    ["Наименование", "main", (f) => f.organization?.name],
+    ["Форма", "main", (f) => f.organization?.legalForm],
+    ["Руководитель", "head", (f) => f.organization?.headName],
+    ["Фамилия", "main", (f) => f.person?.lastName],
+    ["Имя", "main", (f) => f.person?.firstName],
+    ["Отчество", "main", (f) => f.person?.middleName],
+    ["Дата рождения", "main", (f) => f.person?.birthDate],
+    ["Документ", "document", (f) => `${f.person?.documentType ?? ""} ${f.person?.documentNumber ?? ""}`],
+    ["Адреса", "addresses", (f) => JSON.stringify(f.addresses)],
+    ["Контакты", "contacts", (f) => JSON.stringify(f.contacts.filter((c) => filled(c.value)))],
+    ["Счета", "accounts", (f) => JSON.stringify(f.bankAccounts)],
+    ["Краткое наименование", "main", (f) => f.organization?.shortName],
+    ["Регистрация", "main", (f) => `${f.organization?.registeredOn ?? ""} ${f.organization?.registrar ?? ""}`.trim()],
+    ["Вид деятельности", "main", (f) => f.organization?.activity],
+    ["Должность руководителя", "head", (f) => f.organization?.headPosition],
+    ["Основание полномочий", "head", (f) => f.organization?.headBasis],
+    ["Ответственный", "service", (f) => f.managerId],
+    ["Данные клиента", "client", (f) => JSON.stringify(f.client ?? null)],
+    ["Данные партнёра", "partner", (f) => JSON.stringify(f.partner ?? null)],
 ];
+
+/** The fields of <paramref name="form"/> that differ from <paramref name="initial"/>, with their sections. */
+const changes = (initial: SaveParty, form: SaveParty) => fieldLabels.filter(([, , get]) => (get(initial) ?? "") !== (get(form) ?? ""));
 
 /** What the user changed so far, and the last versions of the party. */
 function EditAside({ initial, form, partyId, onReset }: { initial: SaveParty; form: SaveParty; partyId: number; onReset: () => void }) {
     const history = usePartyHistory(partyId);
-    const changed = fieldLabels.filter(([, get]) => (get(initial) ?? "") !== (get(form) ?? "")).map(([label]) => label);
+    const changed = changes(initial, form).map(([label]) => label);
     return (
         <>
             <SideNote tone="box" title={changed.length === 0 ? "Изменений пока нет" : `Изменено: ${changed.length}`}>

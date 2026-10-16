@@ -56,6 +56,8 @@ export interface PartiesFilter {
     kind?: string;
     compliance?: ComplianceStatus;
     unit?: number;
+    /** Design P1: the city of the legal address. */
+    city?: string;
     overdue?: boolean;
     /** SRC-1: by name when not given. */
     sort?: PartySort;
@@ -76,6 +78,7 @@ function partyParams(filter: PartiesFilter) {
         kind: kind.length > 0 ? kind : undefined,
         compliance: filter.compliance,
         unitId: filter.unit || undefined,
+        city: filter.city || undefined,
         overdue: filter.overdue || undefined,
         sort: filter.sort,
         desc: filter.desc || undefined,

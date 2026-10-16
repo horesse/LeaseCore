@@ -12,7 +12,7 @@ import { FilterChip, FilterOption } from "@/components/common/filter-chip";
 import { PageBody, PageHeader, UnderlineTabs } from "@/components/common/page-header";
 import { Pagination } from "@/components/common/pagination";
 import { SortHead } from "@/components/common/sort-head";
-import { EMPTY } from "@/lib/format";
+import { EMPTY, formatDate, formatMoney } from "@/lib/format";
 import { Roles, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { depthOf, useOrgUnits } from "@/features/admin/api";
@@ -111,14 +111,14 @@ function PartyRegister({ register }: { register: Register }) {
     const c = config[register];
     const kind = (c.kinds.find((k) => k !== "all" && k === search.kind) ?? "all") as KindTab;
     const unitName = (id: number) => units.data?.find((u) => u.id === id)?.name ?? EMPTY;
-    const filtered = !!(search.q || search.compliance || search.unit || search.overdue || search.partnerKind);
+    const filtered = !!(search.q || search.compliance || search.unit || search.city || search.overdue || search.partnerKind);
     const sorting = {
         sort: search.sort ?? ("name" as PartySort),
         ascending: !search.desc,
         first: "asc" as const,
         onSort: (sort: PartySort, asc: boolean) => setSearch({ sort: sort === "name" ? undefined : sort, desc: asc ? undefined : true }),
     };
-    const reset = () => setSearch({ q: undefined, compliance: undefined, unit: undefined, overdue: undefined, partnerKind: undefined });
+    const reset = () => setSearch({ q: undefined, compliance: undefined, unit: undefined, city: undefined, overdue: undefined, partnerKind: undefined });
 
     const canCreate = has(Roles.DealManager) || (register === "all" && isPartner);
     const create =
@@ -146,12 +146,35 @@ function PartyRegister({ register }: { register: Register }) {
             </FilterChip>
         );
 
+    const cityChip = (
+        <FilterChip label="Город" value={search.city ?? null} onClear={() => setSearch({ city: undefined })}>
+            {(close) => (
+                <div className="flex max-h-72 flex-col overflow-y-auto">
+                    {(parties.data?.cities ?? []).length === 0 && <span className="px-2 py-1.5 text-[13px] text-muted-foreground">Городов нет</span>}
+                    {(parties.data?.cities ?? []).map((city) => (
+                        <FilterOption
+                            key={city}
+                            selected={search.city === city}
+                            onSelect={() => {
+                                setSearch({ city });
+                                close();
+                            }}
+                        >
+                            {city}
+                        </FilterOption>
+                    ))}
+                </div>
+            )}
+        </FilterChip>
+    );
+
     const columns: { head: React.ReactNode; cell: (p: PartyListItem) => React.ReactNode; className?: string }[] =
         register === "all"
             ? [
                   { head: <SortHead label="Наименование / ФИО" field="name" {...sorting} />, cell: (p) => <NameCell party={p} /> },
                   { head: <TableHead className="w-[130px]">Тип</TableHead>, cell: (p) => <span className="text-zinc-600">{kindName(p.kind)}</span> },
                   { head: <SortHead label="УНП" field="unp" {...sorting} className="w-[130px]" />, cell: (p) => <Unp value={p.unp} /> },
+                  { head: <TableHead>Город</TableHead>, cell: (p) => <span className="text-zinc-600">{p.city ?? EMPTY}</span> },
                   { head: <TableHead>Подразделение</TableHead>, cell: (p) => <span className="text-zinc-600">{unitName(p.ownerUnitId)}</span> },
               ]
             : register === "clients"
@@ -162,8 +185,13 @@ function PartyRegister({ register }: { register: Register }) {
                     { head: <TableHead>Обслуживает</TableHead>, cell: (p) => <Serving unit={unitName(p.ownerUnitId)} manager={p.managerName} /> },
                     { head: <TableHead className="text-right">Договоров</TableHead>, cell: (p) => (p.contracts > 0 ? p.contracts : EMPTY), className: "tabular text-right" },
                     {
-                        head: <TableHead className="text-right">С просрочкой</TableHead>,
-                        cell: (p) => (p.overdueContracts > 0 ? <span className="font-semibold text-red-700">{p.overdueContracts}</span> : <span className="text-muted-foreground">{EMPTY}</span>),
+                        head: <TableHead className="text-right">Просрочка, BYN</TableHead>,
+                        cell: (p) =>
+                            p.overdueContracts > 0 ? (
+                                <span className="font-semibold text-red-700">{p.overdueByn != null ? formatMoney(p.overdueByn) : `${p.overdueContracts} дог.`}</span>
+                            ) : (
+                                <span className="text-muted-foreground">{EMPTY}</span>
+                            ),
                         className: "tabular text-right",
                     },
                 ]
@@ -183,6 +211,13 @@ function PartyRegister({ register }: { register: Register }) {
                     },
                     { head: <SortHead label="УНП" field="unp" {...sorting} className="w-[130px]" />, cell: (p) => <Unp value={p.unp} /> },
                     { head: <TableHead>Курирует</TableHead>, cell: (p) => <Serving unit={unitName(p.ownerUnitId)} manager={p.managerName} /> },
+                    { head: <TableHead>Договор с партнёром</TableHead>, cell: (p) => <Agreement party={p} /> },
+                    {
+                        head: <TableHead className="text-right">Заявлений за 30 дн.</TableHead>,
+                        cell: (p) => (p.partnerApplications > 0 ? p.partnerApplications : EMPTY),
+                        className: "tabular text-right",
+                    },
+                    { head: <TableHead className="text-right">Сделок</TableHead>, cell: (p) => (p.partnerContracts > 0 ? p.partnerContracts : EMPTY), className: "tabular text-right" },
                 ];
 
     return (
@@ -234,7 +269,12 @@ function PartyRegister({ register }: { register: Register }) {
 
                     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Фильтры">
                         <RegisterSearch label={c.searchLabel} value={search.q} onChange={(q) => setSearch({ q })} />
-                        {register === "all" && unitChip("Подразделение")}
+                        {register === "all" && (
+                            <>
+                                {unitChip("Подразделение")}
+                                {cityChip}
+                            </>
+                        )}
                         {register === "clients" && (
                             <>
                                 {unitChip("Обслуживает")}
@@ -360,6 +400,24 @@ function NameCell({ party, sub }: { party: PartyListItem; sub?: boolean }) {
                 {party.displayName}
             </Link>
             {sub && <span className="truncate text-xs text-muted-foreground">{[kindName(party.kind), party.headName].filter(Boolean).join(" · ")}</span>}
+        </span>
+    );
+}
+
+/** Design P3 «Договор с партнёром»: «№ П-14 до 31.12.2027», the commission under it; orange once it has ended. */
+function Agreement({ party }: { party: PartyListItem }) {
+    const a = party.agreement;
+    if (!a?.number) return <span className="text-muted-foreground">не заключён</span>;
+    const ended = a.validUntil != null && a.validUntil < new Date().toISOString().slice(0, 10);
+    return (
+        <span className="flex flex-col">
+            <span className={cn(ended && "text-orange-700")}>
+                № {a.number}
+                {a.validUntil && ` до ${formatDate(a.validUntil)}`}
+            </span>
+            {a.commissionPercent != null && (
+                <span className="text-xs text-muted-foreground">комиссия {a.commissionPercent.toLocaleString("ru-RU", { maximumFractionDigits: 2 })} %</span>
+            )}
         </span>
     );
 }

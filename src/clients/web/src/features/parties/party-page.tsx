@@ -90,6 +90,7 @@ export function PartyPage({ partyId }: { partyId: number }) {
 
     const tabs = [
         { key: "overview" as const, label: "Обзор" },
+        ...(isOrg && isStaff ? [{ key: "employees" as const, label: "Сотрудники организации", count: employees.data?.length }] : []),
         ...(isClient
             ? [
                   { key: "contracts" as const, label: "Договоры", count: contracts.data?.total },
@@ -97,7 +98,6 @@ export function PartyPage({ partyId }: { partyId: number }) {
               ]
             : []),
         { key: "details" as const, label: "Реквизиты и счета" },
-        ...(isOrg && isStaff ? [{ key: "employees" as const, label: "Сотрудники организации", count: employees.data?.length }] : []),
         ...(isStaff ? [{ key: "files" as const, label: "Файлы", count: files.data?.length }] : []),
         ...(isStaff ? [{ key: "history" as const, label: "История", count: history.data?.length }] : []),
     ];

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json.Nodes;
 using LeaseCore.Billing.Domain;
 using LeaseCore.Billing.Payments;
 using LeaseCore.Origination.Endpoints;
@@ -125,6 +126,51 @@ public sealed class PartyRegisterTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Register_filters_by_city_and_hides_a_residence_city_without_pii_read()
+    {
+        using var minsk1 = await api.CreateClientAsync("minsk1.manager");
+        using var productOwner = await api.CreateClientAsync("product.owner");
+        var city = "Город" + TestJson.Unique(6);
+        var unp = "19" + TestJson.Unique(7);
+        var company = await minsk1.PostJson("/api/parties", PartyVisibilityTests.NewCompany(unp) with
+        {
+            Addresses = [new Address(AddressKind.Legal, "BY", city, "ул. Ленина, 1")],
+        }).Read<PartyDto>();
+        var person = PartyVisibilityTests.NewPerson(out var lastName);
+        await minsk1.PostJson("/api/parties", person with { Addresses = [new Address(AddressKind.Residence, "BY", city, "ул. Ленина, 2")] }).Read<PartyDto>();
+
+        var byCity = await minsk1.GetJson<PartyPage>($"/api/parties?city={city}");
+        // Without pii.read the compliance status is masked too, so the answers are read as JSON.
+        var seen = await productOwner.GetJson<JsonObject>($"/api/parties?city={city}");
+        var hidden = await productOwner.GetJson<JsonObject>($"/api/parties?search={lastName}");
+
+        Assert.Equal(2, byCity.Items.Count);
+        Assert.Contains(city, byCity.Cities);
+        var seenItem = Assert.Single(seen["items"]!.AsArray())!;
+        Assert.Equal((company.Id, city), (seenItem["id"]!.GetValue<long>(), seenItem["city"]!.GetValue<string>()));
+        Assert.Equal("***", Assert.Single(hidden["items"]!.AsArray())!["city"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Partners_register_shows_the_agreement_and_the_applications_and_contracts_of_the_partner()
+    {
+        var setup = await ApplicationCatalog.ArrangeAsync(api);
+        await setup.ApproveApplicationAsync(api);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        var supplier = await manager.GetJson<PartyDto>($"/api/parties/{setup.SupplierId}");
+        var validUntil = api.Clock.Today.AddYears(1);
+        (await manager.PutJson($"/api/parties/{supplier.Id}", new SavePartyRequest(
+            supplier.Kind, supplier.Person, supplier.Organization, supplier.Unp, supplier.Roles, supplier.Contacts, supplier.Addresses,
+            supplier.BankAccounts, supplier.ManagerId, supplier.Client,
+            new PartnerProfile(AgreementNumber: "П-14", AgreementValidUntil: validUntil, CommissionPercent: 1.5m)))).EnsureSuccessStatusCode();
+
+        var row = Assert.Single((await manager.GetJson<PartyPage>($"/api/parties?role=Partner&search={supplier.Unp}")).Items);
+
+        Assert.Equal(new PartnerAgreementSummary("П-14", validUntil, 1.5m), row.Agreement);
+        Assert.True(row.PartnerApplications >= 1, $"applications: {row.PartnerApplications}");
+    }
+
+    [Fact]
     public async Task Applications_are_listed_by_client()
     {
         var setup = await ApplicationCatalog.ArrangeAsync(api);
@@ -172,6 +218,7 @@ public sealed class PartyRegisterOverdueTests(ApiFixture api)
 
         var overdue = await Eventually.Async(() => manager.GetJson<PartyPage>($"/api/parties?search={unp}&overdue=true"), p => p.Items.Count == 1);
         Assert.Equal((1, 1), (overdue.Items[0].Contracts, overdue.Items[0].OverdueContracts));
+        Assert.True(overdue.Items[0].OverdueByn > 0, $"overdue: {overdue.Items[0].OverdueByn}");
         Assert.Equal(HttpStatusCode.Forbidden, (await partner.GetAsync("/api/parties?overdue=true", TestContext.Current.CancellationToken)).StatusCode);
     }
 }

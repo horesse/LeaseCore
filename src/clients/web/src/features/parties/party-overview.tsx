@@ -61,7 +61,7 @@ export function byCurrency(items: { currency: string; amount: number }[]): strin
     const sums = new Map<string, number>();
     items.forEach((i) => sums.set(i.currency, (sums.get(i.currency) ?? 0) + i.amount));
     const parts = [...sums].filter(([, amount]) => amount !== 0).map(([currency, amount]) => `${formatMoney(amount)} ${currency}`);
-    return parts.length > 0 ? parts.join(" · ") : "0,00";
+    return parts.length > 0 ? parts.join(" · ") : "0,00 BYN";
 }
 
 function nextPayment(account: AccountView | undefined): string {
