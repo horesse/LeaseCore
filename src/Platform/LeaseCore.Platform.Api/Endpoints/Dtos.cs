@@ -79,11 +79,12 @@ public sealed record PlanChangeDto(string Plan, decimal Surcharge, DateOnly From
 /// <summary>A row of the list of companies (T2).</summary>
 public sealed record TenantRowDto(
     string Id, string Name, TenantStatus Status, string? Reason, DateTimeOffset StatusSince, string Plan, string PlanName,
-    IReadOnlyList<string> Features, decimal MonthlyAmount, DateTimeOffset CreatedAt, ProvisioningStep? Provisioning, string? ProvisioningError)
+    IReadOnlyList<string> Features, decimal MonthlyAmount, DateTimeOffset CreatedAt, ProvisioningStep? Provisioning, string? ProvisioningError,
+    string Cluster, string? Maintenance)
 {
     internal static TenantRowDto From(Tenant t, Plan plan, TenantProvisioning? provisioning) => new(
         t.Id, t.Name, t.Status, t.Reason, t.StatusSince, plan.Code, plan.Name, t.Features, t.MonthlyAmount(plan), t.CreatedAt,
-        provisioning is { Step: not ProvisioningStep.Done } ? provisioning.Step : null, provisioning?.Error);
+        provisioning is { Step: not ProvisioningStep.Done } ? provisioning.Step : null, provisioning?.Error, t.Cluster, t.Maintenance);
 }
 
 /// <summary>
@@ -121,7 +122,8 @@ public sealed record TenantCardDto(
     PlanDto Plan, decimal MonthlyAmount, IReadOnlyList<TenantFeatureDto> Features, string Host, string Cluster, string Database, string Bucket,
     AdministratorDto? Administrator, DateTimeOffset CreatedAt, string CreatedBy, IReadOnlyList<TenantStatus> NextStatuses,
     IReadOnlyList<TenantStatusChange> History, ProvisioningDto? Provisioning, IReadOnlyList<JournalEntryDto> Journal,
-    IReadOnlyList<QuotaUseDto> Quotas, DateTimeOffset? MeasuredAt, UnpaidInvoice? Hold);
+    IReadOnlyList<QuotaUseDto> Quotas, DateTimeOffset? MeasuredAt, UnpaidInvoice? Hold,
+    string ClusterName, ClusterTier ClusterTier, string? Maintenance, MoveDto? Move);
 
 public sealed record JournalEntryDto(long Id, DateTimeOffset At, string Actor, string? TenantId, string Action, string Details)
 {

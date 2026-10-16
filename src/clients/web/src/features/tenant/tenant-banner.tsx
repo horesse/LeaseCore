@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { AlertTriangle, Gauge, Lock, X } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, Gauge, Lock, Wrench, X } from "lucide-react";
 import { tenantEvents, type Problem } from "@/api/client";
-import { useTenantGetSubscription } from "@/api/generated/account/account";
+import { getTenantGetTenantQueryKey, useTenantGetSubscription } from "@/api/generated/account/account";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useSession } from "@/lib/session";
@@ -31,6 +32,21 @@ export function TenantBanner() {
     const { data: tenant } = useTenant();
     const { isAdmin } = useSession();
     const [hidden, setHidden] = useState(graceHidden);
+
+    if (tenant?.maintenance) {
+        return (
+            <div
+                role="status"
+                className="flex items-start gap-3 border-b border-sky-200 bg-sky-50 px-8 py-3 text-[13px] text-sky-900 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200"
+            >
+                <Wrench className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <div className="flex flex-col gap-0.5">
+                    <span className="font-medium">Идёт обслуживание, доступен только просмотр.</span>
+                    <span>{tenant.maintenance}</span>
+                </div>
+            </div>
+        );
+    }
 
     if (tenant?.status === "Suspended") {
         return (
@@ -78,16 +94,49 @@ export function TenantBanner() {
     return null;
 }
 
-/** X3: a write met 423 TENANT_READ_ONLY. Says why nothing was saved, once per refusal. */
+/**
+ * X3: a write met 423 TENANT_READ_ONLY. Says why nothing was saved, once per refusal. A write that met the maintenance
+ * (423 TENANT_MAINTENANCE) says it with the platform's words and asks the company again, so the strip shows.
+ */
 export function ReadOnlyDialog() {
     const [open, setOpen] = useState(false);
+    const [maintenance, setMaintenance] = useState<string | null>(null);
     const { data: tenant } = useTenant();
+    const queryClient = useQueryClient();
 
     useEffect(() => {
-        const show = () => setOpen(true);
+        const show = () => {
+            setMaintenance(null);
+            setOpen(true);
+        };
+        const wait = (e: Event) => {
+            setMaintenance((e as CustomEvent<Problem>).detail?.detail ?? "Изменения снова станут доступны через несколько минут.");
+            setOpen(true);
+            void queryClient.invalidateQueries({ queryKey: getTenantGetTenantQueryKey() });
+        };
         tenantEvents.addEventListener("read-only", show);
-        return () => tenantEvents.removeEventListener("read-only", show);
-    }, []);
+        tenantEvents.addEventListener("maintenance", wait);
+        return () => {
+            tenantEvents.removeEventListener("read-only", show);
+            tenantEvents.removeEventListener("maintenance", wait);
+        };
+    }, [queryClient]);
+
+    if (maintenance) {
+        return (
+            <Dialog open={open} onOpenChange={setOpen}>
+                <DialogContent role="alertdialog" className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Идёт обслуживание</DialogTitle>
+                        <DialogDescription>{maintenance} Изменение не сохранено: повторите его, когда обслуживание закончится.</DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button onClick={() => setOpen(false)}>Понятно</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        );
+    }
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>

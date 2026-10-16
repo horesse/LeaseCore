@@ -1,5 +1,11 @@
 <Project>
+  <PropertyGroup>
+    <!-- A security fix of a package that comes only transitively is pinned below (MessagePack). -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
   <ItemGroup>
+    <!-- Transitive through StreamJsonRpc (Aspire, CritterWatch); 2.5.302 has GHSA-qhrr-8q5h-9q3h. -->
+    <PackageVersion Include="MessagePack" Version="2.5.307" />
     <!-- Aspire hosting -->
     <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="13.6.1" />
     <PackageVersion Include="Aspire.Hosting.Redis" Version="13.6.1" />

@@ -1,6 +1,7 @@
 using JasperFx;
 using JasperFx.Resources;
 using LeaseCore.Infrastructure.Messaging;
+using LeaseCore.Platform.Api.Clusters;
 using LeaseCore.Infrastructure.Time;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Platform.Api.Endpoints;
@@ -36,6 +37,8 @@ builder.Services.AddHostedService<PlatformDatabase>();
 // «Today» of the billing is the business day of Minsk (Business:TimeZone), as in LeaseCore.
 builder.AddBusinessTime();
 builder.Services.AddSingleton<ClusterDatabases>();
+builder.Services.AddSingleton<ClusterProbe>();
+builder.Services.AddSingleton<LogicalReplication>();
 builder.Services.AddHttpClient<KeycloakOrganizations>();
 
 builder.Services.AddProblemDetails();
@@ -55,10 +58,14 @@ builder.Services.AddWolverineHttp();
 
 // The topics between the platform and LeaseCore: the catalog's changes and the requests out, LeaseCore's answers in.
 builder.AddOutgoingIntegrationTopic(PlatformTopics.Tenants, PlatformTopics.Partitions, t => t.Event<TenantChanged>(e => e.Tenant.Id));
-builder.AddOutgoingIntegrationTopic(PlatformTopics.Provisioning, PlatformTopics.Partitions, t => t.Event<TenantProvisioningRequested>(e => e.Tenant.Id));
+builder.AddOutgoingIntegrationTopic(PlatformTopics.Provisioning, PlatformTopics.Partitions, t => t
+    .Event<TenantProvisioningRequested>(e => e.Tenant.Id)
+    .Event<TenantMoveSchemaRequested>(e => e.Tenant.Id));
 builder.AddIncomingIntegrationTopic(PlatformTopics.Tenancy, PlatformTopics.Partitions, t => t
     .Event<TenantPrepared>(e => e.TenantId)
     .Event<TenantPreparationFailed>(e => e.TenantId)
+    .Event<TenantMoveSchemaPrepared>(e => e.TenantId)
+    .Event<TenantMoveSchemaFailed>(e => e.TenantId)
     .Event<TenantUsageReported>(e => e.TenantId));
 var kafka = KafkaSettings.From(builder.Configuration) with
 {
@@ -87,6 +94,12 @@ builder.UseWolverine(opts =>
     opts.PublishMessage<CreateTenantOrganization>().ToLocalQueue("provisioning");
     opts.PublishMessage<RequestTenantPreparation>().ToLocalQueue("provisioning");
     opts.PublishMessage<RetryTenantProvisioning>().ToLocalQueue("provisioning");
+
+    // The steps of a move between clusters (docs/operations.md): one queue, the checks of the copy wait in it as scheduled messages.
+    foreach (var step in new[] { typeof(StartTenantMove), typeof(CreateMoveDatabase), typeof(CheckMoveCopy), typeof(FreezeMoveSource), typeof(CheckMoveSwitch), typeof(RetryTenantMove), typeof(CancelTenantMove) })
+    {
+        opts.PublishMessage(step).ToLocalQueue("moves");
+    }
 
     // The billing's daily run (docs/platform.md, «Биллинг»): every company in a message and a transaction of its own.
     if (builder.Configuration.GetValue("Platform:Billing:Enabled", true))

@@ -75,12 +75,14 @@ public static class TenantEndpoints
         }
 
         var plan = await PlanAsync(db, request.Plan, ct);
+        var cluster = await PlaceAsync(db, ct);
         var admin = request.Administrator;
         var now = clock.GetUtcNow();
         var tenant = Tenant.Register(
-            request.Id, request.Name, plan, new TenantAdministrator(admin.Email, admin.LastName, admin.FirstName, admin.MiddleName, admin.PersonnelNumber), now, http.Actor());
+            request.Id, request.Name, plan, new TenantAdministrator(admin.Email, admin.LastName, admin.FirstName, admin.MiddleName, admin.PersonnelNumber), now, http.Actor(),
+            cluster.Id);
         db.Tenants.Add(tenant);
-        db.Journal.Add(JournalEntry.Write(now, http.Actor(), tenant.Id, "tenant.created", $"Создан арендатор «{tenant.Name}», тариф {plan.Name}, администратор {tenant.AdminEmail}"));
+        db.Journal.Add(JournalEntry.Write(now, http.Actor(), tenant.Id, "tenant.created", $"Создан арендатор «{tenant.Name}», тариф {plan.Name}, администратор {tenant.AdminEmail}, кластер {cluster.Id}"));
 
         // The saga starts once the record is committed: the database, the organization, then LeaseCore.
         return (
@@ -225,6 +227,16 @@ public static class TenantEndpoints
         await db.Tenants.SingleOrDefaultAsync(t => t.Id == id && t.Status != TenantStatus.Deleted, ct)
         ?? throw new NotFoundException($"Арендатора {id} нет.");
 
+    /// <summary>The shared cluster a new company's database goes to (<see cref="ClusterPlacement"/>).</summary>
+    private static async Task<Cluster> PlaceAsync(PlatformDbContext db, CancellationToken ct)
+    {
+        var clusters = await db.Clusters.AsNoTracking().ToListAsync(ct);
+        var counts = await db.Tenants.Where(t => t.Status != TenantStatus.Deleted).GroupBy(t => t.Cluster)
+            .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        return ClusterPlacement.Choose(clusters, counts)
+            ?? throw new DomainException("Нет общего кластера с местом для новой компании: добавьте кластер или поднимите лимит баз.");
+    }
+
     internal static async Task<Plan> PlanAsync(PlatformDbContext db, string code, CancellationToken ct) =>
         await db.Plans.SingleOrDefaultAsync(p => p.Code == code, ct)
         ?? throw new NotFoundException($"Тарифа {code} нет.");
@@ -236,6 +248,8 @@ public static class TenantEndpoints
         var month = Billing.MonthOf(SubscriptionEndpoints.Today(clock));
         var usage = await db.Usage.AsNoTracking().SingleOrDefaultAsync(u => u.TenantId == tenant.Id && u.Month == month, ct);
         var provisioning = await db.Provisionings.AsNoTracking().SingleOrDefaultAsync(p => p.Id == tenant.Id, ct);
+        var cluster = await db.Clusters.AsNoTracking().SingleAsync(c => c.Id == tenant.Cluster, ct);
+        var move = await db.Moves.AsNoTracking().Where(m => m.TenantId == tenant.Id).OrderByDescending(m => m.StartedAt).FirstOrDefaultAsync(ct);
         var journal = await db.Journal.AsNoTracking().Where(j => j.TenantId == tenant.Id).OrderByDescending(j => j.At).ThenByDescending(j => j.Id).Take(50).ToListAsync(ct);
         var extras = tenant.Extras.ToDictionary(e => e.Feature);
         var features = FeatureCatalog.All.Select(f =>
@@ -259,6 +273,7 @@ public static class TenantEndpoints
             tenant.CreatedAt, tenant.CreatedBy, TenantLifecycle.ManualFrom(tenant.Status), [.. tenant.History.Reverse()],
             provisioning is null ? null : ProvisioningDto.From(provisioning), [.. journal.Select(JournalEntryDto.From)],
             [.. Billing.Use(plan, usage).Select(QuotaUseDto.From)], usage?.MeasuredAt,
-            tenant.Status is TenantStatus.Grace or TenantStatus.Suspended or TenantStatus.Disabled ? tenant.Hold : null);
+            tenant.Status is TenantStatus.Grace or TenantStatus.Suspended or TenantStatus.Disabled ? tenant.Hold : null,
+            cluster.Name, cluster.Tier, tenant.Maintenance, move is null ? null : MoveDto.From(move));
     }
 }

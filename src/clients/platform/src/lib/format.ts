@@ -50,3 +50,12 @@ export function today(): string {
     const pad = (n: number) => String(n).padStart(2, "0");
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
+
+/** A size in bytes as ГБ (or МБ under a gigabyte), 1024-based as PostgreSQL counts it. */
+export function formatBytes(value: number | null | undefined): string {
+    if (value === null || value === undefined) return EMPTY;
+    const gb = value / 1024 ** 3;
+    if (gb >= 1) return `${formatNumber(gb >= 10 ? Math.round(gb) : Math.round(gb * 10) / 10)} ГБ`;
+    const mb = value / 1024 ** 2;
+    return `${formatNumber(mb >= 10 ? Math.round(mb) : Math.round(mb * 10) / 10)} МБ`;
+}

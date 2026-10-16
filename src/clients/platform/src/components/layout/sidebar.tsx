@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Building2, CreditCard, House, ScrollText } from "lucide-react";
+import { Building2, CreditCard, Database, House, ScrollText } from "lucide-react";
 import { useOverviewGet } from "@/api/generated/overview/overview";
 import { cn } from "@/lib/utils";
 
@@ -8,8 +8,8 @@ interface NavItem {
     to: string;
 }
 
-// Design canvas «LeaseCore · админка арендаторов», доска ANav: only the sections the platform has; usage,
-// clusters and updates join the menu with operations.
+// Design canvas «LeaseCore · админка арендаторов», доска ANav: only the sections the platform has; usage and
+// updates join the group «Эксплуатация» later.
 const billing: NavItem[] = [
     { label: "Тарифы", to: "/plans" },
     { label: "Функции", to: "/features" },
@@ -38,7 +38,7 @@ function Logo() {
     );
 }
 
-/** The dark sidebar of the platform's admin: the overview, the companies, billing and the journal. */
+/** The dark sidebar of the platform's admin: the overview, the companies, billing, operations and the journal. */
 export function Sidebar() {
     const pathname = useRouterState({ select: (s) => s.location.pathname });
     const overview = useOverviewGet();
@@ -85,6 +85,12 @@ export function Sidebar() {
                         );
                     })}
                 </div>
+                <div className="mx-2.5 my-2 h-px bg-sidebar-border" aria-hidden />
+                <span className="px-2.5 pt-1 pb-1 text-[11px] font-medium tracking-wide text-sidebar-muted uppercase">Эксплуатация</span>
+                <Link to="/clusters" className={cn(itemClass, under(pathname, "/clusters") && activeClass)} aria-current={under(pathname, "/clusters") ? "page" : undefined}>
+                    <Database className="size-4 shrink-0" aria-hidden />
+                    Кластеры баз
+                </Link>
                 <div className="mx-2.5 my-2 h-px bg-sidebar-border" aria-hidden />
                 <Link to="/journal" className={cn(itemClass, under(pathname, "/journal") && activeClass)} aria-current={under(pathname, "/journal") ? "page" : undefined}>
                     <ScrollText className="size-4 shrink-0" aria-hidden />

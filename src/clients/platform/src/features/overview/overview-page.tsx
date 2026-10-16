@@ -4,21 +4,12 @@ import { useOverviewGet } from "@/api/generated/overview/overview";
 import { useTenantList } from "@/api/generated/tenants/tenants";
 import type { TenantRowDto } from "@/api/generated/model";
 import { ErrorBanner } from "@/components/common/error-banner";
+import { Kpi } from "@/components/common/kpi";
 import { PageTitle } from "@/components/common/page";
 import { StatusBadge, TenantMark } from "@/components/common/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMoment, formatMoney } from "@/lib/format";
 import { actorName, journalAction } from "@/lib/labels";
-
-function Kpi({ label, value, hint, accent }: { label: string; value: React.ReactNode; hint?: React.ReactNode; accent?: boolean }) {
-    return (
-        <div className="flex flex-col gap-1 rounded-xl border bg-card px-5 py-4">
-            <span className="text-[13px] text-muted-foreground">{label}</span>
-            <span className={accent ? "text-[26px] font-semibold tracking-tight text-attention" : "text-[26px] font-semibold tracking-tight"}>{value}</span>
-            {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
-        </div>
-    );
-}
 
 function Card({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
     return (

@@ -12,12 +12,31 @@ namespace LeaseCore.Api.Tenancy;
 /// </summary>
 public static class TenantChangedHandler
 {
+    /// <summary>A process that sees a company moved to another database stops, so its orchestrator starts it again on the new one.</summary>
+    public const string RestartOnMoveKey = "Tenancy:RestartOnMove";
+
     public static async Task Handle(
         TenantChanged message, TenantCatalog catalog, TenantDatabases databases, IConfiguration configuration, ILogger<TenantDatabases> logger,
-        CancellationToken ct)
+        IHostApplicationLifetime lifetime, CancellationToken ct)
     {
         var record = message.Tenant;
         var state = TenantCatalog.StateOf(record);
+        if (catalog.Find(record.Id) is { } known && TenantCatalog.TenantOf(record, configuration).ConnectionString != known.ConnectionString)
+        {
+            // Marten's and Wolverine's stores keep a company's database for the life of the process: the process starts
+            // again and reads the catalog anew (docs/operations.md, «Перенос между кластерами»). The company stays read-only
+            // until then: the old database refuses writes.
+            catalog.Update(record.Id, record.Name, state);
+            var restart = configuration.GetValue(RestartOnMoveKey, true);
+            TenancyLog.Moved(logger, record.Id, record.Cluster, record.Database, restart);
+            if (restart)
+            {
+                lifetime.StopApplication();
+            }
+
+            return;
+        }
+
         if (catalog.Find(record.Id) is null)
         {
             if (await databases.AddAsync(TenantCatalog.TenantOf(record, configuration), state, ct))
@@ -30,6 +49,33 @@ public static class TenantChangedHandler
 
         catalog.Update(record.Id, record.Name, state);
         TenancyLog.Changed(logger, record.Id, state.Status, state.Features?.Count ?? 0);
+    }
+}
+
+/// <summary>
+/// The platform moves a company to another cluster and asks for its schema in the new, empty database: the modules'
+/// migrations and the tables of Marten and Wolverine, without rows; the logical replication copies them next.
+/// </summary>
+public static class TenantMoveSchemaHandler
+{
+    public static async Task<object> Handle(
+        TenantMoveSchemaRequested message, TenantCatalog catalog, TenantDatabases databases, IConfiguration configuration,
+        ILogger<TenantDatabases> logger, CancellationToken ct)
+    {
+        var record = message.Tenant;
+        try
+        {
+            var source = catalog.Find(record.Id) ?? throw new InvalidOperationException($"Компании {record.Id} нет в каталоге LeaseCore.");
+            var target = TenantCatalog.TenantOf(record with { Cluster = message.Cluster, Database = message.Database }, configuration);
+            await databases.CopySchemaAsync(source, target, ct);
+            TenancyLog.MoveSchemaPrepared(logger, record.Id, message.Cluster, message.Database);
+            return new TenantMoveSchemaPrepared(message.MoveId, record.Id);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            TenancyLog.MoveSchemaFailed(logger, e, record.Id, message.Cluster);
+            return new TenantMoveSchemaFailed(message.MoveId, record.Id, e.Message);
+        }
     }
 }
 

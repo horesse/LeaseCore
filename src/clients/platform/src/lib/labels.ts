@@ -1,4 +1,4 @@
-import type { Availability, TenantStatus } from "@/api/generated/model";
+import type { Availability, ClusterTier, MoveStep, TenantStatus } from "@/api/generated/model";
 
 /** Statuses of a company (M1 «Статусы»). */
 export const statusNames: Record<TenantStatus, string> = {
@@ -71,6 +71,12 @@ export const journalActions: Record<string, string> = {
     "tenant.provisioning.retry": "Повторил подготовку",
     "tenant.seeded": "Добавлен со стенда",
     "plan.changed": "Изменил тариф",
+    "cluster.created": "Добавил кластер",
+    "cluster.changed": "Изменил кластер",
+    "tenant.move": "Перенос между кластерами",
+    "tenant.move.failed": "Ошибка переноса",
+    "tenant.move.retry": "Повторил шаг переноса",
+    "tenant.move.cancelled": "Отменил перенос",
 };
 
 export const journalAction = (code: string) => journalActions[code] ?? code;
@@ -111,3 +117,40 @@ export const invoiceStatusNames: Record<string, string> = {
     Paid: "Оплачен",
     Void: "Аннулирован",
 };
+
+/** Tiers of a database cluster (C1). */
+export const clusterTierNames: Record<ClusterTier, string> = {
+    Shared: "Общий кластер",
+    Dedicated: "Выделенный кластер",
+    TenantServer: "Сервер арендатора",
+};
+
+/** The tier filter of C1, in the plural. */
+export const clusterTierFilters: Record<ClusterTier, string> = {
+    Shared: "Общие",
+    Dedicated: "Выделенные",
+    TenantServer: "Серверы арендаторов",
+};
+
+/**
+ * The six steps of a move between clusters as the admin reads them (W3, docs/operations.md «Перенос между
+ * кластерами»), with the saga's step each belongs to: the read-only window and the switch are one step of the saga.
+ */
+export const moveSteps: { title: string; step: MoveStep }[] = [
+    { title: "База на новом кластере", step: "Database" },
+    { title: "Схема от LeaseCore", step: "Schema" },
+    { title: "Копирование логической репликацией", step: "Copy" },
+    { title: "Короткое окно только для чтения, догнать изменения", step: "Switch" },
+    { title: "Переключить каталог, процессы LeaseCore перезапускаются", step: "Switch" },
+    { title: "Старая база остаётся только для чтения", step: "Done" },
+];
+
+const moveOrder: MoveStep[] = ["Database", "Schema", "Copy", "Switch", "Done"];
+
+/** Where a step of {@link moveSteps} is while the move is at <c>current</c>. */
+export function moveStepState(step: MoveStep, current: MoveStep): "done" | "current" | "waiting" {
+    if (current === "Done") return "done";
+    const at = moveOrder.indexOf(current);
+    const index = moveOrder.indexOf(step);
+    return index < at ? "done" : index === at ? "current" : "waiting";
+}

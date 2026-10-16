@@ -20409,7 +20409,8 @@
           "reason",
           "since",
           "dataKeptUntil",
-          "features"
+          "features",
+          "maintenance"
         ],
         "type": "object",
         "properties": {
@@ -20450,6 +20451,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "maintenance": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

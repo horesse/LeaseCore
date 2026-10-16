@@ -49,10 +49,12 @@ public sealed class ApiFixture : IAsyncLifetime
 
     // Every company is a database with connection pools of its own (EF, Marten, Wolverine), and PlatformTests add
     // companies to the three of the configuration: the default 100 connections run out.
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17")
-        .WithDatabase("leasecore")
-        .WithCommand("-c", "max_connections=500")
-        .Build();
+    // It is also the source of the moves between clusters (MoveTests): the logical WAL, and a name the second server
+    // reaches it by.
+    private readonly PostgreSqlContainer _postgres;
+
+    // The second cluster, `second`: the target of the moves (docs/operations.md).
+    private readonly PostgreSqlContainer _second;
 
     private readonly IContainer _rustfs = new ContainerBuilder("rustfs/rustfs:1.0.1")
         .WithPortBinding(9000, true)
@@ -112,6 +114,17 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public ApiFixture()
     {
+        _postgres = new PostgreSqlBuilder("postgres:17")
+            .WithDatabase("leasecore")
+            .WithCommand("-c", "max_connections=500", "-c", "wal_level=logical")
+            .WithNetwork(_network)
+            .WithNetworkAliases("postgres")
+            .Build();
+        _second = new PostgreSqlBuilder("postgres:17")
+            .WithDatabase("leasecore")
+            .WithCommand("-c", "max_connections=200")
+            .WithNetwork(_network)
+            .Build();
         _kafka = new ContainerBuilder("apache/kafka:4.3.1")
             .WithPortBinding(_kafkaPort, _kafkaPort)
             .WithEnvironment("CLUSTER_ID", "tlcy7wFfQJOeCfN4kqU6xA")
@@ -163,7 +176,7 @@ public sealed class ApiFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _network.CreateAsync();
-        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), _kafka.StartAsync(), _mailpit.StartAsync(), _openfga.StartAsync());
+        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), _kafka.StartAsync(), _mailpit.StartAsync(), _openfga.StartAsync(), _second.StartAsync());
 
         // Three companies (docs/multitenancy.md): the tests work in demo, the default tenant of a host without a company in
         // it; neman is the second database the isolation tests write to; lida is the company whose status and plan
@@ -202,6 +215,13 @@ public sealed class ApiFixture : IAsyncLifetime
         // The companies the platform creates live on its cluster `shared`, this server (docs/platform.md).
         Environment.SetEnvironmentVariable($"ConnectionStrings__{TenantCatalog.ClusterConnectionName("shared")}", _postgres.GetConnectionString());
 
+        // The cluster a company moves to; it subscribes to `shared` inside the containers' network. The processes keep running
+        // after a move here: a test has no orchestrator to start them again.
+        Environment.SetEnvironmentVariable($"ConnectionStrings__{TenantCatalog.ClusterConnectionName(SecondCluster)}", _second.GetConnectionString());
+        Environment.SetEnvironmentVariable(
+            $"ConnectionStrings__{TenantCatalog.ClusterConnectionName("shared")}-replication", "Host=postgres;Port=5432;Username=postgres;Password=postgres");
+        Environment.SetEnvironmentVariable("Tenancy__RestartOnMove", "false");
+
         _factory = new LeaseCoreFactory(Clock, SecurityLog);
         _factory.UseKestrel(_webPort);
         _factory.StartServer();
@@ -227,6 +247,16 @@ public sealed class ApiFixture : IAsyncLifetime
             Environment.SetEnvironmentVariable("Web__Root", WebRoot());
         }
     }
+
+    /// <summary>The second database cluster, the target of the moves.</summary>
+    public const string SecondCluster = "second";
+
+    /// <summary>
+    /// A database of a cluster as the platform's administrator connects to it, without the pool: the API's pool in this
+    /// process has the same connection string, and a move closes its sessions.
+    /// </summary>
+    public string ClusterDatabase(string cluster, string database) =>
+        new NpgsqlConnectionStringBuilder((cluster == SecondCluster ? _second : _postgres).GetConnectionString()) { Database = database, Pooling = false }.ConnectionString;
 
     /// <summary>The realm-management client of the platform in the realm <c>leasecore</c> (deploy/keycloak).</summary>
     public const string PlatformClientSecret = "leasecore-platform-dev-secret";
@@ -392,6 +422,7 @@ public sealed class ApiFixture : IAsyncLifetime
         await _mailpit.DisposeAsync();
         await _openfga.DisposeAsync();
         await _postgres.DisposeAsync();
+        await _second.DisposeAsync();
         await _network.DisposeAsync();
     }
 

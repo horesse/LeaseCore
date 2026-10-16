@@ -14,7 +14,7 @@
 
 Таблицы схемы `catalog`: `tenants` (код, название, статус с историей, тариф, докупленные функции и исключения, кластер, база, бакет, имя и email первого администратора), `plans` (цена и предложение каждой функции: входит, докупается за цену, недоступна), `journal` (кто что сделал), `provisioning` (сага подготовки). Персональных данных, кроме имени и email администратора, платформа не хранит.
 
-LeaseCore читает каталог один раз при старте из представления `catalog.leasecore_tenants` (`PlatformCatalog`, строка `ConnectionStrings:platform`), дальше его меняют события. Представление и таблицы меняются только миграциями платформы, LeaseCore видит только представление. База компании это `Database` на кластере `Cluster`: LeaseCore подключается к ней с учётными данными кластера `ConnectionStrings:cluster-<cluster>` и подменяет имя базы. Пока кластер один, `shared`.
+LeaseCore читает каталог один раз при старте из представления `catalog.leasecore_tenants` (`PlatformCatalog`, строка `ConnectionStrings:platform`), дальше его меняют события. Представление и таблицы меняются только миграциями платформы, LeaseCore видит только представление. База компании это `Database` на кластере `Cluster`: LeaseCore подключается к ней с учётными данными кластера `ConnectionStrings:cluster-<cluster>` и подменяет имя базы. Кластеры ведёт реестр `catalog.clusters` (экраны C1 и C2), новую компанию платформа кладёт на наименее заполненный общий кластер, а базу можно перенести на другой логической репликацией (`docs/operations.md`). В переносе таблица `catalog.moves` хранит сагу, а колонка `maintenance` в представлении говорит LeaseCore, что компания только для чтения.
 
 Без `ConnectionStrings:platform` LeaseCore берёт компании из конфигурации `Tenancy:Tenants:N` (`docs/multitenancy.md`): так работают тесты и запуск без платформы.
 
@@ -74,7 +74,7 @@ LeaseCore проверяет лимит в момент записи (`TenantUsa
 
 ## Статусы
 
-`TenantLifecycle` задаёт переходы: Подготовка → Пробный → Активен ↔ Льготный период → Приостановлен → Отключён → Удалён. Приостановка и отключение требуют причину, её видят сотрудники компании (X1, X3). У отключённой компании данные хранятся 90 дней (`DataKeptUntil`). Удалённая пропадает из представления, LeaseCore отвечает на её адрес 404. Удаление данных и перенос между кластерами появятся с эксплуатацией платформы.
+`TenantLifecycle` задаёт переходы: Подготовка → Пробный → Активен ↔ Льготный период → Приостановлен → Отключён → Удалён. Приостановка и отключение требуют причину, её видят сотрудники компании (X1, X3). У отключённой компании данные хранятся 90 дней (`DataKeptUntil`). Удалённая пропадает из представления, LeaseCore отвечает на её адрес 404. Перенос базы на другой кластер описан в `docs/operations.md`.
 
 ## Подготовка компании
 
@@ -124,11 +124,12 @@ LeaseCore проверяет лимит в момент записи (`TenantUsa
 
 | политика | роли | эндпоинты |
 |---|---|---|
-| `Read` | все четыре | `GET /api/overview`, `/api/tenants`, `/api/tenants/{id}`, `/api/tenants/{id}/subscription`, `/api/tenants/{id}/plan-change`, `/api/invoices`, `/api/invoices/{номер}`, `/api/plans`, `/api/features`, `/api/journal`, `/api/me` |
+| `Read` | все четыре | `GET /api/overview`, `/api/clusters`, `/api/clusters/{id}`, `/api/tenants`, `/api/tenants/{id}`, `/api/tenants/{id}/subscription`, `/api/tenants/{id}/plan-change`, `/api/invoices`, `/api/invoices/{номер}`, `/api/plans`, `/api/features`, `/api/journal`, `/api/me` |
 | `ManageTenants` | `platform-owner`, `tenant-manager` | `POST /api/tenants`, `PUT /api/tenants/{id}`, `POST /api/tenants/{id}/status` |
 | `Provisioning` | `platform-owner`, `tenant-manager`, `support-engineer` | `POST /api/tenants/{id}/provisioning/retry` |
 | `Subscriptions` | `platform-owner`, `tenant-manager`, `finance` | `POST /api/tenants/{id}/plan`, `POST` и `DELETE /api/tenants/{id}/features`, `PUT /api/tenants/{id}/payer`, `POST` и `DELETE /api/tenants/{id}/charges`, `POST /api/invoices/{номер}/payment` и `/cancel` |
 | `ManagePlans` | `platform-owner`, `finance` | `PUT /api/plans/{code}` |
+| `ManageClusters` | `platform-owner`, `support-engineer` | `POST /api/clusters`, `PUT /api/clusters/{id}`, `POST /api/tenants/{id}/move`, `/move/retry` и `/move/cancel` |
 
 Realm `platform` требует второй фактор (TOTP) у новых пользователей. Учётные записи стенда `platform.owner`, `tenants.manager`, `support.engineer`, `finance.officer` с паролем `dev` импортируются без него.
 
@@ -137,6 +138,7 @@ Realm `platform` требует второй фактор (TOTP) у новых �
 ```
 ConnectionStrings:platform            база каталога (платформа и LeaseCore)
 ConnectionStrings:cluster-<cluster>   учётные данные кластера (платформа создаёт базы, LeaseCore подключается)
+ConnectionStrings:cluster-<cluster>-replication   адрес кластера для подписки другого сервера при переносе
 Auth:Authority                        realm platform
 Platform:Keycloak:Authority           realm leasecore, где живут организации
 Platform:Keycloak:ClientId|ClientSecret   сервисный клиент leasecore-platform
@@ -152,4 +154,4 @@ AppHost сеет в каталог demo (тариф «Корпоративный
 
 ## Тесты
 
-`ApiFixture` поднимает платформу рядом с API (`api.Platform`, `api.CreatePlatformClientAsync(user)`) на своём порту с собранной админкой (`api.PlatformWebAddress`, `browser.SignInPlatformAsync`), каталог платформы в тестах пуст, компании конфигурации (demo, neman, lida) она не трогает. `PlatformTests` создают компанию, ждут подготовки, входят первым администратором и заполняют карточку, меняют функции и статус. `PlatformAdminScenario` проходит админку в браузере: менеджер создаёт компанию, ждёт подготовки, докупает оргструктуру и приостанавливает её, финансы меняют цену докупки в тарифе. `PlatformBillingTests` проводят неоплаченную компанию через льготный период и приостановку до оплаты, проверяют доплату W1, замер LeaseCore и отказ по лимиту, `/api/tenant/subscription`. Правила тарифов и статусов проверяют юнит-тесты `TenantTests`, арифметику счетов и квот `BillingTests` (с проперти-тестом пропорции), изменения каталога LeaseCore `TenantCatalogChangeTests`.
+`ApiFixture` поднимает платформу рядом с API (`api.Platform`, `api.CreatePlatformClientAsync(user)`) на своём порту с собранной админкой (`api.PlatformWebAddress`, `browser.SignInPlatformAsync`), каталог платформы в тестах пуст, компании конфигурации (demo, neman, lida) она не трогает. `PlatformTests` создают компанию, ждут подготовки, входят первым администратором и заполняют карточку, меняют функции и статус. `PlatformAdminScenario` проходит админку в браузере: менеджер создаёт компанию, ждёт подготовки, докупает оргструктуру и приостанавливает её, финансы меняют цену докупки в тарифе. `TenantMoveTests` переносят компанию на второй кластер (второй контейнер PostgreSQL) и сверяют строки и последовательности. `PlatformBillingTests` проводят неоплаченную компанию через льготный период и приостановку до оплаты, проверяют доплату W1, замер LeaseCore и отказ по лимиту, `/api/tenant/subscription`. Правила тарифов и статусов проверяют юнит-тесты `TenantTests`, арифметику счетов и квот `BillingTests` (с проперти-тестом пропорции), изменения каталога LeaseCore `TenantCatalogChangeTests`.

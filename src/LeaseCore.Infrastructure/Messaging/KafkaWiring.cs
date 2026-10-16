@@ -1,4 +1,5 @@
 using Confluent.Kafka;
+using LeaseCore.Infrastructure.Hosting;
 using LeaseCore.Infrastructure.Notifications;
 using Wolverine;
 using Wolverine.Configuration;
@@ -20,12 +21,14 @@ namespace LeaseCore.Infrastructure.Messaging;
 /// <item>Consumer: one group for the application, offsets committed by Wolverine after the message is in the PostgreSQL inbox,
 /// a new group starts at the earliest offset. Events of one key (see <see cref="IntegrationEvent.Key"/>) are handled one by one in order,
 /// events of different keys in parallel.</item>
+/// <item>Who listens depends on the process's role (<see cref="HostRole"/>): the worker consumes the module topics, the API
+/// only the broadcast ones (every process keeps the companies in memory), the migrator none; each of them publishes.</item>
 /// </list>
 /// Events are at least once; handlers are written for it.
 /// </summary>
 public static class KafkaWiring
 {
-    public static void UseLeaseCoreKafka(this WolverineOptions opts, KafkaSettings settings, IntegrationTopicRegistry registry)
+    public static void UseLeaseCoreKafka(this WolverineOptions opts, KafkaSettings settings, IntegrationTopicRegistry registry, HostRole role = HostRole.All)
     {
         ArgumentNullException.ThrowIfNull(opts);
         ArgumentNullException.ThrowIfNull(settings);
@@ -60,6 +63,7 @@ public static class KafkaWiring
 
         foreach (var topic in registry.Topics)
         {
+            var listens = topic.Listen && (topic.Broadcast ? role is not HostRole.Migrator : role.ConsumesEvents());
             var settingsForTopic = topic.SettingsFor(settings.ReplicationFactor);
             void Specify(Confluent.Kafka.Admin.TopicSpecification spec)
             {
@@ -82,15 +86,15 @@ public static class KafkaWiring
                         .UseDurableOutbox()
                         .AddOutgoingRule(keys);
 
-                    // Nobody here listens to it: the sender creates the topic.
-                    if (!topic.Listen)
+                    // Nobody in this process listens to it: the sender creates the topic.
+                    if (!listens)
                     {
                         sender.Specification(Specify);
                     }
                 });
             }
 
-            if (!topic.Listen)
+            if (!listens)
             {
                 continue;
             }

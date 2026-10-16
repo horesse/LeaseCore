@@ -11,10 +11,10 @@ public static class PlatformTopics
     /// <summary><see cref="TenantChanged"/>: every LeaseCore process reads it (a broadcast), each keeps the catalog in memory.</summary>
     public const string Tenants = "platform-tenants";
 
-    /// <summary><see cref="TenantProvisioningRequested"/>: one LeaseCore process prepares the company.</summary>
+    /// <summary><see cref="TenantProvisioningRequested"/> and <see cref="TenantMoveSchemaRequested"/>: one LeaseCore process does the work.</summary>
     public const string Provisioning = "platform-provisioning";
 
-    /// <summary><see cref="TenantPrepared"/>, <see cref="TenantPreparationFailed"/> and <see cref="TenantUsageReported"/>: from LeaseCore to the platform.</summary>
+    /// <summary>LeaseCore's answers and reports to the platform: preparation, the schema of a move, the usage.</summary>
     public const string Tenancy = "tenancy";
 
     public const int Partitions = 3;
@@ -38,6 +38,9 @@ public static class PlatformTopics
 /// <param name="Plan">The name of its plan, for its administrators.</param>
 /// <param name="Quotas">The limits of its plan; none is no limit.</param>
 /// <param name="UnpaidInvoice">The overdue invoice that holds it in the grace period, suspended or closed.</param>
+/// <param name="Maintenance">
+/// The platform works on its database (a move to another cluster): reads work, writes and jobs wait. The words are for its staff.
+/// </param>
 public sealed record TenantRecord(
     string Id,
     string Name,
@@ -52,7 +55,8 @@ public sealed record TenantRecord(
     bool Demo = false,
     string? Plan = null,
     IReadOnlyList<TenantQuota>? Quotas = null,
-    UnpaidInvoice? UnpaidInvoice = null);
+    UnpaidInvoice? UnpaidInvoice = null,
+    string? Maintenance = null);
 
 /// <summary>
 /// The company's first administrator: LeaseCore creates their account with Keycloak's invitation, and they complete their
@@ -75,3 +79,17 @@ public sealed record TenantPrepared(string TenantId) : IIntegrationEvent;
 
 /// <summary>LeaseCore could not prepare the company; <paramref name="Error"/> is for the platform's engineer.</summary>
 public sealed record TenantPreparationFailed(string TenantId, string Error) : IIntegrationEvent;
+
+/// <summary>
+/// The platform moves the company to another cluster (docs/operations.md, «Перенос между кластерами») and created its
+/// empty database <paramref name="Database"/> on <paramref name="Cluster"/>: LeaseCore creates the schema of every module
+/// there, without data (the logical replication copies the rows), and answers <see cref="TenantMoveSchemaPrepared"/> or
+/// <see cref="TenantMoveSchemaFailed"/>. Can run again.
+/// </summary>
+public sealed record TenantMoveSchemaRequested(string MoveId, TenantRecord Tenant, string Cluster, string Database) : IIntegrationEvent;
+
+/// <summary>LeaseCore created the schema of the company in the target database of its move.</summary>
+public sealed record TenantMoveSchemaPrepared(string MoveId, string TenantId) : IIntegrationEvent;
+
+/// <summary>LeaseCore could not create the schema in the target database; <paramref name="Error"/> is for the platform's engineer.</summary>
+public sealed record TenantMoveSchemaFailed(string MoveId, string TenantId, string Error) : IIntegrationEvent;

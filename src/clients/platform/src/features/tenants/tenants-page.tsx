@@ -115,6 +115,7 @@ export function TenantsPage() {
                                 <TableHead>Арендатор</TableHead>
                                 <TableHead>Статус</TableHead>
                                 <TableHead>Тариф</TableHead>
+                                <TableHead>Кластер</TableHead>
                                 <TableHead className="text-right">Функции</TableHead>
                                 <TableHead className="text-right">BYN/мес</TableHead>
                                 <TableHead>Создан</TableHead>
@@ -135,9 +136,29 @@ export function TenantsPage() {
                                         </span>
                                     </TableCell>
                                     <TableCell>
-                                        <StatusBadge status={t.status} extra={provisioningExtra(t)} />
+                                        <span className="flex flex-wrap items-center gap-1.5">
+                                            <StatusBadge status={t.status} extra={provisioningExtra(t)} />
+                                            {t.maintenance && (
+                                                <span
+                                                    title={t.maintenance}
+                                                    className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-amber-800"
+                                                >
+                                                    Обслуживание
+                                                </span>
+                                            )}
+                                        </span>
                                     </TableCell>
                                     <TableCell>{t.planName}</TableCell>
+                                    <TableCell>
+                                        <Link
+                                            to="/clusters/$id"
+                                            params={{ id: t.cluster }}
+                                            className="font-mono text-xs text-muted-foreground hover:text-foreground hover:underline"
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
+                                            {t.cluster}
+                                        </Link>
+                                    </TableCell>
                                     <TableCell className="text-right tabular-nums">{t.features.length}</TableCell>
                                     <TableCell className="text-right font-mono text-xs">{formatMoney(t.monthlyAmount)}</TableCell>
                                     <TableCell className="text-muted-foreground">{formatDate(t.createdAt)}</TableCell>

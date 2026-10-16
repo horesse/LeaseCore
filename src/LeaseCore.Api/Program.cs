@@ -8,6 +8,7 @@ using LeaseCore.Contracts;
 using LeaseCore.Informing;
 using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Infrastructure.Authorization;
+using LeaseCore.Infrastructure.Hosting;
 using LeaseCore.Infrastructure.Jobs;
 using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Notifications;
@@ -32,6 +33,10 @@ using Wolverine.Postgresql;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
+
+// One image, three processes on a stand (docs/operations.md): the migrator updates the companies' databases in waves and
+// exits, the API answers requests, the worker consumes Kafka and runs the jobs. `dotnet run` and the tests do all of it.
+var role = HostRoles.Of(builder.Configuration);
 
 // Every leasing company is a tenant with a database of its own (docs/multitenancy.md); a request finds its tenant by host.
 builder.AddTenancy();
@@ -78,8 +83,12 @@ builder.UseWolverine(opts =>
     opts.Policies.AutoApplyTransactions();
     opts.Policies.UseDurableLocalQueues();
     opts.AutoBuildMessageStorageOnStartup = AutoCreate.CreateOrUpdate;
-    opts.UseLeaseCoreKafka(kafka, topics);
-    opts.UseLeaseCoreJobs(jobs, builder.Configuration);
+    opts.UseLeaseCoreKafka(kafka, topics, role);
+    if (role.RunsJobs())
+    {
+        opts.UseLeaseCoreJobs(jobs, builder.Configuration);
+    }
+
     opts.UseCritterWatchWhenEnabled(store, builder.Configuration);
 
     // HTTP endpoints are Wolverine endpoints (docs/endpoints.md). A request answers 400 with the field errors of the
@@ -124,7 +133,11 @@ var app = builder.Build();
 
 app.UseCorrelationId();
 app.UseExceptionHandler();
-app.UseWebApp(WebApp.LeaseCoreClientId);
+if (role.ServesHttp())
+{
+    app.UseWebApp(WebApp.LeaseCoreClientId);
+}
+
 app.UseTenancy();
 app.UseAuthentication();
 app.UseTenantMembership();
@@ -133,6 +146,23 @@ app.UseAuthorization();
 app.UseTenantFeatures();
 
 app.MapDefaultEndpoints();
+
+if (role is HostRole.Migrator)
+{
+    // The hosts start first: Marten's schema objects, Wolverine's message store and the Kafka topics are created on start.
+    await app.StartAsync();
+    var report = await app.Services.GetRequiredService<MigrationWaves>().RunAsync(app.Lifetime.ApplicationStopping);
+    await app.StopAsync();
+    return report.ExitCode;
+}
+
+// The worker answers only the health checks of its orchestrator.
+if (!role.ServesHttp())
+{
+    await app.RunAsync();
+    return 0;
+}
+
 app.MapApiReference();
 
 app.MapWolverineEndpoints(http =>
@@ -155,6 +185,7 @@ app.MapWolverineEndpoints(http =>
     http.RejectUnparseableQueryValues = true;
 });
 
-app.Run();
+await app.RunAsync();
+return 0;
 
 public partial class Program;

@@ -25,6 +25,96 @@ namespace LeaseCore.Platform.Api.Persistence.Migrations
 
             modelBuilder.HasSequence("invoice_numbers");
 
+            modelBuilder.Entity("LeaseCore.Platform.Api.Clusters.TenantMove", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Copied")
+                        .HasColumnType("integer")
+                        .HasColumnName("copied");
+
+                    b.Property<string>("Database")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("character varying(63)")
+                        .HasColumnName("database");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("error");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("FromCluster")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("from_cluster");
+
+                    b.Property<string>("FrozenAt")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("frozen_at");
+
+                    b.Property<int>("Retries")
+                        .HasColumnType("integer")
+                        .HasColumnName("retries");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("StartedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("started_by");
+
+                    b.Property<string>("Step")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("step");
+
+                    b.Property<int>("Tables")
+                        .HasColumnType("integer")
+                        .HasColumnName("tables");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("ToCluster")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("to_cluster");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_moves");
+
+                    b.HasIndex("TenantId", "StartedAt")
+                        .HasDatabaseName("ix_moves_tenant_id_started_at");
+
+                    b.ToTable("moves", "catalog");
+                });
+
             modelBuilder.Entity("LeaseCore.Platform.Api.Domain.Charge", b =>
                 {
                     b.Property<long>("Id")
@@ -79,6 +169,63 @@ namespace LeaseCore.Platform.Api.Persistence.Migrations
                         .HasDatabaseName("ix_charges_tenant_id_invoice_number");
 
                     b.ToTable("charges", "catalog");
+                });
+
+            modelBuilder.Entity("LeaseCore.Platform.Api.Domain.Cluster", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AcceptsTenants")
+                        .HasColumnType("boolean")
+                        .HasColumnName("accepts_tenants");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("created_by");
+
+                    b.Property<int?>("DiskGb")
+                        .HasColumnType("integer")
+                        .HasColumnName("disk_gb");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("location");
+
+                    b.Property<int>("MaxDatabases")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_databases");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Tier")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("tier");
+
+                    b.HasKey("Id")
+                        .HasName("pk_clusters");
+
+                    b.ToTable("clusters", "catalog");
                 });
 
             modelBuilder.Entity("LeaseCore.Platform.Api.Domain.Invoice", b =>
@@ -354,6 +501,10 @@ namespace LeaseCore.Platform.Api.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("hold");
 
+                    b.Property<string>("Maintenance")
+                        .HasColumnType("text")
+                        .HasColumnName("maintenance");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -416,6 +567,9 @@ namespace LeaseCore.Platform.Api.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_tenants");
+
+                    b.HasIndex("Cluster")
+                        .HasDatabaseName("ix_tenants_cluster");
 
                     b.HasIndex("Name")
                         .IsUnique()
@@ -500,6 +654,16 @@ namespace LeaseCore.Platform.Api.Persistence.Migrations
                     b.ToTable("provisioning", "catalog");
                 });
 
+            modelBuilder.Entity("LeaseCore.Platform.Api.Clusters.TenantMove", b =>
+                {
+                    b.HasOne("LeaseCore.Platform.Api.Domain.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_moves_tenants_tenant_id");
+                });
+
             modelBuilder.Entity("LeaseCore.Platform.Api.Domain.Charge", b =>
                 {
                     b.HasOne("LeaseCore.Platform.Api.Domain.Tenant", null)
@@ -522,6 +686,13 @@ namespace LeaseCore.Platform.Api.Persistence.Migrations
 
             modelBuilder.Entity("LeaseCore.Platform.Api.Domain.Tenant", b =>
                 {
+                    b.HasOne("LeaseCore.Platform.Api.Domain.Cluster", null)
+                        .WithMany()
+                        .HasForeignKey("Cluster")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_tenants_clusters_cluster");
+
                     b.HasOne("LeaseCore.Platform.Api.Domain.Plan", null)
                         .WithMany()
                         .HasForeignKey("PlanCode")

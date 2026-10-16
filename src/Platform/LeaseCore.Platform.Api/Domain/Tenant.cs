@@ -101,6 +101,9 @@ public sealed class Tenant
 
     public string Bucket { get; private set; } = null!;
 
+    /// <summary>The platform works on its database (a move): LeaseCore keeps it read-only and shows the words to its staff.</summary>
+    public string? Maintenance { get; private set; }
+
     /// <summary>A company of development: LeaseCore puts its demo data into it.</summary>
     public bool Demo { get; private set; }
 
@@ -122,8 +125,8 @@ public sealed class Tenant
 
     public IReadOnlyList<TenantStatusChange> History => _history;
 
-    /// <summary>A new company on the shared cluster, being prepared: a database <c>leasecore_&lt;code&gt;</c> and a bucket <c>lc-&lt;code&gt;</c>.</summary>
-    public static Tenant Register(string id, string name, Plan plan, TenantAdministrator admin, DateTimeOffset at, string by)
+    /// <summary>A new company on <paramref name="cluster"/>, being prepared: a database <c>leasecore_&lt;code&gt;</c> and a bucket <c>lc-&lt;code&gt;</c>.</summary>
+    public static Tenant Register(string id, string name, Plan plan, TenantAdministrator admin, DateTimeOffset at, string by, string cluster = SharedCluster)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(admin);
@@ -135,7 +138,7 @@ public sealed class Tenant
             StatusSince = at,
             PlanCode = plan.Code,
             PlanName = plan.Name,
-            Cluster = SharedCluster,
+            Cluster = cluster,
             Database = DatabaseOf(id),
             Bucket = $"lc-{id}",
             AdminEmail = admin.Email.Trim(),
@@ -174,7 +177,7 @@ public sealed class Tenant
         PayingSince = Billing.MonthOf(DateOnly.FromDateTime(at.UtcDateTime)),
     };
 
-    /// <summary>The cluster every company starts on; dedicated clusters come with the operations of the platform.</summary>
+    /// <summary>The cluster of the companies seeded from the configuration and of a catalog from before the registry.</summary>
     public const string SharedCluster = "shared";
 
     public static string DatabaseOf(string id) => $"leasecore_{id.Replace('-', '_')}";
@@ -273,6 +276,24 @@ public sealed class Tenant
         Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         StatusSince = at;
         DataKeptUntil = to == TenantStatus.Disabled ? (today ?? DateOnly.FromDateTime(at.UtcDateTime)).AddDays(DataKeptDays) : null;
+    }
+
+    /// <summary>Its database is being moved: read only until <see cref="Relocate"/> or the move is cancelled.</summary>
+    public void StartMaintenance(string text)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        Maintenance = text;
+    }
+
+    public void EndMaintenance() => Maintenance = null;
+
+    /// <summary>Its database is now <paramref name="database"/> on <paramref name="cluster"/>.</summary>
+    public void Relocate(string cluster, string database)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
+        ArgumentException.ThrowIfNullOrWhiteSpace(database);
+        Cluster = cluster;
+        Database = database;
     }
 
     public void Rename(string name)
@@ -379,7 +400,7 @@ public sealed class Tenant
     /// <summary>The record LeaseCore reads.</summary>
     public TenantRecord ToRecord() => new(
         Id, Name, Status.ToString(), Reason, StatusSince, DataKeptUntil, Features, Cluster, Database, Bucket, Demo, PlanName, Quotas,
-        Status is TenantStatus.Grace or TenantStatus.Suspended or TenantStatus.Disabled ? Hold : null);
+        Status is TenantStatus.Grace or TenantStatus.Suspended or TenantStatus.Disabled ? Hold : null, Maintenance);
 
     public TenantAdministrator Administrator() => new(AdminEmail, AdminLastName, AdminFirstName, AdminMiddleName, AdminPersonnelNumber);
 }

@@ -35,6 +35,7 @@ public enum TenantStatus
 /// <param name="Plan">The name of the plan, for the administrators.</param>
 /// <param name="Quotas">The limits of the plan (docs/platform.md, «Квоты»); <see langword="null"/> or a resource it does not name is no limit.</param>
 /// <param name="UnpaidInvoice">The overdue invoice that holds the company in the grace period, suspended or closed.</param>
+/// <param name="Maintenance">The platform works on the company's database (a move): read only, no jobs; the words are for its staff.</param>
 public sealed record TenantState(
     TenantStatus Status,
     string? Reason = null,
@@ -43,7 +44,8 @@ public sealed record TenantState(
     IReadOnlySet<string>? Features = null,
     string? Plan = null,
     IReadOnlyList<TenantQuota>? Quotas = null,
-    UnpaidInvoice? UnpaidInvoice = null)
+    UnpaidInvoice? UnpaidInvoice = null,
+    string? Maintenance = null)
 {
     /// <summary>The plan's limit of <paramref name="resource"/> (<see cref="QuotaResources"/>), or <see langword="null"/>.</summary>
     public TenantQuota? Quota(string resource) => Quotas?.FirstOrDefault(q => q.Resource == resource);
@@ -52,10 +54,10 @@ public sealed record TenantState(
     public static TenantState Working { get; } = new(TenantStatus.Active);
 
     /// <summary>Its staff works: reads, writes, jobs and letters.</summary>
-    public bool Works => Status is TenantStatus.Trial or TenantStatus.Active or TenantStatus.Grace;
+    public bool Works => Status is (TenantStatus.Trial or TenantStatus.Active or TenantStatus.Grace) && Maintenance is null;
 
     /// <summary>Reads work, writes do not.</summary>
-    public bool ReadOnly => Status == TenantStatus.Suspended;
+    public bool ReadOnly => Status == TenantStatus.Suspended || (Maintenance is not null && Status is not (TenantStatus.Provisioning or TenantStatus.Disabled));
 
     /// <summary>The plan includes <paramref name="feature"/>.</summary>
     public bool Has(string feature) => Features is null || Features.Contains(feature);
@@ -72,6 +74,7 @@ public sealed record TenantState(
         TenantStatus.Provisioning => new(503, TenantProblems.Provisioning, "Компания ещё готовится", "База, справочники и права компании ещё создаются."),
         TenantStatus.Disabled => new(403, TenantProblems.Disabled, "Доступ к LeaseCore закрыт", Reason ?? "Работа компании в LeaseCore остановлена."),
         TenantStatus.Suspended when !IsRead(method) => new(423, TenantProblems.ReadOnly, "Изменения недоступны", "Работа компании приостановлена, доступен только просмотр."),
+        _ when Maintenance is not null && !IsRead(method) => new(423, TenantProblems.Maintenance, "Идёт обслуживание", Maintenance),
         _ => null,
     };
 

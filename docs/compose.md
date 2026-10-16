@@ -28,15 +28,17 @@ CI генерирует compose на каждом прогоне, проверя
 - `WithExternalHttpEndpoints()` публикует наружу порты API, веб-приложения (`5173`), админки платформы (`5174`), Keycloak (`8080`), pgweb (`8081`) и веб-интерфейса Mailpit (`8025`); остальные сервисы доступны только внутри сети.
 - pgweb (браузер по базе, в дашборде это `WithPgWeb`) в compose отдельный контейнер `postgres-ui`: http://localhost:8081.
 - `demo-seed` в compose не попадает: стенд наполняют отдельно (`docs/demo-script.md`).
+- API в стенде это три сервиса одного образа (`docs/operations.md`): `migrator` обновляет базы компаний и выходит, `api` и `worker` стартуют после его успешного завершения (`WaitForCompletion`). У `api` и `worker` политика `restart: unless-stopped`: после переноса базы компании на другой кластер они останавливаются сами и поднимаются на новой строке каталога.
+- PostgreSQL пишет логический WAL (`wal_level=logical`), чтобы с него можно было перенести компанию на другой кластер.
 
 ## Как поднять
 
 1. Соберите образы и впишите их в `.env`:
-   - `API_IMAGE`, `CRITTERWATCH_IMAGE` и `PLATFORM_IMAGE`: `dotnet publish src/LeaseCore.Api -t:PublishContainer`, `dotnet publish src/LeaseCore.CritterWatch -t:PublishContainer` и `dotnet publish src/Platform/LeaseCore.Platform.Api -t:PublishContainer` (образы .NET SDK, без Dockerfile);
+   - `API_IMAGE`, `MIGRATOR_IMAGE` и `WORKER_IMAGE` (один и тот же образ API), `CRITTERWATCH_IMAGE` и `PLATFORM_IMAGE`: `dotnet publish src/LeaseCore.Api -t:PublishContainer`, `dotnet publish src/LeaseCore.CritterWatch -t:PublishContainer` и `dotnet publish src/Platform/LeaseCore.Platform.Api -t:PublishContainer` (образы .NET SDK, без Dockerfile);
    - `WEB_IMAGE`: `docker build -f artifacts/compose/web.Dockerfile -t leasecore-web src/clients/web`;
    - `PLATFORM_WEB_IMAGE`: `docker build -f artifacts/compose/platform-web.Dockerfile -t leasecore-platform-web src/clients/platform`;
    - `KEYCLOAK_IMAGE`: `docker build -t leasecore-keycloak deploy/keycloak`.
-2. Заполните порты (`API_PORT`, `CRITTERWATCH_PORT`, `PLATFORM_PORT`, например `8080`), пароли и ключи.
+2. Заполните порты (`API_PORT`, `MIGRATOR_PORT`, `WORKER_PORT`, `CRITTERWATCH_PORT`, `PLATFORM_PORT`, например `8080`), пароли и ключи.
 3. `DEFAULT_TENANT`: компания, которую открывает http://localhost:5173 (например `demo`); вторая открывается по http://neman.localhost:5173.
 4. `docker compose --file artifacts/compose/docker-compose.yaml up -d`.
 

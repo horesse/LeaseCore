@@ -26,6 +26,7 @@ internal sealed partial class PlatformDatabase(IServiceScopeFactory scopes, ICon
         }
 
         await BackfillQuotasAsync(db, cancellationToken);
+        await SeedClustersAsync(db, cancellationToken);
 
         foreach (var section in configuration.GetSection("Platform:Seed:Tenants").GetChildren())
         {
@@ -52,6 +53,26 @@ internal sealed partial class PlatformDatabase(IServiceScopeFactory scopes, ICon
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// The shared cluster and the clusters the platform has a connection to (<c>ConnectionStrings:cluster-&lt;id&gt;</c>) join
+    /// the registry, the others as dedicated ones that take no new companies; the C2 card edits them next.
+    /// </summary>
+    private async Task SeedClustersAsync(PlatformDbContext db, CancellationToken ct)
+    {
+        const string prefix = "cluster-";
+        var configured = configuration.GetSection("ConnectionStrings").GetChildren()
+            .Select(c => c.Key)
+            .Where(k => k.StartsWith(prefix, StringComparison.Ordinal) && !k.EndsWith("-replication", StringComparison.Ordinal))
+            .Select(k => k[prefix.Length..]);
+        var known = await db.Clusters.Select(c => c.Id).ToListAsync(ct);
+        foreach (var id in configured.Append(Tenant.SharedCluster).Distinct().Except(known))
+        {
+            db.Clusters.Add(Cluster.Configured(id, clock.GetUtcNow()));
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
 
     /// <summary>
     /// The plans and companies of a catalog from before the quotas: the default limits go into the plans of the same code

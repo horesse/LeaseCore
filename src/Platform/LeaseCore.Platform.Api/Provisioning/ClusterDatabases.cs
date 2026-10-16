@@ -18,9 +18,7 @@ public sealed partial class ClusterDatabases(IConfiguration configuration)
             throw new InvalidOperationException($"'{database}' is not a database name of a company.");
         }
 
-        var connectionString = configuration.GetConnectionString(TenantCatalog.ClusterConnectionName(cluster))
-            ?? throw new InvalidOperationException($"The cluster {cluster} is not configured: set the connection string '{TenantCatalog.ClusterConnectionName(cluster)}'.");
-        await using var connection = new NpgsqlConnection(connectionString);
+        await using var connection = new NpgsqlConnection(ConnectionString(cluster));
         await connection.OpenAsync(ct);
         await using (var exists = new NpgsqlCommand("select 1 from pg_database where datname = @name", connection))
         {
@@ -41,6 +39,47 @@ public sealed partial class ClusterDatabases(IConfiguration configuration)
         {
             // Created by the same step running twice.
         }
+    }
+
+    /// <summary>The cluster is configured: the platform has its connection string.</summary>
+    public bool IsConfigured(string cluster) => configuration.GetConnectionString(TenantCatalog.ClusterConnectionName(cluster)) is { Length: > 0 };
+
+    /// <summary>The administrative connection to the cluster, to <paramref name="database"/> or to its default one.</summary>
+    public string ConnectionString(string cluster, string? database = null)
+    {
+        var connectionString = configuration.GetConnectionString(TenantCatalog.ClusterConnectionName(cluster))
+            ?? throw new InvalidOperationException($"The cluster {cluster} is not configured: set the connection string '{TenantCatalog.ClusterConnectionName(cluster)}'.");
+        return database is null ? connectionString : new NpgsqlConnectionStringBuilder(connectionString) { Database = database }.ConnectionString;
+    }
+
+    /// <summary>
+    /// How another cluster's server reaches this one's <paramref name="database"/> for the logical replication of a move:
+    /// <c>ConnectionStrings:cluster-&lt;cluster&gt;-replication</c> when the servers see each other by other names than the
+    /// platform does, otherwise the administrative connection. In libpq's form, the one <c>CREATE SUBSCRIPTION</c> takes.
+    /// </summary>
+    public string ReplicationConnection(string cluster, string database)
+    {
+        var configured = configuration.GetConnectionString($"{TenantCatalog.ClusterConnectionName(cluster)}-replication");
+        var builder = new NpgsqlConnectionStringBuilder(configured ?? ConnectionString(cluster)) { Database = database };
+        return string.Join(' ', new[]
+        {
+            ("host", builder.Host), ("port", builder.Port.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            ("dbname", builder.Database), ("user", builder.Username), ("password", builder.Password),
+        }.Where(p => !string.IsNullOrEmpty(p.Item2)).Select(p => $"{p.Item1}='{p.Item2!.Replace("\\", "\\\\").Replace("'", "\\'")}'"));
+    }
+
+    /// <summary>Drops a database the platform created for a move that was cancelled; the database must be the company's name.</summary>
+    public async Task DropAsync(string cluster, string database, CancellationToken ct)
+    {
+        if (!DatabaseName().IsMatch(database))
+        {
+            throw new InvalidOperationException($"'{database}' is not a database name of a company.");
+        }
+
+        await using var connection = new NpgsqlConnection(ConnectionString(cluster));
+        await connection.OpenAsync(ct);
+        await using var drop = new NpgsqlCommand($"drop database if exists \"{database}\" with (force)", connection);
+        await drop.ExecuteNonQueryAsync(ct);
     }
 
     [GeneratedRegex("^[a-z][a-z0-9_]{1,62}$")]

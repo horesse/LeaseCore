@@ -40,6 +40,7 @@ public static class TenancyWolverine
         var registered = services.LastOrDefault(d => d.ServiceType == typeof(MessageContext) && !d.IsKeyedService)
             ?? throw new InvalidOperationException("Wolverine is not registered yet: call AddTenantMessageBus after UseWolverine.");
         services.Remove(registered);
+        services.AddSingleton<ITenantResource, MessageStoreTenants>();
         services.AddScoped(sp =>
         {
             var context = new MessageContext(sp.GetRequiredService<IWolverineRuntime>());
