@@ -44,6 +44,8 @@ public sealed class TenantMoveTests(ApiFixture api)
 
         // Another service's schema in the company's database (CritterWatch in the local demo one) stays behind.
         await ScalarAsync(api.ClusterDatabase("shared", prepared.Database), "create schema console; create table console.nodes (id int primary key); insert into console.nodes values (1)");
+        // So does a table an older release left in a module's schema (the per-module Wolverine envelopes in the demo one).
+        await ScalarAsync(api.ClusterDatabase("shared", prepared.Database), "create table origination.wolverine_outgoing_envelopes (id serial primary key); insert into origination.wolverine_outgoing_envelopes default values");
 
         // A move to where it is, to an unknown cluster or by an officer of finance is refused.
         using var finance = await api.CreatePlatformClientAsync("finance.officer");
@@ -64,9 +66,12 @@ public sealed class TenantMoveTests(ApiFixture api)
         var target = api.ClusterDatabase(ApiFixture.SecondCluster, moved.Database);
         var rows = await RowsAsync(source);
         Assert.Contains(rows, r => r.Value > 0);
-        Assert.Equal(1L, rows.Remove("console.nodes") ? 1L : 0L);
+        Assert.True(rows.Remove("console.nodes"));
+        Assert.True(rows.Remove("origination.wolverine_outgoing_envelopes"));
         Assert.Equal(rows, await RowsAsync(target));
-        Assert.Equal(await SequencesAsync(source), await SequencesAsync(target));
+        var sequences = await SequencesAsync(source);
+        Assert.True(sequences.Remove("origination.wolverine_outgoing_envelopes_id_seq"));
+        Assert.Equal(sequences, await SequencesAsync(target));
 
         // The old database is kept read-only, the replication is gone from both servers.
         Assert.Equal("on", await ScalarAsync(source, "show default_transaction_read_only"));

@@ -32,16 +32,18 @@ public sealed partial class LogicalReplication(ClusterDatabases clusters)
     }
 
     /// <summary>
-    /// Publishes every table of the company's schemas: those LeaseCore created on the target. Another service's schemas
-    /// in the same database (the CritterWatch console's in the local demo database) stay behind, or the subscription would
-    /// fail on tables the target does not have. A table without a primary key (Hindsight's history) is published with its
-    /// whole row as the replica identity, or its updates and deletes would fail on the source.
+    /// Publishes the company's tables: those LeaseCore created on the target. Whatever else the source's database holds
+    /// stays behind, or the subscription would fail on tables the target does not have: another service's schemas (the
+    /// CritterWatch console's in the local demo database) and tables an older release left in a module's schema (the
+    /// per-module Wolverine envelopes before the service tables moved to <c>system</c>). A table without a primary key
+    /// (Hindsight's history) is published with its whole row as the replica identity, or its updates and deletes would
+    /// fail on the source.
     /// </summary>
     public async Task PublishAsync(string cluster, string target, string database, CancellationToken ct)
     {
         await using var connection = await OpenAsync(clusters.ConnectionString(cluster, database), ct);
-        var schemas = await CompanySchemasAsync(connection, target, database, ct);
-        if (schemas.Count == 0)
+        var tables = await CompanyTablesAsync(connection, target, database, ct);
+        if (tables.Count == 0)
         {
             throw new InvalidOperationException($"В базе {database} нет таблиц: переносить нечего.");
         }
@@ -50,11 +52,11 @@ public sealed partial class LogicalReplication(ClusterDatabases clusters)
             """
             select format('%I.%I', n.nspname, c.relname)
             from pg_class c join pg_namespace n on n.oid = c.relnamespace
-            where c.relkind = 'r' and n.nspname = any(@schemas) and c.relreplident = 'd'
+            where c.relkind = 'r' and format('%I.%I', n.nspname, c.relname) = any(@tables) and c.relreplident = 'd'
               and not exists (select 1 from pg_index i where i.indrelid = c.oid and i.indisprimary)
             """, connection))
         {
-            keyless.Parameters.Add(new NpgsqlParameter("schemas", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = schemas.ToArray() });
+            keyless.Parameters.Add(new NpgsqlParameter("tables", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = tables.ToArray() });
             foreach (var table in await ReadAsync(keyless, ct))
             {
                 await Execute(connection, $"alter table {table} replica identity full", ct);
@@ -64,7 +66,7 @@ public sealed partial class LogicalReplication(ClusterDatabases clusters)
         var name = NameOf(Checked(database));
         if (await Scalar(connection, $"select 1 from pg_publication where pubname = '{name}'", ct) is null)
         {
-            await Execute(connection, $"create publication {name} for tables in schema {string.Join(", ", schemas.Select(Quote))}", ct);
+            await Execute(connection, $"create publication {name} for table {string.Join(", ", tables)}", ct);
         }
     }
 
@@ -156,10 +158,10 @@ public sealed partial class LogicalReplication(ClusterDatabases clusters)
         List<(string Name, long? Value)> sequences = [];
         await using (var from = await OpenAsync(clusters.ConnectionString(source, database), ct))
         {
-            var schemas = await CompanySchemasAsync(from, target, database, ct);
+            var there = await SequencesAsync(target, database, ct);
             await using var command = new NpgsqlCommand(
-                "select format('%I.%I', schemaname, sequencename), last_value from pg_sequences where schemaname = any(@schemas)", from);
-            command.Parameters.Add(new NpgsqlParameter("schemas", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = schemas.ToArray() });
+                "select format('%I.%I', schemaname, sequencename), last_value from pg_sequences where format('%I.%I', schemaname, sequencename) = any(@sequences)", from);
+            command.Parameters.Add(new NpgsqlParameter("sequences", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = there.ToArray() });
             await using var reader = await command.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
             {
@@ -200,14 +202,22 @@ public sealed partial class LogicalReplication(ClusterDatabases clusters)
         }
     }
 
-    /// <summary>The schemas that hold the company's tables.</summary>
-    /// <summary>The source's schemas with tables that the target has too: the company's, as LeaseCore created them there.</summary>
-    private async Task<List<string>> CompanySchemasAsync(NpgsqlConnection source, string target, string database, CancellationToken ct)
+    /// <summary>The source's tables that the target has too: the company's, as LeaseCore created them there.</summary>
+    private async Task<List<string>> CompanyTablesAsync(NpgsqlConnection source, string target, string database, CancellationToken ct)
     {
-        var schemas = await SchemasAsync(source, ct);
+        var tables = await TablesAsync(source, await SchemasAsync(source, ct), ct);
         await using var to = await OpenAsync(clusters.ConnectionString(target, database), ct);
-        var there = await SchemasAsync(to, ct);
-        return [.. schemas.Intersect(there, StringComparer.Ordinal)];
+        var there = await TablesAsync(to, await SchemasAsync(to, ct), ct);
+        return [.. tables.Intersect(there, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>The target's sequences: the source's others belong to tables that stay behind.</summary>
+    private async Task<List<string>> SequencesAsync(string target, string database, CancellationToken ct)
+    {
+        await using var to = await OpenAsync(clusters.ConnectionString(target, database), ct);
+        await using var command = new NpgsqlCommand(
+            "select format('%I.%I', schemaname, sequencename) from pg_sequences where schemaname not in ('pg_catalog', 'information_schema')", to);
+        return await ReadAsync(command, ct);
     }
 
     private static async Task<List<string>> SchemasAsync(NpgsqlConnection connection, CancellationToken ct)
