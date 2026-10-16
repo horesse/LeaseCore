@@ -54,7 +54,16 @@ export function PlanPage() {
 function PlanEditor({ plan }: { plan: PlanDto }) {
     const { managePlans } = useSession();
     const invalidate = useInvalidate();
-    const update = usePlanUpdate({ mutation: { onSuccess: () => invalidate("/api/plans", "/api/features", "/api/tenants", "/api/overview", "/api/journal") } });
+    // The toast goes here, not into mutate(): the refetch below remounts the editor (its key is the plan), and TanStack
+    // Query drops the callbacks of a mutate() whose component is gone.
+    const update = usePlanUpdate({
+        mutation: {
+            onSuccess: (_, { data }) => {
+                toast.success(`Тариф «${data.name}» сохранён`);
+                return invalidate("/api/plans", "/api/features", "/api/tenants", "/api/overview", "/api/journal");
+            },
+        },
+    });
     const [name, setName] = React.useState(plan.name);
     const [price, setPrice] = React.useState(amount(plan.monthlyPrice));
     const [priceFrom, setPriceFrom] = React.useState(plan.priceFrom);
@@ -88,7 +97,6 @@ function PlanEditor({ plan }: { plan: PlanDto }) {
                             })),
                         },
                     },
-                    { onSuccess: () => toast.success(`Тариф «${name.trim()}» сохранён`) },
                 );
             }}
         >
