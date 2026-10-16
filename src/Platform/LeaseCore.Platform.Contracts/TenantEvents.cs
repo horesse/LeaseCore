@@ -14,7 +14,7 @@ public static class PlatformTopics
     /// <summary><see cref="TenantProvisioningRequested"/>: one LeaseCore process prepares the company.</summary>
     public const string Provisioning = "platform-provisioning";
 
-    /// <summary><see cref="TenantPrepared"/> and <see cref="TenantPreparationFailed"/>: LeaseCore's answers to the platform.</summary>
+    /// <summary><see cref="TenantPrepared"/>, <see cref="TenantPreparationFailed"/> and <see cref="TenantUsageReported"/>: from LeaseCore to the platform.</summary>
     public const string Tenancy = "tenancy";
 
     public const int Partitions = 3;
@@ -35,6 +35,9 @@ public static class PlatformTopics
 /// <param name="Database">The company's database on the cluster.</param>
 /// <param name="Bucket">The bucket of its files.</param>
 /// <param name="Demo">The demo data of development goes into it: the org tree of the spec and the staff of the dev realm.</param>
+/// <param name="Plan">The name of its plan, for its administrators.</param>
+/// <param name="Quotas">The limits of its plan; none is no limit.</param>
+/// <param name="UnpaidInvoice">The overdue invoice that holds it in the grace period, suspended or closed.</param>
 public sealed record TenantRecord(
     string Id,
     string Name,
@@ -46,7 +49,10 @@ public sealed record TenantRecord(
     string Cluster,
     string Database,
     string Bucket,
-    bool Demo = false);
+    bool Demo = false,
+    string? Plan = null,
+    IReadOnlyList<TenantQuota>? Quotas = null,
+    UnpaidInvoice? UnpaidInvoice = null);
 
 /// <summary>
 /// The company's first administrator: LeaseCore creates their account with Keycloak's invitation, and they complete their

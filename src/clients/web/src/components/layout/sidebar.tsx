@@ -100,6 +100,7 @@ const navigation: NavGroup[] = [
         items: [
             { label: "Доступ к подразделениям", to: "/admin/access-requests" },
             { label: "Журнал изменений", to: "/admin/audit" },
+            { label: "Тариф и лимиты", to: "/admin/plan", needs: Roles.ReferenceAdmin },
         ],
     },
 ];

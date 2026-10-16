@@ -8,11 +8,12 @@ interface NavItem {
     to: string;
 }
 
-// Design canvas «LeaseCore · админка арендаторов», доска ANav: only the sections the platform has; invoices, usage,
-// clusters and updates join the menu with billing and operations.
+// Design canvas «LeaseCore · админка арендаторов», доска ANav: only the sections the platform has; usage,
+// clusters and updates join the menu with operations.
 const billing: NavItem[] = [
     { label: "Тарифы", to: "/plans" },
     { label: "Функции", to: "/features" },
+    { label: "Счета", to: "/invoices" },
 ];
 
 const itemClass =

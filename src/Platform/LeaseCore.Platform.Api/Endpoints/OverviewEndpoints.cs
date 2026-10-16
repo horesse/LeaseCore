@@ -17,8 +17,10 @@ public static class OverviewEndpoints
     [NonTransactional]
     [WolverineGet("/api/overview")]
     [Authorize(Policy = PlatformPolicies.Read)]
-    public static async Task<Ok<OverviewDto>> Get(PlatformDbContext db, CancellationToken ct)
+    public static async Task<Ok<OverviewDto>> Get(PlatformDbContext db, TimeProvider clock, CancellationToken ct)
     {
+        var today = SubscriptionEndpoints.Today(clock);
+        var unpaid = await db.Invoices.AsNoTracking().Where(i => i.Status == InvoiceStatus.Issued).Select(i => new { i.Total, i.DueOn }).ToListAsync(ct);
         var tenants = await db.Tenants.AsNoTracking().Where(t => t.Status != TenantStatus.Deleted).ToListAsync(ct);
         var plans = await db.Plans.AsNoTracking().OrderBy(p => p.Order).ToListAsync(ct);
         var byCode = plans.ToDictionary(p => p.Code);
@@ -38,6 +40,9 @@ public static class OverviewEndpoints
             [.. plans.Select(p => new PlanCountDto(p.Code, p.Name, tenants.Count(t => t.PlanCode == p.Code)))],
             tenants.Sum(t => t.MonthlyAmount(byCode[t.PlanCode])),
             attention,
-            [.. recent.Select(JournalEntryDto.From)]));
+            [.. recent.Select(JournalEntryDto.From)],
+            unpaid.Sum(i => i.Total),
+            unpaid.Count(i => i.DueOn < today),
+            unpaid.Where(i => i.DueOn < today).Sum(i => i.Total)));
     }
 }

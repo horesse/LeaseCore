@@ -5,6 +5,8 @@ using LeaseCore.Contracts.Revisions;
 using LeaseCore.Documents;
 using LeaseCore.Infrastructure.EventSourcing;
 using LeaseCore.Infrastructure.Files;
+using LeaseCore.Infrastructure.Tenancy;
+using LeaseCore.Platform.Contracts;
 using LeaseCore.Products.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using Marten;
@@ -37,7 +39,7 @@ public sealed record PrintingCaller(string? Subject, string? Name, bool CanReadS
 /// are checked against the catalog once more before printing, because a characteristic may have gone since the
 /// upload; the printed file is kept in the storage next to its record.
 /// </summary>
-public sealed class ContractPrinting(IMessageBus bus, IFileStorage storage, TimeProvider clock)
+public sealed class ContractPrinting(IMessageBus bus, IFileStorage storage, TenantUsage usage, TimeProvider clock)
 {
     public static string Describe(DocumentType type) => type switch
     {
@@ -90,6 +92,9 @@ public sealed class ContractPrinting(IMessageBus bus, IFileStorage storage, Time
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(contract);
+
+        // The prints of a month are an overage on a paid plan, a limit on the trial.
+        await usage.EnsureRoomAsync(QuotaResources.Prints, 1, ct);
         var (revision, template, fileName, bytes) = await RenderAsync(session, contract, type, caller.CanReadSensitive, caller.IsPartner, ct);
         var printed = new DocumentPrinted(
             await session.NextIdAsync(ContractsModule.DocumentIds, ct), revision.Id, revision.Number, type, template.Id, template.Name, template.ForPartner,

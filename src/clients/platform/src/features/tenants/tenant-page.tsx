@@ -31,6 +31,8 @@ import {
     type FeatureChange,
 } from "./dialogs";
 import { ProvisioningSteps } from "./provisioning-steps";
+import { QuotaGrid, QuotaPressure } from "@/features/billing/quotas";
+import { SubscriptionTab } from "@/features/billing/subscription-tab";
 
 export const tenantTabs = [
     { id: "overview", label: "Обзор" },
@@ -212,7 +214,7 @@ export function TenantPage() {
             <div className="flex flex-col gap-4 px-6 pt-5">
                 {tab === "overview" && <OverviewTab tenant={t} />}
                 {tab === "features" && <FeaturesTab tenant={t} canChange={session.subscriptions && t.status !== "Deleted"} onChange={(change) => setDialog({ kind: "feature", change })} />}
-                {tab === "subscription" && <SubscriptionTab tenant={t} />}
+                {tab === "subscription" && <SubscriptionTab tenantId={t.id} />}
                 {tab === "provisioning" && t.provisioning && <ProvisioningSteps tenantId={t.id} provisioning={t.provisioning} canRetry={session.provisioning} />}
                 {tab === "journal" && <JournalTable entries={t.journal} showTenant={false} />}
             </div>
@@ -227,72 +229,88 @@ export function TenantPage() {
 
 function OverviewTab({ tenant: t }: { tenant: TenantCardDto }) {
     return (
-        <div className="grid grid-cols-2 items-start gap-4">
-            <div className="flex flex-col gap-4">
-                {t.provisioning?.error && (
-                    <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-5 py-3.5 text-[13px] text-red-800">
-                        Подготовка остановилась: {t.provisioning.error}.{" "}
-                        <Link to="/tenants/$id" params={{ id: t.id }} search={{ tab: "provisioning" }} className="font-medium underline">
-                            К шагам подготовки
-                        </Link>
-                    </div>
-                )}
-                <Section title="Компания">
-                    <Rows
-                        rows={[
-                            ["Название", t.name],
-                            ["Код", <span className="font-mono">{t.id}</span>],
-                            ["Адрес", t.host],
-                            ["Статус", statusNames[t.status]],
-                            ["Создан", `${formatMoment(t.createdAt)} · ${t.createdBy}`],
-                        ]}
-                    />
+        <>
+            {t.hold && (
+                <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-5 py-3.5 text-[13px] text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
+                    Не оплачен счёт <span className="font-medium">{t.hold.number}</span> на {formatMoney(t.hold.total)} BYN, срок был {formatDate(t.hold.dueOn)}.{" "}
+                    <Link to="/tenants/$id" params={{ id: t.id }} search={{ tab: "subscription" }} className="font-medium underline">
+                        К подписке
+                    </Link>
+                </div>
+            )}
+            <QuotaPressure quotas={t.quotas} />
+            {t.quotas.length > 0 && (
+                <Section title="Квоты" action={<span className="text-xs text-muted-foreground">{t.measuredAt ? `замер ${formatMoment(t.measuredAt)}` : "ещё не измерены"}</span>}>
+                    <QuotaGrid quotas={t.quotas} />
                 </Section>
-                <Section title="Первый администратор">
-                    {t.administrator ? (
+            )}
+            <div className="grid grid-cols-2 items-start gap-4">
+                <div className="flex flex-col gap-4">
+                    {t.provisioning?.error && (
+                        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-5 py-3.5 text-[13px] text-red-800">
+                            Подготовка остановилась: {t.provisioning.error}.{" "}
+                            <Link to="/tenants/$id" params={{ id: t.id }} search={{ tab: "provisioning" }} className="font-medium underline">
+                                К шагам подготовки
+                            </Link>
+                        </div>
+                    )}
+                    <Section title="Компания">
                         <Rows
                             rows={[
-                                ["ФИО", [t.administrator.lastName, t.administrator.firstName, t.administrator.middleName].filter(Boolean).join(" ")],
-                                ["Почта", t.administrator.email],
-                                ["Табельный номер", t.administrator.personnelNumber ?? "000001"],
+                                ["Название", t.name],
+                                ["Код", <span className="font-mono">{t.id}</span>],
+                                ["Адрес", t.host],
+                                ["Статус", statusNames[t.status]],
+                                ["Создан", `${formatMoment(t.createdAt)} · ${t.createdBy}`],
                             ]}
                         />
-                    ) : (
-                        <p className="px-5 py-4 text-[13px] text-muted-foreground">Компания со стенда: администратор заведён в ней самой.</p>
-                    )}
-                </Section>
+                    </Section>
+                    <Section title="Первый администратор">
+                        {t.administrator ? (
+                            <Rows
+                                rows={[
+                                    ["ФИО", [t.administrator.lastName, t.administrator.firstName, t.administrator.middleName].filter(Boolean).join(" ")],
+                                    ["Почта", t.administrator.email],
+                                    ["Табельный номер", t.administrator.personnelNumber ?? "000001"],
+                                ]}
+                            />
+                        ) : (
+                            <p className="px-5 py-4 text-[13px] text-muted-foreground">Компания со стенда: администратор заведён в ней самой.</p>
+                        )}
+                    </Section>
+                </div>
+                <div className="flex flex-col gap-4">
+                    <Section title="Данные и размещение">
+                        <Rows
+                            rows={[
+                                ["Кластер", t.cluster],
+                                ["База", <span className="font-mono">{t.database}</span>],
+                                ["Бакет файлов", <span className="font-mono">{t.bucket}</span>],
+                            ]}
+                        />
+                    </Section>
+                    <Section title="История статусов">
+                        {t.history.length === 0 ? (
+                            <p className="px-5 py-4 text-[13px] text-muted-foreground">Статус не менялся.</p>
+                        ) : (
+                            <ol className="flex flex-col">
+                                {t.history.map((h, i) => (
+                                    <li key={i} className="flex flex-col gap-0.5 border-b px-5 py-2.5 text-[13px] last:border-0">
+                                        <span>
+                                            {statusNames[h.from]} → <span className="font-medium">{statusNames[h.to]}</span>
+                                            {h.reason && <span className="text-muted-foreground"> · {h.reason}</span>}
+                                        </span>
+                                        <span className="text-xs text-muted-foreground">
+                                            {formatMoment(h.at)} · {h.by === "platform" ? "Платформа" : h.by}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ol>
+                        )}
+                    </Section>
+                </div>
             </div>
-            <div className="flex flex-col gap-4">
-                <Section title="Данные и размещение">
-                    <Rows
-                        rows={[
-                            ["Кластер", t.cluster],
-                            ["База", <span className="font-mono">{t.database}</span>],
-                            ["Бакет файлов", <span className="font-mono">{t.bucket}</span>],
-                        ]}
-                    />
-                </Section>
-                <Section title="История статусов">
-                    {t.history.length === 0 ? (
-                        <p className="px-5 py-4 text-[13px] text-muted-foreground">Статус не менялся.</p>
-                    ) : (
-                        <ol className="flex flex-col">
-                            {t.history.map((h, i) => (
-                                <li key={i} className="flex flex-col gap-0.5 border-b px-5 py-2.5 text-[13px] last:border-0">
-                                    <span>
-                                        {statusNames[h.from]} → <span className="font-medium">{statusNames[h.to]}</span>
-                                        {h.reason && <span className="text-muted-foreground"> · {h.reason}</span>}
-                                    </span>
-                                    <span className="text-xs text-muted-foreground">
-                                        {formatMoment(h.at)} · {h.by === "platform" ? "Платформа" : h.by}
-                                    </span>
-                                </li>
-                            ))}
-                        </ol>
-                    )}
-                </Section>
-            </div>
-        </div>
+        </>
     );
 }
 
@@ -347,26 +365,5 @@ function FeaturesTab({ tenant: t, canChange, onChange }: { tenant: TenantCardDto
                 </TableBody>
             </Table>
         </>
-    );
-}
-
-function SubscriptionTab({ tenant: t }: { tenant: TenantCardDto }) {
-    const bought = t.features.filter((f) => f.source === "addon");
-    return (
-        <div className="grid grid-cols-2 items-start gap-4">
-            <Section title="Подписка">
-                <Rows
-                    rows={[
-                        ["Тариф", `${t.plan.name} · ${t.plan.priceFrom ? "от " : ""}${formatMoney(t.plan.monthlyPrice)} BYN в месяц без НДС`],
-                        ["Докуплено", bought.length === 0 ? EMPTY : bought.map((f) => `${f.name} (${formatMoney(f.monthlyPrice)})`).join(", ")],
-                        ["Итого в месяц", <span className="font-medium">{formatMoney(t.monthlyAmount)} BYN</span>],
-                        ["Пробный период", t.trialEndsOn ? `до ${formatDate(t.trialEndsOn)}` : EMPTY],
-                    ]}
-                />
-            </Section>
-            <Section title="Счета">
-                <p className="px-5 py-4 text-[13px] text-muted-foreground">Счета, оплаты и перерасход появятся с биллингом платформы.</p>
-            </Section>
-        </div>
     );
 }

@@ -53,10 +53,10 @@ public static class TenantEndpoints
     [NonTransactional]
     [WolverineGet("/api/tenants/{id}")]
     [Authorize(Policy = PlatformPolicies.Read)]
-    public static async Task<Results<Ok<TenantCardDto>, NotFound>> Get(string id, PlatformDbContext db, IConfiguration configuration, CancellationToken ct)
+    public static async Task<Results<Ok<TenantCardDto>, NotFound>> Get(string id, PlatformDbContext db, IConfiguration configuration, TimeProvider clock, CancellationToken ct)
     {
         var tenant = await db.Tenants.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id, ct);
-        return tenant is null ? TypedResults.NotFound() : TypedResults.Ok(await CardAsync(tenant, db, configuration, ct));
+        return tenant is null ? TypedResults.NotFound() : TypedResults.Ok(await CardAsync(tenant, db, configuration, clock, ct));
     }
 
     [WolverinePost("/api/tenants")]
@@ -129,8 +129,11 @@ public static class TenantEndpoints
         var tenant = await TenantAsync(db, id, ct);
         var before = await PlanAsync(db, tenant.PlanCode, ct);
         var plan = await PlanAsync(db, request.Plan, ct);
+        var oldMonthly = tenant.MonthlyAmount(before);
         tenant.ChangePlan(plan);
-        db.Journal.Add(JournalEntry.Write(clock.GetUtcNow(), http.Actor(), id, "tenant.plan", $"Тариф {before.Name} → {plan.Name}"));
+        var now = clock.GetUtcNow();
+        db.Journal.Add(JournalEntry.Write(now, http.Actor(), id, "tenant.plan", $"Тариф {before.Name} → {plan.Name}"));
+        await SurchargeAsync(db, tenant, $"Доплата за тариф «{plan.Name}»", oldMonthly, tenant.MonthlyAmount(plan), now, http.Actor(), clock, ct);
         return await ChangedAsync(tenant, db, ct);
     }
 
@@ -142,8 +145,10 @@ public static class TenantEndpoints
         var tenant = await TenantAsync(db, id, ct);
         var plan = await PlanAsync(db, tenant.PlanCode, ct);
         var now = clock.GetUtcNow();
+        var oldMonthly = tenant.MonthlyAmount(plan);
         tenant.AddExtra(plan, request.Feature, request.Kind, request.Reason, now, http.Actor());
         var name = FeatureCatalog.Find(request.Feature)?.Name ?? request.Feature;
+        await SurchargeAsync(db, tenant, $"Функция «{name}»", oldMonthly, tenant.MonthlyAmount(plan), now, http.Actor(), clock, ct);
         db.Journal.Add(JournalEntry.Write(now, http.Actor(), id, "tenant.feature", request.Kind switch
         {
             ExtraKind.AddOn => $"Докуплена функция «{name}»",
@@ -188,6 +193,25 @@ public static class TenantEndpoints
         return (TypedResults.Accepted($"/api/tenants/{id}"), [new RetryTenantProvisioning(id)]);
     }
 
+    /// <summary>
+    /// W1, W8: a dearer plan or a bought function costs the rest of a month already invoiced; the surcharge waits for the
+    /// next invoice.
+    /// </summary>
+    private static async Task SurchargeAsync(
+        PlatformDbContext db, Tenant tenant, string what, decimal oldMonthly, decimal newMonthly, DateTimeOffset now, string actor, TimeProvider clock, CancellationToken ct)
+    {
+        var today = SubscriptionEndpoints.Today(clock);
+        var amount = Billing.Surcharge(oldMonthly, newMonthly, today);
+        if (amount <= 0 || !await SubscriptionEndpoints.BilledAsync(db, tenant, today, ct))
+        {
+            return;
+        }
+
+        var charge = Charge.Create(tenant.Id, ChargeKind.Proration, $"{what}: доплата за {today:dd.MM}–{Billing.EndOfMonth(today):dd.MM.yyyy}", amount, now, actor);
+        db.Charges.Add(charge);
+        db.Journal.Add(JournalEntry.Write(now, actor, tenant.Id, "subscription.charge", $"{charge.Text}, {charge.Amount:0.00} BYN в следующий счёт"));
+    }
+
     private static async Task<(Ok<TenantRowDto>, OutgoingMessages)> ChangedAsync(Tenant tenant, PlatformDbContext db, CancellationToken ct)
     {
         var plan = await PlanAsync(db, tenant.PlanCode, ct);
@@ -205,10 +229,12 @@ public static class TenantEndpoints
         await db.Plans.SingleOrDefaultAsync(p => p.Code == code, ct)
         ?? throw new NotFoundException($"Тарифа {code} нет.");
 
-    private static async Task<TenantCardDto> CardAsync(Tenant tenant, PlatformDbContext db, IConfiguration configuration, CancellationToken ct)
+    private static async Task<TenantCardDto> CardAsync(Tenant tenant, PlatformDbContext db, IConfiguration configuration, TimeProvider clock, CancellationToken ct)
     {
         var plan = await db.Plans.AsNoTracking().SingleAsync(p => p.Code == tenant.PlanCode, ct);
         var onPlan = await db.Tenants.CountAsync(t => t.PlanCode == plan.Code && t.Status != TenantStatus.Deleted, ct);
+        var month = Billing.MonthOf(SubscriptionEndpoints.Today(clock));
+        var usage = await db.Usage.AsNoTracking().SingleOrDefaultAsync(u => u.TenantId == tenant.Id && u.Month == month, ct);
         var provisioning = await db.Provisionings.AsNoTracking().SingleOrDefaultAsync(p => p.Id == tenant.Id, ct);
         var journal = await db.Journal.AsNoTracking().Where(j => j.TenantId == tenant.Id).OrderByDescending(j => j.At).ThenByDescending(j => j.Id).Take(50).ToListAsync(ct);
         var extras = tenant.Extras.ToDictionary(e => e.Feature);
@@ -231,6 +257,8 @@ public static class TenantEndpoints
             PlanDto.From(plan, onPlan), tenant.MonthlyAmount(plan), features, $"{tenant.Id}.{domain}", tenant.Cluster, tenant.Database, tenant.Bucket,
             tenant.AdminEmail.Length == 0 ? null : new AdministratorDto(tenant.AdminEmail, tenant.AdminLastName, tenant.AdminFirstName, tenant.AdminMiddleName, tenant.AdminPersonnelNumber),
             tenant.CreatedAt, tenant.CreatedBy, TenantLifecycle.ManualFrom(tenant.Status), [.. tenant.History.Reverse()],
-            provisioning is null ? null : ProvisioningDto.From(provisioning), [.. journal.Select(JournalEntryDto.From)]);
+            provisioning is null ? null : ProvisioningDto.From(provisioning), [.. journal.Select(JournalEntryDto.From)],
+            [.. Billing.Use(plan, usage).Select(QuotaUseDto.From)], usage?.MeasuredAt,
+            tenant.Status is TenantStatus.Grace or TenantStatus.Suspended or TenantStatus.Disabled ? tenant.Hold : null);
     }
 }

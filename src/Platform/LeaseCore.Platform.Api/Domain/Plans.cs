@@ -1,3 +1,4 @@
+using LeaseCore.Platform.Contracts;
 using LeaseCore.SharedKernel.Errors;
 
 namespace LeaseCore.Platform.Api.Domain;
@@ -18,7 +19,11 @@ public enum Availability
 /// <summary>A plan of the platform: its price and what it offers of every paid function. The core of LeaseCore is in every plan.</summary>
 public sealed class Plan
 {
+    /// <summary>How long a company works on after the due day of an unpaid invoice, by default.</summary>
+    public const int DefaultGraceDays = 14;
+
     private readonly List<PlanFeature> _features = [];
+    private readonly List<PlanQuota> _quotas = [];
 
     private Plan()
     {
@@ -42,6 +47,12 @@ public sealed class Plan
 
     public IReadOnlyList<PlanFeature> Features => _features;
 
+    /// <summary>The limits of the plan (<see cref="QuotaResources"/>); a resource it does not name has no limit.</summary>
+    public IReadOnlyList<PlanQuota> Quotas => _quotas;
+
+    /// <summary>Days after the due day of an unpaid invoice before the company is suspended.</summary>
+    public int GraceDays { get; private set; } = DefaultGraceDays;
+
     public static Plan Create(string code, string name, decimal monthlyPrice, bool priceFrom, bool trial, int order) =>
         new() { Code = code, Name = name, MonthlyPrice = monthlyPrice, PriceFrom = priceFrom, Trial = trial, Order = order };
 
@@ -52,6 +63,69 @@ public sealed class Plan
         Name = name.Trim();
         MonthlyPrice = monthlyPrice;
         PriceFrom = priceFrom;
+    }
+
+    /// <summary>The grace period after the due day of an unpaid invoice.</summary>
+    public void SetGraceDays(int days)
+    {
+        if (days is < 0 or > 90)
+        {
+            throw new DomainException("Льготный период: от 0 до 90 дней.");
+        }
+
+        GraceDays = days;
+    }
+
+    /// <summary>The plan's limit of <paramref name="resource"/>, or <see langword="null"/> when it has none.</summary>
+    public PlanQuota? Quota(string resource) => _quotas.FirstOrDefault(q => q.Resource == resource);
+
+    /// <summary>
+    /// Sets the limit of <paramref name="resource"/>; <see langword="null"/> <paramref name="limit"/> takes it away. Only
+    /// an overage has a price, per unit over the limit (per letter, per document, per gigabyte).
+    /// </summary>
+    public void SetQuota(string resource, long? limit, string kind, decimal? overagePrice)
+    {
+        if (!QuotaResources.All.Contains(resource))
+        {
+            throw new DomainException($"Квоты {resource} нет.");
+        }
+
+        _quotas.RemoveAll(q => q.Resource == resource);
+        if (limit is null)
+        {
+            return;
+        }
+
+        if (limit < 0)
+        {
+            throw new DomainException($"Лимит {resource} не может быть отрицательным.");
+        }
+
+        if (!QuotaKinds.All.Contains(kind))
+        {
+            throw new DomainException($"Вида превышения {kind} нет.");
+        }
+
+        if (kind == QuotaKinds.Overage && overagePrice is not > 0)
+        {
+            throw new DomainException($"У квоты {resource} с перерасходом должна быть цена перерасхода.");
+        }
+
+        _quotas.Add(new PlanQuota(resource, limit.Value, kind, kind == QuotaKinds.Overage ? overagePrice : null));
+        _quotas.Sort((a, b) => ResourceOrder(a.Resource).CompareTo(ResourceOrder(b.Resource)));
+    }
+
+    private static int ResourceOrder(string resource)
+    {
+        for (var i = 0; i < QuotaResources.All.Count; i++)
+        {
+            if (QuotaResources.All[i] == resource)
+            {
+                return i;
+            }
+        }
+
+        return int.MaxValue;
     }
 
     /// <summary>How the plan offers <paramref name="feature"/>.</summary>
@@ -78,3 +152,10 @@ public sealed class Plan
 
 /// <summary>What a plan offers of one paid function.</summary>
 public sealed record PlanFeature(string Feature, Availability Availability, decimal? AddOnPrice);
+
+/// <summary>
+/// A limit of a plan: <paramref name="Limit"/> of <paramref name="Resource"/> (bytes for storage and the database) and
+/// what happens over it (<see cref="QuotaKinds"/>); an overage costs <paramref name="OveragePrice"/> BYN per unit over
+/// the limit (<see cref="Billing.OverageUnit"/>).
+/// </summary>
+public sealed record PlanQuota(string Resource, long Limit, string Kind, decimal? OveragePrice);

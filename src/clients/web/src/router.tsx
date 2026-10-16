@@ -15,6 +15,7 @@ import { PartyPage, type PartyTab } from "@/features/parties/party-page";
 import { NewPartyPage } from "@/features/parties/new-party-page";
 import { OrgUnitsPage } from "@/features/admin/org-units-page";
 import { AuditPage } from "@/features/audit/audit-page";
+import { TenantPlanPage } from "@/features/tenant/plan-page";
 import type { AuditSearch } from "@/features/audit/api";
 import { EmployeesPage } from "@/features/admin/employees-page";
 import { AccessRequestsPage } from "@/features/admin/access-requests-page";
@@ -380,6 +381,8 @@ const accessRequestsRoute = createRoute({
     component: AccessRequestsPage,
 });
 
+const tenantPlanRoute = createRoute({ getParentRoute: () => rootRoute, path: "/admin/plan", component: TenantPlanPage });
+
 const auditRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/admin/audit",
@@ -485,6 +488,7 @@ const routeTree = rootRoute.addChildren([
     employeesRoute,
     accessRequestsRoute,
     auditRoute,
+    tenantPlanRoute,
     informingRoute,
     newSubscriptionRoute,
     subscriptionRoute,

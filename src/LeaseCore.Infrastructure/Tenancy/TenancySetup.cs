@@ -57,6 +57,7 @@ public static partial class TenancySetup
         builder.Services.AddHealthChecks().AddCheck<TenantDatabasesHealthCheck>("tenant-databases");
 
         builder.Services.AddSingleton<TenantDatabases>();
+        builder.Services.AddUsageMeter<DatabaseSizeMeter>();
         var multiTenant = builder.Services.AddMultiTenant<LeaseCoreTenant>()
             .WithStore<TenantCatalogStore>(ServiceLifetime.Singleton);
         if (settings.TenantHeader)

@@ -1,6 +1,7 @@
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
+using LeaseCore.Platform.Contracts;
 using LeaseCore.Infrastructure.Tenancy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,6 +35,9 @@ public interface IFileStorage
     Task<Stream> OpenAsync(string key, CancellationToken ct);
 
     Task DeleteAsync(string key, CancellationToken ct);
+
+    /// <summary>The bytes of every file of the current company: the quota «Хранилище файлов».</summary>
+    Task<long> UsedBytesAsync(CancellationToken ct);
 }
 
 /// <summary>Files in RustFS: every tenant in a bucket of its own (<see cref="LeaseCoreTenant.Bucket"/>, docs/multitenancy.md).</summary>
@@ -61,6 +65,29 @@ internal sealed class S3FileStorage(IOptions<FileStorageOptions> options, Curren
 
     public async Task DeleteAsync(string key, CancellationToken ct) =>
         await _client.Value.DeleteObjectAsync(Bucket, key, ct);
+
+    public async Task<long> UsedBytesAsync(CancellationToken ct)
+    {
+        var request = new ListObjectsV2Request { BucketName = Bucket };
+        long total = 0;
+        try
+        {
+            ListObjectsV2Response response;
+            do
+            {
+                response = await _client.Value.ListObjectsV2Async(request, ct);
+                total += response.S3Objects?.Sum(o => o.Size ?? 0) ?? 0;
+                request.ContinuationToken = response.NextContinuationToken;
+            }
+            while (response.IsTruncated == true);
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            // No file was ever put: the bucket is created with the first one.
+        }
+
+        return total;
+    }
 
     public void Dispose()
     {
@@ -122,6 +149,15 @@ public static class FileStorageRegistration
     {
         builder.Services.AddOptions<FileStorageOptions>().Bind(builder.Configuration.GetSection(FileStorageOptions.Section));
         builder.Services.TryAddSingleton<IFileStorage, S3FileStorage>();
+        builder.Services.AddUsageMeter<StorageMeter>();
         return builder;
     }
+}
+
+/// <summary>The quota «Хранилище файлов»: the bytes in the company's bucket.</summary>
+internal sealed class StorageMeter(IFileStorage storage) : IUsageMeter
+{
+    public string Resource => QuotaResources.Storage;
+
+    public Task<long> MeasureAsync(UsageMonth month, CancellationToken ct) => storage.UsedBytesAsync(ct);
 }

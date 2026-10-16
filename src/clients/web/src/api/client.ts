@@ -14,7 +14,8 @@ export interface Problem {
 /**
  * What the API said about the company in the middle of the work (docs/multitenancy.md): «tenant-changed» when its
  * status no longer lets the user in (closed, being prepared), so the screen of the status replaces the app;
- * «read-only» when a write met 423, so the app explains why nothing was saved.
+ * «read-only» when a write met 423, so the app explains why nothing was saved; «quota-exceeded» when the company
+ * reached a limit of its plan (422 QUOTA_EXCEEDED), with the problem as the event's detail.
  */
 export const tenantEvents = new EventTarget();
 
@@ -23,6 +24,7 @@ const tenantCodes: Record<string, string> = {
     TENANT_PROVISIONING: "tenant-changed",
     TENANT_NOT_FOUND: "tenant-changed",
     TENANT_READ_ONLY: "read-only",
+    QUOTA_EXCEEDED: "quota-exceeded",
 };
 
 export class ApiError extends Error {
@@ -96,7 +98,7 @@ async function read(response: Response): Promise<unknown> {
             // Not a problem document.
         }
         const event = problem.code ? tenantCodes[problem.code] : undefined;
-        if (event) tenantEvents.dispatchEvent(new Event(event));
+        if (event) tenantEvents.dispatchEvent(new CustomEvent<Problem>(event, { detail: problem }));
         throw new ApiError(response.status, problem, response.headers.get("X-Correlation-Id"));
     }
 

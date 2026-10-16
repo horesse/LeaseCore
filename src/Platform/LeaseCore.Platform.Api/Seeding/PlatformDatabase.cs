@@ -1,5 +1,6 @@
 using LeaseCore.Platform.Api.Domain;
 using LeaseCore.Platform.Api.Persistence;
+using LeaseCore.Platform.Api.Subscriptions;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeaseCore.Platform.Api.Seeding;
@@ -24,6 +25,8 @@ internal sealed partial class PlatformDatabase(IServiceScopeFactory scopes, ICon
             await db.SaveChangesAsync(cancellationToken);
         }
 
+        await BackfillQuotasAsync(db, cancellationToken);
+
         foreach (var section in configuration.GetSection("Platform:Seed:Tenants").GetChildren())
         {
             var id = section["Id"] ?? throw new InvalidOperationException($"{section.Path}:Id is not set.");
@@ -34,8 +37,14 @@ internal sealed partial class PlatformDatabase(IServiceScopeFactory scopes, ICon
 
             var plan = await db.Plans.SingleAsync(p => p.Code == (section["Plan"] ?? "corporate"), cancellationToken);
             var now = clock.GetUtcNow();
-            db.Tenants.Add(Tenant.Existing(
-                id, section["Name"] ?? id, plan, section["Database"] ?? Tenant.DatabaseOf(id), section["Bucket"], section.GetValue("Demo", false), now));
+            var tenant = Tenant.Existing(
+                id, section["Name"] ?? id, plan, section["Database"] ?? Tenant.DatabaseOf(id), section["Bucket"], section.GetValue("Demo", false), now);
+            db.Tenants.Add(tenant);
+            if (tenant.Demo)
+            {
+                await SeedInvoicesAsync(db, tenant, plan, cancellationToken);
+            }
+
             db.Journal.Add(JournalEntry.Write(now, "platform", id, "tenant.seeded", $"Арендатор «{section["Name"] ?? id}» добавлен в каталог готовым, тариф {plan.Name}"));
             await db.SaveChangesAsync(cancellationToken);
             Seeded(logger, id);
@@ -43,6 +52,54 @@ internal sealed partial class PlatformDatabase(IServiceScopeFactory scopes, ICon
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// The plans and companies of a catalog from before the quotas: the default limits go into the plans of the same code
+    /// that have none, and every company takes its plan's name and limits.
+    /// </summary>
+    private static async Task BackfillQuotasAsync(PlatformDbContext db, CancellationToken ct)
+    {
+        var plans = await db.Plans.ToListAsync(ct);
+        var defaults = FeatureCatalog.DefaultPlans().ToDictionary(p => p.Code);
+        foreach (var plan in plans.Where(p => p.Quotas.Count == 0 && defaults.ContainsKey(p.Code)))
+        {
+            foreach (var quota in defaults[plan.Code].Quotas)
+            {
+                plan.SetQuota(quota.Resource, quota.Limit, quota.Kind, quota.OveragePrice);
+            }
+        }
+
+        var byCode = plans.ToDictionary(p => p.Code);
+        foreach (var tenant in await db.Tenants.Where(t => t.PlanName == string.Empty).ToListAsync(ct))
+        {
+            tenant.Recompute(byCode[tenant.PlanCode]);
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// A demo company of development gets the history of T7: a payer, three paid months and the invoice of this month,
+    /// due in ten days.
+    /// </summary>
+    private async Task SeedInvoicesAsync(PlatformDbContext db, Tenant tenant, Plan plan, CancellationToken ct)
+    {
+        tenant.SetPayer(new Payer(tenant.Name, "591234567", "230023, г. Гродно, ул. Ожешко, 38", "BY20 0000 3012 0000 0000 0000 0000", "buh@example.by"));
+        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        var month = Billing.MonthOf(today);
+        for (var back = 3; back >= 0; back--)
+        {
+            var period = month.AddMonths(-back);
+            var lines = Billing.Lines(plan, tenant.Extras, period, period, [], null);
+            var invoice = Invoice.Issue(await Invoicing.NextNumberAsync(db, period, ct), tenant.Id, period, lines, period, tenant.Payer);
+            if (back > 0)
+            {
+                invoice.Pay(period.AddDays(1), "п/п демо", "seed");
+            }
+
+            db.Invoices.Add(invoice);
+        }
+    }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Tenant {Tenant} seeded into the catalog")]
     private static partial void Seeded(ILogger logger, string tenant);

@@ -68,6 +68,13 @@ public sealed class DomainExceptionHandler(IProblemDetailsService problemDetails
             context.ProblemDetails.Extensions["errors"] = errors;
         }
 
+        // The web app tells a limit of the plan from another rule: it offers the administrator the plan's page.
+        if (exception is Tenancy.QuotaExceededException quota)
+        {
+            context.ProblemDetails.Extensions["code"] = Tenancy.QuotaExceededException.Code;
+            context.ProblemDetails.Extensions["resource"] = quota.Resource;
+        }
+
         return await problemDetails.TryWriteAsync(context);
     }
 }

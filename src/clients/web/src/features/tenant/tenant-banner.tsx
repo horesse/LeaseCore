@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Lock, X } from "lucide-react";
-import { tenantEvents } from "@/api/client";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { AlertTriangle, Gauge, Lock, X } from "lucide-react";
+import { tenantEvents, type Problem } from "@/api/client";
+import { useTenantGetSubscription } from "@/api/generated/account/account";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useSession } from "@/lib/session";
 import { useTenant } from "./tenant-gate";
+import { tightQuotas } from "./plan-page";
 
 const graceKey = "leasecore.grace.hidden";
 const day = 24 * 60 * 60 * 1000;
@@ -30,11 +34,16 @@ export function TenantBanner() {
 
     if (tenant?.status === "Suspended") {
         return (
-            <div role="status" className="flex items-start gap-3 border-b border-red-200 bg-red-50 px-8 py-3 text-[13px] text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
+            <div
+                role="status"
+                className="flex items-start gap-3 border-b border-red-200 bg-red-50 px-8 py-3 text-[13px] text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+            >
                 <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
                 <div className="flex flex-col gap-0.5">
                     <span className="font-medium">Работа приостановлена, доступен только просмотр.</span>
-                    <span>{tenant.reason ? `${tenant.reason}. ` : ""}Изменения, письма клиентам и фоновые задачи стоят. Чтение, поиск, выгрузки и печать работают.</span>
+                    <span>
+                        {tenant.reason ? `${tenant.reason}. ` : ""}Изменения, письма клиентам и фоновые задачи стоят. Чтение, поиск, выгрузки и печать работают.
+                    </span>
                 </div>
             </div>
         );
@@ -50,11 +59,14 @@ export function TenantBanner() {
             setHidden(true);
         };
         return (
-            <div role="status" className="flex items-start gap-3 border-b border-amber-200 bg-amber-50 px-8 py-3 text-[13px] text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+            <div
+                role="status"
+                className="flex items-start gap-3 border-b border-amber-200 bg-amber-50 px-8 py-3 text-[13px] text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
+            >
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
                 <span className="grow">
-                    <span className="font-medium">Подписка не оплачена.</span> {tenant.reason ? `${tenant.reason}. ` : ""}Если не оплатить счёт, работа компании будет приостановлена и
-                    останется только просмотр.
+                    <span className="font-medium">Подписка не оплачена.</span> {tenant.reason ? `${tenant.reason}. ` : ""}Если не оплатить счёт, работа компании
+                    будет приостановлена и останется только просмотр.
                 </span>
                 <Button variant="ghost" size="icon" className="-my-1 size-7" aria-label="Скрыть на сутки" onClick={hide}>
                     <X className="size-4" aria-hidden />
@@ -83,8 +95,9 @@ export function ReadOnlyDialog() {
                 <DialogHeader>
                     <DialogTitle>Изменения недоступны</DialogTitle>
                     <DialogDescription>
-                        Работа {tenant ? `«${tenant.name}» ` : ""}приостановлена{tenant?.reason ? `: ${tenant.reason.toLowerCase()}` : ""}. Запись можно посмотреть, но сохранить нельзя.
-                        Обратитесь к администратору вашей компании.
+                        Работа {tenant ? `«${tenant.name}» ` : ""}приостановлена
+                        {tenant?.reason ? `: ${tenant.reason.toLowerCase()}` : ""}. Запись можно посмотреть, но сохранить нельзя. Обратитесь к администратору
+                        вашей компании.
                     </DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
@@ -93,4 +106,62 @@ export function ReadOnlyDialog() {
             </DialogContent>
         </Dialog>
     );
+}
+
+/**
+ * The administrator's strip when the company is about to stop at a limit of its plan (95% of a hard or soft quota):
+ * hiring, a new contract, a file or a print will be refused soon.
+ */
+export function QuotaBanner() {
+    const { isAdmin } = useSession();
+    const { data: tenant } = useTenant();
+    const subscription = useTenantGetSubscription({
+        query: {
+            enabled: isAdmin && tenant?.status !== "Suspended",
+            staleTime: 10 * 60 * 1000,
+            retry: false,
+        },
+    });
+    const tight = tightQuotas(subscription.data?.quotas ?? [], 95);
+    if (!isAdmin || tight.length === 0) return null;
+    return (
+        <div
+            role="status"
+            className="flex items-start gap-3 border-b border-amber-200 bg-amber-50 px-8 py-3 text-[13px] text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
+        >
+            <Gauge className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span className="grow">
+                <span className="font-medium">Компания почти упёрлась в тариф:</span> {tight.map((q) => `${q.name.toLowerCase()} ${q.percent}%`).join(", ")}. На
+                лимите новое перестанет создаваться.{" "}
+                <Link to="/admin/plan" className="font-medium underline">
+                    Тариф и лимиты
+                </Link>
+            </span>
+        </div>
+    );
+}
+
+/** A write met 422 QUOTA_EXCEEDED: the form shows the message; the administrator also gets the way to the plan. */
+export function QuotaExceededToast() {
+    const { isAdmin } = useSession();
+    const navigate = useNavigate();
+
+    useEffect(() => {
+        const show = (e: Event) => {
+            if (!isAdmin) return;
+            const problem = (e as CustomEvent<Problem>).detail;
+            toast.warning("Достигнут лимит тарифа", {
+                id: "quota-exceeded",
+                description: problem?.detail,
+                action: {
+                    label: "Тариф и лимиты",
+                    onClick: () => void navigate({ to: "/admin/plan" }),
+                },
+            });
+        };
+        tenantEvents.addEventListener("quota-exceeded", show);
+        return () => tenantEvents.removeEventListener("quota-exceeded", show);
+    }, [isAdmin, navigate]);
+
+    return null;
 }

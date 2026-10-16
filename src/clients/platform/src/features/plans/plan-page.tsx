@@ -15,7 +15,8 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { parseNumber } from "@/lib/format";
-import { availabilityNames } from "@/lib/labels";
+import { availabilityNames, quotaKindHints, quotaKindNames, quotaUnits } from "@/lib/labels";
+import { fromInput, toInput } from "@/features/billing/quotas";
 import { useSession } from "@/lib/session";
 
 interface OfferDraft {
@@ -25,9 +26,19 @@ interface OfferDraft {
     price: string;
 }
 
+interface QuotaDraft {
+    resource: string;
+    name: string;
+    limit: string;
+    kind: string;
+    price: string;
+}
+
+const quotaKinds = ["hard", "soft", "overage", "rate"];
+
 const amount = (value: number | null | undefined) => (value == null ? "" : String(value).replace(".", ","));
 
-/** B2: the plan's name, price and offer of every paid function. Saving recalculates the functions of its companies. */
+/** B2: the plan's name, price, offer of every paid function, limits and grace period. Saving recalculates its companies. */
 export function PlanPage() {
     const { code } = useParams({ from: "/plans/$code" });
     const plans = usePlanList();
@@ -54,16 +65,33 @@ export function PlanPage() {
 function PlanEditor({ plan }: { plan: PlanDto }) {
     const { managePlans } = useSession();
     const invalidate = useInvalidate();
-    const update = usePlanUpdate({ mutation: { onSuccess: () => invalidate("/api/plans", "/api/features", "/api/tenants", "/api/overview", "/api/journal") } });
+    // The toast before the refresh: the saved plan remounts the editor, and a callback of the call would be lost with it.
+    const update = usePlanUpdate({
+        mutation: {
+            onSuccess: (_, { data }) => {
+                toast.success(`Тариф «${data.name}» сохранён`);
+                return invalidate("/api/plans", "/api/features", "/api/tenants", "/api/overview", "/api/journal");
+            },
+        },
+    });
     const [name, setName] = React.useState(plan.name);
     const [price, setPrice] = React.useState(amount(plan.monthlyPrice));
     const [priceFrom, setPriceFrom] = React.useState(plan.priceFrom);
     const [offers, setOffers] = React.useState<OfferDraft[]>(
         plan.features.map((f) => ({ feature: f.feature, name: f.name, availability: f.availability, price: amount(f.addOnPrice) })),
     );
+    const [quotas, setQuotas] = React.useState<QuotaDraft[]>(
+        plan.quotas.map((q) => ({ resource: q.resource, name: q.name, limit: toInput(q.resource, q.limit), kind: q.kind, price: amount(q.overagePrice) })),
+    );
+    const [grace, setGrace] = React.useState(String(plan.graceDays));
     const errors = update.error?.fieldErrors ?? {};
     const monthly = parseNumber(price);
+    const graceDays = /^\d{1,2}$/.test(grace.trim()) && Number(grace) <= 90 ? Number(grace) : null;
+    const badLimit = (q: QuotaDraft) => q.limit.trim() !== "" && (parseNumber(q.limit) ?? -1) < 0;
+    const badOverage = (q: QuotaDraft) => q.limit.trim() !== "" && q.kind === "overage" && (parseNumber(q.price) ?? -1) <= 0;
+    const badQuota = quotas.some((q) => badLimit(q) || badOverage(q));
     const badPrice = offers.some((o) => o.availability === "AddOn" && (parseNumber(o.price) ?? -1) <= 0);
+    const setQuota = (resource: string, change: Partial<QuotaDraft>) => setQuotas((list) => list.map((q) => (q.resource === resource ? { ...q, ...change } : q)));
     const readOnly = !managePlans;
 
     const setOffer = (feature: string, change: Partial<OfferDraft>) => setOffers((list) => list.map((o) => (o.feature === feature ? { ...o, ...change } : o)));
@@ -73,7 +101,7 @@ function PlanEditor({ plan }: { plan: PlanDto }) {
             className="flex flex-col"
             onSubmit={(e) => {
                 e.preventDefault();
-                if (monthly === null) return;
+                if (monthly === null || graceDays === null) return;
                 update.mutate(
                     {
                         code: plan.code,
@@ -86,9 +114,13 @@ function PlanEditor({ plan }: { plan: PlanDto }) {
                                 availability: o.availability,
                                 addOnPrice: o.availability === "AddOn" ? parseNumber(o.price) : null,
                             })),
+                            quotas: quotas.map((q) => {
+                                const limit = q.limit.trim() === "" ? null : fromInput(q.resource, parseNumber(q.limit) ?? 0);
+                                return { resource: q.resource, limit, kind: q.kind, overagePrice: limit !== null && q.kind === "overage" ? parseNumber(q.price) : null };
+                            }),
+                            graceDays,
                         },
                     },
-                    { onSuccess: () => toast.success(`Тариф «${name.trim()}» сохранён`) },
                 );
             }}
         >
@@ -166,15 +198,97 @@ function PlanEditor({ plan }: { plan: PlanDto }) {
                         </TableBody>
                     </Table>
                 </section>
+                <section className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-1">
+                        <h2 className="text-sm font-semibold">Квоты</h2>
+                        <p className="text-[13px] text-muted-foreground">
+                            Пустой лимит значит «без ограничения». Хранилище и база в гигабайтах. Перерасход идёт строкой в счёт следующего месяца.
+                        </p>
+                    </div>
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Ресурс</TableHead>
+                                <TableHead className="w-40">Лимит</TableHead>
+                                <TableHead className="w-56">Сверх лимита</TableHead>
+                                <TableHead className="w-48">Цена перерасхода, BYN</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {quotas.map((q) => (
+                                <TableRow key={q.resource} className="h-12" data-quota={q.resource}>
+                                    <TableCell>
+                                        <span className="flex flex-col">
+                                            <span className="font-medium">{q.name}</span>
+                                            {q.limit.trim() !== "" && <span className="text-xs text-muted-foreground">{quotaKindHints[q.kind]}</span>}
+                                        </span>
+                                    </TableCell>
+                                    <TableCell>
+                                        <Input
+                                            aria-label={`${q.name}: лимит`}
+                                            inputMode="decimal"
+                                            className="h-8"
+                                            value={q.limit}
+                                            placeholder="без лимита"
+                                            disabled={readOnly}
+                                            aria-invalid={badLimit(q)}
+                                            onChange={(e) => setQuota(q.resource, { limit: e.target.value })}
+                                        />
+                                    </TableCell>
+                                    <TableCell>
+                                        <NativeSelect
+                                            dense
+                                            aria-label={`${q.name}: сверх лимита`}
+                                            value={q.kind}
+                                            disabled={readOnly || q.limit.trim() === ""}
+                                            onChange={(e) => setQuota(q.resource, { kind: e.target.value })}
+                                        >
+                                            {quotaKinds.map((k) => (
+                                                <option key={k} value={k}>
+                                                    {quotaKindNames[k]}
+                                                </option>
+                                            ))}
+                                        </NativeSelect>
+                                    </TableCell>
+                                    <TableCell>
+                                        {q.kind === "overage" && q.limit.trim() !== "" && (
+                                            <span className="flex items-center gap-2">
+                                                <Input
+                                                    aria-label={`${q.name}: цена перерасхода`}
+                                                    inputMode="decimal"
+                                                    className="h-8"
+                                                    value={q.price}
+                                                    disabled={readOnly}
+                                                    aria-invalid={badOverage(q)}
+                                                    onChange={(e) => setQuota(q.resource, { price: e.target.value })}
+                                                />
+                                                <span className="shrink-0 text-xs text-muted-foreground">за {quotaUnits[q.resource] ?? "ед."}</span>
+                                            </span>
+                                        )}
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                    <Field
+                        label="Льготный период, дней"
+                        htmlFor="plan-grace"
+                        className="max-w-[280px]"
+                        hint="После срока оплаты счёта компания работает столько дней, затем приостанавливается."
+                        error={graceDays === null ? "От 0 до 90 дней." : errors.graceDays}
+                    >
+                        <Input id="plan-grace" inputMode="numeric" value={grace} onChange={(e) => setGrace(e.target.value)} disabled={readOnly || plan.trial} />
+                    </Field>
+                </section>
                 <ErrorBanner error={update.error} />
                 {readOnly ? (
                     <p className="text-[13px] text-muted-foreground">Менять тарифы могут владелец платформы и финансы.</p>
                 ) : (
                     <div className="flex items-center gap-3">
-                        <Button type="submit" pending={update.isPending} disabled={monthly === null || badPrice}>
+                        <Button type="submit" pending={update.isPending} disabled={monthly === null || graceDays === null || badPrice || badQuota}>
                             Сохранить тариф
                         </Button>
-                        <span className="text-[13px] text-muted-foreground">Функции {plan.tenants} арендат. пересчитаются сразу.</span>
+                        <span className="text-[13px] text-muted-foreground">Функции и лимиты {plan.tenants} арендат. пересчитаются сразу.</span>
                     </div>
                 )}
             </div>
