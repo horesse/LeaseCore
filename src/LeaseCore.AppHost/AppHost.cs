@@ -260,8 +260,6 @@ IResourceBuilder<ProjectResource> Backend(string name, string role)
         .WithReference(platformDatabase, "platform")
         .WithReference(postgres, "cluster-shared")
         .WaitFor(platform)
-        // A company moved to another cluster restarts the processes (docs/operations.md): the compose stand starts them again.
-        .PublishAsDockerComposeService((_, service) => service.Restart = role == "migrator" ? "no" : "unless-stopped")
         // The SPA's proxy (Vite, the YARP container, an ingress) passes the browser's host in X-Forwarded-Host.
         .WithEnvironment("Tenancy__TrustForwardedHost", "true")
         .WithReference(redis)
@@ -303,6 +301,13 @@ IResourceBuilder<ProjectResource> Backend(string name, string role)
     if (dedicated is not null)
     {
         backend.WithReference(dedicated, "cluster-dedicated");
+    }
+
+    if (!kubernetes)
+    {
+        // A company moved to another cluster restarts the processes (docs/operations.md): the compose stand starts them
+        // again, as Kubernetes does with its pods.
+        backend.PublishAsDockerComposeService((_, service) => service.Restart = role == "migrator" ? "no" : "unless-stopped");
     }
 
     if (!string.IsNullOrWhiteSpace(jasperFxLicense))
