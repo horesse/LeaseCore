@@ -77,4 +77,6 @@ jobs:
 
       - name: Test
         # Integration tests start PostgreSQL and Keycloak through Testcontainers (Docker is preinstalled on the runner).
-        run: dotnet test --solution LeaseCore.slnx --no-build --configuration Release
+        # A hung test is named in the log after two minutes, and the run stops itself before the job's limit, so the
+        # log survives instead of a cancelled job without one.
+        run: dotnet test --solution LeaseCore.slnx --no-build --configuration Release --long-running 120 --timeout 14m
