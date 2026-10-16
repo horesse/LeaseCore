@@ -64,7 +64,11 @@ public sealed class TenantRestoreTests(ApiFixture api)
         var started = await platform.PostJson(
             $"/api/tenants/{tenant.Id}/restore", new RestoreTenantRequest(DateTimeOffset.UtcNow.AddMinutes(-2), RestoreMode.Replace, "Ошибочная массовая правка"));
         Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
-        var done = await WaitAsync(platform, tenant.Id, c => c.Restore is { Active: false } || c.Restore?.Error is not null);
+        await WaitAsync(platform, tenant.Id, c => c.Restore is { Active: false } || c.Restore?.Error is not null);
+
+        // The card reads the company and its restore one after the other: the poll that saw the restore done may have
+        // read the company just before the switch committed, the next one reads both after it.
+        var done = await platform.GetJson<TenantCardDto>($"/api/tenants/{tenant.Id}");
 
         var restore = done.Restore!;
         Assert.Null(restore.Error);
