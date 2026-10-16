@@ -59,9 +59,8 @@ public sealed class PointInTimeRestoreTests
         Assert.True(progress.Phase == RecoveryPhase.Ready, $"{progress.Text}: {progress.Error}");
 
         var rows = new List<string>();
-        await using (var connection = new NpgsqlConnection(Postgres("lc_kind_restored")))
+        await using (var connection = await OpenAsync(Postgres("lc_kind_restored"), ct))
         {
-            await connection.OpenAsync(ct);
             await using var command = new NpgsqlCommand("select label from deals order by label", connection);
             await using var reader = await command.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
@@ -146,17 +145,37 @@ public sealed class PointInTimeRestoreTests
 
     private static async Task ExecuteAsync(string connectionString, string sql, CancellationToken ct)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(ct);
+        await using var connection = await OpenAsync(connectionString, ct);
         await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync(ct);
     }
 
     private static async Task<object?> ScalarAsync(string connectionString, string sql, CancellationToken ct)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(ct);
+        await using var connection = await OpenAsync(connectionString, ct);
         await using var command = new NpgsqlCommand(sql, connection);
         return await command.ExecuteScalarAsync(ct);
+    }
+
+    /// <summary>
+    /// A connection through the port-forward, which the script restarts when a stream breaks: a refusal in that second
+    /// is tried again.
+    /// </summary>
+    private static async Task<NpgsqlConnection> OpenAsync(string connectionString, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var connection = new NpgsqlConnection(connectionString);
+            try
+            {
+                await connection.OpenAsync(ct);
+                return connection;
+            }
+            catch (NpgsqlException) when (attempt < 15)
+            {
+                await connection.DisposeAsync();
+                await Task.Delay(TimeSpan.FromSeconds(2), ct);
+            }
+        }
     }
 }

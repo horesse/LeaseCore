@@ -53,11 +53,19 @@ kubectl -n "$NS" apply -f "$WORK/backups.yaml"
 kubectl -n "$NS" rollout status deploy/rustfs-deployment --timeout=300s
 kubectl -n "$NS" wait cluster/postgres --for=condition=Ready --timeout=600s
 
-kubectl -n "$NS" port-forward svc/postgres-service 15432:5432 >"$WORK/port-forward.log" 2>&1 &
+# kubectl port-forward exits on the first broken stream (kubernetes/kubectl#1169), and a test opens and drops many
+# connections: the loop brings it back. Readiness is its own "Forwarding from" line, not a probe connection, since
+# a connection closed before the PostgreSQL handshake is exactly what breaks it.
+(
+  while true; do
+    kubectl -n "$NS" port-forward svc/postgres-service 15432:5432 || true
+    sleep 1
+  done
+) >"$WORK/port-forward.log" 2>&1 &
 FORWARD=$!
-trap 'kill $FORWARD 2>/dev/null || true; cleanup' EXIT
+trap 'kill $FORWARD 2>/dev/null || true; pkill -P $FORWARD 2>/dev/null || true; cat "$WORK/port-forward.log" || true; cleanup' EXIT
 for _ in $(seq 1 30); do
-  (exec 3<>/dev/tcp/127.0.0.1/15432) 2>/dev/null && break
+  grep -q "Forwarding from" "$WORK/port-forward.log" && break
   sleep 1
 done
 
