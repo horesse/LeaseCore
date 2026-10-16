@@ -61,7 +61,7 @@ public sealed partial class TenantStatusTests
         using var state = Set(new TenantState(TenantStatus.Suspended, "Счёт за сентябрь не оплачен", Features: new HashSet<string>([Features.Informing])));
 
         await SignInAsync(page, "hq.admin");
-        await page.GotoAsync("/admin/org-units");
+        await page.GotoAsync("/structure");
 
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Работа приостановлена, доступен только просмотр." })).ToBeVisibleAsync();
         await Expect(page.GetByTitle("Только просмотр")).ToBeVisibleAsync();

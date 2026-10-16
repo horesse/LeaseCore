@@ -29,6 +29,12 @@ public sealed partial class OrgUnit
 
     public DateOnly? ValidTo { get; private set; }
 
+    /// <summary>
+    /// The employee who heads the unit, as the structure shows it. It grants nothing: the rights of a head are the unit
+    /// role «Руководитель подразделения» (ORG-22) given in Администрирование.
+    /// </summary>
+    public long? HeadEmployeeId { get; private set; }
+
     public int Depth => Path.ToString().Split('.').Length;
 
     public static OrgUnit CreateRoot(string code, string name, DateOnly validFrom) =>
@@ -96,6 +102,17 @@ public sealed partial class OrgUnit
         Name = ValidateName(name);
         ValidFrom = validFrom;
         ValidTo = validTo;
+    }
+
+    /// <summary>Sets the head of the unit: an employee who works, or nobody.</summary>
+    public void SetHead(Employee? head, DateOnly today)
+    {
+        if (head is not null && !head.IsEmployedOn(today))
+        {
+            throw new DomainException($"Сотрудник {head.PersonnelNumber} сегодня не работает: руководителем его не назначить.");
+        }
+
+        HeadEmployeeId = head?.Id;
     }
 
     /// <summary>

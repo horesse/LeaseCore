@@ -29,7 +29,7 @@ public sealed class UnitRoleTests(ApiFixture api)
             From = new DateOnly(2025, 1, 1),
             NewAccount = new NewAccountRequest(login, null, []),
         }).Read<EmployeeDto>();
-        await api.ActivateAccountAsync(employee.AccountSubject);
+        await api.ActivateAccountAsync(employee.AccountSubject!);
 
         using var branchManager = await api.CreateClientAsync("minsk1.manager");
         using var head = await api.CreateClientAsync("minsk.region.head");

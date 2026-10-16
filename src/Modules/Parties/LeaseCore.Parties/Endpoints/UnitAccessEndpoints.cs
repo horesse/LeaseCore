@@ -100,7 +100,7 @@ public static class UnitAccessEndpoints
 
         var now = clock.GetUtcNow();
         var units = await db.OrgUnits.AsNoTracking().ToDictionaryAsync(u => u.Id, ct);
-        var visible = await access.VisibleUnitsAsync(employee.AccountSubject, now, ct);
+        var visible = employee.AccountSubject is { } subject ? await access.VisibleUnitsAsync(subject, now, ct) : [];
         var paths = visible.Select(u => units.GetValueOrDefault(u)).OfType<OrgUnit>().ToDictionary(u => u.Path.ToString());
         var sees = UnitPaths.Roots(paths.Keys).Select(p => paths[p]).Select(u => new VisibleUnitDto(u.Id, u.Name, u.Path.ToString())).ToList();
 
@@ -146,7 +146,7 @@ public static class UnitAccessEndpoints
         // The tuple is written once the grant is committed; until then the employee sees what they saw.
         return (
             TypedResults.Created($"/api/employees/{id}/access", UnitAccessGrantDto.From(grant, unit, now)),
-            [new SyncAccountAccess(employee.AccountSubject)]);
+            EmployeeAccess.Sync(employee));
     }
 
     [WolverinePost("/api/employees/{id:long}/access-grants/{grantId:long}/revoke")]
@@ -167,7 +167,7 @@ public static class UnitAccessEndpoints
         PartiesLog.AccessRevoked(logger, employee.Id, grant.Id);
 
         var unit = await db.OrgUnits.AsNoTracking().SingleAsync(u => u.Id == grant.UnitId, ct);
-        return (TypedResults.Ok(UnitAccessGrantDto.From(grant, unit, now)), [new SyncAccountAccess(employee.AccountSubject)]);
+        return (TypedResults.Ok(UnitAccessGrantDto.From(grant, unit, now)), EmployeeAccess.Sync(employee));
     }
 
     [WolverinePost("/api/employees/{id:long}/unit-roles")]
@@ -197,7 +197,7 @@ public static class UnitAccessEndpoints
 
         return (
             TypedResults.Created($"/api/employees/{id}/access", EmployeeUnitRoleDto.From(role, unit)),
-            [new SyncAccountAccess(employee.AccountSubject)]);
+            EmployeeAccess.Sync(employee));
     }
 
     [WolverinePost("/api/employees/{id:long}/unit-roles/{roleId:long}/revoke")]
@@ -217,6 +217,6 @@ public static class UnitAccessEndpoints
         PartiesLog.UnitRoleRevoked(logger, employee.Id, role.Id);
 
         var unit = await db.OrgUnits.AsNoTracking().SingleAsync(u => u.Id == role.UnitId, ct);
-        return (TypedResults.Ok(EmployeeUnitRoleDto.From(role, unit)), [new SyncAccountAccess(employee.AccountSubject)]);
+        return (TypedResults.Ok(EmployeeUnitRoleDto.From(role, unit)), EmployeeAccess.Sync(employee));
     }
 }

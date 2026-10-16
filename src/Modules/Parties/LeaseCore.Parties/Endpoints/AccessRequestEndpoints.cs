@@ -152,7 +152,7 @@ public static class AccessRequestEndpoints
         PartiesLog.AccessRequestDecided(logger, request.Id, request.State);
 
         var units = await db.OrgUnits.AsNoTracking().ToDictionaryAsync(u => u.Id, ct);
-        return (TypedResults.Ok(ToDto(request, units, approvable, http)), [new SyncAccountAccess(employee.AccountSubject)]);
+        return (TypedResults.Ok(ToDto(request, units, approvable, http)), EmployeeAccess.Sync(employee));
     }
 
     [WolverinePost("/api/access-requests/{id:long}/reject")]

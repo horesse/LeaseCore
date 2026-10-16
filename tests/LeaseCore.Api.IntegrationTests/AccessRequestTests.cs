@@ -104,7 +104,7 @@ public sealed class AccessRequestTests(ApiFixture api)
             From = new DateOnly(2025, 1, 1),
             NewAccount = new NewAccountRequest(login, null, roles),
         }).Read<EmployeeDto>();
-        await api.ActivateAccountAsync(employee.AccountSubject);
+        await api.ActivateAccountAsync(employee.AccountSubject!);
         return (login, employee);
     }
 

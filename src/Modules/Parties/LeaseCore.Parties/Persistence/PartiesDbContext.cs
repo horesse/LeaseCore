@@ -71,6 +71,7 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
             b.HasIndex(u => u.Code).IsUnique();
             b.HasIndex(u => u.Path).HasMethod("gist");
             b.HasOne<OrgUnit>().WithMany().HasForeignKey(u => u.ParentId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(u => u.HeadEmployeeId);
             b.Ignore(u => u.Depth);
         });
 
@@ -195,6 +196,10 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
             b.HasIndex(e => e.PersonnelNumber).IsUnique();
             b.Property(e => e.AccountSubject).HasMaxLength(64);
             b.Property(e => e.Position).HasMaxLength(200);
+            b.Property(e => e.Contract).HasConversion<string>().HasMaxLength(20);
+            b.Property(e => e.WorkEmail).HasMaxLength(255);
+            b.Property(e => e.WorkPhone).HasMaxLength(50);
+            b.Property(e => e.Extension).HasMaxLength(20);
             b.HasIndex(e => e.AccountSubject).IsUnique();
             b.HasIndex(e => e.PartyId).IsUnique();
             b.HasIndex(e => e.OwnerUnitPath).HasMethod("gist");
@@ -206,6 +211,8 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
                 a.ToTable("employee_assignments");
                 a.WithOwner().HasForeignKey("EmployeeId");
                 a.Property(x => x.Id).UseIdentityByDefaultColumn();
+                a.Property(x => x.Position).HasMaxLength(200);
+                a.Property(x => x.Order).HasMaxLength(100);
                 a.HasKey(x => x.Id);
             });
             b.Navigation(e => e.Assignments).HasField("_assignments").UsePropertyAccessMode(PropertyAccessMode.Field);

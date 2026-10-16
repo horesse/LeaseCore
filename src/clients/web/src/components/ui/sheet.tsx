@@ -17,7 +17,7 @@ export function SheetContent({
 }: React.ComponentProps<typeof SheetPrimitive.Content> & { width?: number }) {
     return (
         <SheetPrimitive.Portal>
-            <SheetPrimitive.Overlay className="fixed inset-0 z-40 bg-zinc-950/20" />
+            <SheetPrimitive.Overlay className="fixed inset-0 z-40 bg-zinc-950/20 dark:bg-black/50" />
             <SheetPrimitive.Content
                 data-slot="sheet-content"
                 style={{ width }}

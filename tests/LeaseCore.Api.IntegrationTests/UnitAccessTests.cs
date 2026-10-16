@@ -31,7 +31,7 @@ public sealed class UnitAccessTests(ApiFixture api)
             From = new DateOnly(2025, 1, 1),
             NewAccount = new NewAccountRequest(login, null, ["deal-manager"]),
         }).Read<EmployeeDto>();
-        await api.ActivateAccountAsync(employee.AccountSubject);
+        await api.ActivateAccountAsync(employee.AccountSubject!);
 
         using var minsk1Manager = await api.CreateClientAsync("minsk1.manager");
         var party = await minsk1Manager.PostJson("/api/parties", PartyVisibilityTests.NewPerson(out _)).Read<PartyDto>();

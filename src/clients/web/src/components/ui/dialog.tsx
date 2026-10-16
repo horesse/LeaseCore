@@ -11,7 +11,7 @@ export const DialogClose = DialogPrimitive.Close;
 export function DialogContent({ className, children, ...props }: React.ComponentProps<typeof DialogPrimitive.Content>) {
     return (
         <DialogPrimitive.Portal>
-            <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-zinc-950/30" />
+            <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-zinc-950/30 dark:bg-black/60" />
             <DialogPrimitive.Content
                 data-slot="dialog-content"
                 className={cn(

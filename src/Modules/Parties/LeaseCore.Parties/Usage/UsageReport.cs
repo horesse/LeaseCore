@@ -32,6 +32,6 @@ internal sealed class UsersMeter(PartiesDbContext db, TimeProvider clock) : IUsa
     public Task<long> MeasureAsync(UsageMonth month, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
-        return db.Employees.IgnoreQueryFilters().AsNoTracking().LongCountAsync(e => e.DismissedOn == null || e.DismissedOn > today, ct);
+        return db.Employees.IgnoreQueryFilters().AsNoTracking().LongCountAsync(e => e.AccountSubject != null && (e.DismissedOn == null || e.DismissedOn > today), ct);
     }
 }

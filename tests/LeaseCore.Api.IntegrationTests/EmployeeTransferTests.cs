@@ -1,11 +1,15 @@
 using System.Net;
 using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Endpoints;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LeaseCore.Api.IntegrationTests;
 
-/// <summary>ORG-2: a transfer closes the current assignment and moves the employee's visibility at once.</summary>
+/// <summary>
+/// ORG-2: a transfer closes the current assignment and moves the employee's visibility at once; the roles held in units
+/// that do not cover the new one close with it (design S7).
+/// </summary>
 public sealed class EmployeeTransferTests(ApiFixture api)
 {
     [Fact]
@@ -26,18 +30,24 @@ public sealed class EmployeeTransferTests(ApiFixture api)
             From = new DateOnly(2025, 1, 1),
             NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
         }).Read<EmployeeDto>();
-        var subject = employee.AccountSubject;
+        var subject = employee.AccountSubject!;
 
         using var tenant = api.InTenant();
         await using var scope = api.Factory.Services.CreateAsyncScope();
         var directory = scope.ServiceProvider.GetRequiredService<IUserUnitDirectory>();
         Assert.Equal(minsk1.Path, (await directory.FindAsync(subject, TestContext.Current.CancellationToken))!.Path);
+        var hqRoot = units.Single(u => u.ParentId == null);
+        await hq.PostJson($"/api/employees/{employee.Id}/unit-roles", new AssignUnitRoleRequest(minsk1.Id, UnitRoleKind.DealManager)).Read<EmployeeUnitRoleDto>();
+        await hq.PostJson($"/api/employees/{employee.Id}/unit-roles", new AssignUnitRoleRequest(hqRoot.Id, UnitRoleKind.Accountant)).Read<EmployeeUnitRoleDto>();
 
         var transfer = await hq.PostJson($"/api/employees/{employee.Id}/transfer", new TransferEmployeeRequest(gomel1.Id, new DateOnly(2026, 3, 1)));
         var future = await hq.PostJson($"/api/employees/{employee.Id}/transfer", new TransferEmployeeRequest(minsk1.Id, api.Clock.Today.AddDays(30)));
         var assignments = await hq.GetJson<List<AssignmentDto>>($"/api/employees/{employee.Id}/assignments");
 
+        var roles = (await hq.GetJson<EmployeeAccessDto>($"/api/employees/{employee.Id}/access")).Roles;
+
         Assert.Equal(HttpStatusCode.OK, transfer.StatusCode);
+        Assert.Equal([UnitRoleKind.Accountant], roles.Where(r => r.RevokedAt == null).Select(r => r.Role));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, future.StatusCode);
         Assert.Equal(gomel1.Path, (await directory.FindAsync(subject, TestContext.Current.CancellationToken))!.Path);
         Assert.Collection(
@@ -62,7 +72,7 @@ public sealed class EmployeeTransferTests(ApiFixture api)
             UnitId = minsk1.Id,
             From = new DateOnly(2025, 1, 1),
         }).Read<EmployeeDto>();
-        var subject = employee.AccountSubject;
+        var subject = employee.AccountSubject!;
         var sameNumber = await hq.PostJson("/api/employees", new
         {
             Person = PartyVisibilityTests.NewPerson(out _).Person,

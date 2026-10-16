@@ -99,7 +99,7 @@ public sealed class EndpointConventionTests
     /// Writes that must know whether the commit went through before they answer: each creates an account in Keycloak
     /// and deletes it again when the save fails.
     /// </summary>
-    private static readonly HashSet<string> OwnTheirTransaction = ["EmployeeEndpoints.Hire", "EmployeeEndpoints.Update"];
+    private static readonly HashSet<string> OwnTheirTransaction = ["EmployeeEndpoints.Hire", "EmployeeEndpoints.BindAccount"];
 
     /// <summary>
     /// Messages leave with the transaction as cascading messages (a returned event or <c>OutgoingMessages</c>), not
