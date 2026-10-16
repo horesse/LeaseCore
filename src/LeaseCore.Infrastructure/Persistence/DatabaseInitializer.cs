@@ -1,4 +1,5 @@
 using LeaseCore.Infrastructure.Authorization;
+using LeaseCore.Infrastructure.Hosting;
 using LeaseCore.Infrastructure.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -63,8 +64,8 @@ public interface IModuleSeeder
 /// <summary>
 /// Applies module migrations and runs seeders, then brings the tuples of OpenFGA in line with the data
 /// (docs/authorization.md): a new or emptied store would otherwise let nobody see anything. Runs as the tenant it
-/// prepares (docs/multitenancy.md): at start for every tenant (<see cref="DatabaseInitializer"/>), and for a company the
-/// platform adds while the API runs. Controlled by <c>Database:Migrate</c>, <c>Database:Seed</c> and
+/// prepares (docs/multitenancy.md): by the migrator for every tenant in waves (<see cref="MigrationWaves"/>), at start in a
+/// process that does everything (<see cref="DatabaseInitializer"/>), and for a company the platform adds while the API runs. Controlled by <c>Database:Migrate</c>, <c>Database:Seed</c> and
 /// <c>Authorization:ReconcileOnStart</c> (all on by default).
 /// </summary>
 public sealed partial class TenantInitializer(
@@ -74,9 +75,11 @@ public sealed partial class TenantInitializer(
     IConfiguration configuration,
     ILogger<TenantInitializer> logger)
 {
-    public async Task InitializeAsync(LeaseCoreTenant tenant, CancellationToken cancellationToken)
+    /// <summary>Prepares <paramref name="tenant"/>; returns the migrations applied, <c>module: migration</c>, empty when its schemas were up to date.</summary>
+    public async Task<IReadOnlyList<string>> InitializeAsync(LeaseCoreTenant tenant, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tenant);
+        var migrations = new List<string>();
         using (tenants.Use(tenant))
         {
             await using var scope = services.CreateAsyncScope();
@@ -89,6 +92,7 @@ public sealed partial class TenantInitializer(
                     if (applied.Count > 0)
                     {
                         Migrated(logger, tenant.Id, database.Name, applied.Count, string.Join(", ", applied));
+                        migrations.AddRange(applied.Select(m => $"{database.Name}: {m}"));
                     }
                 }
             }
@@ -106,17 +110,28 @@ public sealed partial class TenantInitializer(
                 await access.ReconcileAsync(cancellationToken);
             }
         }
+
+        return migrations;
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Tenant} {Database}: {Count} migrations applied: {Migrations}")]
     private static partial void Migrated(ILogger logger, string tenant, string database, int count, string migrations);
 }
 
-/// <summary>Prepares every tenant's database before the app starts serving requests, one after another.</summary>
-internal sealed class DatabaseInitializer(TenantInitializer initializer, CurrentTenant tenants) : IHostedService
+/// <summary>
+/// Prepares every tenant's database before the app starts serving requests, one after another, in a process that does
+/// everything (<see cref="HostRole.All"/>: <c>dotnet run</c>, the tests). On a stand the migrator does it before the API
+/// and the worker start (docs/operations.md), and they leave the schemas alone.
+/// </summary>
+internal sealed class DatabaseInitializer(TenantInitializer initializer, CurrentTenant tenants, IConfiguration configuration) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        if (HostRoles.Of(configuration) is not HostRole.All)
+        {
+            return;
+        }
+
         foreach (var tenant in tenants.All)
         {
             await initializer.InitializeAsync(tenant, cancellationToken);
@@ -131,6 +146,7 @@ public static class DatabaseInitializerRegistration
     public static IServiceCollection AddDatabaseInitializer(this IServiceCollection services)
     {
         services.TryAddSingleton<TenantInitializer>();
+        services.TryAddSingleton<MigrationWaves>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, DatabaseInitializer>());
         return services;
     }
