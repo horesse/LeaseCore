@@ -22,13 +22,13 @@ public sealed class PaymentMethodsScenario(ApiFixture api, Browser browser)
         var branch = await hq.PostJson("/api/org-units", new CreateOrgUnitRequest(units.Single(u => u.ParentId == null).Id, code, $"Филиал {code}", new DateOnly(2025, 1, 1)))
             .Read<OrgUnitDto>();
 
-        // Оргструктура: свои способы вместо унаследованных.
+        // Структура, вкладка «Оплата»: свои реквизиты вместо унаследованных.
         var admin = await browser.SignInAsync(api, "hq.admin");
-        await admin.GotoAsync($"/admin/org-units?unit={branch.Id}&tab=payment");
-        var node = admin.GetByRole(AriaRole.Navigation, new() { Name = "Дерево подразделений" }).GetByRole(AriaRole.Button).Filter(new() { HasText = branch.Name });
-        await Expect(node).ToContainTextAsync("○");
-        await Expect(admin.GetByRole(AriaRole.Radio, new() { Name = "Как у вышестоящего" })).ToHaveAttributeAsync("aria-checked", "true");
-        await admin.GetByRole(AriaRole.Radio, new() { Name = "Свои способы оплаты" }).ClickAsync();
+        await admin.GotoAsync($"/structure?unit={branch.Id}&tab=payment");
+        var region = admin.GetByRole(AriaRole.Region, new() { Name = "Куда платят клиенты подразделения" });
+        await Expect(region.GetByRole(AriaRole.Radio, new() { NameRegex = new System.Text.RegularExpressions.Regex("^Как у") })).ToHaveAttributeAsync("aria-checked", "true");
+        await region.GetByRole(AriaRole.Button, new() { Name = "Изменить" }).ClickAsync();
+        await region.GetByRole(AriaRole.Radio, new() { Name = "Свои реквизиты" }).ClickAsync();
         await admin.Locator("#pay-recipient").FillAsync("ООО «Демо Лизинг»");
         await admin.Locator("#pay-unp").FillAsync("190000099");
         await admin.GetByRole(AriaRole.Button, new() { Name = "Банковский перевод" }).ClickAsync();
@@ -37,8 +37,9 @@ public sealed class PaymentMethodsScenario(ApiFixture api, Browser browser)
         await added.GetByLabel("Банк").FillAsync("ОАО «Демо Банк»");
         await added.GetByLabel("БИК").FillAsync("DEMOBY2X");
         await ScreenshotAsync(admin, "unit-payment.png");
-        await admin.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
-        await Expect(node).ToContainTextAsync("●");
+        await region.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
+        await Expect(region.GetByRole(AriaRole.Radio, new() { Name = "Свои реквизиты" })).ToHaveAttributeAsync("aria-checked", "true");
+        await Expect(region).ToContainTextAsync("ООО «Демо Лизинг» · УНП 190000099");
 
         // Продукт: без пересчёта, проверка на договоре.
         var owner = await browser.SignInAsync(api, "product.owner");

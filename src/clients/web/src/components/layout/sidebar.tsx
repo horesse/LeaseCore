@@ -24,10 +24,12 @@ interface NavGroup {
     title: string;
     Icon: typeof Briefcase;
     items: NavItem[];
+    /** A section of one page: the group is the link itself, with nothing to fold. */
+    single?: boolean;
 }
 
 // Design canvas «LeaseCore · новая навигация»: groups fold so the menu does not scroll; the group of the current
-// page is always open. НСИ, Структура and Администрирование become single items when their pages get a section panel.
+// page is always open. A section that is one page with its own panel (Структура) is a single item.
 const navigation: NavGroup[] = [
     {
         id: "work",
@@ -75,10 +77,8 @@ const navigation: NavGroup[] = [
         id: "structure",
         title: "Структура",
         Icon: Network,
-        items: [
-            { label: "Оргструктура", to: "/admin/org-units", feature: Features.OrgStructure },
-            { label: "Сотрудники", to: "/admin/employees" },
-        ],
+        single: true,
+        items: [{ label: "Структура", to: "/structure" }],
     },
     {
         id: "informing",
@@ -96,6 +96,7 @@ const navigation: NavGroup[] = [
         title: "Администрирование",
         Icon: ShieldCheck,
         items: [
+            { label: "Учётные записи", to: "/admin/accounts", needs: Roles.ReferenceAdmin },
             { label: "Доступ к подразделениям", to: "/admin/access-requests" },
             { label: "Журнал изменений", to: "/admin/audit" },
             { label: "Тариф и лимиты", to: "/admin/plan", needs: Roles.ReferenceAdmin },
@@ -174,6 +175,24 @@ export function Sidebar() {
                     const current = group.items.some((i) => isActive(i, pathname));
                     const expanded = current || open.has(group.id);
                     const listId = `nav-${group.id}`;
+                    if (group.single) {
+                        const item = group.items[0];
+                        return (
+                            <Link
+                                key={group.id}
+                                to={item.to}
+                                search={{}}
+                                aria-current={current ? "page" : undefined}
+                                className={cn(
+                                    "flex h-[34px] w-full items-center gap-2.5 rounded-md px-2.5 text-[13.5px] font-medium outline-none hover:bg-sidebar-hover focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                                    current && "bg-sidebar-active text-white hover:bg-sidebar-active",
+                                )}
+                            >
+                                <group.Icon className="size-4 shrink-0" aria-hidden />
+                                {group.title}
+                            </Link>
+                        );
+                    }
                     return (
                         <div key={group.id} className="flex flex-col">
                             <button

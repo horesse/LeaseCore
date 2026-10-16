@@ -5,13 +5,14 @@ using static Microsoft.Playwright.Assertions;
 namespace LeaseCore.Api.IntegrationTests.E2E;
 
 /// <summary>
-/// Вне ТЗ: the administrator hires a person with a Keycloak account created on the spot (the temporary password is
-/// shown once), fixes a typo in the card by editing it, and closes a unit of the org tree by setting «Действует по».
+/// Design S1–S6: the HR officer hires a person on the hire page (no account there), fixes a typo in the employee's
+/// card, the administrator binds a new Keycloak account in «Учётные записи» (the temporary password is shown once),
+/// and a unit of the tree is closed by «Действует по» in its modal and shows up in its history.
 /// </summary>
 public sealed class EmployeesScenario(ApiFixture api, Browser browser)
 {
     [Fact]
-    public async Task Administrator_hires_with_a_new_account_corrects_the_card_and_closes_a_unit()
+    public async Task Hire_on_the_page_correct_the_card_bind_an_account_and_close_a_unit()
     {
         using var hq = await api.CreateClientAsync("hq.admin");
         var units = await hq.GetJson<List<OrgUnitDto>>("/api/org-units");
@@ -23,51 +24,56 @@ public sealed class EmployeesScenario(ApiFixture api, Browser browser)
         var login = "e2e." + TestJson.Unique(8);
         var page = await browser.SignInAsync(api, "hq.admin");
 
-        // Приём с новой учётной записью: пароль показывается один раз.
-        await page.GotoAsync("/admin/employees");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Принять сотрудника" }).ClickAsync();
+        // Приём страницей: новое физлицо и назначение, без учётной записи.
+        await page.GotoAsync($"/structure/hire?unit={minsk1.Id}");
+        await page.GetByRole(AriaRole.Radio, new() { Name = "Новое физлицо" }).ClickAsync();
         await page.Locator("#hire-last").FillAsync(lastName);
         await page.Locator("#hire-first").FillAsync(person.FirstName);
         await page.Locator("#hire-birth").FillAsync("15.03.1980");
         await page.Locator("#hire-doc-number").FillAsync(person.DocumentNumber);
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Назначение" }).ClickAsync();
         await page.Locator("#hire-number").FillAsync(number);
         await page.Locator("#hire-position").FillAsync("Менеджр");
-        await page.Locator("#hire-unit").SelectOptionAsync(minsk1.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        await Expect(page.Locator("#hire-unit")).ToHaveValueAsync(minsk1.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        await ScreenshotAsync(page, "hire.png");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Принять", Exact = true }).ClickAsync();
+
+        // Карточка сотрудника: опечатка в должности исправляется, подразделение меняется только переводом.
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToContainTextAsync(lastName);
+        await Expect(page.Locator("#employee-unit")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(minsk1.Name) + "$"));
+        await page.Locator("#employee-position").FillAsync("Менеджер");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
+        await Expect(page.GetByTestId("employee-subtitle")).ToContainTextAsync("Менеджер ·");
+        await page.GetByRole(AriaRole.Tab, new() { Name = "История" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Table, new() { Name = "История назначений" })).ToContainTextAsync(minsk1.Name);
+        await ScreenshotAsync(page, "employee.png");
+
+        // Учётная запись: занятая не подходит, новая создаётся с временным паролем.
+        await page.GotoAsync("/admin/accounts");
+        await page.GetByRole(AriaRole.Checkbox).ClickAsync();
+        await page.GetByRole(AriaRole.Row).Filter(new() { HasText = number }).GetByRole(AriaRole.Button, new() { Name = "Привязать" }).ClickAsync();
         await page.Locator("#account-login").FillAsync("hq.admin");
         await Expect(page.GetByText("Уже привязана к сотруднику")).ToBeVisibleAsync();
         await page.GetByRole(AriaRole.Radio, new() { Name = "Создать новую" }).ClickAsync();
         await page.Locator("#new-login").FillAsync(login);
-        await ScreenshotAsync(page, "hire.png");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Принять", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Привязать учётную запись" }).ClickAsync();
         await Expect(page.GetByTestId("temporary-password")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^[A-Za-z0-9]{12}$"));
         await ScreenshotAsync(page, "temporary-password.png");
         await page.GetByRole(AriaRole.Button, new() { Name = "Готово" }).ClickAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(page.GetByRole(AriaRole.Row).Filter(new() { HasText = number })).ToHaveCountAsync(0);
 
-        // Опечатка в должности исправляется в карточке, учётная запись остаётся той же.
-        await page.GetByLabel("Поиск сотрудника").FillAsync(number);
-        await page.GetByRole(AriaRole.Row).Filter(new() { HasText = number }).ClickAsync();
-        await Expect(page.GetByText(login)).ToBeVisibleAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Изменить" }).ClickAsync();
-        await Expect(page.GetByText("Найдена:")).ToBeVisibleAsync();
-        await page.Locator("#edit-position").FillAsync("Менеджер");
-        await ScreenshotAsync(page, "edit.png");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
-        await Expect(page.GetByRole(AriaRole.Row).Filter(new() { HasText = number })).ToContainTextAsync("Менеджер");
-
-        // Подразделение закрывается датой «Действует по».
-        await page.GotoAsync("/admin/org-units");
-        var tree = page.GetByRole(AriaRole.Navigation, new() { Name = "Дерево подразделений" });
-        await tree.GetByLabel("Поиск подразделения").FillAsync(code);
-        await tree.GetByRole(AriaRole.Button).Filter(new() { HasText = closing.Name }).ClickAsync();
+        // Подразделение закрывается датой «Действует по» и попадает в историю.
+        await page.GotoAsync($"/structure?unit={closing.Id}");
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = closing.Name })).ToBeVisibleAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Изменить", Exact = true }).ClickAsync();
-        await page.Locator("#edit-unit-to").FillAsync("01.01.2026");
+        await page.Locator("#unit-to").FillAsync("01.01.2026");
         await ScreenshotAsync(page, "org-unit.png");
         await page.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
         await Expect(page.GetByTestId("unit-summary")).ToContainTextAsync("по 01.01.2026");
         await Expect(page.GetByText("закрыто", new() { Exact = true })).ToBeVisibleAsync();
         await page.GetByRole(AriaRole.Tab, new() { Name = "История" }).ClickAsync();
-        await Expect(page.GetByRole(AriaRole.Table, new() { Name = "Журнал изменений" })).ToContainTextAsync("2026-01-01");
+        await Expect(page.GetByLabel("История подразделения")).ToContainTextAsync("Закрыто");
         await ScreenshotAsync(page, "org-unit-history.png");
     }
 

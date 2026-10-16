@@ -99,7 +99,7 @@ export function GlobalSearch() {
             </button>
             <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
                 <DialogPrimitive.Portal>
-                    <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-zinc-950/30" />
+                    <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-zinc-950/30 dark:bg-black/60" />
                     <DialogPrimitive.Content
                         aria-describedby={undefined}
                         className="fixed top-[12vh] left-1/2 z-50 flex w-[640px] -translate-x-1/2 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg outline-none"

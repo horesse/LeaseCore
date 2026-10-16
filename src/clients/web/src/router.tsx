@@ -15,11 +15,13 @@ import { PartyPage, type PartyTab } from "@/features/parties/party-page";
 import { EditPartyPage, NewPartyPage, type NewPartyRole } from "@/features/parties/party-editor";
 import { NewClientPage, NewPartnerPage } from "@/features/parties/role-pages";
 import { NewOrgEmployeePage, OrgEmployeePage } from "@/features/parties/org-employee-page";
-import { OrgUnitsPage } from "@/features/admin/org-units-page";
+import { StructurePage, type StructureSearch } from "@/features/structure/structure-page";
+import { HirePage } from "@/features/structure/hire-page";
+import { EmployeePage } from "@/features/structure/employee-page";
+import { AccountsPage } from "@/features/admin/accounts-page";
 import { AuditPage } from "@/features/audit/audit-page";
 import { TenantPlanPage } from "@/features/tenant/plan-page";
 import type { AuditSearch } from "@/features/audit/api";
-import { EmployeesPage } from "@/features/admin/employees-page";
 import { AccessRequestsPage } from "@/features/admin/access-requests-page";
 import { DealsPage } from "@/features/deals/deals-page";
 import type { DealsFilter } from "@/features/deals/api";
@@ -413,28 +415,61 @@ const paymentsRoute = createRoute({
     component: PaymentsPage,
 });
 
+const flag = (value: unknown) => (value === true || value === "true" ? true : undefined);
+
+/** Design S1: the tree, the unit's card and its tabs in one page; the search keeps the unit, the tab and the filters. */
+const structureRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/structure",
+    validateSearch: (s: Record<string, unknown>): StructureSearch => ({
+        unit: id(s.unit),
+        tab: s.tab === "payment" || s.tab === "history" ? s.tab : undefined,
+        q: text(s.q),
+        closed: flag(s.closed),
+        own: flag(s.own),
+        dismissed: flag(s.dismissed),
+        page: page(s.page),
+    }),
+    component: StructurePage,
+});
+
+const hireRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/structure/hire",
+    validateSearch: (s: Record<string, unknown>): { unit?: number } => ({ unit: id(s.unit) }),
+    component: function HireRoute() {
+        const { unit } = hireRoute.useSearch();
+        return <HirePage unitId={unit} />;
+    },
+});
+
+const employeeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/structure/employees/$employeeId",
+    component: function EmployeeRoute() {
+        const { employeeId } = employeeRoute.useParams();
+        return <EmployeePage key={employeeId} employeeId={Number(employeeId)} />;
+    },
+});
+
+// The old addresses of the two pages «Структура» replaced, kept for bookmarks.
 const orgUnitsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/admin/org-units",
-    validateSearch: (s: Record<string, unknown>): { q?: string; unit?: number; tab?: "staff" | "payment" | "history" } => ({
-        q: text(s.q),
-        unit: id(s.unit),
-        tab: s.tab === "payment" || s.tab === "history" ? s.tab : undefined,
-    }),
-    component: paid(Features.OrgStructure, OrgUnitsPage),
+    beforeLoad: ({ search }) => {
+        throw redirect({ to: "/structure", search: { unit: id((search as Record<string, unknown>).unit) }, replace: true });
+    },
 });
 
 const employeesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/admin/employees",
-    validateSearch: (s: Record<string, unknown>): { q?: string; unit?: string; dismissed?: boolean; page?: number } => ({
-        q: text(s.q),
-        unit: text(s.unit),
-        dismissed: s.dismissed === true || s.dismissed === "true" ? true : undefined,
-        page: page(s.page),
-    }),
-    component: EmployeesPage,
+    beforeLoad: () => {
+        throw redirect({ to: "/structure", search: {}, replace: true });
+    },
 });
+
+const accountsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/admin/accounts", component: AccountsPage });
 
 const accessRequestsRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -552,8 +587,12 @@ const routeTree = rootRoute.addChildren([
     contractRoute,
     contractDraftRoute,
     paymentsRoute,
+    structureRoute,
+    hireRoute,
+    employeeRoute,
     orgUnitsRoute,
     employeesRoute,
+    accountsRoute,
     accessRequestsRoute,
     auditRoute,
     tenantPlanRoute,

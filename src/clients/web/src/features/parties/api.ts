@@ -59,6 +59,8 @@ export interface PartiesFilter {
     /** Design P1: the city of the legal address. */
     city?: string;
     overdue?: boolean;
+    /** The clients an employee manages. */
+    managerId?: number;
     /** SRC-1: by name when not given. */
     sort?: PartySort;
     desc?: boolean;
@@ -80,6 +82,7 @@ function partyParams(filter: PartiesFilter) {
         unitId: filter.unit || undefined,
         city: filter.city || undefined,
         overdue: filter.overdue || undefined,
+        managerId: filter.managerId,
         sort: filter.sort,
         desc: filter.desc || undefined,
     } satisfies PartyListParams;

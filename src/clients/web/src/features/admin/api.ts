@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
     employeeAccounts,
+    useEmployeeBindAccount,
     getEmployeeAccountsQueryKey,
     useEmployeeAssignments,
     useEmployeeDismiss,
@@ -64,6 +65,7 @@ export function useEmployeeMutations() {
         update: useEmployeeUpdate({ mutation }),
         transfer: useEmployeeTransfer({ mutation }),
         dismiss: useEmployeeDismiss({ mutation }),
+        bindAccount: useEmployeeBindAccount({ mutation }),
     };
 }
 

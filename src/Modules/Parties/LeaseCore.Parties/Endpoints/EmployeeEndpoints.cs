@@ -23,14 +23,15 @@ using Wolverine.Http;
 namespace LeaseCore.Parties.Endpoints;
 
 /// <param name="AccountSubject">The Keycloak account; null until an administrator binds one.</param>
+/// <param name="UnitSince">The first day in the current unit: the start of the latest assignment.</param>
 public record EmployeeDto(
     long Id, long PartyId, string FullName, string PersonnelNumber, string? AccountSubject, string Position, long UnitId, string UnitPath,
     DateOnly HiredOn, DateOnly? DismissedOn, EmploymentContract Contract, DateOnly? ProbationUntil, string? WorkEmail, string? WorkPhone,
-    string? Extension)
+    string? Extension, DateOnly UnitSince)
 {
     internal static EmployeeDto From(Employee e, string fullName) => new(
         e.Id, e.PartyId, fullName, e.PersonnelNumber, e.AccountSubject, e.Position, e.UnitId, e.OwnerUnitPath.ToString(), e.HiredOn, e.DismissedOn,
-        e.Contract, e.ProbationUntil, e.WorkEmail, e.WorkPhone, e.Extension);
+        e.Contract, e.ProbationUntil, e.WorkEmail, e.WorkPhone, e.Extension, e.Assignments.Max(a => a.From));
 }
 
 /// <summary>The answer to a hire: a created account's temporary password is shown to the administrator once.</summary>
@@ -169,7 +170,8 @@ public static class EmployeeEndpoints
                orderby p.DisplayName
                select new EmployeeDto(
                    e.Id, e.PartyId, p.DisplayName, e.PersonnelNumber, e.AccountSubject, e.Position, e.UnitId,
-                   e.OwnerUnitPath.ToString(), e.HiredOn, e.DismissedOn, e.Contract, e.ProbationUntil, e.WorkEmail, e.WorkPhone, e.Extension))
+                   e.OwnerUnitPath.ToString(), e.HiredOn, e.DismissedOn, e.Contract, e.ProbationUntil, e.WorkEmail, e.WorkPhone, e.Extension,
+                   e.Assignments.Max(a => a.From)))
             .ToListAsync(ct);
 
     [NonTransactional]

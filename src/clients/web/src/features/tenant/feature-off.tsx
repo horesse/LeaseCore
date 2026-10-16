@@ -3,6 +3,7 @@ import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Features, useSession, type Feature } from "@/lib/session";
 import { NotFound } from "@/components/layout/app-shell";
+import { cn } from "@/lib/utils";
 
 interface Offer {
     section: string;
@@ -86,4 +87,29 @@ export function FeaturePage({ feature, children }: { feature: Feature; children:
     if (isLoading) return null;
     if (hasFeature(feature)) return children;
     return isAdmin ? <FeatureOff feature={feature} /> : <NotFound />;
+}
+
+/** X7 inside a page that works without the function: a strip with the offer over what the company can do now. */
+export function FeatureOffBanner({ feature, className }: { feature: Feature; className?: string }) {
+    const offer = offers[feature];
+    const subject = encodeURIComponent(`Подключить: ${offer.title.replace(" не подключена", "").replace(" не подключено", "")}`);
+    return (
+        <section
+            aria-labelledby="feature-banner-title"
+            className={cn(
+                "flex flex-wrap items-center justify-between gap-4 rounded-xl border border-orange-200 bg-orange-50 px-5 py-4 dark:border-orange-900 dark:bg-orange-950",
+                className,
+            )}
+        >
+            <div className="flex min-w-0 flex-col gap-1">
+                <h2 id="feature-banner-title" className="text-[15px] font-semibold">
+                    {offer.title}
+                </h2>
+                <p className="max-w-[720px] text-[13px] leading-relaxed text-foreground/85">{offer.text}</p>
+            </div>
+            <Button asChild variant="outline">
+                <a href={`mailto:support@leasecore.by?subject=${subject}`}>{offer.price}</a>
+            </Button>
+        </section>
+    );
 }

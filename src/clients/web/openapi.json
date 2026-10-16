@@ -14046,7 +14046,8 @@
           "probationUntil",
           "workEmail",
           "workPhone",
-          "extension"
+          "extension",
+          "unitSince"
         ],
         "type": "object",
         "properties": {
@@ -14118,6 +14119,10 @@
               "null",
               "string"
             ]
+          },
+          "unitSince": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -14916,7 +14921,8 @@
           "probationUntil",
           "workEmail",
           "workPhone",
-          "extension"
+          "extension",
+          "unitSince"
         ],
         "type": "object",
         "properties": {
@@ -14994,6 +15000,10 @@
               "null",
               "string"
             ]
+          },
+          "unitSince": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
