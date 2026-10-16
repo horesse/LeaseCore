@@ -34,11 +34,11 @@ CI генерирует compose на каждом прогоне, проверя
 ## Как поднять
 
 1. Соберите образы и впишите их в `.env`:
-   - `API_IMAGE`, `CRITTERWATCH_IMAGE` и `PLATFORM_IMAGE`: `dotnet publish src/LeaseCore.Api -t:PublishContainer`, `dotnet publish src/LeaseCore.CritterWatch -t:PublishContainer` и `dotnet publish src/Platform/LeaseCore.Platform.Api -t:PublishContainer` (образы .NET SDK, без Dockerfile);
+   - `API_IMAGE`, `MIGRATOR_IMAGE` и `WORKER_IMAGE` (один и тот же образ API), `CRITTERWATCH_IMAGE` и `PLATFORM_IMAGE`: `dotnet publish src/LeaseCore.Api -t:PublishContainer`, `dotnet publish src/LeaseCore.CritterWatch -t:PublishContainer` и `dotnet publish src/Platform/LeaseCore.Platform.Api -t:PublishContainer` (образы .NET SDK, без Dockerfile);
    - `WEB_IMAGE`: `docker build -f artifacts/compose/web.Dockerfile -t leasecore-web src/clients/web`;
    - `PLATFORM_WEB_IMAGE`: `docker build -f artifacts/compose/platform-web.Dockerfile -t leasecore-platform-web src/clients/platform`;
    - `KEYCLOAK_IMAGE`: `docker build -t leasecore-keycloak deploy/keycloak`.
-2. Заполните порты (`API_PORT`, `CRITTERWATCH_PORT`, `PLATFORM_PORT`, например `8080`), пароли и ключи.
+2. Заполните порты (`API_PORT`, `MIGRATOR_PORT`, `WORKER_PORT`, `CRITTERWATCH_PORT`, `PLATFORM_PORT`, например `8080`), пароли и ключи.
 3. `DEFAULT_TENANT`: компания, которую открывает http://localhost:5173 (например `demo`); вторая открывается по http://neman.localhost:5173.
 4. `docker compose --file artifacts/compose/docker-compose.yaml up -d`.
 
