@@ -2,7 +2,7 @@ import * as React from "react";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { ExternalLink, MoreHorizontal } from "lucide-react";
 import { useTenantGet } from "@/api/generated/tenants/tenants";
-import type { TenantCardDto, TenantStatus } from "@/api/generated/model";
+import type { QuotaExtraDto, QuotaUseDto, TenantCardDto, TenantStatus } from "@/api/generated/model";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Breadcrumbs } from "@/components/common/page";
 import { StatusBadge, TenantMark } from "@/components/common/status-badge";
@@ -33,7 +33,8 @@ import {
 import { ProvisioningSteps } from "./provisioning-steps";
 import { MoveDialog, MoveProgress } from "./move";
 import { TenantBackups } from "./restore";
-import { QuotaGrid, QuotaPressure } from "@/features/billing/quotas";
+import { QuotaActions, QuotaGrid, QuotaPressure } from "@/features/billing/quotas";
+import { QuotaExtraDialog, RemoveQuotaExtraDialog } from "@/features/billing/dialogs";
 import { SubscriptionTab } from "@/features/billing/subscription-tab";
 
 export const tenantTabs = [
@@ -51,7 +52,9 @@ type Dialog =
     | { kind: "plan" }
     | { kind: "rename" }
     | { kind: "feature"; change: FeatureChange }
-    | { kind: "move" };
+    | { kind: "move" }
+    | { kind: "quota"; quota: QuotaUseDto; extra?: QuotaExtraDto }
+    | { kind: "quota-remove"; extra: QuotaExtraDto };
 
 /** Days left of the trial: from today's date in the browser to the last day, as the platform counts 14. */
 function daysLeft(date: string | null | undefined) {
@@ -134,6 +137,7 @@ export function TenantPage() {
     const statusMoves = session.manageTenants ? t.nextStatuses.filter((s) => statusActions[s]) : [];
     const trialDays = t.status === "Trial" ? daysLeft(t.trialEndsOn) : null;
     const canChangePlan = session.subscriptions && t.status !== "Provisioning" && t.status !== "Deleted";
+    const canChangeQuotas = session.subscriptions && t.status !== "Deleted";
     const tabs = tenantTabs.filter((x) => x.id !== "provisioning" || t.provisioning);
     const moving = t.move?.active ? t.move : null;
     const canMove = session.manageClusters && t.status !== "Provisioning" && t.status !== "Deleted" && !moving && !t.restore?.active;
@@ -248,9 +252,25 @@ export function TenantPage() {
                 ))}
             </nav>
             <div className="flex flex-col gap-4 px-6 pt-5">
-                {tab === "overview" && <OverviewTab tenant={t} canManageClusters={session.manageClusters} />}
+                {tab === "overview" && (
+                    <OverviewTab
+                        tenant={t}
+                        canManageClusters={session.manageClusters}
+                        quotaActions={
+                            canChangeQuotas
+                                ? (quota, extra) => (
+                                      <QuotaActions
+                                          extra={extra}
+                                          onAdd={() => setDialog({ kind: "quota", quota, extra })}
+                                          onRemove={() => extra && setDialog({ kind: "quota-remove", extra })}
+                                      />
+                                  )
+                                : undefined
+                        }
+                    />
+                )}
                 {tab === "features" && <FeaturesTab tenant={t} canChange={session.subscriptions && t.status !== "Deleted"} onChange={(change) => setDialog({ kind: "feature", change })} />}
-                {tab === "subscription" && <SubscriptionTab tenantId={t.id} />}
+                {tab === "subscription" && <SubscriptionTab tenantId={t.id} quotaExtras={t.quotaExtras} />}
                 {tab === "provisioning" && t.provisioning && <ProvisioningSteps tenantId={t.id} provisioning={t.provisioning} canRetry={session.provisioning} />}
                 {tab === "journal" && <JournalTable entries={t.journal} showTenant={false} />}
             </div>
@@ -260,11 +280,21 @@ export function TenantPage() {
             {dialog?.kind === "rename" && <RenameDialog tenant={t} open onOpenChange={close} />}
             {dialog?.kind === "feature" && <FeatureDialog tenant={t} change={dialog.change} open onOpenChange={close} />}
             {dialog?.kind === "move" && <MoveDialog tenant={t} open onOpenChange={close} />}
+            {dialog?.kind === "quota" && <QuotaExtraDialog tenantId={t.id} quota={dialog.quota} extra={dialog.extra} open onOpenChange={close} />}
+            {dialog?.kind === "quota-remove" && <RemoveQuotaExtraDialog tenantId={t.id} extra={dialog.extra} open onOpenChange={close} />}
         </div>
     );
 }
 
-function OverviewTab({ tenant: t, canManageClusters }: { tenant: TenantCardDto; canManageClusters: boolean }) {
+function OverviewTab({
+    tenant: t,
+    canManageClusters,
+    quotaActions,
+}: {
+    tenant: TenantCardDto;
+    canManageClusters: boolean;
+    quotaActions?: (quota: QuotaUseDto, extra: QuotaExtraDto | undefined) => React.ReactNode;
+}) {
     return (
         <>
             {t.hold && (
@@ -278,7 +308,7 @@ function OverviewTab({ tenant: t, canManageClusters }: { tenant: TenantCardDto; 
             <QuotaPressure quotas={t.quotas} />
             {t.quotas.length > 0 && (
                 <Section title="Квоты" action={<span className="text-xs text-muted-foreground">{t.measuredAt ? `замер ${formatMoment(t.measuredAt)}` : "ещё не измерены"}</span>}>
-                    <QuotaGrid quotas={t.quotas} />
+                    <QuotaGrid quotas={t.quotas} extras={t.quotaExtras} actions={quotaActions} />
                 </Section>
             )}
             <div className="grid grid-cols-2 items-start gap-4">

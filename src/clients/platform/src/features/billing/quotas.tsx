@@ -1,10 +1,15 @@
-import type { QuotaUseDto } from "@/api/generated/model";
-import { EMPTY, formatNumber } from "@/lib/format";
+import type * as React from "react";
+import type { QuotaExtraDto, QuotaUseDto } from "@/api/generated/model";
+import { Button } from "@/components/ui/button";
+import { EMPTY, formatMoment, formatMoney, formatNumber } from "@/lib/format";
 import { quotaKindNames } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
 const gigabyte = 1024 ** 3;
 const bytes = (resource: string) => resource === "storage" || resource === "database";
+
+/** Storage and the database are counted in bytes and typed in gigabytes. */
+export const isBytes = bytes;
 
 /** A quota's value in its unit: gigabytes for storage and the database, a count for the rest. */
 export function formatQuota(resource: string, value: number | null | undefined): string {
@@ -36,8 +41,8 @@ const bar: Record<string, string> = {
     over: "bg-violet-600",
 };
 
-/** One quota of T3: the use of the limit, its bar and what happens over it. */
-export function QuotaCard({ quota }: { quota: QuotaUseDto }) {
+/** One quota of T3: the use of the limit, its bar and what happens over it; the company's addition and its actions under it. */
+export function QuotaCard({ quota, extra, actions }: { quota: QuotaUseDto; extra?: QuotaExtraDto; actions?: React.ReactNode }) {
     const tone = quotaTone(quota);
     return (
         <div className="flex flex-col gap-2 rounded-lg border px-4 py-3" data-quota={quota.resource}>
@@ -47,6 +52,11 @@ export function QuotaCard({ quota }: { quota: QuotaUseDto }) {
                     {formatQuota(quota.resource, quota.used)}
                 </span>
                 <span className="text-[13px] text-muted-foreground">из {formatQuota(quota.resource, quota.limit)}</span>
+                {extra && (
+                    <span className="text-xs font-medium text-blue-800" title={`С ${formatMoment(extra.since)} · ${extra.by}`}>
+                        +{formatQuota(extra.resource, extra.amount)}
+                    </span>
+                )}
             </span>
             <div
                 className="h-1.5 overflow-hidden rounded-full bg-muted"
@@ -62,17 +72,49 @@ export function QuotaCard({ quota }: { quota: QuotaUseDto }) {
                 {quota.percent != null ? `${quota.percent}% · ` : "не измерено · "}
                 {quotaKindNames[quota.kind] ?? quota.kind}
             </span>
+            {extra && (
+                <span className="truncate text-xs text-muted-foreground" title={extra.reason ?? undefined}>
+                    +{formatQuota(extra.resource, extra.amount)} к тарифу ·{" "}
+                    {extra.monthlyPrice ? `${formatMoney(extra.monthlyPrice)} BYN/мес` : `исключение: ${extra.reason ?? EMPTY}`}
+                </span>
+            )}
+            {actions && <span className="-mx-2 -mb-1 flex flex-wrap gap-1">{actions}</span>}
         </div>
     );
 }
 
-/** The quotas the plan limits, the measured ones first. */
-export function QuotaGrid({ quotas }: { quotas: QuotaUseDto[] }) {
+/** The buttons under a quota for a role that may change the limits (the Subscriptions policy). */
+export function QuotaActions({ extra, onAdd, onRemove }: { extra: QuotaExtraDto | undefined; onAdd: () => void; onRemove: () => void }) {
+    return (
+        <>
+            <Button size="xs" variant="ghost" onClick={onAdd}>
+                {extra ? "Изменить добавку" : "Добавить к лимиту"}
+            </Button>
+            {extra && (
+                <Button size="xs" variant="ghost" onClick={onRemove}>
+                    Вернуть по тарифу
+                </Button>
+            )}
+        </>
+    );
+}
+
+/** The quotas the plan limits, the measured ones first; <c>actions</c> adds the buttons of a role that may change them. */
+export function QuotaGrid({
+    quotas,
+    extras = [],
+    actions,
+}: {
+    quotas: QuotaUseDto[];
+    extras?: QuotaExtraDto[];
+    actions?: (quota: QuotaUseDto, extra: QuotaExtraDto | undefined) => React.ReactNode;
+}) {
     return (
         <div className="grid grid-cols-4 gap-3 px-5 py-4">
-            {quotas.map((q) => (
-                <QuotaCard key={q.resource} quota={q} />
-            ))}
+            {quotas.map((q) => {
+                const extra = extras.find((e) => e.resource === q.resource);
+                return <QuotaCard key={q.resource} quota={q} extra={extra} actions={actions?.(q, extra)} />;
+            })}
         </div>
     );
 }

@@ -1,6 +1,6 @@
 import * as React from "react";
-import { Link, useParams } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { ArrowRight, MoreHorizontal } from "lucide-react";
 import { useClusterGet } from "@/api/generated/clusters/clusters";
 import type { MoveDto } from "@/api/generated/model";
 import { EmptyState } from "@/components/common/empty-state";
@@ -8,14 +8,24 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { Breadcrumbs } from "@/components/common/page";
 import { StatusBadge } from "@/components/common/status-badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EMPTY, formatBytes, formatMoment, formatNumber } from "@/lib/format";
 import { actorName } from "@/lib/labels";
 import { useSession } from "@/lib/session";
+import { cn } from "@/lib/utils";
 import { ClusterBackups } from "./cluster-backups";
-import { ClusterDialog } from "./cluster-dialog";
+import { ClusterDialog, ConnectionDialog, DeleteClusterDialog } from "./cluster-dialog";
+import { ClusterSettings } from "./cluster-settings";
 import { Bar, ClusterStateBadge, FillBox, MoveStepBadge, Pill, TierBadge, percentOf } from "./cluster-parts";
+
+export const clusterTabs = [
+    { id: "overview", label: "Обзор" },
+    { id: "settings", label: "Параметры" },
+] as const;
+
+export type ClusterTab = (typeof clusterTabs)[number]["id"];
 
 function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
     return (
@@ -94,9 +104,11 @@ function MoveRow({ move, here }: { move: MoveDto; here: string }) {
 /** C2: a cluster's record and state, the companies' databases on it and the moves to and from it. */
 export function ClusterPage() {
     const { id } = useParams({ from: "/clusters/$id" });
+    const { tab = "overview" } = useSearch({ from: "/clusters/$id" });
     const { manageClusters } = useSession();
     const card = useClusterGet(id, { query: { refetchInterval: (q) => (q.state.data?.moves.some((m) => m.active) ? 5000 : false) } });
-    const [editing, setEditing] = React.useState(false);
+    const [dialog, setDialog] = React.useState<"edit" | "connection" | "delete" | null>(null);
+    const close = (open: boolean) => !open && setDialog(null);
     const data = card.data;
 
     if (card.error) {
@@ -141,128 +153,171 @@ export function ClusterPage() {
                         )}
                         {c.tier === "Shared" && !c.acceptsTenants && <span>· новых компаний не принимает</span>}
                     </p>
+                    <p className="text-[13px] text-muted-foreground">
+                        Подключение: {c.connection ? <span className="font-mono text-foreground">{c.connection}</span> : "из конфигурации"}
+                    </p>
                     {c.note && <p className="text-[13px]">{c.note}</p>}
                 </div>
                 {manageClusters && (
-                    <Button variant="outline" onClick={() => setEditing(true)}>
-                        Изменить
-                    </Button>
+                    <div className="flex items-center gap-2">
+                        <Button variant="outline" onClick={() => setDialog("edit")}>
+                            Изменить
+                        </Button>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="outline" size="icon" aria-label="Ещё действия">
+                                    <MoreHorizontal aria-hidden />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-56">
+                                <DropdownMenuItem onSelect={() => setDialog("connection")}>Строка подключения</DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onSelect={() => setDialog("delete")} className="text-destructive">
+                                    Удалить кластер
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </div>
                 )}
             </div>
-            <div className="flex flex-col gap-4 px-6">
-                <Section title="Заполненность">
-                    <div className="grid grid-cols-3 gap-3 px-5 py-4">
-                        <FillBox
-                            label="Базы"
-                            value={formatNumber(c.databases)}
-                            max={formatNumber(c.maxDatabases)}
-                            hint={<Bar percent={percentOf(c.databases, c.maxDatabases)} label="Базы" />}
-                        />
-                        <FillBox
-                            label="Соединения"
-                            value={h.reachable ? formatNumber(h.connections) : EMPTY}
-                            max={h.reachable ? formatNumber(h.maxConnections) : null}
-                            hint={
-                                h.reachable ? (
-                                    <Bar percent={percentOf(h.connections, h.maxConnections)} label="Соединения" />
-                                ) : (
-                                    <span className="text-xs text-muted-foreground">кластер не ответил</span>
-                                )
-                            }
-                        />
-                        <FillBox
-                            label="Диск под базы компаний"
-                            value={h.reachable ? formatBytes(h.sizeBytes) : EMPTY}
-                            max={c.diskGb != null ? `${formatNumber(c.diskGb)} ГБ` : null}
-                            hint={
-                                diskBytes && h.reachable ? (
-                                    <Bar percent={percentOf(h.sizeBytes, diskBytes)} label="Диск" />
-                                ) : (
-                                    <span className="text-xs text-muted-foreground">{c.diskGb == null ? "объём диска в реестре не указан" : "кластер не ответил"}</span>
-                                )
-                            }
-                        />
-                    </div>
-                    {h.reachable && h.walLevel !== "logical" && (
-                        <p className="border-t px-5 py-3 text-[13px] text-amber-800">
-                            wal_level = {h.walLevel ?? "?"}: логическая репликация выключена, компании с этого кластера не перенести.
-                        </p>
-                    )}
-                    {!h.reachable && h.error && <p className="border-t px-5 py-3 text-[13px] text-destructive">Нет связи: {h.error}</p>}
-                </Section>
-                <TableSection title="Базы на кластере" aside={<span className="text-xs text-muted-foreground">{c.databases} из {c.maxDatabases}</span>}>
-                    {data.databases.length === 0 ? (
-                        <EmptyState title="Баз компаний на кластере нет" />
-                    ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>База</TableHead>
-                                    <TableHead>Арендатор</TableHead>
-                                    <TableHead className="text-right">Размер</TableHead>
-                                    <TableHead className="text-right">Соединения</TableHead>
-                                    <TableHead>Статус</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {data.databases.map((d) => (
-                                    <TableRow key={d.tenantId} data-database={d.database}>
-                                        <TableCell>
-                                            <span className="flex items-center gap-2">
-                                                <span className="font-mono text-xs">{d.database}</span>
-                                                {d.readOnly && <Pill tone="amber">Только чтение</Pill>}
-                                            </span>
-                                        </TableCell>
-                                        <TableCell>
-                                            <Link to="/tenants/$id" params={{ id: d.tenantId }} className="font-medium hover:underline">
-                                                {d.tenantName}
-                                            </Link>
-                                        </TableCell>
-                                        <TableCell className="text-right text-[13px] tabular-nums">{formatBytes(d.sizeBytes)}</TableCell>
-                                        <TableCell className="text-right text-[13px] tabular-nums">{formatNumber(d.connections)}</TableCell>
-                                        <TableCell>
-                                            <span className="flex flex-col items-start gap-0.5">
-                                                <StatusBadge status={d.status} />
-                                                {d.maintenance && (
-                                                    <span className="max-w-64 truncate text-xs text-amber-800" title={d.maintenance}>
-                                                        Обслуживание: {d.maintenance}
+            <nav className="flex gap-1 border-b px-6" aria-label="Разделы кластера">
+                {clusterTabs.map((x) => (
+                    <Link
+                        key={x.id}
+                        to="/clusters/$id"
+                        params={{ id }}
+                        search={{ tab: x.id === "overview" ? undefined : x.id }}
+                        aria-current={tab === x.id ? "page" : undefined}
+                        className={cn(
+                            "-mb-px flex items-center gap-1.5 border-b-2 border-transparent px-2.5 pt-1 pb-2.5 text-sm text-muted-foreground hover:text-foreground",
+                            tab === x.id && "border-foreground font-medium text-foreground",
+                        )}
+                    >
+                        {x.label}
+                    </Link>
+                ))}
+            </nav>
+            <div className="flex flex-col gap-4 px-6 pt-5">
+                {tab === "settings" && <ClusterSettings clusterId={c.id} canManage={manageClusters} />}
+                {tab === "overview" && (
+                    <>
+                        <Section title="Заполненность">
+                            <div className="grid grid-cols-3 gap-3 px-5 py-4">
+                                <FillBox
+                                    label="Базы"
+                                    value={formatNumber(c.databases)}
+                                    max={formatNumber(c.maxDatabases)}
+                                    hint={<Bar percent={percentOf(c.databases, c.maxDatabases)} label="Базы" />}
+                                />
+                                <FillBox
+                                    label="Соединения"
+                                    value={h.reachable ? formatNumber(h.connections) : EMPTY}
+                                    max={h.reachable ? formatNumber(h.maxConnections) : null}
+                                    hint={
+                                        h.reachable ? (
+                                            <Bar percent={percentOf(h.connections, h.maxConnections)} label="Соединения" />
+                                        ) : (
+                                            <span className="text-xs text-muted-foreground">кластер не ответил</span>
+                                        )
+                                    }
+                                />
+                                <FillBox
+                                    label="Диск под базы компаний"
+                                    value={h.reachable ? formatBytes(h.sizeBytes) : EMPTY}
+                                    max={c.diskGb != null ? `${formatNumber(c.diskGb)} ГБ` : null}
+                                    hint={
+                                        diskBytes && h.reachable ? (
+                                            <Bar percent={percentOf(h.sizeBytes, diskBytes)} label="Диск" />
+                                        ) : (
+                                            <span className="text-xs text-muted-foreground">{c.diskGb == null ? "объём диска в реестре не указан" : "кластер не ответил"}</span>
+                                        )
+                                    }
+                                />
+                            </div>
+                            {h.reachable && h.walLevel !== "logical" && (
+                                <p className="border-t px-5 py-3 text-[13px] text-amber-800">
+                                    wal_level = {h.walLevel ?? "?"}: логическая репликация выключена, компании с этого кластера не перенести.
+                                </p>
+                            )}
+                            {!h.reachable && h.error && <p className="border-t px-5 py-3 text-[13px] text-destructive">Нет связи: {h.error}</p>}
+                        </Section>
+                        <TableSection title="Базы на кластере" aside={<span className="text-xs text-muted-foreground">{c.databases} из {c.maxDatabases}</span>}>
+                            {data.databases.length === 0 ? (
+                                <EmptyState title="Баз компаний на кластере нет" />
+                            ) : (
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>База</TableHead>
+                                            <TableHead>Арендатор</TableHead>
+                                            <TableHead className="text-right">Размер</TableHead>
+                                            <TableHead className="text-right">Соединения</TableHead>
+                                            <TableHead>Статус</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {data.databases.map((d) => (
+                                            <TableRow key={d.tenantId} data-database={d.database}>
+                                                <TableCell>
+                                                    <span className="flex items-center gap-2">
+                                                        <span className="font-mono text-xs">{d.database}</span>
+                                                        {d.readOnly && <Pill tone="amber">Только чтение</Pill>}
                                                     </span>
-                                                )}
-                                            </span>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    )}
-                </TableSection>
-                <TableSection title="Переносы" aside={<span className="text-xs text-muted-foreground">последние 20, на кластер и с него</span>}>
-                    {data.moves.length === 0 ? (
-                        <EmptyState title="Компании на этот кластер и с него не переносились" />
-                    ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Арендатор</TableHead>
-                                    <TableHead>Откуда → куда</TableHead>
-                                    <TableHead>Шаг</TableHead>
-                                    <TableHead>Таблицы</TableHead>
-                                    <TableHead>Начат</TableHead>
-                                    <TableHead>Закончен</TableHead>
-                                    <TableHead>Ошибка</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {data.moves.map((m) => (
-                                    <MoveRow key={m.id} move={m} here={c.id} />
-                                ))}
-                            </TableBody>
-                        </Table>
-                    )}
-                </TableSection>
-                <ClusterBackups clusterId={c.id} canManage={manageClusters} />
+                                                </TableCell>
+                                                <TableCell>
+                                                    <Link to="/tenants/$id" params={{ id: d.tenantId }} className="font-medium hover:underline">
+                                                        {d.tenantName}
+                                                    </Link>
+                                                </TableCell>
+                                                <TableCell className="text-right text-[13px] tabular-nums">{formatBytes(d.sizeBytes)}</TableCell>
+                                                <TableCell className="text-right text-[13px] tabular-nums">{formatNumber(d.connections)}</TableCell>
+                                                <TableCell>
+                                                    <span className="flex flex-col items-start gap-0.5">
+                                                        <StatusBadge status={d.status} />
+                                                        {d.maintenance && (
+                                                            <span className="max-w-64 truncate text-xs text-amber-800" title={d.maintenance}>
+                                                                Обслуживание: {d.maintenance}
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                </TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            )}
+                        </TableSection>
+                        <TableSection title="Переносы" aside={<span className="text-xs text-muted-foreground">последние 20, на кластер и с него</span>}>
+                            {data.moves.length === 0 ? (
+                                <EmptyState title="Компании на этот кластер и с него не переносились" />
+                            ) : (
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Арендатор</TableHead>
+                                            <TableHead>Откуда → куда</TableHead>
+                                            <TableHead>Шаг</TableHead>
+                                            <TableHead>Таблицы</TableHead>
+                                            <TableHead>Начат</TableHead>
+                                            <TableHead>Закончен</TableHead>
+                                            <TableHead>Ошибка</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {data.moves.map((m) => (
+                                            <MoveRow key={m.id} move={m} here={c.id} />
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            )}
+                        </TableSection>
+                        <ClusterBackups clusterId={c.id} canManage={manageClusters} />
+                    </>
+                )}
             </div>
-            {editing && <ClusterDialog cluster={c} open onOpenChange={(open) => !open && setEditing(false)} />}
+            {dialog === "edit" && <ClusterDialog cluster={c} open onOpenChange={close} />}
+            {dialog === "connection" && <ConnectionDialog cluster={c} open onOpenChange={close} />}
+            {dialog === "delete" && <DeleteClusterDialog cluster={c} open onOpenChange={close} />}
         </div>
     );
 }

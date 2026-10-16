@@ -8,7 +8,8 @@ namespace LeaseCore.Api.IntegrationTests.E2E;
 
 /// <summary>
 /// The platform's admin SPA (docs/platform.md) in the browser: the tenant manager creates a company (T9), watches it
-/// being prepared, buys it a function (W8) and suspends it (W4); finance changes a plan (B2) and creates no companies.
+/// being prepared, buys it a function (W8) and suspends it (W4); finance changes a plan (B2) and creates no companies;
+/// support changes a PostgreSQL setting of a cluster (C2, «Параметры»).
 /// </summary>
 public sealed class PlatformAdminScenario(ApiFixture api, Browser browser)
 {
@@ -85,6 +86,30 @@ public sealed class PlatformAdminScenario(ApiFixture api, Browser browser)
         await menu.GetByRole(AriaRole.Link, new() { Name = "Функции" }).ClickAsync();
         await Expect(page.Locator("tr[data-feature='analytics']")).ToContainTextAsync($"{price},00");
         await ScreenshotAsync(page, "f1-features.png");
+    }
+
+    [Fact]
+    public async Task Support_reads_the_recommendations_of_a_cluster_and_changes_a_setting()
+    {
+        var page = await browser.SignInPlatformAsync(api, "support.engineer");
+        await page.GotoAsync(new Uri(new Uri(page.Url), $"/clusters/{ApiFixture.SecondCluster}?tab=settings").ToString());
+
+        // C2 «Параметры»: what to change first, then the settings of the server by group.
+        var advice = page.GetByRole(AriaRole.Region, new() { Name = "Рекомендации" });
+        await Expect(advice.Locator("[data-advice='statements']")).ToBeVisibleAsync();
+        var workMem = page.Locator("tr[data-setting='work_mem']");
+        await Expect(workMem).ToContainTextAsync("4 MB");
+        await ScreenshotAsync(page, "c2-settings.png");
+
+        await workMem.GetByRole(AriaRole.Button, new() { Name = "Изменить work_mem" }).ClickAsync();
+        await page.Locator("#setting-value").FillAsync("8MB");
+        await page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
+        await Expect(workMem).ToContainTextAsync("8 MB");
+
+        // Back to the server's default: the test's server is the next tests' too.
+        await workMem.GetByRole(AriaRole.Button, new() { Name = "Изменить work_mem" }).ClickAsync();
+        await page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Сбросить к умолчанию" }).ClickAsync();
+        await Expect(workMem).ToContainTextAsync("4 MB");
     }
 
     private static async Task ScreenshotAsync(IPage page, string name)

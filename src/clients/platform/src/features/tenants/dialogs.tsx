@@ -122,7 +122,8 @@ export function ChangePlanDialog({ tenant, open, onOpenChange }: DialogProps) {
     const refresh = useRefresh();
     const plans = usePlanList();
     const change = useTenantChangePlan({ mutation: { onSuccess: refresh } });
-    const choices = (plans.data ?? []).filter((p) => !p.trial && p.code !== tenant.plan.code);
+    // A plan taken out of sale is not offered; the company's own stays on its card even when archived.
+    const choices = (plans.data ?? []).filter((p) => !p.trial && !p.archived && p.code !== tenant.plan.code);
     const [code, setCode] = React.useState("");
     const target = choices.find((p) => p.code === code) ?? choices[0];
     const bought = tenant.features.filter((f) => f.source === "addon");
