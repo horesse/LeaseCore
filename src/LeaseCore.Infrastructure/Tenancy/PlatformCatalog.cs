@@ -23,6 +23,12 @@ public static class PlatformCatalog
     /// <summary>The view LeaseCore reads; the platform's migrations own it.</summary>
     public const string View = "catalog.leasecore_tenants";
 
+    /// <summary>
+    /// How long the start waits for the platform's migrations to create the view (<c>Tenancy:PlatformWait</c>): on a fresh
+    /// stand the platform and LeaseCore start together, and the view appears with the platform's first migration.
+    /// </summary>
+    private static readonly TimeSpan DefaultWait = TimeSpan.FromMinutes(2);
+
     public static bool IsConfigured(IConfiguration configuration) =>
         !string.IsNullOrWhiteSpace(configuration?.GetConnectionString(ConnectionName));
 
@@ -33,6 +39,24 @@ public static class PlatformCatalog
     public static TenantCatalog Load(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+        var deadline = DateTimeOffset.UtcNow + configuration.GetValue("Tenancy:PlatformWait", DefaultWait);
+        while (true)
+        {
+            try
+            {
+                return Read(configuration);
+            }
+            catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InvalidSchemaName
+                && DateTimeOffset.UtcNow < deadline)
+            {
+                // The platform has not migrated its catalog yet.
+                Thread.Sleep(TimeSpan.FromSeconds(2));
+            }
+        }
+    }
+
+    private static TenantCatalog Read(IConfiguration configuration)
+    {
         var records = new List<TenantRecord>();
         using (var connection = new NpgsqlConnection(configuration.GetConnectionString(ConnectionName)))
         {

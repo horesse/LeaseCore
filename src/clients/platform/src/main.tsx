@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useRef } from "react";
+import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AuthProvider, useAuth } from "react-oidc-context";
 import type { UserManager } from "oidc-client-ts";
@@ -36,11 +36,34 @@ function AuthGate() {
     const auth = useAuth();
     const router = useRef<ReturnType<typeof createAppRouter> | null>(null);
 
+    // The way to the login page starts with Keycloak's discovery document: when Keycloak does not answer (still starting,
+    // another address, a CORS refusal), say so and try again instead of waiting on the splash for good.
+    const [redirectError, setRedirectError] = useState<string | null>(null);
+    const startSignIn = useCallback(() => {
+        setRedirectError(null);
+        signIn().catch((error: unknown) => setRedirectError(error instanceof Error ? error.message : String(error)));
+    }, []);
+
     useEffect(() => {
-        if (!auth.isLoading && !auth.isAuthenticated && !auth.error && !auth.activeNavigator) {
-            void signIn();
+        if (!auth.isLoading && !auth.isAuthenticated && !auth.error && !auth.activeNavigator && !redirectError) {
+            startSignIn();
         }
-    }, [auth.isLoading, auth.isAuthenticated, auth.error, auth.activeNavigator]);
+    }, [auth.isLoading, auth.isAuthenticated, auth.error, auth.activeNavigator, redirectError, startSignIn]);
+
+    useEffect(() => {
+        if (!redirectError) return;
+        const retry = window.setTimeout(startSignIn, 5_000);
+        return () => window.clearTimeout(retry);
+    }, [redirectError, startSignIn]);
+
+    if (redirectError) {
+        return (
+            <Splash
+                text={`Страница входа не открывается: ${auth.settings.authority} не отвечает (${redirectError}). Повторим через несколько секунд.`}
+                action={<Button onClick={startSignIn}>Повторить сейчас</Button>}
+            />
+        );
+    }
 
     if (auth.error) {
         return <Splash text={`Не удалось войти: ${auth.error.message}`} action={<Button onClick={() => void signIn()}>Войти снова</Button>} />;

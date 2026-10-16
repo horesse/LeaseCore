@@ -70,6 +70,7 @@ LeaseCore обслуживает несколько лизинговых ком�
 ```
 ConnectionStrings:system            база Wolverine: узлы, расписания, сообщения вне компании
 ConnectionStrings:platform          каталог платформы (docs/platform.md); если задан, список ниже не читается
+Tenancy:PlatformWait                сколько старт ждёт представление каталога, пока платформа его не создала, по умолчанию 00:02:00
 ConnectionStrings:cluster-<cluster> учётные данные кластера, на котором лежат базы компаний платформы
 Tenancy:RestartOnMove               остановить процесс, когда база компании переехала на другой кластер (docs/operations.md)
 ConnectionStrings:tenant-<id>       база каждой компании из конфигурации
