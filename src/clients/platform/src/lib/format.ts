@@ -59,3 +59,51 @@ export function formatBytes(value: number | null | undefined): string {
     const mb = value / 1024 ** 2;
     return `${formatNumber(mb >= 10 ? Math.round(mb) : Math.round(mb * 10) / 10)} МБ`;
 }
+
+/** Europe/Minsk is UTC+3 all year (no daylight saving since 2011): the business time of the platform's moments. */
+const MINSK_OFFSET_MS = 3 * 60 * 60 * 1000;
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** A moment's date (ДД.ММ.ГГГГ) and time (ЧЧ:ММ) in Minsk, whatever the browser's zone. */
+export function minskParts(moment: Date | string): { date: string; time: string; month: string; day: string } {
+    const shifted = new Date(new Date(moment).getTime() + MINSK_OFFSET_MS);
+    const day = pad2(shifted.getUTCDate());
+    const month = pad2(shifted.getUTCMonth() + 1);
+    return {
+        date: `${day}.${month}.${shifted.getUTCFullYear()}`,
+        time: `${pad2(shifted.getUTCHours())}:${pad2(shifted.getUTCMinutes())}`,
+        month,
+        day,
+    };
+}
+
+/** A moment as ДД.ММ.ГГГГ ЧЧ:ММ in Minsk. */
+export function formatMinsk(iso: string | null | undefined): string {
+    if (!iso) return EMPTY;
+    const { date, time } = minskParts(iso);
+    return `${date} ${time}`;
+}
+
+/** A date (ДД.ММ.ГГГГ) and a time (ЧЧ:ММ or ЧЧ:ММ:СС) in Minsk as an ISO instant with its offset, or null when they are not real. */
+export function minskInstant(dateText: string, timeText: string): string | null {
+    const date = parseDate(dateText);
+    const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(timeText.trim());
+    if (!date || !match) return null;
+    const [, h, m, s = "00"] = match;
+    if (Number(h) > 23 || Number(m) > 59 || Number(s) > 59) return null;
+    return `${date}T${pad2(Number(h))}:${m}:${s}+03:00`;
+}
+
+/** A span of time as «12 с», «41 мин», «8 ч 25 мин» or «3 дн. 4 ч». */
+export function formatDuration(ms: number | null | undefined): string {
+    if (ms === null || ms === undefined || ms < 0) return EMPTY;
+    const seconds = Math.round(ms / 1000);
+    if (seconds < 60) return `${seconds} с`;
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes} мин`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return minutes % 60 ? `${hours} ч ${minutes % 60} мин` : `${hours} ч`;
+    const days = Math.floor(hours / 24);
+    return hours % 24 ? `${days} дн. ${hours % 24} ч` : `${days} дн.`;
+}

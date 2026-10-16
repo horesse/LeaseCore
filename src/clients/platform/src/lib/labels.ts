@@ -1,4 +1,4 @@
-import type { Availability, ClusterTier, MoveStep, TenantStatus } from "@/api/generated/model";
+import type { Availability, ClusterTier, MoveStep, RestoreMode, RestoreStep, TenantStatus } from "@/api/generated/model";
 
 /** Statuses of a company (M1 «Статусы»). */
 export const statusNames: Record<TenantStatus, string> = {
@@ -77,6 +77,12 @@ export const journalActions: Record<string, string> = {
     "tenant.move.failed": "Ошибка переноса",
     "tenant.move.retry": "Повторил шаг переноса",
     "tenant.move.cancelled": "Отменил перенос",
+    "cluster.backup": "Снял копию кластера",
+    "tenant.restore": "Восстановление на момент",
+    "tenant.restore.failed": "Ошибка восстановления",
+    "tenant.restore.retry": "Повторил шаг восстановления",
+    "tenant.restore.cancelled": "Отменил восстановление",
+    "tenant.restore.purged": "Удалил базу после восстановления",
 };
 
 export const journalAction = (code: string) => journalActions[code] ?? code;
@@ -153,4 +159,66 @@ export function moveStepState(step: MoveStep, current: MoveStep): "done" | "curr
     const at = moveOrder.indexOf(current);
     const index = moveOrder.indexOf(step);
     return index < at ? "done" : index === at ? "current" : "waiting";
+}
+
+/** How a restore uses the copy it raises (W7). */
+export const restoreModeNames: Record<RestoreMode, string> = {
+    Beside: "Копией рядом",
+    Replace: "Заменить текущую",
+};
+
+/**
+ * The steps of a restore as the admin reads them (docs/operations.md «Восстановление на момент времени»): a copy beside
+ * is raised and frozen; a replacement also brings the schema up and switches the company to the copy.
+ */
+export function restoreSteps(mode: RestoreMode): { title: string; step: RestoreStep }[] {
+    return mode === "Beside"
+        ? [
+              { title: "Копия на момент времени из полной копии и журнала WAL", step: "Recover" },
+              { title: "Копия рядом только для чтения", step: "Done" },
+          ]
+        : [
+              { title: "Копия на момент времени из полной копии и журнала WAL", step: "Recover" },
+              { title: "Схема копии от LeaseCore", step: "Schema" },
+              { title: "Короткое окно только для чтения, переключить каталог на копию", step: "Switch" },
+              { title: "Прежняя база остаётся только для чтения", step: "Done" },
+          ];
+}
+
+const restoreOrder: RestoreStep[] = ["Recover", "Schema", "Switch", "Done"];
+
+/** Where a step of {@link restoreSteps} is while the restore is at <c>current</c>. */
+export function restoreStepState(step: RestoreStep, current: RestoreStep): "done" | "current" | "waiting" {
+    if (current === "Done") return "done";
+    const at = restoreOrder.indexOf(current);
+    const index = restoreOrder.indexOf(step);
+    return index < at ? "done" : index === at ? "current" : "waiting";
+}
+
+/** The phases of a CloudNativePG backup in words, with their colour. */
+export const backupPhases: Record<string, { name: string; tone: StatusTone }> = {
+    completed: { name: "Готова", tone: "green" },
+    failed: { name: "Ошибка", tone: "red" },
+    running: { name: "Идёт", tone: "blue" },
+    started: { name: "Идёт", tone: "blue" },
+    pending: { name: "В очереди", tone: "blue" },
+    finalizing: { name: "Завершается", tone: "blue" },
+    walArchivingFailing: { name: "Ошибка архива WAL", tone: "red" },
+};
+
+/** A retention of CloudNativePG (<c>30d</c>, <c>4w</c>, <c>3m</c>) in words; anything else as written. */
+export function retentionName(retention: string | null | undefined): string | null {
+    if (!retention) return null;
+    const match = /^(\d+)([dwmy])$/.exec(retention.trim());
+    if (!match) return retention;
+    const n = Number(match[1]);
+    const plural = (one: string, few: string, many: string) => {
+        const mod10 = n % 10;
+        const mod100 = n % 100;
+        return mod10 === 1 && mod100 !== 11 ? one : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? few : many;
+    };
+    const unit = { d: plural("день", "дня", "дней"), w: plural("неделя", "недели", "недель"), m: plural("месяц", "месяца", "месяцев"), y: plural("год", "года", "лет") }[
+        match[2] as "d" | "w" | "m" | "y"
+    ];
+    return `${n} ${unit}`;
 }

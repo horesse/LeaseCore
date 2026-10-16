@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { EMPTY, formatDate, formatMoment, formatMoney } from "@/lib/format";
+import { EMPTY, formatDate, formatMinsk, formatMoment, formatMoney } from "@/lib/format";
 import { clusterTierNames, featureSources, statusActions, statusNames } from "@/lib/labels";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -32,6 +32,7 @@ import {
 } from "./dialogs";
 import { ProvisioningSteps } from "./provisioning-steps";
 import { MoveDialog, MoveProgress } from "./move";
+import { TenantBackups } from "./restore";
 import { QuotaGrid, QuotaPressure } from "@/features/billing/quotas";
 import { SubscriptionTab } from "@/features/billing/subscription-tab";
 
@@ -99,9 +100,12 @@ export function TenantPage() {
     const { id } = useParams({ from: "/tenants/$id" });
     const { tab = "overview" } = useSearch({ from: "/tenants/$id" });
     const session = useSession();
-    // A company being prepared or moved refreshes itself until the saga ends.
+    // A company being prepared, moved or restored refreshes itself until the saga ends.
     const tenant = useTenantGet(id, {
-        query: { refetchInterval: (q) => (q.state.data?.status === "Provisioning" || q.state.data?.move?.active ? 2000 : false) },
+        query: {
+            refetchInterval: (q) =>
+                q.state.data?.status === "Provisioning" || q.state.data?.move?.active ? 2000 : q.state.data?.restore?.active ? 5000 : false,
+        },
     });
     const [dialog, setDialog] = React.useState<Dialog | null>(null);
     const close = (open: boolean) => !open && setDialog(null);
@@ -132,7 +136,10 @@ export function TenantPage() {
     const canChangePlan = session.subscriptions && t.status !== "Provisioning" && t.status !== "Deleted";
     const tabs = tenantTabs.filter((x) => x.id !== "provisioning" || t.provisioning);
     const moving = t.move?.active ? t.move : null;
-    const canMove = session.manageClusters && t.status !== "Provisioning" && t.status !== "Deleted" && !moving;
+    const canMove = session.manageClusters && t.status !== "Provisioning" && t.status !== "Deleted" && !moving && !t.restore?.active;
+    // A replacement switches the company to the copy behind the same read-only strip as a move.
+    const switching = t.restore?.active && t.restore.mode === "Replace" && t.restore.step === "Switch" ? t.restore : null;
+    const maintenance = t.maintenance ?? (switching ? `переключение на копию базы на ${formatMinsk(switching.at)}` : null);
 
     return (
         <div className="flex flex-col pb-8">
@@ -209,14 +216,14 @@ export function TenantPage() {
                 <Fact label="Создан">{formatDate(t.createdAt)}</Fact>
                 <Fact label="Администратор">{t.administrator ? `${t.administrator.lastName} ${t.administrator.firstName}` : EMPTY}</Fact>
             </div>
-            {(t.maintenance || moving) && (
+            {(maintenance || moving) && (
                 <div className="mx-6 mb-4 flex flex-col gap-4">
-                    {t.maintenance && (
+                    {maintenance && (
                         <div
                             role="status"
                             className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-3.5 text-[13px] text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
                         >
-                            <span className="font-medium">Арендатор только для чтения:</span> {t.maintenance}
+                            <span className="font-medium">Арендатор только для чтения:</span> {maintenance}
                         </div>
                     )}
                     {moving && <MoveProgress tenant={t} move={moving} canManage={session.manageClusters} />}
@@ -241,7 +248,7 @@ export function TenantPage() {
                 ))}
             </nav>
             <div className="flex flex-col gap-4 px-6 pt-5">
-                {tab === "overview" && <OverviewTab tenant={t} />}
+                {tab === "overview" && <OverviewTab tenant={t} canManageClusters={session.manageClusters} />}
                 {tab === "features" && <FeaturesTab tenant={t} canChange={session.subscriptions && t.status !== "Deleted"} onChange={(change) => setDialog({ kind: "feature", change })} />}
                 {tab === "subscription" && <SubscriptionTab tenantId={t.id} />}
                 {tab === "provisioning" && t.provisioning && <ProvisioningSteps tenantId={t.id} provisioning={t.provisioning} canRetry={session.provisioning} />}
@@ -257,7 +264,7 @@ export function TenantPage() {
     );
 }
 
-function OverviewTab({ tenant: t }: { tenant: TenantCardDto }) {
+function OverviewTab({ tenant: t, canManageClusters }: { tenant: TenantCardDto; canManageClusters: boolean }) {
     return (
         <>
             {t.hold && (
@@ -335,6 +342,7 @@ function OverviewTab({ tenant: t }: { tenant: TenantCardDto }) {
                             ]}
                         />
                     </Section>
+                    <TenantBackups tenant={t} canManage={canManageClusters} />
                     <Section title="История статусов">
                         {t.history.length === 0 ? (
                             <p className="px-5 py-4 text-[13px] text-muted-foreground">Статус не менялся.</p>
