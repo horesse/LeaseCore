@@ -24,9 +24,9 @@ public static class JsonbConversion
                 v => JsonSerializer.Serialize(v, Options).GetHashCode(StringComparison.Ordinal),
                 v => JsonSerializer.Deserialize<List<T>>(JsonSerializer.Serialize(v, Options), Options)!));
 
-    /// <summary>Stores an immutable value object (a record) as one scalar jsonb column.</summary>
+    /// <summary>Stores an immutable value object (a record) as one scalar jsonb column; a null one stays SQL null.</summary>
     public static PropertyBuilder<T> HasJsonbObjectConversion<T>(this PropertyBuilder<T> property)
-        where T : class => property
+        where T : class? => property
         .HasColumnType("jsonb")
         .HasConversion(
             v => JsonSerializer.Serialize(v, Options),

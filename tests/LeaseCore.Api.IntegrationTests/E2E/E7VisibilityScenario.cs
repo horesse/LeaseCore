@@ -84,7 +84,7 @@ public sealed class E7VisibilityScenario(ApiFixture api, Browser browser)
         await Expect(branch.GetByRole(AriaRole.Alert)).ToHaveTextAsync(NotFound);
         await branch.GotoAsync($"/parties/{gomelClient.Id}");
         await Expect(branch.GetByText("Это визитка клиента", new() { Exact = false })).ToBeVisibleAsync();
-        await Expect(branch.GetByRole(AriaRole.Navigation, new() { Name = "Разделы лица" })).ToHaveCountAsync(0);
+        await Expect(branch.GetByRole(AriaRole.Tablist, new() { Name = "Разделы лица" })).ToHaveCountAsync(0);
 
         // The head of the Minsk region: the Minsk branch, not Gomel. The head office: both.
         var region = await browser.SignInAsync(api, "minsk.region.head");

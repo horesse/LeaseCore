@@ -54,3 +54,12 @@ public sealed record ApplicationParticipantData(string Role, long PartyId);
 
 /// <param name="Internal">ORG-10: for staff only.</param>
 public sealed record ApplicationFileData(long FileId, string Name, bool Internal);
+
+/// <summary>
+/// Design P3: the partners register's «Заявлений за 30 дн.» column, applications dated <paramref name="Since"/> or later
+/// that each partner takes part in (ORG-8), as <paramref name="Viewer"/> sees them (ORG-4).
+/// </summary>
+public sealed record GetPartnerApplicationCounts(IReadOnlyList<long> PartnerIds, DateOnly Since, Viewer Viewer);
+
+/// <param name="Applications">By partner id; a partner without applications is left out.</param>
+public sealed record PartnerApplicationCounts(IReadOnlyDictionary<long, int> Applications);

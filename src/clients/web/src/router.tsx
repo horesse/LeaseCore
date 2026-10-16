@@ -1,4 +1,4 @@
-import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 import { AppShell, Home, NotFound } from "@/components/layout/app-shell";
 import { FeaturePage } from "@/features/tenant/feature-off";
 import { Features, type Feature } from "@/lib/session";
@@ -10,9 +10,11 @@ import { CharacteristicsPage } from "@/features/catalog/characteristics-page";
 import { AssetTypesPage } from "@/features/catalog/asset-types-page";
 import { ProductsPage } from "@/features/products/products-page";
 import { ProductPage, type ProductTab } from "@/features/products/product-page";
-import { PartiesPage } from "@/features/parties/parties-page";
+import { AllPartiesPage, ClientsPage, PartnersPage } from "@/features/parties/registers";
 import { PartyPage, type PartyTab } from "@/features/parties/party-page";
-import { NewPartyPage } from "@/features/parties/new-party-page";
+import { EditPartyPage, NewPartyPage, type NewPartyRole } from "@/features/parties/party-editor";
+import { NewClientPage, NewPartnerPage } from "@/features/parties/role-pages";
+import { NewOrgEmployeePage, OrgEmployeePage } from "@/features/parties/org-employee-page";
 import { OrgUnitsPage } from "@/features/admin/org-units-page";
 import { AuditPage } from "@/features/audit/audit-page";
 import type { AuditSearch } from "@/features/audit/api";
@@ -39,7 +41,7 @@ import { LetterPage } from "@/features/informing/letter-page";
 import { InformingSettingsPage } from "@/features/informing/settings-page";
 import type { InformingEvent, LetterStatus, LettersSearch } from "@/features/informing/api";
 import type { PaymentSort, PaymentState, PaymentsSearch } from "@/features/billing/api";
-import type { ComplianceStatus, ContractStatus, PartyRoleKind } from "@/api/generated/model";
+import type { ComplianceStatus, ContractStatus, PartnerKind, PartyRoleKind } from "@/api/generated/model";
 import type { PartiesFilter, PartySort } from "@/features/parties/api";
 import { applicationStages, type ApplicationSort, type ApplicationStage, type ApplicationsFilter } from "@/features/applications/api";
 
@@ -182,45 +184,104 @@ const templatesRoute = createRoute({
 
 const partySorts: PartySort[] = ["name", "unp", "kind"];
 const partyRoles: PartyRoleKind[] = ["Client", "Partner", "Employee"];
+const partnerKinds: PartnerKind[] = ["Supplier", "Agent"];
 const complianceStatuses: ComplianceStatus[] = ["NotChecked", "Approved", "ManualReview", "Rejected"];
-const partyTabs: PartyTab[] = ["overview", "deals", "details", "history"];
+const partyTabs: PartyTab[] = ["overview", "contracts", "applications", "details", "employees", "files", "history"];
+const newPartyRoles: NewPartyRole[] = ["Client", "Supplier", "Agent"];
+
+/** The registers' filters; the role is the page's own («Клиенты», «Партнёры»), so it is read only on «Все лица». */
+const partiesSearch = (s: Record<string, unknown>): PartiesFilter => ({
+    q: text(s.q),
+    kind: text(s.kind),
+    compliance: complianceStatuses.includes(s.compliance as ComplianceStatus) ? (s.compliance as ComplianceStatus) : undefined,
+    partnerKind: partnerKinds.includes(s.partnerKind as PartnerKind) ? (s.partnerKind as PartnerKind) : undefined,
+    unit: id(s.unit),
+    city: text(s.city),
+    overdue: s.overdue === true || s.overdue === "true" ? true : undefined,
+    sort: partySorts.includes(s.sort as PartySort) ? (s.sort as PartySort) : undefined,
+    desc: s.desc === true || s.desc === "true" ? true : undefined,
+    page: page(s.page),
+});
 
 const partiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/parties",
     validateSearch: (s: Record<string, unknown>): PartiesFilter => ({
-        scope: s.scope === "company" ? "company" : undefined,
-        q: text(s.q),
+        ...partiesSearch(s),
         role: partyRoles.includes(s.role as PartyRoleKind) ? (s.role as PartyRoleKind) : undefined,
-        kind: text(s.kind),
-        compliance: complianceStatuses.includes(s.compliance as ComplianceStatus) ? (s.compliance as ComplianceStatus) : undefined,
-        unit: id(s.unit),
-        overdue: s.overdue === true || s.overdue === "true" ? true : undefined,
-        sort: partySorts.includes(s.sort as PartySort) ? (s.sort as PartySort) : undefined,
-        desc: s.desc === true || s.desc === "true" ? true : undefined,
-        page: page(s.page),
     }),
-    component: PartiesPage,
+    // Older links filtered the one register by role; «Клиенты» and «Партнёры» are pages of their own now.
+    beforeLoad: ({ search }) => {
+        if (search.role === "Client") throw redirect({ to: "/clients", search: { ...search, role: undefined } as never, replace: true });
+        if (search.role === "Partner") throw redirect({ to: "/partners", search: { ...search, role: undefined } as never, replace: true });
+    },
+    component: AllPartiesPage,
 });
+
+const clientsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/clients",
+    validateSearch: (s: Record<string, unknown>): PartiesFilter => ({ ...partiesSearch(s), scope: s.scope === "company" ? "company" : undefined }),
+    component: ClientsPage,
+});
+
+const partnersRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/partners",
+    validateSearch: partiesSearch,
+    component: PartnersPage,
+});
+
+const newClientRoute = createRoute({ getParentRoute: () => rootRoute, path: "/clients/new", component: NewClientPage });
+const newPartnerRoute = createRoute({ getParentRoute: () => rootRoute, path: "/partners/new", component: NewPartnerPage });
 
 const newPartyRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/parties/new",
-    validateSearch: (s: Record<string, unknown>): { kind?: string } => ({ kind: text(s.kind) }),
+    validateSearch: (s: Record<string, unknown>): { kind?: string; role?: NewPartyRole } => ({
+        kind: text(s.kind),
+        role: newPartyRoles.includes(s.role as NewPartyRole) ? (s.role as NewPartyRole) : undefined,
+    }),
     component: NewPartyPage,
 });
 
 const partyRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/parties/$partyId",
-    validateSearch: (s: Record<string, unknown>): { tab?: PartyTab; asOf?: string; edit?: boolean } => ({
+    validateSearch: (s: Record<string, unknown>): { tab?: PartyTab; asOf?: string } => ({
         tab: partyTabs.includes(s.tab as PartyTab) && s.tab !== "overview" ? (s.tab as PartyTab) : undefined,
         asOf: text(s.asOf),
-        edit: s.edit === true || s.edit === "true" ? true : undefined,
     }),
     component: function PartyRoute() {
         const { partyId } = partyRoute.useParams();
         return <PartyPage partyId={Number(partyId)} />;
+    },
+});
+
+const editPartyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/parties/$partyId/edit",
+    component: function EditPartyRoute() {
+        const { partyId } = editPartyRoute.useParams();
+        return <EditPartyPage partyId={Number(partyId)} />;
+    },
+});
+
+const newOrgEmployeeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/parties/$partyId/employees/new",
+    component: function NewOrgEmployeeRoute() {
+        const { partyId } = newOrgEmployeeRoute.useParams();
+        return <NewOrgEmployeePage partyId={Number(partyId)} />;
+    },
+});
+
+const orgEmployeeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/parties/$partyId/employees/$employeeId",
+    component: function OrgEmployeeRoute() {
+        const { partyId, employeeId } = orgEmployeeRoute.useParams();
+        return <OrgEmployeePage partyId={Number(partyId)} employeeId={Number(employeeId)} />;
     },
 });
 
@@ -471,8 +532,15 @@ const routeTree = rootRoute.addChildren([
     productRoute,
     templatesRoute,
     partiesRoute,
+    clientsRoute,
+    newClientRoute,
+    partnersRoute,
+    newPartnerRoute,
     newPartyRoute,
     partyRoute,
+    editPartyRoute,
+    newOrgEmployeeRoute,
+    orgEmployeeRoute,
     dealsRoute,
     applicationsRoute,
     newApplicationRoute,

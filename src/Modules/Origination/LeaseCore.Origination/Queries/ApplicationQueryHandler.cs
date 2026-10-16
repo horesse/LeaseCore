@@ -21,6 +21,19 @@ public static class ApplicationQueryHandler
         return application is null || !scope.Sees(application) ? null : ToContractData(application);
     }
 
+    /// <summary>Design P3: recent applications per partner for the partners register (ORG-4).</summary>
+    public static async Task<PartnerApplicationCounts> Handle(GetPartnerApplicationCounts query, IQuerySession session, UnitScope scope, CancellationToken ct)
+    {
+        scope.Set(query.Viewer);
+        var wanted = query.PartnerIds.ToHashSet();
+        var partners = await session.Query<Application>().VisibleTo(scope).Where(a => a.Date >= query.Since).Select(a => a.PartnerIds).ToListAsync(ct);
+        return new PartnerApplicationCounts(partners
+            .SelectMany(ids => ids.Distinct())
+            .Where(wanted.Contains)
+            .GroupBy(id => id)
+            .ToDictionary(g => g.Key, g => g.Count()));
+    }
+
     internal static ApplicationForContract ToContractData(Application a)
     {
         var document = a.Document;

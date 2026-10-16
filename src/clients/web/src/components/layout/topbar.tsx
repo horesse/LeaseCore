@@ -52,9 +52,14 @@ function CreateMenu() {
                     <Link to="/applications/new">Заявление</Link>
                 </DropdownMenuItem>
                 {isStaff && (
-                    <DropdownMenuItem asChild>
-                        <Link to="/parties/new">Лицо</Link>
-                    </DropdownMenuItem>
+                    <>
+                        <DropdownMenuItem asChild>
+                            <Link to="/clients/new">Клиент</Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem asChild>
+                            <Link to="/parties/new">Лицо</Link>
+                        </DropdownMenuItem>
+                    </>
                 )}
             </DropdownMenuContent>
         </DropdownMenu>
