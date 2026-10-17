@@ -2,6 +2,7 @@ using LeaseCore.Platform.Api.Clusters;
 using LeaseCore.Platform.Api.Domain;
 using LeaseCore.Platform.Api.Persistence;
 using LeaseCore.Platform.Api.Security;
+using LeaseCore.Platform.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -66,7 +67,8 @@ public static class ClusterEndpoints
     [WolverinePost("/api/clusters")]
     [Authorize(Policy = PlatformPolicies.ManageClusters)]
     public static async Task<Created<ClusterRowDto>> Create(
-        CreateClusterRequest request, PlatformDbContext db, ClusterProbe probe, HttpContext http, TimeProvider clock, CancellationToken ct)
+        CreateClusterRequest request, PlatformDbContext db, ClusterProbe probe, ClusterConnections connections, HttpContext http, TimeProvider clock,
+        CancellationToken ct)
     {
         if (await db.Clusters.AnyAsync(c => c.Id == request.Id, ct))
         {
@@ -76,10 +78,74 @@ public static class ClusterEndpoints
         var now = clock.GetUtcNow();
         var cluster = Cluster.Register(
             request.Id, request.Name, request.Tier, request.Location, request.DiskGb, request.MaxDatabases, request.AcceptsTenants, request.Note, now, http.Actor());
+        string? entered = null;
+        if (!string.IsNullOrWhiteSpace(request.ConnectionString))
+        {
+            (var sealedConnection, var display, entered) = await EnteredConnection.SealAsync(connections, request.ConnectionString, ct);
+            cluster.Connect(sealedConnection, display);
+        }
+
         db.Clusters.Add(cluster);
-        db.Journal.Add(JournalEntry.Write(now, http.Actor(), null, "cluster.created", $"Кластер {cluster.Id} «{cluster.Name}»: {Cluster.Title(cluster.Tier)}, до {cluster.MaxDatabases} баз"));
+        db.Journal.Add(JournalEntry.Write(
+            now, http.Actor(), null, "cluster.created",
+            $"Кластер {cluster.Id} «{cluster.Name}»: {Cluster.Title(cluster.Tier)}, до {cluster.MaxDatabases} баз"
+            + (cluster.ConnectionDisplay is { } to ? $", подключение {to}" : string.Empty)));
+
+        // The catalog commits after the response: the probe and the next requests take the entered connection from memory.
+        connections.Remember(cluster.Id, entered);
         var state = await probe.ProbeAsync(cluster.Id, [], ct);
         return TypedResults.Created($"/api/clusters/{cluster.Id}", Row(cluster, 0, false, state));
+    }
+
+    /// <summary>
+    /// A new connection string of the cluster in the registry, or back to the configuration's. The companies on it get
+    /// their record again: LeaseCore reconnects to their databases.
+    /// </summary>
+    [WolverinePut("/api/clusters/{id}/connection")]
+    [Authorize(Policy = PlatformPolicies.ManageClusters)]
+    public static async Task<(Ok<ClusterRowDto>, OutgoingMessages)> Connect(
+        string id, ConnectClusterRequest request, PlatformDbContext db, ClusterProbe probe, ClusterConnections connections, HttpContext http,
+        TimeProvider clock, CancellationToken ct)
+    {
+        var cluster = await db.Clusters.SingleOrDefaultAsync(c => c.Id == id, ct) ?? throw new NotFoundException($"Кластера {id} нет.");
+        string? entered = null;
+        if (string.IsNullOrWhiteSpace(request.ConnectionString))
+        {
+            cluster.Connect(null, null);
+        }
+        else
+        {
+            (var sealedConnection, var display, entered) = await EnteredConnection.SealAsync(connections, request.ConnectionString, ct);
+            cluster.Connect(sealedConnection, display);
+        }
+
+        db.Journal.Add(JournalEntry.Write(
+            clock.GetUtcNow(), http.Actor(), null, "cluster.connection",
+            cluster.ConnectionDisplay is { } to ? $"Кластер {id}: подключение {to}" : $"Кластер {id}: подключение из конфигурации"));
+        connections.Remember(id, entered);
+
+        var tenants = await db.Tenants.Where(t => t.Cluster == id && t.Status != TenantStatus.Deleted).ToListAsync(ct);
+        var changed = new OutgoingMessages();
+        changed.AddRange(tenants.Select(t => new TenantChanged(t.ToRecord())));
+        var state = await probe.ProbeAsync(id, [.. tenants.Select(t => t.Database)], ct);
+        return (TypedResults.Ok(Row(cluster, tenants.Count, false, state)), changed);
+    }
+
+    /// <summary>Takes an empty cluster out of the registry: no company's database on it, no move or restore through it.</summary>
+    [WolverineDelete("/api/clusters/{id}")]
+    [Authorize(Policy = PlatformPolicies.ManageClusters)]
+    public static async Task<NoContent> Delete(
+        string id, PlatformDbContext db, ClusterConnections connections, HttpContext http, TimeProvider clock, CancellationToken ct)
+    {
+        var cluster = await db.Clusters.SingleOrDefaultAsync(c => c.Id == id, ct) ?? throw new NotFoundException($"Кластера {id} нет.");
+        var databases = await db.Tenants.CountAsync(t => t.Cluster == id, ct);
+        var moves = await db.Moves.CountAsync(m => (m.FromCluster == id || m.ToCluster == id) && m.Step != MoveStep.Done && m.Step != MoveStep.Cancelled, ct);
+        var restores = await db.Restores.CountAsync(r => r.Cluster == id && r.Step != Backups.RestoreStep.Done && r.Step != Backups.RestoreStep.Cancelled, ct);
+        cluster.EnsureRemovable(databases, moves, restores);
+        db.Clusters.Remove(cluster);
+        db.Journal.Add(JournalEntry.Write(clock.GetUtcNow(), http.Actor(), null, "cluster.deleted", $"Кластер {id} «{cluster.Name}» удалён из реестра"));
+        connections.Remember(id, null);
+        return TypedResults.NoContent();
     }
 
     [WolverinePut("/api/clusters/{id}")]
@@ -175,5 +241,6 @@ public static class ClusterEndpoints
         ?? throw new NotFoundException($"Арендатор {id} не переносится.");
 
     private static ClusterRowDto Row(Cluster c, int databases, bool next, ClusterState state) => new(
-        c.Id, c.Name, c.Tier, c.Location, c.DiskGb, c.MaxDatabases, c.AcceptsTenants, c.Note, databases, next, ClusterHealthDto.From(state));
+        c.Id, c.Name, c.Tier, c.Location, c.DiskGb, c.MaxDatabases, c.AcceptsTenants, c.Note, databases, next, ClusterHealthDto.From(state),
+        c.ConnectionDisplay);
 }

@@ -36,7 +36,7 @@ internal static class Invoicing
         var previous = await db.Invoices.AnyAsync(i => i.TenantId == tenant.Id && i.Period == previousMonth && i.Status != InvoiceStatus.Void, ct)
             ? await db.Usage.AsNoTracking().SingleOrDefaultAsync(u => u.TenantId == tenant.Id && u.Month == previousMonth, ct)
             : null;
-        var lines = Billing.Lines(plan, tenant.Extras, month, from, charges, previous);
+        var lines = Billing.Lines(plan, tenant.Extras, tenant.QuotaExtras, month, from, charges, previous);
         var invoice = Invoice.Issue(await NextNumberAsync(db, today, ct), tenant.Id, month, lines, today, tenant.Payer);
         db.Invoices.Add(invoice);
         foreach (var charge in charges)
@@ -71,13 +71,13 @@ internal static class Invoicing
         // After the trial the first invoice is for the rest of the month it ends in.
         if (tenant.Status == TenantStatus.Trial)
         {
-            return tenant.TrialEndsOn is { } end ? (Billing.MonthOf(end), Billing.Lines(plan, tenant.Extras, end, end, charges, null)) : null;
+            return tenant.TrialEndsOn is { } end ? (Billing.MonthOf(end), Billing.Lines(plan, tenant.Extras, tenant.QuotaExtras, end, end, charges, null)) : null;
         }
 
         var month = Billing.MonthOf(today);
         var next = month.AddMonths(1);
         var billed = await db.Invoices.AnyAsync(i => i.TenantId == tenant.Id && i.Period == month && i.Status != InvoiceStatus.Void, ct);
         var usage = billed ? await db.Usage.AsNoTracking().SingleOrDefaultAsync(u => u.TenantId == tenant.Id && u.Month == month, ct) : null;
-        return (next, Billing.Lines(plan, tenant.Extras, next, next, charges, usage));
+        return (next, Billing.Lines(plan, tenant.Extras, tenant.QuotaExtras, next, next, charges, usage));
     }
 }

@@ -12,7 +12,7 @@ import { JournalPage } from "@/features/journal/journal-page";
 import { InvoicesPage, type InvoicesSearch } from "@/features/billing/invoices-page";
 import { InvoicePage } from "@/features/billing/invoice-page";
 import { ClustersPage, isClusterTier, type ClustersSearch } from "@/features/clusters/clusters-page";
-import { ClusterPage } from "@/features/clusters/cluster-page";
+import { ClusterPage, clusterTabs, type ClusterTab } from "@/features/clusters/cluster-page";
 import { invoiceStatusNames, statusNames } from "@/lib/labels";
 
 const text = (value: unknown) => (typeof value === "string" && value.length > 0 ? value : undefined);
@@ -80,7 +80,14 @@ const clustersRoute = createRoute({
     component: ClustersPage,
 });
 
-const clusterRoute = createRoute({ getParentRoute: () => rootRoute, path: "/clusters/$id", component: ClusterPage });
+const clusterRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/clusters/$id",
+    validateSearch: (s: Record<string, unknown>): { tab?: ClusterTab } => ({
+        tab: clusterTabs.some((t) => t.id === s.tab) ? (s.tab as ClusterTab) : undefined,
+    }),
+    component: ClusterPage,
+});
 
 const routeTree = rootRoute.addChildren([
     overviewRoute,

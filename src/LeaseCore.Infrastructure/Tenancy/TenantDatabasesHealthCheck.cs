@@ -3,7 +3,10 @@ using Npgsql;
 
 namespace LeaseCore.Infrastructure.Tenancy;
 
-/// <summary>Healthy when every tenant's database answers; those that do not are in the description with the error.</summary>
+/// <summary>
+/// Healthy when every tenant's database answers; those that do not are in the description with the error. A company the
+/// platform works on (a move, a restore that replaces its database) is skipped: its database may be away for a moment.
+/// </summary>
 internal sealed class TenantDatabasesHealthCheck(TenantCatalog catalog) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
@@ -11,6 +14,11 @@ internal sealed class TenantDatabasesHealthCheck(TenantCatalog catalog) : IHealt
         var failed = new List<string>();
         foreach (var tenant in catalog.All)
         {
+            if (catalog.StateOf(tenant).Maintenance is not null)
+            {
+                continue;
+            }
+
             try
             {
                 // A fresh connection, not the pool's: an idle pooled connection a move or a restore terminated on the server

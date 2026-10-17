@@ -1,10 +1,12 @@
 extern alias platform;
 
 using System.Net;
+using System.Text.Json.Nodes;
 using Npgsql;
 using platform::LeaseCore.Platform.Api.Endpoints;
 using MoveStep = platform::LeaseCore.Platform.Api.Clusters.MoveStep;
 using PlatformStatus = platform::LeaseCore.Platform.Api.Domain.TenantStatus;
+using ClusterTier = platform::LeaseCore.Platform.Api.Domain.ClusterTier;
 
 namespace LeaseCore.Api.IntegrationTests;
 
@@ -29,6 +31,79 @@ public sealed class TenantMoveTests(ApiFixture api)
         Assert.True(shared.NextForNewTenants);
         Assert.True(second.Health.Reachable, second.Health.Error);
         Assert.False(second.AcceptsTenants);
+    }
+
+    [Fact]
+    public async Task A_cluster_entered_with_its_connection_string_answers_and_an_empty_one_leaves_the_registry()
+    {
+        using var platform = await api.CreatePlatformClientAsync();
+        using var finance = await api.CreatePlatformClientAsync("finance.officer");
+        var id = $"c{Guid.NewGuid():N}"[..10];
+        var connection = new NpgsqlConnectionStringBuilder(api.ClusterDatabase(ApiFixture.SecondCluster, "postgres")) { Pooling = true }.ConnectionString;
+
+        // A server that does not answer is refused, so is an officer of finance.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await platform.PostJson("/api/clusters", new CreateClusterRequest(
+            id, "Не отвечает", ClusterTier.Dedicated, null, null, 1, false, null, "Host=127.0.0.1;Port=1;Username=postgres;Password=x"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await finance.PostJson("/api/clusters", new CreateClusterRequest(
+            id, "Второй", ClusterTier.Dedicated, null, null, 1, false, null, connection))).StatusCode);
+
+        var created = await platform.PostJson("/api/clusters", new CreateClusterRequest(id, "Второй по строке", ClusterTier.Dedicated, null, null, 1, false, null, connection));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var row = await created.Read<ClusterRowDto>();
+        Assert.True(row.Health.Reachable, row.Health.Error);
+        Assert.StartsWith("postgres@", row.Connection, StringComparison.Ordinal);
+        Assert.DoesNotContain("Password", row.Connection, StringComparison.OrdinalIgnoreCase);
+
+        // The catalog keeps only the sealed text; the next requests reach the cluster through it.
+        Assert.StartsWith("v1:", (string)(await ScalarAsync(api.PlatformDatabase, $"select sealed_connection from catalog.clusters where id = '{id}'"))!, StringComparison.Ordinal);
+        Assert.True((await platform.GetJson<ClusterCardDto>($"/api/clusters/{id}")).Cluster.Health.Reachable);
+
+        // Without a connection of its own and of the configuration it does not answer.
+        var cleared = await platform.PutJson($"/api/clusters/{id}/connection", new ConnectClusterRequest(null));
+        cleared.EnsureSuccessStatusCode();
+        Assert.False((await platform.GetJson<ClusterCardDto>($"/api/clusters/{id}")).Cluster.Health.Reachable);
+
+        // An empty cluster leaves the registry (one with companies stays: ClusterSettingsTests).
+        Assert.Equal(HttpStatusCode.NoContent, (await platform.DeleteAsync(new Uri($"/api/clusters/{id}", UriKind.Relative), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await platform.GetAsync(new Uri($"/api/clusters/{id}", UriKind.Relative), TestContext.Current.CancellationToken)).StatusCode);
+        var journal = await platform.GetJson<JsonNode>("/api/journal");
+        Assert.Contains("cluster.deleted", journal.ToJsonString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_settings_of_a_cluster_change_on_the_server_and_its_recommendations_are_shown()
+    {
+        using var platform = await api.CreatePlatformClientAsync();
+        using var finance = await api.CreatePlatformClientAsync("finance.officer");
+        const string second = ApiFixture.SecondCluster;
+
+        var tuning = await finance.GetJson<ClusterTuningDto>($"/api/clusters/{second}/settings");
+        Assert.Equal("ALTER SYSTEM", tuning.Writer);
+        Assert.True(tuning.MaxConnections > 0);
+        var workMem = Assert.Single(tuning.Settings, s => s.Name == "work_mem");
+        Assert.Equal(("Память", "kB"), (workMem.Group, workMem.Unit));
+        Assert.Contains(tuning.Settings, s => s is { Name: "max_connections", NeedsRestart: true });
+        Assert.Contains(tuning.Advice, a => a.Code == "statements");
+
+        // Only an engineer of the clusters changes them, only the settings of the tab, only within the server's limits.
+        Assert.Equal(HttpStatusCode.Forbidden, (await finance.PutJson($"/api/clusters/{second}/settings/work_mem", new SetClusterSettingRequest("8MB"))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await platform.PutJson($"/api/clusters/{second}/settings/wal_level", new SetClusterSettingRequest("minimal"))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await platform.PutJson($"/api/clusters/{second}/settings/work_mem", new SetClusterSettingRequest("1kB"))).StatusCode);
+
+        var set = await platform.PutJson($"/api/clusters/{second}/settings/work_mem", new SetClusterSettingRequest("8MB"));
+        set.EnsureSuccessStatusCode();
+        var changed = await set.Read<ClusterSettingDto>();
+        Assert.Equal(("8192", "8 MB", "8MB"), (changed.Value, changed.Display, changed.SetFromRegistry));
+        Assert.Equal("8MB", await ScalarAsync(api.ClusterDatabase(second, "postgres"), "show work_mem"));
+
+        var restart = await platform.PutJson($"/api/clusters/{second}/settings/max_connections", new SetClusterSettingRequest("150")).Read<ClusterSettingDto>();
+        Assert.True(restart.PendingRestart);
+
+        // Back to the server's defaults: the test's server is the next tests' too.
+        (await platform.PutJson($"/api/clusters/{second}/settings/work_mem", new SetClusterSettingRequest(null))).EnsureSuccessStatusCode();
+        (await platform.PutJson($"/api/clusters/{second}/settings/max_connections", new SetClusterSettingRequest(null))).EnsureSuccessStatusCode();
+        Assert.Equal("4MB", await ScalarAsync(api.ClusterDatabase(second, "postgres"), "show work_mem"));
+        Assert.Null((await platform.GetJson<ClusterTuningDto>($"/api/clusters/{second}/settings")).Settings.Single(s => s.Name == "work_mem").SetFromRegistry);
     }
 
     [Fact]
@@ -68,7 +143,12 @@ public sealed class TenantMoveTests(ApiFixture api)
         Assert.Contains(rows, r => r.Value > 0);
         Assert.True(rows.Remove("console.nodes"));
         Assert.True(rows.Remove("origination.wolverine_outgoing_envelopes"));
-        Assert.Equal(rows, await RowsAsync(target));
+        var copied = await RowsAsync(target);
+        Assert.True(
+            rows.Count == copied.Count && rows.All(r => copied.TryGetValue(r.Key, out var n) && n == r.Value),
+            "Tables that differ (source → target): " + string.Join(", ", rows.Keys.Union(copied.Keys)
+                .Where(k => rows.GetValueOrDefault(k, -1) != copied.GetValueOrDefault(k, -1))
+                .Select(k => $"{k} {rows.GetValueOrDefault(k, -1)} → {copied.GetValueOrDefault(k, -1)}")));
         var sequences = await SequencesAsync(source);
         Assert.True(sequences.Remove("origination.wolverine_outgoing_envelopes_id_seq"));
         Assert.Equal(sequences, await SequencesAsync(target));

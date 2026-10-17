@@ -2,16 +2,16 @@ import * as React from "react";
 import { toast } from "sonner";
 import { X } from "lucide-react";
 import { useSubscriptionGet, useSubscriptionRemoveCharge } from "@/api/generated/subscriptions/subscriptions";
-import type { SubscriptionDto } from "@/api/generated/model";
+import type { QuotaExtraDto, QuotaUseDto, SubscriptionDto } from "@/api/generated/model";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EMPTY, formatDate, formatMoment, formatMoney } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { ChargeDialog, PayerDialog, useBillingRefresh } from "./dialogs";
+import { ChargeDialog, PayerDialog, QuotaExtraDialog, RemoveQuotaExtraDialog, useBillingRefresh } from "./dialogs";
 import { InvoiceTable, formatMonth } from "./invoice-table";
-import { QuotaGrid } from "./quotas";
+import { QuotaActions, QuotaGrid } from "./quotas";
 
 function Panel({ title, action, children, className }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
     return (
@@ -65,15 +65,20 @@ function ExpectedInvoice({ s }: { s: SubscriptionDto }) {
     );
 }
 
-/** T7 «Подписка»: the plan and its period, the payer, the next invoice and its corrections, the invoices, the quotas. */
-export function SubscriptionTab({ tenantId }: { tenantId: string }) {
+type Dialog = "payer" | "charge" | { kind: "quota"; quota: QuotaUseDto; extra?: QuotaExtraDto } | { kind: "quota-remove"; extra: QuotaExtraDto };
+
+/**
+ * T7 «Подписка»: the plan and its period, the payer, the next invoice and its corrections, the invoices, the quotas with
+ * the company's additions to them (<c>quotaExtras</c> of its card).
+ */
+export function SubscriptionTab({ tenantId, quotaExtras = [] }: { tenantId: string; quotaExtras?: QuotaExtraDto[] }) {
     const session = useSession();
     const subscription = useSubscriptionGet(tenantId);
     const refresh = useBillingRefresh();
     const remove = useSubscriptionRemoveCharge({
         mutation: { onSuccess: refresh },
     });
-    const [dialog, setDialog] = React.useState<"payer" | "charge" | null>(null);
+    const [dialog, setDialog] = React.useState<Dialog | null>(null);
     const close = (open: boolean) => !open && setDialog(null);
     const s = subscription.data;
 
@@ -191,7 +196,21 @@ export function SubscriptionTab({ tenantId }: { tenantId: string }) {
             </Panel>
             <Panel title={`Квоты · ${s.measuredAt ? `замер ${formatMoment(s.measuredAt)}` : "ещё не измерены"}`}>
                 {s.quotas.length > 0 ? (
-                    <QuotaGrid quotas={s.quotas} />
+                    <QuotaGrid
+                        quotas={s.quotas}
+                        extras={quotaExtras}
+                        actions={
+                            canEdit
+                                ? (quota, extra) => (
+                                      <QuotaActions
+                                          extra={extra}
+                                          onAdd={() => setDialog({ kind: "quota", quota, extra })}
+                                          onRemove={() => extra && setDialog({ kind: "quota-remove", extra })}
+                                      />
+                                  )
+                                : undefined
+                        }
+                    />
                 ) : (
                     <p className="px-5 py-4 text-[13px] text-muted-foreground">Тариф ничего не ограничивает.</p>
                 )}
@@ -199,6 +218,10 @@ export function SubscriptionTab({ tenantId }: { tenantId: string }) {
 
             {dialog === "payer" && <PayerDialog tenantId={tenantId} payer={s.payer} open onOpenChange={close} />}
             {dialog === "charge" && <ChargeDialog tenantId={tenantId} open onOpenChange={close} />}
+            {typeof dialog === "object" && dialog?.kind === "quota" && (
+                <QuotaExtraDialog tenantId={tenantId} quota={dialog.quota} extra={dialog.extra} open onOpenChange={close} />
+            )}
+            {typeof dialog === "object" && dialog?.kind === "quota-remove" && <RemoveQuotaExtraDialog tenantId={tenantId} extra={dialog.extra} open onOpenChange={close} />}
         </div>
     );
 }

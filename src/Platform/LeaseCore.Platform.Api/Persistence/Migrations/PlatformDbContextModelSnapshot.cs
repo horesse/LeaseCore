@@ -292,6 +292,11 @@ namespace LeaseCore.Platform.Api.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("accepts_tenants");
 
+                    b.Property<string>("ConnectionDisplay")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("connection_display");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -325,6 +330,16 @@ namespace LeaseCore.Platform.Api.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("note");
+
+                    b.Property<string>("SealedConnection")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("sealed_connection");
+
+                    b.Property<string>("Settings")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("settings");
 
                     b.Property<string>("Tier")
                         .IsRequired()
@@ -487,6 +502,12 @@ namespace LeaseCore.Platform.Api.Persistence.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
                         .HasColumnName("code");
+
+                    b.Property<bool>("Archived")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("archived");
 
                     b.Property<int>("GraceDays")
                         .HasColumnType("integer")
@@ -674,6 +695,11 @@ namespace LeaseCore.Platform.Api.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("history");
+
+                    b.Property<string>("_quotaExtras")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("quota_extras");
 
                     b.HasKey("Id")
                         .HasName("pk_tenants");

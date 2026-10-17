@@ -112,6 +112,70 @@ public sealed class PlatformBillingTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task An_addition_to_a_limit_reaches_LeaseCore_and_goes_back_to_the_plans_limit()
+    {
+        using var platform = await api.CreatePlatformClientAsync("tenants.manager");
+        using var support = await api.CreatePlatformClientAsync("support.engineer");
+        var id = await CreatePreparedAsync(platform);
+        await Eventually.Async(() => Task.FromResult(CatalogState(id)), s => s.Quotas is { Count: > 0 });
+        var storage = CatalogState(id).Quotas!.Single(q => q.Resource == QuotaResources.Storage).Limit;
+
+        // A free addition needs a reason, an engineer of support may not add, a resource the plan has no limit of is refused.
+        Assert.Equal(HttpStatusCode.BadRequest, (await platform.PutJson($"/api/tenants/{id}/quotas/{QuotaResources.Storage}", new QuotaExtraRequest(10L << 30, null, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await support.PutJson($"/api/tenants/{id}/quotas/{QuotaResources.Storage}", new QuotaExtraRequest(10L << 30, 45, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await platform.PutJson($"/api/tenants/{id}/quotas/rockets", new QuotaExtraRequest(1, 45, null))).StatusCode);
+
+        (await platform.PutJson($"/api/tenants/{id}/quotas/{QuotaResources.Storage}", new QuotaExtraRequest(10L << 30, 45, null))).EnsureSuccessStatusCode();
+
+        var card = await platform.GetJson<TenantCardDto>($"/api/tenants/{id}");
+        var extra = Assert.Single(card.QuotaExtras);
+        Assert.Equal((QuotaResources.Storage, 10L << 30, (decimal?)45), (extra.Resource, extra.Amount, extra.MonthlyPrice));
+        Assert.Equal(storage + (10L << 30), card.Quotas.Single(q => q.Resource == QuotaResources.Storage).Limit);
+        await Eventually.Async(
+            () => Task.FromResult(CatalogState(id)), s => s.Quotas!.Single(q => q.Resource == QuotaResources.Storage).Limit == storage + (10L << 30));
+        Assert.Contains(card.Journal, j => j.Action == "tenant.quota" && j.Details.Contains("+10 ГБ", StringComparison.Ordinal));
+
+        (await platform.DeleteAsync(new Uri($"/api/tenants/{id}/quotas/{QuotaResources.Storage}", UriKind.Relative), TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        await Eventually.Async(
+            () => Task.FromResult(CatalogState(id)), s => s.Quotas!.Single(q => q.Resource == QuotaResources.Storage).Limit == storage);
+        Assert.Empty((await platform.GetJson<TenantCardDto>($"/api/tenants/{id}")).QuotaExtras);
+    }
+
+    [Fact]
+    public async Task A_plan_of_the_constructor_is_a_copy_and_an_archived_one_takes_no_new_company()
+    {
+        using var finance = await api.CreatePlatformClientAsync("finance.officer");
+        using var platform = await api.CreatePlatformClientAsync("tenants.manager");
+        var code = $"p{Guid.NewGuid():N}"[..10];
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await platform.PostJson("/api/plans", new CreatePlanRequest(code, "Лёгкий", 390, false, "start"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await finance.PostJson("/api/plans", new CreatePlanRequest("Bad code", "Лёгкий", 390, false, null))).StatusCode);
+        var created = await finance.PostJson("/api/plans", new CreatePlanRequest(code, "Лёгкий", 390, false, "start"));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await finance.PostJson("/api/plans", new CreatePlanRequest(code, "Лёгкий", 390, false, null))).StatusCode);
+
+        var plans = await finance.GetJson<List<PlanDto>>("/api/plans");
+        var plan = Assert.Single(plans, p => p.Code == code);
+        var start = Assert.Single(plans, p => p.Code == "start");
+        Assert.Equal(start.Quotas, plan.Quotas);
+        Assert.Equal(start.Features, plan.Features);
+        Assert.Equal(390, plan.MonthlyPrice);
+        Assert.Equal(plans.Max(p => plans.IndexOf(p)), plans.IndexOf(plan));
+
+        (await finance.PostJson($"/api/plans/{code}/archive", new ArchivePlanRequest(true))).EnsureSuccessStatusCode();
+        Assert.True((await finance.GetJson<List<PlanDto>>("/api/plans")).Single(p => p.Code == code).Archived);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await platform.PostJson("/api/tenants", new CreateTenantRequest(
+            code, "Архивный лизинг", code, new AdministratorDto($"{code}.admin@leasecore.local", "Жук", "Ольга", null, null)))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await finance.PostJson("/api/plans/trial/archive", new ArchivePlanRequest(true))).StatusCode);
+
+        // A plan no company was ever on is deleted; the trial is never.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await finance.DeleteAsync(new Uri("/api/plans/trial", UriKind.Relative), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await finance.DeleteAsync(new Uri("/api/plans/start", UriKind.Relative), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await finance.DeleteAsync(new Uri($"/api/plans/{code}", UriKind.Relative), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.DoesNotContain(await finance.GetJson<List<PlanDto>>("/api/plans"), p => p.Code == code);
+    }
+
+    [Fact]
     public async Task The_administrator_sees_the_plans_limits_and_the_use_of_the_company()
     {
         using var admin = await api.CreateClientAsync("hq.admin");

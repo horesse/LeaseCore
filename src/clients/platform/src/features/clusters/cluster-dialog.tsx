@@ -1,6 +1,7 @@
 import * as React from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { useClusterCreate, useClusterUpdate } from "@/api/generated/clusters/clusters";
+import { useClusterConnect, useClusterCreate, useClusterDelete, useClusterUpdate } from "@/api/generated/clusters/clusters";
 import type { ClusterRowDto, ClusterTier } from "@/api/generated/model";
 import { useInvalidate } from "@/api/query";
 import { ErrorBanner } from "@/components/common/error-banner";
@@ -26,7 +27,8 @@ const whole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text.trim())
 
 /**
  * C1 «Новый кластер» and C2 «Изменить»: the registry's record of a cluster. A dedicated cluster or a company's own
- * server holds one database and takes no new companies; the connection string is a secret of the deployment.
+ * server holds one database and takes no new companies; the connection string is entered here (kept sealed) or is a
+ * secret of the deployment.
  */
 export function ClusterDialog({ cluster, open, onOpenChange }: { cluster?: ClusterRowDto; open: boolean; onOpenChange: (open: boolean) => void }) {
     const refresh = useRefresh();
@@ -41,9 +43,10 @@ export function ClusterDialog({ cluster, open, onOpenChange }: { cluster?: Clust
     const [max, setMax] = React.useState(String(cluster?.maxDatabases ?? 30));
     const [accepts, setAccepts] = React.useState(cluster?.acceptsTenants ?? true);
     const [note, setNote] = React.useState(cluster?.note ?? "");
+    const [connection, setConnection] = React.useState("");
     const shared = tier === "Shared";
     const errors = mutation.error?.fieldErrors ?? {};
-    const fields = ["id", "name", "tier", "location", "diskGb", "maxDatabases", "acceptsTenants", "note"];
+    const fields = ["id", "name", "tier", "location", "diskGb", "maxDatabases", "acceptsTenants", "note", "connectionString"];
     const general = mutation.error && !fields.some((f) => errors[f]) ? mutation.error : null;
 
     const submit = (e: React.FormEvent) => {
@@ -69,7 +72,7 @@ export function ClusterDialog({ cluster, open, onOpenChange }: { cluster?: Clust
             );
         } else {
             create.mutate(
-                { data: { id: id.trim(), ...body } },
+                { data: { id: id.trim(), ...body, connectionString: connection.trim() || null } },
                 {
                     onSuccess: () => {
                         toast.success(`Кластер ${id.trim()} добавлен`);
@@ -86,7 +89,9 @@ export function ClusterDialog({ cluster, open, onOpenChange }: { cluster?: Clust
                 <DialogHeader>
                     <DialogTitle>{cluster ? `Изменить кластер ${cluster.id}` : "Новый кластер"}</DialogTitle>
                     <DialogDescription>
-                        Строка подключения <span className="font-mono">cluster-{cluster?.id ?? (id.trim() || "<код>")}</span> задаётся в секретах развёртывания, а не здесь.
+                        {cluster
+                            ? "Строка подключения меняется отдельным действием на карточке кластера."
+                            : "Строку подключения можно ввести здесь или задать в секретах развёртывания."}
                     </DialogDescription>
                 </DialogHeader>
                 <form id="cluster-form" className="grid grid-cols-2 gap-4" onSubmit={submit}>
@@ -133,6 +138,30 @@ export function ClusterDialog({ cluster, open, onOpenChange }: { cluster?: Clust
                     <Field label="Заметка" htmlFor="cluster-note" error={errors.note} className="col-span-2">
                         <Textarea id="cluster-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
                     </Field>
+                    {!cluster && (
+                        <Field
+                            label="Строка подключения"
+                            htmlFor="cluster-connection"
+                            hint={
+                                <>
+                                    Хранится зашифрованной; без неё берётся <span className="font-mono">ConnectionStrings:cluster-{id.trim() || "<код>"}</span> стенда.
+                                </>
+                            }
+                            error={errors.connectionString}
+                            className="col-span-2"
+                        >
+                            <Input
+                                id="cluster-connection"
+                                type="password"
+                                autoComplete="off"
+                                className="font-mono"
+                                placeholder="Host=…;Port=5432;Username=…;Password=…"
+                                value={connection}
+                                onChange={(e) => setConnection(e.target.value)}
+                                maxLength={1000}
+                            />
+                        </Field>
+                    )}
                     <div className="col-span-2">
                         <ErrorBanner error={general} />
                     </div>
@@ -143,6 +172,113 @@ export function ClusterDialog({ cluster, open, onOpenChange }: { cluster?: Clust
                     </Button>
                     <Button type="submit" form="cluster-form" pending={mutation.isPending}>
                         {cluster ? "Сохранить" : "Добавить кластер"}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** C2 «Строка подключения»: a new connection string of the cluster in the registry, or back to the deployment's (empty). */
+export function ConnectionDialog({ cluster, open, onOpenChange }: { cluster: ClusterRowDto; open: boolean; onOpenChange: (open: boolean) => void }) {
+    const refresh = useRefresh();
+    const connect = useClusterConnect({ mutation: { onSuccess: refresh } });
+    const [connection, setConnection] = React.useState("");
+    const error = connect.error?.fieldErrors.connectionString;
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="w-[560px]">
+                <DialogHeader>
+                    <DialogTitle>Строка подключения {cluster.id}</DialogTitle>
+                    <DialogDescription>
+                        Сейчас: {cluster.connection ? <span className="font-mono">{cluster.connection}</span> : "из конфигурации"}. Компании на кластере переподключатся к
+                        новому адресу.
+                    </DialogDescription>
+                </DialogHeader>
+                <form
+                    id="connection-form"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        connect.mutate(
+                            { id: cluster.id, data: { connectionString: connection.trim() || null } },
+                            {
+                                onSuccess: () => {
+                                    toast.success(connection.trim() ? `Кластер ${cluster.id}: строка подключения сохранена` : `Кластер ${cluster.id}: подключение из конфигурации`);
+                                    onOpenChange(false);
+                                },
+                            },
+                        );
+                    }}
+                >
+                    <Field
+                        label="Строка подключения"
+                        htmlFor="connection-string"
+                        hint={
+                            <>
+                                Хранится зашифрованной. Пустое поле вернёт <span className="font-mono">ConnectionStrings:cluster-{cluster.id}</span> стенда.
+                            </>
+                        }
+                        error={error}
+                    >
+                        <Input
+                            id="connection-string"
+                            type="password"
+                            autoComplete="off"
+                            className="font-mono"
+                            placeholder="Host=…;Port=5432;Username=…;Password=…"
+                            value={connection}
+                            onChange={(e) => setConnection(e.target.value)}
+                            maxLength={1000}
+                            autoFocus
+                        />
+                    </Field>
+                </form>
+                <ErrorBanner error={connect.error && !error ? connect.error : null} />
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Отмена
+                    </Button>
+                    <Button type="submit" form="connection-form" pending={connect.isPending}>
+                        {connection.trim() ? "Сохранить" : "Брать из конфигурации"}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** C2 «Удалить кластер»: only an empty cluster leaves the registry; the platform says why not otherwise. */
+export function DeleteClusterDialog({ cluster, open, onOpenChange }: { cluster: ClusterRowDto; open: boolean; onOpenChange: (open: boolean) => void }) {
+    const refresh = useRefresh();
+    const navigate = useNavigate();
+    // The card is gone with the cluster: leave it first, so the refresh does not ask for it again.
+    const remove = useClusterDelete({
+        mutation: {
+            onSuccess: async () => {
+                toast.success(`Кластер ${cluster.id} удалён из реестра`);
+                await navigate({ to: "/clusters" });
+                return refresh();
+            },
+        },
+    });
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Удалить кластер {cluster.id}?</DialogTitle>
+                    <DialogDescription>
+                        Кластер уйдёт из реестра платформы, сам сервер PostgreSQL и его данные не трогаются. Удалить можно только кластер без баз компаний, идущих переносов и восстановлений.
+                    </DialogDescription>
+                </DialogHeader>
+                <ErrorBanner error={remove.error} />
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Отмена
+                    </Button>
+                    <Button variant="destructive" pending={remove.isPending} onClick={() => remove.mutate({ id: cluster.id })}>
+                        Удалить кластер
                     </Button>
                 </DialogFooter>
             </DialogContent>

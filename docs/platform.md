@@ -31,6 +31,10 @@ LeaseCore читает каталог один раз при старте из �
 
 Смена тарифа снимает докупленные функции, которые новый тариф включает или не продаёт; исключения остаются. Правка тарифа пересчитывает функции всех его компаний и рассылает изменившимся `TenantChanged`.
 
+### Конструктор тарифов
+
+Новый тариф создаётся на экране тарифов (`POST /api/plans`) пустым или копией другого: копия берёт предложение функций, квоты и льготный период, дальше его правит B2. Тариф снимают с продажи (`POST /api/plans/{code}/archive`): новая компания и смена тарифа его не выбирают, компании на нём остаются и платят как раньше. Пробный тариф с продажи не снимается. Удалить можно только тариф, на котором никогда не было компаний (`DELETE /api/plans/{code}`).
+
 ## Квоты
 
 У тарифа есть лимиты (`Plan.Quotas`, экран B2), компания получает их в `TenantRecord.Quotas` вместе с названием тарифа, LeaseCore читает из каталога. Ресурсы (`QuotaResources`) и что бывает сверх лимита (`QuotaKinds`):
@@ -57,6 +61,10 @@ LeaseCore читает каталог один раз при старте из �
 | Старт | 10 | | 20 ГБ | 10 ГБ мягк. | 300 мягк. | 2 000, 0,05 | 1 000, 0,10 | |
 | Бизнес | 50 | 1 000 | 200 ГБ | 50 ГБ мягк. | 3 000 мягк. | 20 000, 0,03 | 10 000, 0,05 | 10 000 |
 | Корпоративный | 250 | 10 000 | 1 ТБ | 500 ГБ мягк. | 15 000 мягк. | 100 000, 0,02 | 50 000, 0,03 | 100 000 |
+
+### Добавки к квотам
+
+Компании можно поднять лимит тарифа (вкладка «Подписка», `PUT /api/tenants/{id}/quotas/{resource}`): например, ещё 10 ГБ файлов за 45 BYN в месяц. Добавка складывается с лимитом тарифа (`Billing.Quotas`), LeaseCore получает поднятый лимит в `TenantRecord.Quotas`, перерасход считается сверх него. Платная добавка идёт отдельной строкой в счёт, в текущем месяце доплата за остаток месяца; бесплатная это исключение и требует причину. Добавка бывает только к лимиту, который у тарифа есть; при смене тарифа добавки к лимитам, которых у нового нет, снимаются. `DELETE` возвращает лимит тарифа.
 
 LeaseCore проверяет лимит в момент записи (`TenantUsage.EnsureRoomAsync`): найм сотрудника, заключение договора, загрузка файла, печать; письмо сверх жёсткого лимита пропускается с причиной в журнале писем. Раз в час джоба `parties-usage` меряет компанию всеми счётчиками и шлёт `TenantUsageReported` в топик `tenancy`; платформа хранит последний замер месяца (`catalog.usage`) и пишет в журнал, когда квота дошла до 80%, 95% и 100%.
 
@@ -110,6 +118,7 @@ LeaseCore проверяет лимит в момент записи (`TenantUsa
 | W4 Статус | меню «⋯» карточки | только переходы из `NextStatuses`; приостановка и отключение спрашивают причину для сотрудников компании |
 | W8 Функция | вкладка «Функции» | докупить (если тариф продаёт), выдать или отключить исключением с причиной, вернуть по тарифу |
 | B1 Тарифы, B2 Тариф | `/plans`, `/plans/{код}` | карточки и сравнение по функциям; редактор цены, предложения каждой функции, квот и льготного периода |
+| B3 Новый тариф | `/plans`, «Новый тариф» | код, название, цена и тариф, который копируется; снять с продажи и удалить на B2 |
 | B4 Счета, B5 Счёт | `/invoices`, `/invoices/{номер}` | счета всех компаний с фильтром (просрочены, статус) и поиском; печатная форма счёта, оплата и аннулирование |
 | F1 Функции | `/features` | матрица функций по тарифам и сколько компаний ею пользуются |
 | O4 Журнал | `/journal` | все действия, фильтр по арендатору и по тому, кто сделал |
@@ -124,12 +133,12 @@ LeaseCore проверяет лимит в момент записи (`TenantUsa
 
 | политика | роли | эндпоинты |
 |---|---|---|
-| `Read` | все четыре | `GET /api/overview`, `/api/clusters`, `/api/clusters/{id}`, `/api/tenants`, `/api/tenants/{id}`, `/api/tenants/{id}/subscription`, `/api/tenants/{id}/plan-change`, `/api/invoices`, `/api/invoices/{номер}`, `/api/plans`, `/api/features`, `/api/journal`, `/api/me` |
+| `Read` | все четыре | `GET /api/overview`, `/api/clusters`, `/api/clusters/{id}`, `/api/clusters/{id}/settings`, `/api/tenants`, `/api/tenants/{id}`, `/api/tenants/{id}/subscription`, `/api/tenants/{id}/plan-change`, `/api/invoices`, `/api/invoices/{номер}`, `/api/plans`, `/api/features`, `/api/journal`, `/api/me` |
 | `ManageTenants` | `platform-owner`, `tenant-manager` | `POST /api/tenants`, `PUT /api/tenants/{id}`, `POST /api/tenants/{id}/status` |
 | `Provisioning` | `platform-owner`, `tenant-manager`, `support-engineer` | `POST /api/tenants/{id}/provisioning/retry` |
-| `Subscriptions` | `platform-owner`, `tenant-manager`, `finance` | `POST /api/tenants/{id}/plan`, `POST` и `DELETE /api/tenants/{id}/features`, `PUT /api/tenants/{id}/payer`, `POST` и `DELETE /api/tenants/{id}/charges`, `POST /api/invoices/{номер}/payment` и `/cancel` |
-| `ManagePlans` | `platform-owner`, `finance` | `PUT /api/plans/{code}` |
-| `ManageClusters` | `platform-owner`, `support-engineer` | `POST /api/clusters`, `PUT /api/clusters/{id}`, `POST /api/tenants/{id}/move`, `/move/retry` и `/move/cancel` |
+| `Subscriptions` | `platform-owner`, `tenant-manager`, `finance` | `POST /api/tenants/{id}/plan`, `POST` и `DELETE /api/tenants/{id}/features`, `PUT` и `DELETE /api/tenants/{id}/quotas/{resource}`, `PUT /api/tenants/{id}/payer`, `POST` и `DELETE /api/tenants/{id}/charges`, `POST /api/invoices/{номер}/payment` и `/cancel` |
+| `ManagePlans` | `platform-owner`, `finance` | `POST /api/plans`, `PUT` и `DELETE /api/plans/{code}`, `POST /api/plans/{code}/archive` |
+| `ManageClusters` | `platform-owner`, `support-engineer` | `POST /api/clusters`, `PUT` и `DELETE /api/clusters/{id}`, `PUT /api/clusters/{id}/connection`, `PUT /api/clusters/{id}/settings/{name}`, `POST /api/tenants/{id}/move`, `/move/retry` и `/move/cancel` |
 
 Realm `platform` требует второй фактор (TOTP) у новых пользователей. Учётные записи стенда `platform.owner`, `tenants.manager`, `support.engineer`, `finance.officer` с паролем `dev` импортируются без него.
 
@@ -137,7 +146,8 @@ Realm `platform` требует второй фактор (TOTP) у новых �
 
 ```
 ConnectionStrings:platform            база каталога (платформа и LeaseCore)
-ConnectionStrings:cluster-<cluster>   учётные данные кластера (платформа создаёт базы, LeaseCore подключается)
+ConnectionStrings:cluster-<cluster>   учётные данные кластера, если строку не ввели в реестре (платформа создаёт базы, LeaseCore подключается)
+Clusters:Key                          ключ строк подключения реестра, один у платформы и LeaseCore
 ConnectionStrings:cluster-<cluster>-replication   адрес кластера для подписки другого сервера при переносе
 Auth:Authority                        realm platform
 Platform:Keycloak:Authority           realm leasecore, где живут организации

@@ -92,6 +92,47 @@ public static class PlatformCatalog
             allowEmpty: true);
     }
 
+    /// <summary>The view of the clusters' connections entered in the platform's registry, sealed.</summary>
+    public const string ClustersView = "catalog.leasecore_clusters";
+
+    /// <summary>
+    /// The connection string of <paramref name="cluster"/> entered in the platform's registry (docs/operations.md,
+    /// «Реестр кластеров»), opened with <c>Clusters:Key</c>; <see langword="null"/> without the platform or without an
+    /// entered one. Read each time: a changed connection comes with the companies' <see cref="TenantChanged"/>.
+    /// </summary>
+    public static string? ClusterConnection(IConfiguration configuration, string cluster)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (!IsConfigured(configuration))
+        {
+            return null;
+        }
+
+        string? sealedConnection;
+        try
+        {
+            using var connection = new NpgsqlConnection(configuration.GetConnectionString(ConnectionName));
+            connection.Open();
+            using var command = new NpgsqlCommand($"select sealed_connection from {ClustersView} where id = @id", connection);
+            command.Parameters.AddWithValue("id", cluster);
+            sealedConnection = command.ExecuteScalar() as string;
+        }
+        catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InvalidSchemaName)
+        {
+            // A platform from before the registry's connections.
+            return null;
+        }
+
+        if (sealedConnection is null)
+        {
+            return null;
+        }
+
+        var key = ClusterSecrets.KeyOf(configuration[ClusterSecrets.KeySetting])
+            ?? throw new InvalidOperationException($"The cluster {cluster} has its connection in the platform's registry: set {ClusterSecrets.KeySetting}, the platform's key.");
+        return ClusterSecrets.Open(sealedConnection, key);
+    }
+
     /// <summary>
     /// The topics between LeaseCore and the platform: the catalog's changes (every process reads them), the requests to
     /// prepare a company (one process prepares it) and the answers.

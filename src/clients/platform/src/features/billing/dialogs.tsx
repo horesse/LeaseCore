@@ -2,7 +2,8 @@ import * as React from "react";
 import { toast } from "sonner";
 import { useInvoiceCancel, useInvoicePay } from "@/api/generated/invoices/invoices";
 import { useSubscriptionAddCharge, useSubscriptionSetPayer } from "@/api/generated/subscriptions/subscriptions";
-import type { InvoiceDto, Payer } from "@/api/generated/model";
+import { useTenantRemoveQuotaExtra, useTenantSetQuotaExtra } from "@/api/generated/tenants/tenants";
+import type { InvoiceDto, Payer, QuotaExtraDto, QuotaUseDto } from "@/api/generated/model";
 import { useInvalidate } from "@/api/query";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
@@ -11,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDate, formatMoney, parseDate, parseNumber, today } from "@/lib/format";
+import { formatQuota, fromInput, isBytes, toInput } from "./quotas";
 
 /** A payment or a correction changes the subscription, the invoices, the company's status and the overview. */
 export function useBillingRefresh() {
@@ -285,6 +287,148 @@ export function PayerDialog({ tenantId, payer, open, onOpenChange }: Props & { t
                     </Button>
                     <Button type="submit" form="payer-form" pending={save.isPending}>
                         Сохранить
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+const amountText = (value: number | null | undefined) => (value == null ? "" : String(value).replace(".", ","));
+
+/**
+ * T3 «Добавить к лимиту»: more of a resource on top of the plan for this company, bought for a monthly price or given
+ * by exception with a reason. A company with an addition already gets it replaced.
+ */
+export function QuotaExtraDialog({ tenantId, quota, extra, open, onOpenChange }: Props & { tenantId: string; quota: QuotaUseDto; extra?: QuotaExtraDto }) {
+    const refresh = useBillingRefresh();
+    const set = useTenantSetQuotaExtra({ mutation: { onSuccess: refresh } });
+    const [amount, setAmount] = React.useState(extra ? toInput(quota.resource, extra.amount) : "");
+    const [price, setPrice] = React.useState(amountText(extra?.monthlyPrice));
+    const [reason, setReason] = React.useState(extra?.reason ?? "");
+    const errors = set.error?.fieldErrors ?? {};
+    const general = set.error && !errors.amount && !errors.monthlyPrice && !errors.reason ? set.error : null;
+    const gigabytes = isBytes(quota.resource);
+    const value = parseNumber(amount);
+    const bytes = value !== null && value > 0 ? fromInput(quota.resource, value) : null;
+    const badAmount = amount.trim() !== "" && (bytes === null || bytes <= 0 || (!gigabytes && !Number.isInteger(value)));
+    const monthly = price.trim() === "" ? null : parseNumber(price);
+    const badPrice = price.trim() !== "" && (monthly === null || monthly < 0);
+    const needsReason = !(monthly !== null && monthly > 0);
+    const base = quota.limit - (extra?.amount ?? 0);
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>
+                        {extra ? "Изменить добавку" : "Добавить к лимиту"}: {quota.name.toLowerCase()}
+                    </DialogTitle>
+                    <DialogDescription>
+                        По тарифу {formatQuota(quota.resource, base)}. Платная добавка за остаток уже выставленного месяца идёт строкой в следующий счёт, бесплатная
+                        это исключение с причиной.
+                    </DialogDescription>
+                </DialogHeader>
+                <form
+                    id="quota-form"
+                    className="grid grid-cols-2 gap-4"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (bytes === null || badAmount || badPrice) return;
+                        set.mutate(
+                            { id: tenantId, resource: quota.resource, data: { amount: bytes, monthlyPrice: monthly, reason: reason.trim() || null } },
+                            {
+                                onSuccess: () => (toast.success(`${quota.name}: +${formatQuota(quota.resource, bytes)} к лимиту`), onOpenChange(false)),
+                            },
+                        );
+                    }}
+                >
+                    <Field
+                        label={gigabytes ? "Сколько добавить, ГБ" : "Сколько добавить"}
+                        htmlFor="quota-amount"
+                        error={badAmount ? (gigabytes ? "Число больше нуля, например 10 или 2,5." : "Целое число больше нуля.") : errors.amount}
+                    >
+                        <Input
+                            id="quota-amount"
+                            inputMode={gigabytes ? "decimal" : "numeric"}
+                            value={amount}
+                            onChange={(e) => setAmount(e.target.value)}
+                            aria-invalid={badAmount}
+                            required
+                            autoFocus
+                        />
+                    </Field>
+                    <Field
+                        label="Цена в месяц, BYN без НДС"
+                        htmlFor="quota-price"
+                        hint="Пусто или 0: исключение без оплаты."
+                        error={badPrice ? "Число, например 150 или 150,50." : errors.monthlyPrice}
+                    >
+                        <Input id="quota-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} aria-invalid={badPrice} />
+                    </Field>
+                    <Field
+                        label={needsReason ? "Причина" : "Комментарий"}
+                        htmlFor="quota-reason"
+                        hint="Попадёт в журнал платформы."
+                        error={errors.reason}
+                        className="col-span-2"
+                    >
+                        <Textarea id="quota-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} required={needsReason} />
+                    </Field>
+                    <div className="col-span-2">
+                        <ErrorBanner error={general} />
+                    </div>
+                </form>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Отмена
+                    </Button>
+                    <Button
+                        type="submit"
+                        form="quota-form"
+                        disabled={bytes === null || badAmount || badPrice || (needsReason && reason.trim() === "")}
+                        pending={set.isPending}
+                    >
+                        {extra ? "Сохранить" : "Добавить"}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** T3 «Вернуть по тарифу»: the addition goes, the limit is the plan's again. */
+export function RemoveQuotaExtraDialog({ tenantId, extra, open, onOpenChange }: Props & { tenantId: string; extra: QuotaExtraDto }) {
+    const refresh = useBillingRefresh();
+    const remove = useTenantRemoveQuotaExtra({ mutation: { onSuccess: refresh } });
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Вернуть лимит по тарифу: {extra.name.toLowerCase()}?</DialogTitle>
+                    <DialogDescription>
+                        Добавка +{formatQuota(extra.resource, extra.amount)}
+                        {extra.monthlyPrice ? ` за ${formatMoney(extra.monthlyPrice)} BYN/мес` : " исключением"} снимается, лимит снова такой, как в
+                        тарифе. Уже выставленные счета не меняются.
+                    </DialogDescription>
+                </DialogHeader>
+                <ErrorBanner error={remove.error} />
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Отмена
+                    </Button>
+                    <Button
+                        variant="destructive"
+                        pending={remove.isPending}
+                        onClick={() =>
+                            remove.mutate(
+                                { id: tenantId, resource: extra.resource },
+                                { onSuccess: () => (toast.success(`${extra.name}: лимит по тарифу`), onOpenChange(false)) },
+                            )
+                        }
+                    >
+                        Вернуть по тарифу
                     </Button>
                 </DialogFooter>
             </DialogContent>

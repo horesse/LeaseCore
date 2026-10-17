@@ -162,7 +162,8 @@ public sealed partial class TenantCatalog
 
     /// <summary>
     /// A company of the platform's catalog: its database is <see cref="TenantRecord.Database"/> on the cluster
-    /// <see cref="TenantRecord.Cluster"/>, reached with this API's own credentials of the cluster (<c>ConnectionStrings:cluster-&lt;cluster&gt;</c>).
+    /// <see cref="TenantRecord.Cluster"/>, reached with the connection entered in the platform's registry
+    /// (<see cref="PlatformCatalog.ClusterConnection"/>) or this API's own credentials of the cluster (<c>ConnectionStrings:cluster-&lt;cluster&gt;</c>).
     /// </summary>
     public static LeaseCoreTenant TenantOf(TenantRecord record, IConfiguration configuration)
     {
@@ -173,8 +174,10 @@ public sealed partial class TenantCatalog
             throw new InvalidOperationException($"'{record.Id}' is not a tenant code.");
         }
 
-        var cluster = configuration.GetConnectionString(ClusterConnectionName(record.Cluster))
-            ?? throw new InvalidOperationException($"Tenant {record.Id} lives on the cluster {record.Cluster}: set the connection string '{ClusterConnectionName(record.Cluster)}'.");
+        var cluster = PlatformCatalog.ClusterConnection(configuration, record.Cluster)
+            ?? configuration.GetConnectionString(ClusterConnectionName(record.Cluster))
+            ?? throw new InvalidOperationException(
+                $"Tenant {record.Id} lives on the cluster {record.Cluster}: enter its connection string in the platform's registry or set '{ClusterConnectionName(record.Cluster)}'.");
         return new LeaseCoreTenant
         {
             Id = record.Id,

@@ -28,7 +28,7 @@ public sealed record ClusterState(
     public long SizeBytes => Databases.Sum(d => d.SizeBytes);
 
     public static ClusterState Unconfigured(string cluster) =>
-        new(false, null, null, 0, 0, 0, [], $"Нет строки подключения cluster-{cluster} в настройках платформы.");
+        new(false, null, null, 0, 0, 0, [], $"Нет строки подключения: введите её в реестре или задайте cluster-{cluster} в настройках платформы.");
 }
 
 /// <summary>Asks a cluster how it is, with the platform's administrative connection and a short timeout.</summary>

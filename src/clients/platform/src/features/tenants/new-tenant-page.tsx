@@ -135,30 +135,32 @@ export function NewTenantPage() {
                 </Block>
                 <Block title="Тариф" hint="Пробный период даёт всё, что есть в «Бизнесе», на 14 дней после подготовки.">
                     <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Тариф">
-                        {(plans.data ?? []).map((p) => (
-                            <button
-                                key={p.code}
-                                type="button"
-                                role="radio"
-                                aria-checked={plan === p.code}
-                                onClick={() => setPlan(p.code)}
-                                className={cn(
-                                    "flex flex-col gap-1 rounded-lg border bg-card px-4 py-3 text-left outline-none hover:border-zinc-400 focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                                    plan === p.code && "border-orange-600 ring-1 ring-orange-600",
-                                )}
-                            >
-                                <span className="text-sm font-semibold">{p.name}</span>
-                                <span className="text-[13px] text-muted-foreground">
-                                    {p.trial ? "0 BYN · 14 дней" : `${p.priceFrom ? "от " : ""}${formatMoney(p.monthlyPrice)} BYN/мес`}
-                                </span>
-                                <span className="text-xs text-muted-foreground">
-                                    {p.features
-                                        .filter((f) => f.availability === "Included")
-                                        .map((f) => f.name)
-                                        .join(", ") || "только ядро"}
-                                </span>
-                            </button>
-                        ))}
+                        {(plans.data ?? [])
+                            .filter((p) => !p.archived)
+                            .map((p) => (
+                                <button
+                                    key={p.code}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={plan === p.code}
+                                    onClick={() => setPlan(p.code)}
+                                    className={cn(
+                                        "flex flex-col gap-1 rounded-lg border bg-card px-4 py-3 text-left outline-none hover:border-zinc-400 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                                        plan === p.code && "border-orange-600 ring-1 ring-orange-600",
+                                    )}
+                                >
+                                    <span className="text-sm font-semibold">{p.name}</span>
+                                    <span className="text-[13px] text-muted-foreground">
+                                        {p.trial ? "0 BYN · 14 дней" : `${p.priceFrom ? "от " : ""}${formatMoney(p.monthlyPrice)} BYN/мес`}
+                                    </span>
+                                    <span className="text-xs text-muted-foreground">
+                                        {p.features
+                                            .filter((f) => f.availability === "Included")
+                                            .map((f) => f.name)
+                                            .join(", ") || "только ядро"}
+                                    </span>
+                                </button>
+                            ))}
                     </div>
                 </Block>
                 <Block

@@ -202,9 +202,13 @@ var gotenberg = builder.AddContainer("gotenberg", "gotenberg/gotenberg", "8")
 // on the cluster `shared` (this PostgreSQL server) and their organizations in the realm `leasecore`; LeaseCore reads the
 // catalog's view at start and follows its changes through Kafka.
 var platformDatabase = postgres.AddDatabase("platform-db", "leasecore_platform");
+// The connection strings the engineer enters in the registry of clusters are sealed under this key (ClusterSecrets): the
+// platform seals them, the platform and LeaseCore open them.
+var clustersKey = builder.AddParameter("clusters-key", new GenerateParameterDefault { MinLength = 40, Special = false }, secret: true, persist: true);
 var platform = builder.AddProject<Projects.LeaseCore_Platform_Api>("platform")
     .WithReference(platformDatabase, "platform")
     .WithReference(postgres, "cluster-shared")
+    .WithEnvironment("Clusters__Key", clustersKey)
     // The target of a move connects to the source inside the containers' network, by the resource's name.
     .WithEnvironment("ConnectionStrings__cluster-shared-replication", ReferenceExpression.Create(
         $"Host={(kubernetes ? $"{postgres.Resource.Name}-service" : postgres.Resource.Name)};Port=5432;Username=postgres;Password={postgres.Resource.PasswordParameter}"))
@@ -267,6 +271,7 @@ IResourceBuilder<ProjectResource> Backend(string name, string role)
         // The catalog of the companies is the platform's (PlatformCatalog), their databases are on the cluster `shared`.
         .WithReference(platformDatabase, "platform")
         .WithReference(postgres, "cluster-shared")
+        .WithEnvironment("Clusters__Key", clustersKey)
         .WaitFor(platform)
         // The SPA's proxy (Vite, the YARP container, an ingress) passes the browser's host in X-Forwarded-Host.
         .WithEnvironment("Tenancy__TrustForwardedHost", "true")
