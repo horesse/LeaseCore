@@ -18,7 +18,7 @@ public sealed class FormulaPropertyTests
     ]);
 
     /// <summary>Formula tokens glued at random: mostly nonsense, sometimes a valid formula, often an almost valid one.</summary>
-    private static readonly Gen<string> Expression = Gen.OneOfConst(
+    private static readonly Gen<string> Expression = Gen.OneOf(
             "[item.chr.age]", "[item.chr.used]", "[item.chr.color]", "[app.term]", "[app.date]", "[item.chr.weight]", "[", "]",
             "0", "1", "5", "36", "0.5", "-", "+", "*", "/", "%", ">", "<", "==", "!=", "&&", "||", "!", "(", ")", ",", "'red'", "'",
             "if(", "in(", "min(", "max(", "abs(", "round(", "year(", "monthsBetween(", "coalesce(", "sqrt(", "true", "false", " ", "\"", "#2026-01-01#")
@@ -29,7 +29,7 @@ public sealed class FormulaPropertyTests
         from age in Gen.Int[-2, 40]
         from used in Gen.Bool
         from term in Gen.Int[0, 120]
-        from color in Gen.OneOfConst("red", "green", "")
+        from color in Gen.OneOf("red", "green", "")
         from days in Gen.Int[0, 3_650]
         select new Dictionary<string, object?>
         {
@@ -43,7 +43,7 @@ public sealed class FormulaPropertyTests
     [Fact]
     public void Check_answers_every_expression_with_text_and_never_throws()
     {
-        Gen.Select(Expression, Gen.OneOfConst(FormulaType.Decimal, FormulaType.Boolean, FormulaType.String, FormulaType.Date)).Sample((expression, type) =>
+        Gen.Select(Expression, Gen.OneOf(FormulaType.Decimal, FormulaType.Boolean, FormulaType.String, FormulaType.Date)).Sample((expression, type) =>
         {
             var check = FormulaEngine.Check(expression, type, Catalog);
             Assert.All(check.Errors, e => Assert.False(string.IsNullOrWhiteSpace(e)));

@@ -8,7 +8,7 @@ namespace LeaseCore.UnitTests.Parties;
 /// <summary>ORG-16: a unit uses its own payment settings, else those of the nearest ancestor that has them.</summary>
 public sealed class UnitPaymentSettingsTests
 {
-    private static readonly Gen<string> Path = Gen.OneOfConst("a", "b", "c").Array[1, 5].Select(p => "hq." + string.Join('.', p));
+    private static readonly Gen<string> Path = Gen.OneOf("a", "b", "c").Array[1, 5].Select(p => "hq." + string.Join('.', p));
 
     [Fact]
     public void Source_is_the_deepest_configured_ancestor_or_the_unit_itself()

@@ -81,4 +81,4 @@ dotnet user-secrets --project src/LeaseCore.AppHost set JasperFx:LicenseKey "<к
 
 ### Версия
 
-CritterWatch 1.1.0-beta.7: расписания Wolverine (Schedule Explorer) появились только в линейке 1.1, стабильная 1.0.1 их не показывает. Пакет тянет Wolverine 6.43+, поэтому Wolverine в решении 6.44.
+CritterWatch 1.2.2: первая стабильная линейка с расписаниями Wolverine (Schedule Explorer, в 1.0 их не было). Пакет требует WolverineFx 6.61 и Marten 9.57, поэтому в решении именно они.

@@ -13,14 +13,14 @@ public sealed class AllocationPropertyTests
 {
     private static readonly DateOnly Epoch = new(2026, 1, 1);
 
-    private static readonly Gen<ChargeKind> Kind = Gen.OneOfConst(ChargeKind.Advance, ChargeKind.Lease, ChargeKind.Buyout, ChargeKind.Commission);
+    private static readonly Gen<ChargeKind> Kind = Gen.OneOf(ChargeKind.Advance, ChargeKind.Lease, ChargeKind.Buyout, ChargeKind.Commission);
 
     private static readonly Gen<List<LedgerCharge>> Charges =
         from list in Gen.Select(Kind, Gen.Int[0, 400], Gen.Long[1, 1_000_000]).List[0, 25]
         select list.Select((c, i) => new LedgerCharge(i + 1, c.Item1, i, Epoch.AddDays(c.Item2), c.Item3 / 100m)).ToList();
 
     private static readonly Gen<(LedgerTerms Terms, List<LedgerCharge> Charges, List<LedgerPayment> Payments, DateOnly Through)> Ledger =
-        from strategy in Gen.OneOfConst(AllocationStrategy.PenaltiesOverdueCurrent, AllocationStrategy.ByPurpose)
+        from strategy in Gen.OneOf(AllocationStrategy.PenaltiesOverdueCurrent, AllocationStrategy.ByPurpose)
         from rate in Gen.Int[0, 100]
         from charges in Charges
         from payments in Gen.Select(Gen.Int[0, 450], Gen.Long[1, 2_000_000], Gen.Int[30, 400], Gen.Int[-1, 30]).List[0, 12]
