@@ -38,7 +38,7 @@ public enum AccountStatus
 }
 
 /// <summary>ORG-20: what the administrator may do with an account.</summary>
-public enum AccountAction
+public enum UserAccountAction
 {
     ResetPassword,
     EndSessions,
@@ -78,7 +78,7 @@ public sealed record AccountCardDto(
     string Subject, string Login, string? Email, bool EmailVerified, AccountKind Kind, AccountStatus Status, DateTimeOffset? CreatedAt,
     string? CreatedByName, AccountPersonDto? Person, bool TwoFactor, bool TwoFactorRequired, DateTimeOffset? PasswordChangedAt,
     DateTimeOffset? LastSignIn, IReadOnlyList<AccountSessionDto> Sessions, IReadOnlyList<AccountJournalLine> Journal,
-    IReadOnlyList<AccountAction> Actions);
+    IReadOnlyList<UserAccountAction> Actions);
 
 /// <summary>Design A4: an employee without an account.</summary>
 /// <param name="Details">«Менеджер по сделкам · Минский филиал › Отдел продаж · принята 12.10.2026».</param>
@@ -607,14 +607,14 @@ public static class AccountAdminEndpoints
             [.. sessions.Select(s => new AccountSessionDto(s.Id, browsers.GetValueOrDefault(s.Id) ?? "Браузер", s.IpAddress, s.Started, s.LastAccess))],
             [.. entries.Take(10).Select(e => new AccountJournalLine(e.OccurredAt, Describe(e)))],
             RecordActions.Of(
-                (AccountAction.ResetPassword, account.Enabled),
-                (AccountAction.EndSessions, sessions.Count > 0),
-                (AccountAction.Block, account.Enabled),
-                (AccountAction.Unblock, !account.Enabled),
-                (AccountAction.Link, true),
-                (AccountAction.Unlink, person is not null),
-                (AccountAction.EditLogin, true),
-                (AccountAction.AssignRole, employee is not null && employee.DismissedOn is null)));
+                (UserAccountAction.ResetPassword, account.Enabled),
+                (UserAccountAction.EndSessions, sessions.Count > 0),
+                (UserAccountAction.Block, account.Enabled),
+                (UserAccountAction.Unblock, !account.Enabled),
+                (UserAccountAction.Link, true),
+                (UserAccountAction.Unlink, person is not null),
+                (UserAccountAction.EditLogin, true),
+                (UserAccountAction.AssignRole, employee is not null && employee.DismissedOn is null)));
     }
 
     private static async Task<AccountPersonDto?> PersonAsync(PartiesDbContext db, Employee? employee, PartnerAccount? link, CancellationToken ct)

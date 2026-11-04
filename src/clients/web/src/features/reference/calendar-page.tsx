@@ -15,7 +15,7 @@ import { DateInput } from "@/components/common/date-input";
 import { Field } from "@/components/common/field";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { formatDate, today } from "@/lib/format";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import type { CalendarDayDto as CalendarDay, CalendarDayKind } from "@/api/generated/model";
 import { useCalendarList } from "@/api/generated/production-calendar/production-calendar";
 import { useCalendarMutations } from "./api";
@@ -35,7 +35,7 @@ export function CalendarPage() {
     const year = search.year ?? new Date().getFullYear();
     const days = useCalendarList({ year });
     const [editing, setEditing] = React.useState<CalendarDay | "new" | null>(null);
-    const admin = has(Roles.ReferenceAdmin);
+    const admin = has(Permissions.ReferenceWrite);
 
     return (
         <>

@@ -79,204 +79,6 @@
         ]
       }
     },
-    "/api/access-requests": {
-      "get": {
-        "tags": [
-          "AccessRequests"
-        ],
-        "operationId": "accessRequestList",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccessRequestsDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found"
-          }
-        },
-        "security": [
-          {
-            "Keycloak": [ ]
-          }
-        ]
-      },
-      "post": {
-        "tags": [
-          "AccessRequests"
-        ],
-        "operationId": "accessRequestAsk",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AskUnitAccessRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnitAccessRequestDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Keycloak": [ ]
-          }
-        ]
-      }
-    },
-    "/api/access-requests/{id}/approve": {
-      "post": {
-        "tags": [
-          "AccessRequests"
-        ],
-        "operationId": "accessRequestApprove",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnitAccessRequestDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found"
-          }
-        },
-        "security": [
-          {
-            "Keycloak": [ ]
-          }
-        ]
-      }
-    },
-    "/api/access-requests/{id}/reject": {
-      "post": {
-        "tags": [
-          "AccessRequests"
-        ],
-        "operationId": "accessRequestReject",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DecideAccessRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnitAccessRequestDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found"
-          }
-        },
-        "security": [
-          {
-            "Keycloak": [ ]
-          }
-        ]
-      }
-    },
-    "/api/access-requests/{id}/cancel": {
-      "post": {
-        "tags": [
-          "AccessRequests"
-        ],
-        "operationId": "accessRequestCancel",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnitAccessRequestDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found"
-          }
-        },
-        "security": [
-          {
-            "Keycloak": [ ]
-          }
-        ]
-      }
-    },
     "/api/parties/directory": {
       "get": {
         "tags": [
@@ -1986,259 +1788,6 @@
         ]
       }
     },
-    "/api/employees/{id}/access": {
-      "get": {
-        "tags": [
-          "Employees"
-        ],
-        "operationId": "unitAccessGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EmployeeAccessDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found"
-          }
-        },
-        "security": [
-          {
-            "Keycloak": [ ]
-          }
-        ]
-      }
-    },
-    "/api/employees/{id}/access-grants": {
-      "post": {
-        "tags": [
-          "Employees"
-        ],
-        "operationId": "unitAccessGrant",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GrantUnitAccessRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnitAccessGrantDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Keycloak": [ ]
-          }
-        ]
-      }
-    },
-    "/api/employees/{id}/access-grants/{grantId}/revoke": {
-      "post": {
-        "tags": [
-          "Employees"
-        ],
-        "operationId": "unitAccessRevoke",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "grantId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnitAccessGrantDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found"
-          }
-        },
-        "security": [
-          {
-            "Keycloak": [ ]
-          }
-        ]
-      }
-    },
-    "/api/employees/{id}/unit-roles": {
-      "post": {
-        "tags": [
-          "Employees"
-        ],
-        "operationId": "unitAccessAssignRole",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AssignUnitRoleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EmployeeUnitRoleDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Keycloak": [ ]
-          }
-        ]
-      }
-    },
-    "/api/employees/{id}/unit-roles/{roleId}/revoke": {
-      "post": {
-        "tags": [
-          "Employees"
-        ],
-        "operationId": "unitAccessRevokeRole",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "roleId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EmployeeUnitRoleDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found"
-          }
-        },
-        "security": [
-          {
-            "Keycloak": [ ]
-          }
-        ]
-      }
-    },
     "/api/org-units/{id}/payment": {
       "get": {
         "tags": [
@@ -2357,6 +1906,1399 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UnitPaymentDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/assignments": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessAssignmentList",
+        "parameters": [
+          {
+            "name": "tab",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AssignmentTab"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "roleId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "unitId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "basis",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "employeeId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessAssignmentAssign",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentRow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/employees/{id}/access": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessAssignmentEmployee",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeAccessDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/assignments/{id}/close": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessAssignmentClose",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentRow"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/requests": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessRequestList",
+        "parameters": [
+          {
+            "name": "tab",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AccessRequestTab"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessRequestAsk",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestRow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/requestable-roles": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessRequestRequestableRoles",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RequestableRoleDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/requests/{id}/approve": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessRequestApprove",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestRow"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/requests/{id}/reject": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessRequestReject",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestRow"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/requests/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessRequestCancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestRow"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/unit-settings": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessRequestSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UnitAccessSettingsDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/unit-settings/{unitId}": {
+      "put": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessRequestSaveSettings",
+        "parameters": [
+          {
+            "name": "unitId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveUnitAccessSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitAccessSettingsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/permissions": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessRoleCatalog",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionCatalogDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/roles": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessRoleList",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccessRoleRow"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessRoleCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveAccessRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRoleDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/roles/{id}": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessRoleGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRoleDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessRoleUpdate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveAccessRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRoleDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessRoleDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/roles/{id}/history": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accessRoleHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditEntryDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/summary": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accountAdminSummary",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSummaryDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/accounts": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accountAdminList",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AccountKind"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AccountStatus"
+            }
+          },
+          {
+            "name": "linked",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "unitId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accountAdminCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedAccountDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/accounts/{subject}": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accountAdminGet",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountCardDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/accountless-employees": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accountAdminAccountlessEmployees",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccountlessEmployeeDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/partner-candidates": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accountAdminPartnerCandidates",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "email",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PartnerCandidateDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/accounts/{subject}/link": {
+      "put": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accountAdminLink",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountCardDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accountAdminUnlink",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountCardDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/accounts/{subject}/block": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accountAdminBlock",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountCardDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/accounts/{subject}/unblock": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accountAdminUnblock",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountCardDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/accounts/{subject}/logout": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accountAdminEndSessions",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndSessionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountCardDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/accounts/{subject}/login": {
+      "put": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accountAdminChangeLogin",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountCardDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/accounts/{subject}/reset-password": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "accountAdminResetPassword",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetPasswordDto"
                 }
               }
             }
@@ -9381,6 +10323,27 @@
             }
           },
           {
+            "name": "section",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AuditSection"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AuditAction"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -9407,6 +10370,126 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/audit/users": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "operationId": "auditUsers",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditUserDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/audit/export": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "operationId": "auditExport",
+        "parameters": [
+          {
+            "name": "entity",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "correlationId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "section",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AuditSection"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AuditAction"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           },
           "404": {
             "description": "Not Found"
@@ -9556,28 +10639,292 @@
         ],
         "type": "string"
       },
-      "AccessRequestsDto": {
+      "AccessRequestCounts": {
         "required": [
-          "mine",
-          "incoming",
-          "approves"
+          "pending",
+          "decided"
         ],
         "type": "object",
         "properties": {
+          "pending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "decided": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AccessRequestPage": {
+        "required": [
+          "items",
+          "counts",
+          "mine",
+          "decides"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessRequestRow"
+            }
+          },
+          "counts": {
+            "$ref": "#/components/schemas/AccessRequestCounts"
+          },
           "mine": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/UnitAccessRequestDto"
+              "$ref": "#/components/schemas/AccessRequestRow"
             }
           },
-          "incoming": {
+          "decides": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AccessRequestRow": {
+        "required": [
+          "id",
+          "employeeId",
+          "employeeName",
+          "requesterUnitName",
+          "unitId",
+          "unitName",
+          "roleId",
+          "roleName",
+          "validTo",
+          "reason",
+          "state",
+          "requestedAt",
+          "decider",
+          "decidedByName",
+          "decidedAt",
+          "comment",
+          "assignmentId",
+          "actions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "employeeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "employeeName": {
+            "type": "string"
+          },
+          "requesterUnitName": {
+            "type": "string"
+          },
+          "unitId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "roleId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "roleName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validTo": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/UnitAccessRequestState"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decider": {
+            "type": "string"
+          },
+          "decidedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "decidedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "comment": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "assignmentId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "actions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/UnitAccessRequestDto"
+              "$ref": "#/components/schemas/AccessRequestAction"
+            }
+          }
+        }
+      },
+      "AccessRequestTab": {
+        "enum": [
+          "Pending",
+          "Decided"
+        ],
+        "type": "string"
+      },
+      "AccessRoleAction": {
+        "enum": [
+          "Edit",
+          "Delete"
+        ],
+        "type": "string"
+      },
+      "AccessRoleDto": {
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "permissions",
+          "companyOnly",
+          "isSystem",
+          "holders",
+          "units",
+          "changedAt",
+          "changedByName",
+          "actions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           },
-          "approves": {
+          "companyOnly": {
             "type": "boolean"
+          },
+          "isSystem": {
+            "type": "boolean"
+          },
+          "holders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "units": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessRoleAction"
+            }
+          }
+        }
+      },
+      "AccessRoleRow": {
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "permissions",
+          "companyOnly",
+          "isSystem",
+          "holders",
+          "changedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "companyOnly": {
+            "type": "boolean"
+          },
+          "isSystem": {
+            "type": "boolean"
+          },
+          "holders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -9586,6 +10933,133 @@
           "Refund"
         ],
         "type": "string"
+      },
+      "AccountCardDto": {
+        "required": [
+          "subject",
+          "login",
+          "email",
+          "emailVerified",
+          "kind",
+          "status",
+          "createdAt",
+          "createdByName",
+          "person",
+          "twoFactor",
+          "twoFactorRequired",
+          "passwordChangedAt",
+          "lastSignIn",
+          "sessions",
+          "journal",
+          "actions"
+        ],
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "login": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "createdAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "createdByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "person": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountPersonDto"
+              }
+            ]
+          },
+          "twoFactor": {
+            "type": "boolean"
+          },
+          "twoFactorRequired": {
+            "type": "boolean"
+          },
+          "passwordChangedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastSignIn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountSessionDto"
+            }
+          },
+          "journal": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountJournalLine"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserAccountAction"
+            }
+          }
+        }
+      },
+      "AccountCounts": {
+        "required": [
+          "all",
+          "employees",
+          "partners"
+        ],
+        "type": "object",
+        "properties": {
+          "all": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "employees": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "partners": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "AccountDto": {
         "required": [
@@ -9635,6 +11109,161 @@
           }
         }
       },
+      "AccountJournalLine": {
+        "required": [
+          "at",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "AccountKind": {
+        "enum": [
+          "Employee",
+          "Partner"
+        ]
+      },
+      "AccountlessEmployeeDto": {
+        "required": [
+          "employeeId",
+          "fullName",
+          "personnelNumber",
+          "details",
+          "workEmail",
+          "unitName"
+        ],
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "personnelNumber": {
+            "type": "string"
+          },
+          "details": {
+            "type": "string"
+          },
+          "workEmail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unitName": {
+            "type": "string"
+          }
+        }
+      },
+      "AccountPage": {
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "counts"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/AccountCounts"
+          }
+        }
+      },
+      "AccountPersonDto": {
+        "required": [
+          "partyId",
+          "name",
+          "partyKind",
+          "roles",
+          "details",
+          "employeeId",
+          "orgEmployeeId",
+          "partnerId",
+          "partnerName"
+        ],
+        "type": "object",
+        "properties": {
+          "partyId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "partyKind": {
+            "$ref": "#/components/schemas/PartyKind"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartyRoleKind"
+            }
+          },
+          "details": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "employeeId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "orgEmployeeId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "partnerId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "partnerName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "AccountRef": {
         "required": [
           "contractId",
@@ -9665,6 +11294,125 @@
             "type": "string"
           }
         }
+      },
+      "AccountRow": {
+        "required": [
+          "subject",
+          "login",
+          "email",
+          "kind",
+          "partyId",
+          "employeeId",
+          "partyName",
+          "partyDetails",
+          "unitId",
+          "status",
+          "twoFactor",
+          "lastSignIn"
+        ],
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "login": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "partyId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "employeeId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "partyName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "partyDetails": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unitId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "twoFactor": {
+            "type": "boolean"
+          },
+          "lastSignIn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "AccountSessionDto": {
+        "required": [
+          "id",
+          "browser",
+          "ipAddress",
+          "started",
+          "lastAccess"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "browser": {
+            "type": "string"
+          },
+          "ipAddress": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "started": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastAccess": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AccountStatus": {
+        "enum": [
+          "Active",
+          "Blocked",
+          "New"
+        ]
       },
       "AccountView": {
         "required": [
@@ -9863,6 +11611,53 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "AdminSummaryDto": {
+        "required": [
+          "employeesWithoutAccount",
+          "accountsWithoutParty",
+          "blocked",
+          "pendingRequests",
+          "expiringAssignments",
+          "accounts",
+          "roles",
+          "assignments"
+        ],
+        "type": "object",
+        "properties": {
+          "employeesWithoutAccount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "accountsWithoutParty": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blocked": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pendingRequests": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expiringAssignments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "accounts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "roles": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "assignments": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -10518,15 +12313,20 @@
           }
         }
       },
-      "AskUnitAccessRequest": {
+      "AskAccessRequest": {
         "required": [
           "unitId",
+          "roleId",
           "validTo",
           "reason"
         ],
         "type": "object",
         "properties": {
           "unitId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "roleId": {
             "type": "integer",
             "format": "int64"
           },
@@ -10631,6 +12431,34 @@
           }
         }
       },
+      "AssignmentAction": {
+        "enum": [
+          "Close"
+        ],
+        "type": "string"
+      },
+      "AssignmentCounts": {
+        "required": [
+          "active",
+          "expiring",
+          "closed"
+        ],
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expiring": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "closed": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "AssignmentDto": {
         "required": [
           "unitId",
@@ -10674,19 +12502,223 @@
           }
         }
       },
-      "AssignUnitRoleRequest": {
+      "AssignmentPage": {
         "required": [
-          "unitId",
-          "role"
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "counts"
         ],
         "type": "object",
         "properties": {
-          "unitId": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssignmentRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/AssignmentCounts"
+          }
+        }
+      },
+      "AssignmentRow": {
+        "required": [
+          "id",
+          "employeeId",
+          "employeeName",
+          "personnelNumber",
+          "employeeUnitName",
+          "roleId",
+          "roleName",
+          "unitId",
+          "includeChildren",
+          "where",
+          "startsOn",
+          "endsOn",
+          "basis",
+          "requestId",
+          "state",
+          "expiresSoon",
+          "assignedByName",
+          "assignedAt",
+          "closedByName",
+          "closedAt",
+          "actions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "employeeId": {
             "type": "integer",
             "format": "int64"
           },
-          "role": {
-            "$ref": "#/components/schemas/UnitRoleKind"
+          "employeeName": {
+            "type": "string"
+          },
+          "personnelNumber": {
+            "type": "string"
+          },
+          "employeeUnitName": {
+            "type": "string"
+          },
+          "roleId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "roleName": {
+            "type": "string"
+          },
+          "unitId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "includeChildren": {
+            "type": "boolean"
+          },
+          "where": {
+            "type": "string"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AssignmentState"
+          },
+          "expiresSoon": {
+            "type": "boolean"
+          },
+          "assignedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "assignedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "closedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "closedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssignmentAction"
+            }
+          }
+        }
+      },
+      "AssignmentState": {
+        "enum": [
+          "Active",
+          "Upcoming",
+          "Expired",
+          "Closed"
+        ]
+      },
+      "AssignmentTab": {
+        "enum": [
+          "Active",
+          "Expiring",
+          "Closed"
+        ],
+        "type": "string"
+      },
+      "AssignRoleRequest": {
+        "required": [
+          "employeeId",
+          "roleId",
+          "includeChildren",
+          "startsOn",
+          "basis"
+        ],
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "roleId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unitId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "includeChildren": {
+            "type": "boolean"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "basis": {
+            "type": "string"
           }
         }
       },
@@ -10788,7 +12820,11 @@
           "action",
           "rootEntity",
           "rootId",
-          "changes"
+          "changes",
+          "section",
+          "what",
+          "detail",
+          "ipAddress"
         ],
         "type": "object",
         "properties": {
@@ -10846,6 +12882,21 @@
             "items": {
               "$ref": "#/components/schemas/AuditChange"
             }
+          },
+          "section": {
+            "$ref": "#/components/schemas/AuditSection"
+          },
+          "what": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "ipAddress": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -10875,6 +12926,41 @@
           "pageSize": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "AuditSection": {
+        "enum": [
+          "SignIn",
+          "Accounts",
+          "Roles",
+          "Access",
+          "Structure",
+          "Parties",
+          "Applications",
+          "Contracts",
+          "Payments",
+          "Products",
+          "Reference",
+          "Informing",
+          "Other"
+        ]
+      },
+      "AuditUserDto": {
+        "required": [
+          "userId",
+          "userName"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "userName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -11101,6 +13187,21 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "ChangeLoginRequest": {
+        "required": [
+          "email",
+          "requireTwoFactor"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "requireTwoFactor": {
+            "type": "boolean"
           }
         }
       },
@@ -12580,6 +14681,56 @@
           }
         }
       },
+      "CreateAccountRequest": {
+        "required": [
+          "kind",
+          "login",
+          "sendLink",
+          "requireTwoFactor"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "login": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sendLink": {
+            "type": "boolean"
+          },
+          "requireTwoFactor": {
+            "type": "boolean"
+          },
+          "employeeId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "partnerId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "orgEmployeeId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "CreateApplicationRequest": {
         "required": [
           "productId"
@@ -12621,6 +14772,24 @@
               "integer"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "CreatedAccountDto": {
+        "required": [
+          "subject",
+          "temporaryPassword"
+        ],
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "temporaryPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -12785,7 +14954,9 @@
           "subject",
           "userName",
           "partyId",
-          "roles",
+          "staff",
+          "partner",
+          "permissions",
           "features",
           "readOnly"
         ],
@@ -12806,10 +14977,17 @@
           "partyId": {
             "type": [
               "null",
-              "string"
-            ]
+              "integer"
+            ],
+            "format": "int64"
           },
-          "roles": {
+          "staff": {
+            "type": "boolean"
+          },
+          "partner": {
+            "type": "boolean"
+          },
+          "permissions": {
             "type": "array",
             "items": {
               "type": "string"
@@ -14000,9 +16178,7 @@
       "EmployeeAccessDto": {
         "required": [
           "employeeId",
-          "sees",
-          "grants",
-          "roles"
+          "assignments"
         ],
         "type": "object",
         "properties": {
@@ -14010,22 +16186,10 @@
             "type": "integer",
             "format": "int64"
           },
-          "sees": {
+          "assignments": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/VisibleUnitDto"
-            }
-          },
-          "grants": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UnitAccessGrantDto"
-            }
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EmployeeUnitRoleDto"
+              "$ref": "#/components/schemas/AssignmentRow"
             }
           }
         }
@@ -14126,68 +16290,23 @@
           }
         }
       },
-      "EmployeeUnitRoleDto": {
-        "required": [
-          "id",
-          "unitId",
-          "unitName",
-          "unitPath",
-          "role",
-          "assignedByName",
-          "assignedAt",
-          "revokedAt",
-          "revokedByName"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "unitId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "unitName": {
-            "type": "string"
-          },
-          "unitPath": {
-            "type": "string"
-          },
-          "role": {
-            "$ref": "#/components/schemas/UnitRoleKind"
-          },
-          "assignedByName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "assignedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "revokedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "revokedByName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "EmploymentContract": {
         "enum": [
           "Labor",
           "FixedTerm",
           "Civil"
         ]
+      },
+      "EndSessionsRequest": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "EntityTagHeaderValue": {
         "required": [
@@ -14880,27 +16999,6 @@
           "difference": {
             "type": "number",
             "format": "double"
-          }
-        }
-      },
-      "GrantUnitAccessRequest": {
-        "required": [
-          "unitId",
-          "validTo",
-          "reason"
-        ],
-        "type": "object",
-        "properties": {
-          "unitId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "validTo": {
-            "type": "string",
-            "format": "date"
-          },
-          "reason": {
-            "type": "string"
           }
         }
       },
@@ -15742,6 +17840,38 @@
           }
         }
       },
+      "LinkAccountRequest": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "employeeId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "partnerId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "orgEmployeeId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "LookupTableDto": {
         "required": [
           "code",
@@ -15874,14 +18004,13 @@
               "string"
             ]
           },
-          "roles": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
+          "sendLink": {
+            "type": "boolean",
+            "default": false
+          },
+          "requireTwoFactor": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -16414,12 +18543,91 @@
           }
         }
       },
+      "PartnerCandidateDto": {
+        "required": [
+          "partyId",
+          "name",
+          "partyKind",
+          "unp",
+          "partnerKind",
+          "domainMatches",
+          "people"
+        ],
+        "type": "object",
+        "properties": {
+          "partyId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "partyKind": {
+            "$ref": "#/components/schemas/PartyKind"
+          },
+          "unp": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "partnerKind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerKind"
+              }
+            ]
+          },
+          "domainMatches": {
+            "type": "boolean"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerPersonDto"
+            }
+          }
+        }
+      },
       "PartnerKind": {
         "enum": [
           "Supplier",
           "Agent"
         ],
         "type": "string"
+      },
+      "PartnerPersonDto": {
+        "required": [
+          "orgEmployeeId",
+          "name",
+          "position",
+          "workEmail"
+        ],
+        "type": "object",
+        "properties": {
+          "orgEmployeeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "workEmail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "PartnerProfile": {
         "type": "object",
@@ -17639,6 +19847,89 @@
           }
         }
       },
+      "PermissionCatalogDto": {
+        "required": [
+          "permissions",
+          "conflicts"
+        ],
+        "type": "object",
+        "properties": {
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermissionDto"
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermissionConflictDto"
+            }
+          }
+        }
+      },
+      "PermissionConflictDto": {
+        "required": [
+          "a",
+          "b",
+          "why"
+        ],
+        "type": "object",
+        "properties": {
+          "a": {
+            "type": "string"
+          },
+          "b": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        }
+      },
+      "PermissionDto": {
+        "required": [
+          "code",
+          "group",
+          "label",
+          "hint",
+          "scope",
+          "implies"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "hint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scope": {
+            "$ref": "#/components/schemas/PermissionScope"
+          },
+          "implies": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PermissionScope": {
+        "enum": [
+          "Unit",
+          "Company"
+        ]
+      },
       "PersonDto": {
         "required": [
           "lastName",
@@ -18809,6 +21100,51 @@
           }
         }
       },
+      "RequestableRoleDto": {
+        "required": [
+          "id",
+          "name",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "ResetPasswordDto": {
+        "required": [
+          "temporaryPassword"
+        ],
+        "type": "object",
+        "properties": {
+          "temporaryPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ResetPasswordRequest": {
+        "required": [
+          "sendLink"
+        ],
+        "type": "object",
+        "properties": {
+          "sendLink": {
+            "type": "boolean"
+          }
+        }
+      },
       "ResolvedAssetValues": {
         "required": [
           "values",
@@ -19097,6 +21433,30 @@
             ],
             "items": {
               "$ref": "#/components/schemas/FormulaTrace"
+            }
+          }
+        }
+      },
+      "SaveAccessRoleRequest": {
+        "required": [
+          "name",
+          "permissions"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }
@@ -19421,6 +21781,22 @@
           },
           "foreignCurrency": {
             "$ref": "#/components/schemas/ForeignCurrencyRule"
+          }
+        }
+      },
+      "SaveUnitAccessSettingsRequest": {
+        "required": [
+          "acceptsRequests",
+          "maxDays"
+        ],
+        "type": "object",
+        "properties": {
+          "acceptsRequests": {
+            "type": "boolean"
+          },
+          "maxDays": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -21009,161 +23385,6 @@
           }
         }
       },
-      "UnitAccessGrantDto": {
-        "required": [
-          "id",
-          "unitId",
-          "unitName",
-          "unitPath",
-          "validTo",
-          "reason",
-          "grantedByName",
-          "grantedAt",
-          "revokedAt",
-          "revokedByName",
-          "state"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "unitId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "unitName": {
-            "type": "string"
-          },
-          "unitPath": {
-            "type": "string"
-          },
-          "validTo": {
-            "type": "string",
-            "format": "date"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "grantedByName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "grantedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "revokedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "revokedByName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "state": {
-            "$ref": "#/components/schemas/UnitAccessGrantState"
-          }
-        }
-      },
-      "UnitAccessGrantState": {
-        "enum": [
-          "Active",
-          "Expired",
-          "Revoked"
-        ]
-      },
-      "UnitAccessRequestDto": {
-        "required": [
-          "id",
-          "unitId",
-          "unitName",
-          "unitPath",
-          "requestedByName",
-          "requesterUnitName",
-          "validTo",
-          "reason",
-          "state",
-          "requestedAt",
-          "decidedByName",
-          "decidedAt",
-          "comment",
-          "actions"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "unitId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "unitName": {
-            "type": "string"
-          },
-          "unitPath": {
-            "type": "string"
-          },
-          "requestedByName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "requesterUnitName": {
-            "type": "string"
-          },
-          "validTo": {
-            "type": "string",
-            "format": "date"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "state": {
-            "$ref": "#/components/schemas/UnitAccessRequestState"
-          },
-          "requestedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "decidedByName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "decidedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "comment": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "actions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AccessRequestAction"
-            }
-          }
-        }
-      },
       "UnitAccessRequestState": {
         "enum": [
           "Pending",
@@ -21171,6 +23392,42 @@
           "Rejected",
           "Cancelled"
         ]
+      },
+      "UnitAccessSettingsDto": {
+        "required": [
+          "unitId",
+          "unitName",
+          "unitPath",
+          "headName",
+          "acceptsRequests",
+          "maxDays"
+        ],
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "unitPath": {
+            "type": "string"
+          },
+          "headName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "acceptsRequests": {
+            "type": "boolean"
+          },
+          "maxDays": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "UnitMoveDto": {
         "required": [
@@ -21284,14 +23541,6 @@
             }
           }
         }
-      },
-      "UnitRoleKind": {
-        "enum": [
-          "DealManager",
-          "ComplianceOfficer",
-          "Accountant",
-          "Head"
-        ]
       },
       "UnpaidInvoice": {
         "required": [
@@ -21474,6 +23723,19 @@
           }
         }
       },
+      "UserAccountAction": {
+        "enum": [
+          "ResetPassword",
+          "EndSessions",
+          "Block",
+          "Unblock",
+          "Link",
+          "Unlink",
+          "EditLogin",
+          "AssignRole"
+        ],
+        "type": "string"
+      },
       "ValidateValuesRequest": {
         "required": [
           "date",
@@ -21588,26 +23850,6 @@
             ]
           }
         }
-      },
-      "VisibleUnitDto": {
-        "required": [
-          "id",
-          "name",
-          "path"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "name": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          }
-        }
       }
     },
     "securitySchemes": {
@@ -21632,9 +23874,6 @@
       "name": "Onboarding"
     },
     {
-      "name": "AccessRequests"
-    },
-    {
       "name": "Parties"
     },
     {
@@ -21642,6 +23881,9 @@
     },
     {
       "name": "Org units"
+    },
+    {
+      "name": "Access"
     },
     {
       "name": "Production calendar"

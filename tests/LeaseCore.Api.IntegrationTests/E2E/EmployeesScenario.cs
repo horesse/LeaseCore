@@ -6,7 +6,8 @@ namespace LeaseCore.Api.IntegrationTests.E2E;
 
 /// <summary>
 /// Design S1–S6: the HR officer hires a person on the hire page (no account there), fixes a typo in the employee's
-/// card, the administrator binds a new Keycloak account in «Учётные записи» (the temporary password is shown once),
+/// card, the administrator creates a Keycloak account for the employee in «Учётные записи» (the temporary password is shown
+/// once, then the account's card),
 /// and a unit of the tree is closed by «Действует по» in its modal and shows up in its history.
 /// </summary>
 public sealed class EmployeesScenario(ApiFixture api, Browser browser)
@@ -48,20 +49,18 @@ public sealed class EmployeesScenario(ApiFixture api, Browser browser)
         await Expect(page.GetByRole(AriaRole.Table, new() { Name = "История назначений" })).ToContainTextAsync(minsk1.Name);
         await ScreenshotAsync(page, "employee.png");
 
-        // Учётная запись: занятая не подходит, новая создаётся с временным паролем.
+        // Учётная запись (A4): сотрудник без записи выбирается в окне, временный пароль показывается один раз, дальше карточка (A2).
         await page.GotoAsync("/admin/accounts");
-        await page.GetByRole(AriaRole.Checkbox).ClickAsync();
-        await page.GetByRole(AriaRole.Row).Filter(new() { HasText = number }).GetByRole(AriaRole.Button, new() { Name = "Привязать" }).ClickAsync();
-        await page.Locator("#account-login").FillAsync("hq.admin");
-        await Expect(page.GetByText("Уже привязана к сотруднику")).ToBeVisibleAsync();
-        await page.GetByRole(AriaRole.Radio, new() { Name = "Создать новую" }).ClickAsync();
-        await page.Locator("#new-login").FillAsync(login);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Привязать учётную запись" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Создать учётную запись" }).ClickAsync();
+        await page.GetByRole(AriaRole.Radio, new() { Name = number }).ClickAsync();
+        await page.Locator("#new-account-login").FillAsync(login);
+        await page.GetByRole(AriaRole.Radio, new() { Name = "Временный пароль" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Создать", Exact = true }).ClickAsync();
         await Expect(page.GetByTestId("temporary-password")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^[A-Za-z0-9]{12}$"));
         await ScreenshotAsync(page, "temporary-password.png");
         await page.GetByRole(AriaRole.Button, new() { Name = "Готово" }).ClickAsync();
-        await page.Keyboard.PressAsync("Escape");
-        await Expect(page.GetByRole(AriaRole.Row).Filter(new() { HasText = number })).ToHaveCountAsync(0);
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToContainTextAsync(login);
+        await Expect(page.GetByText("Базовый доступ").First).ToBeVisibleAsync();
 
         // Подразделение закрывается датой «Действует по» и попадает в историю.
         await page.GotoAsync($"/structure?unit={closing.Id}");

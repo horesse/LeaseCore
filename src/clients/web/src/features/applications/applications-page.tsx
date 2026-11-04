@@ -15,7 +15,7 @@ import { SortHead } from "@/components/common/sort-head";
 import { ExportButton } from "@/components/common/export-button";
 import { EMPTY, formatDate, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 import { useProducts } from "@/features/products/api";
 import { exportApplications, statusLabels, useApplicationStages, useApplications, type ApplicationSort, type ApplicationStage, type ApplicationsFilter } from "./api";
@@ -58,7 +58,7 @@ export function ApplicationsPage() {
             <Breadcrumbs items={[{ label: "Работа" }, { label: "Заявления" }]} />
             <PageTitle title="Заявления">
                 <ExportButton onExport={() => exportApplications(search)} />
-                {(has(Roles.DealManager) || isPartner) && (
+                {(has(Permissions.ApplicationWrite) || isPartner) && (
                     <Button asChild>
                         <Link to="/applications/new">Новое заявление</Link>
                     </Button>

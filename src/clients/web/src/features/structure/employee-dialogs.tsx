@@ -1,7 +1,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import type { EmployeeDto as Employee, OrgUnitDto as OrgUnit, UnitRoleKind } from "@/api/generated/model";
+import type { AssignmentRow, EmployeeDto as Employee, OrgUnitDto as OrgUnit } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -13,12 +13,8 @@ import { formatDate, today } from "@/lib/format";
 import { useParties } from "@/features/parties/api";
 import { addDays, isClosed, plural, shortName, unitLabel, useAccount, useEmployeeAccess, useEmployeeMutations, within } from "./api";
 
-const roleLabels: Record<UnitRoleKind, string> = {
-    DealManager: "Менеджер по сделкам",
-    ComplianceOfficer: "Комплаенс-офицер",
-    Accountant: "Бухгалтер",
-    Head: "Руководитель подразделения",
-};
+/** A role assignment still in force or still to start: what a transfer or a dismissal closes. */
+const open = (a: AssignmentRow) => a.state === "Active" || a.state === "Upcoming";
 
 /**
  * Design S7: the employee moves to another unit from a date, maybe with a new position. The roles held in units that
@@ -42,8 +38,12 @@ export function TransferDialog({ employee, units, onClose }: { employee: Employe
         transfer.reset();
     }, [employee]);
 
-    // ORG-19: a role stays only where its unit still covers the new one.
-    const closing = target ? (access.data?.roles ?? []).filter((r) => r.revokedAt === null && !within(target.path, r.unitPath)) : [];
+    // ORG-19: a role stays only where its unit still covers the new one; one for the whole company stays always.
+    const covers = (a: AssignmentRow, path: string) => {
+        const unit = units.find((u) => u.id === a.unitId);
+        return !unit || path === unit.path || (a.includeChildren && within(path, unit.path));
+    };
+    const closing = target ? (access.data?.assignments ?? []).filter((a) => open(a) && a.unitId !== null && !covers(a, target.path)) : [];
 
     const submit = () => {
         if (!employee || !target || !date) return;
@@ -93,9 +93,9 @@ export function TransferDialog({ employee, units, onClose }: { employee: Employe
             {closing.length > 0 && target && (
                 <div role="status" className="rounded-[10px] border border-orange-200 bg-orange-50 px-3.5 py-3 text-[13px] leading-[1.45] text-orange-800">
                     С переводом {closing.length === 1 ? "закроется роль" : "закроются роли"}{" "}
-                    {closing.map((r, i) => (
-                        <React.Fragment key={r.id}>
-                            {i > 0 && ", "}«{roleLabels[r.role]}» в «{r.unitName}»
+                    {closing.map((a, i) => (
+                        <React.Fragment key={a.id ?? i}>
+                            {i > 0 && ", "}«{a.roleName}» ({a.where})
                         </React.Fragment>
                     ))}
                     . Новые роли назначает администратор в разделе «Администрирование».
@@ -122,7 +122,7 @@ export function DismissDialog({ employee, onClose, onDone }: { employee: Employe
         dismiss.reset();
     }, [employee]);
 
-    const grants = (access.data?.roles ?? []).filter((r) => r.revokedAt === null).length + (access.data?.grants ?? []).filter((g) => g.state === "Active").length;
+    const grants = (access.data?.assignments ?? []).filter((a) => a.id !== null && open(a)).length;
     const managed = employee ? (clients.data?.total ?? 0) : 0;
     const from = last ? addDays(last, 1) : null;
 

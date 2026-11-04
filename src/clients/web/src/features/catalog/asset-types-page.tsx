@@ -27,7 +27,7 @@ import { Breadcrumbs } from "@/components/common/page";
 import { PropertyTabs } from "./property-tabs";
 import { SearchInput } from "@/components/common/search-input";
 import { formatMoment } from "@/lib/format";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { flattenTree, typeLabels, useAssetTypeMutations, useCharacteristics, useSchemaVersions } from "./api";
 import { CharacteristicSheet } from "./characteristics-page";
@@ -78,7 +78,7 @@ function TypeTree({ types, loading, selected, q }: { types?: AssetType[]; loadin
         <aside className="flex w-[280px] shrink-0 flex-col gap-3 border-r p-4">
             <div className="flex items-center justify-between">
                 <h2 className="text-[15px] font-semibold">Виды</h2>
-                {has(Roles.ReferenceAdmin) && (
+                {has(Permissions.ReferenceWrite) && (
                     <Button variant="outline" size="sm" onClick={() => setCreating(true)}>
                         Создать
                     </Button>
@@ -300,7 +300,7 @@ function describeType(c: Characteristic | undefined): string | undefined {
 function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]; tab: "schema" | "versions" }) {
     const navigate = useNavigate();
     const { has } = useSession();
-    const canEdit = has(Roles.ReferenceAdmin);
+    const canEdit = has(Permissions.ReferenceWrite);
     const versions = useSchemaVersions(type.id);
     const parent = types.find((t) => t.id === type.parentId);
     const parentVersions = useSchemaVersions(parent?.id);

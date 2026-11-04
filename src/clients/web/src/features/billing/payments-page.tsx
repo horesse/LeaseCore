@@ -24,7 +24,7 @@ import { SortHead } from "@/components/common/sort-head";
 import { ExportButton } from "@/components/common/export-button";
 import { EMPTY, formatDate, formatMoney, today } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 import type { AccountRef, PaymentRow, PaymentState, StatementImport } from "@/api/generated/model";
 import { useEntries } from "@/features/reference/api";
@@ -89,7 +89,7 @@ export function PaymentsPage() {
     const search = useSearch({ from: "/payments" }) as PaymentsSearch;
     const navigate = useNavigate();
     const { has } = useSession();
-    const accountant = has(Roles.Accountant);
+    const accountant = has(Permissions.PaymentAllocate);
     const currencies = useEntries("currencies");
     const payments = usePayments(search);
     const { importStatement } = usePaymentMutations();

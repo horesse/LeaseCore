@@ -7,7 +7,7 @@ import { NumberInput } from "@/components/common/number-input";
 import { FormulaInputs } from "@/components/common/formula-trace";
 import { Label } from "@/components/ui/label";
 import { formatNumber } from "@/lib/format";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
 import { completeTerms, pricingKindLabels, useVariables, type Terms as ProductTerms } from "./api";
@@ -294,7 +294,7 @@ function PriceSample({
     catalog?: VariableCatalog;
 }) {
     const { has } = useSession();
-    const canRun = has(Roles.ProductOwner);
+    const canRun = has(Permissions.ProductWrite);
     const pricing = terms[priceKey];
     const used = usedVariables(pricing.expression).filter((n) => !n.startsWith("product."));
     const byName = new Map((catalog?.variables ?? []).map((v) => [v.name, v]));

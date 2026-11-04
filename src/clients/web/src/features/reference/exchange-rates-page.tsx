@@ -16,7 +16,7 @@ import { NumberInput } from "@/components/common/number-input";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { Pagination, paginate } from "@/components/common/pagination";
 import { formatDate, formatNumber, today } from "@/lib/format";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { useExchangeRateList } from "@/api/generated/exchange-rates/exchange-rates";
 import type { ExchangeRateRow as ExchangeRate } from "@/api/generated/model";
 import { useEntries, useRateMutations } from "./api";
@@ -46,7 +46,7 @@ export function ExchangeRatesPage() {
         <>
             <Breadcrumbs items={[{ label: "НСИ" }, { label: "Курсы валют" }]} />
             <PageTitle title="Курсы валют">
-                {has(Roles.ReferenceAdmin) && (
+                {has(Permissions.ReferenceWrite) && (
                     <>
                         <Button
                             variant="outline"

@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { useProducts } from "@/features/products/api";
 import { EMPTY, formatMoment } from "@/lib/format";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { useSubscriptionList, useSubscriptionSummary } from "@/api/generated/informing/informing";
 import type { InformingEvent } from "@/api/generated/model";
@@ -25,7 +25,7 @@ const groups: { label: string; events: InformingEvent[] }[] = [
 
 export function useCanManageInforming() {
     const { has } = useSession();
-    return has(Roles.ReferenceAdmin) || has(Roles.ProductOwner);
+    return has(Permissions.InformingWrite);
 }
 
 function Card({ label, value, note, alert }: { label: string; value: React.ReactNode; note?: React.ReactNode; alert?: boolean }) {

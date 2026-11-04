@@ -16,7 +16,7 @@ import { Pagination, paginate } from "@/components/common/pagination";
 import { SearchInput } from "@/components/common/search-input";
 import type { Pricing } from "@/api/generated/model";
 import { EMPTY, formatDate, formatNumber } from "@/lib/format";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { useAssetTypeList } from "@/api/generated/catalog/catalog";
 import { clientTypeLabels, completeTerms, useProductMutations, useProducts, type Terms as ProductTerms } from "./api";
 
@@ -48,7 +48,7 @@ export function ProductsPage() {
     return (
         <>
             <Breadcrumbs items={[{ label: "Каталог" }, { label: "Продукты" }]} />
-            <PageTitle title="Продукты">{has(Roles.ProductOwner) && <Button onClick={() => setCreating(true)}>Новый продукт</Button>}</PageTitle>
+            <PageTitle title="Продукты">{has(Permissions.ProductWrite) && <Button onClick={() => setCreating(true)}>Новый продукт</Button>}</PageTitle>
             <div className="flex flex-col gap-3 px-6 pb-6">
                 <SearchInput
                     className="w-[300px]"
@@ -128,7 +128,7 @@ export function ProductsPage() {
                 )}
                 {!products.isLoading && rows.length === 0 && (
                     <EmptyState title={term ? "Ничего не нашлось" : "Продуктов пока нет"}>
-                        {!term && has(Roles.ProductOwner) && <span>Создайте продукт: версия 1 откроется черновиком.</span>}
+                        {!term && has(Permissions.ProductWrite) && <span>Создайте продукт: версия 1 откроется черновиком.</span>}
                     </EmptyState>
                 )}
                 <Pagination total={rows.length} page={page} onPage={(p) => setSearch({ page: p > 1 ? p : undefined })} />

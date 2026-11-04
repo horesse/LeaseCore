@@ -7,12 +7,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/common/field";
 import type { NewAccountRequest } from "@/api/generated/model";
-import { Roles } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
+import { cn } from "@/lib/utils";
 import { useAccount } from "./api";
 
-/** A Keycloak account created with the employee, as the form holds it: the roles are always a list. */
-type NewAccount = NewAccountRequest & { roles: string[] };
+/** A Keycloak account created with the employee: how the password reaches them and whether a second factor is due. */
+type NewAccount = Required<NewAccountRequest>;
 
 /** The account part of the employee form: an existing Keycloak user found by login, or a new one. */
 export interface AccountChoice {
@@ -24,20 +24,11 @@ export interface AccountChoice {
     account: NewAccount;
 }
 
-export const grantableRoles: { role: string; label: string }[] = [
-    { role: Roles.DealManager, label: "Менеджер по сделкам" },
-    { role: Roles.ProductOwner, label: "Владелец продуктов" },
-    { role: Roles.Compliance, label: "Комплаенс" },
-    { role: Roles.Accountant, label: "Бухгалтер" },
-    { role: Roles.ReferenceAdmin, label: "Администратор НСИ" },
-    { role: Roles.PiiRead, label: "Видит персональные данные" },
-];
-
 export const newAccountChoice = (subject: string | null = null): AccountChoice => ({
     mode: "existing",
     login: "",
     subject,
-    account: { login: "", email: null, roles: [Roles.DealManager] },
+    account: { login: "", email: null, sendLink: false, requireTwoFactor: false },
 });
 
 /** What goes to the API: the subject of an existing account or the account to create. */
@@ -46,7 +37,8 @@ export const accountBody = (choice: AccountChoice) =>
         ? { accountSubject: null, newAccount: { ...choice.account, login: choice.account.login.trim(), email: choice.account.email?.trim() || null } }
         : { accountSubject: choice.subject, newAccount: null };
 
-export const accountReady = (choice: AccountChoice) => (choice.mode === "new" ? choice.account.login.trim().length >= 3 : choice.subject !== null);
+export const accountReady = (choice: AccountChoice) =>
+    choice.mode === "new" ? choice.account.login.trim().length >= 3 && (!choice.account.sendLink || !!choice.account.email?.trim()) : choice.subject !== null;
 
 export function AccountField({
     value,
@@ -73,7 +65,6 @@ export function AccountField({
     }, [usable, found.isFetching, login, value.mode]);
 
     const set = (patch: Partial<NewAccount>) => onChange({ ...value, account: { ...value.account, ...patch } });
-    const toggle = (role: string, on: boolean) => set({ roles: on ? [...value.account.roles, role] : value.account.roles.filter((r) => r !== role) });
 
     return (
         <div className="col-span-2 flex flex-col gap-3 rounded-lg border p-3">
@@ -117,17 +108,31 @@ export function AccountField({
                         </Field>
                     </div>
                     <fieldset className="flex flex-col gap-2">
-                        <legend className="mb-2 text-sm font-medium">Роли</legend>
-                        <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-                            {grantableRoles.map((r) => (
-                                <label key={r.role} className="flex items-center gap-2 text-[13px]">
-                                    <Checkbox checked={value.account.roles.includes(r.role)} onCheckedChange={(v) => toggle(r.role, v === true)} />
-                                    {r.label}
-                                </label>
-                            ))}
-                        </div>
+                        <legend className="mb-2 text-[13px] text-muted-foreground">Как передать доступ</legend>
+                        {([true, false] as const).map((link) => (
+                            <label
+                                key={String(link)}
+                                className={cn(
+                                    "flex cursor-pointer items-center gap-3 rounded-[10px] border px-3.5 py-2.5 text-[13px]",
+                                    value.account.sendLink === link && "border-foreground ring-1 ring-foreground",
+                                )}
+                            >
+                                <input type="radio" name="account-delivery" checked={value.account.sendLink === link} onChange={() => set({ sendLink: link })} />
+                                {link ? (
+                                    <span>
+                                        Письмо со ссылкой для установки пароля <span className="text-muted-foreground">· ссылка действует 30 минут</span>
+                                    </span>
+                                ) : (
+                                    "Временный пароль — показать один раз"
+                                )}
+                            </label>
+                        ))}
                     </fieldset>
-                    <p className="text-xs text-muted-foreground">Пароль будет временным: покажем его после сохранения, при первом входе сотрудник задаст свой.</p>
+                    <label className="flex items-center gap-2 text-[13px]">
+                        <Checkbox checked={value.account.requireTwoFactor} onCheckedChange={(v) => set({ requireTwoFactor: v === true })} />
+                        Требовать двухфакторный вход при первом входе
+                    </label>
+                    <p className="text-xs text-muted-foreground">Сразу будет «Базовый доступ» к своему подразделению. Другие роли назначает администратор в карточке учётной записи.</p>
                 </>
             )}
         </div>

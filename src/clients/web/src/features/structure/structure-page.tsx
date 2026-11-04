@@ -12,7 +12,7 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { Box, PageHeader, UnderlineTabs } from "@/components/common/page-header";
 import { Pagination, paginate } from "@/components/common/pagination";
 import { EMPTY, formatDate, formatMoment } from "@/lib/format";
-import { Features, Roles, useSession } from "@/lib/session";
+import { Features, Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { FeatureOffBanner } from "@/features/tenant/feature-off";
 import { Pill } from "@/features/parties/registers";
@@ -47,7 +47,7 @@ export function StructurePage() {
     const search = useSearch({ from: "/structure" }) as StructureSearch;
     const navigate = useNavigate();
     const { has, hasFeature, isAdmin } = useSession();
-    const canEdit = has(Roles.ReferenceAdmin);
+    const canEdit = has(Permissions.StructureWrite);
     const units = useOrgUnits();
     const employees = useEmployees();
     const moves = useUnitMoves();
