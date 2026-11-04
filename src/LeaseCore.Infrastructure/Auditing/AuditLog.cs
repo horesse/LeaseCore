@@ -122,8 +122,10 @@ public sealed class AuditLog(AuditDbContext db, UnitScope scope, SensitiveDataMa
         if (filter.Section is { } section)
         {
             var (entities, schemas, except) = AuditSections.FilterOf(section);
+            // `schema.%`: LIKE ANY over the section's schemas; the dot of an entity name is its schema's end.
+            var prefixes = schemas.Select(s => s + ".%").ToArray();
             query = query.Where(e => entities.Contains(e.Entity)
-                || (schemas.Contains(e.Entity.Substring(0, e.Entity.IndexOf('.'))) && !except.Contains(e.Entity)));
+                || (prefixes.Any(p => EF.Functions.Like(e.Entity, p)) && !except.Contains(e.Entity)));
         }
 
         if (filter.Action is { } action)

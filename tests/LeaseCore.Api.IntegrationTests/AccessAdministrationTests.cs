@@ -147,9 +147,11 @@ public sealed class AccessAdministrationTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.OK, opened.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await hq.DeleteAsync($"/api/access/roles/{role.Id}", ct)).StatusCode);
 
-        // Design A10: the journal names the section and what was done, and finds the role by its name.
-        var journal = await hq.GetJson<AuditPage>($"/api/audit?section=Roles&search={Uri.EscapeDataString(name)}");
+        // Design A10: the journal names the section and what was done; the search finds the role by the name it was saved with.
+        var journal = await hq.GetJson<AuditPage>($"/api/audit?section=Roles&entity=parties.AccessRole&entityId={role.Id}");
         Assert.Equal(["Роль изменена", "Роль создана"], journal.Items.Select(e => e.What));
+        var found = await hq.GetJson<AuditPage>($"/api/audit?section=Roles&search={Uri.EscapeDataString(name)}");
+        Assert.Equal(["Роль создана"], found.Items.Select(e => e.What));
         Assert.All(journal.Items, e => Assert.Equal(AuditSection.Roles, e.Section));
         var export = await hq.GetAsync($"/api/audit/export?section=Roles&search={Uri.EscapeDataString(name)}", ct);
         Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", export.Content.Headers.ContentType?.MediaType);
