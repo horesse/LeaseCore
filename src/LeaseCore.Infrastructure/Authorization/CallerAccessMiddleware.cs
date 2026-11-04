@@ -1,21 +1,22 @@
-using System.Globalization;
+using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.SharedKernel.Scoping;
+using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using static LeaseCore.Infrastructure.Authorization.AccessModel;
 
 namespace LeaseCore.Infrastructure.Authorization;
 
 public static class CallerAccessMiddleware
 {
     /// <summary>
-    /// Asks OpenFGA about an authenticated caller once per request (docs/authorization.md): the company relations
-    /// (<see cref="CallerAccess"/>, which the policies read) and, for an employee, the org units they see, which become
-    /// the roots of <see cref="UnitScope"/> (ORG-4, ORG-18). A partner is found by the <c>party_id</c> claim and sees by
-    /// participation (ORG-8). Must run after authentication and before authorization.
+    /// Asks OpenFGA about an authenticated caller once per request (docs/authorization.md): the relations of their account
+    /// (<see cref="CallerAccess"/>, which the policies read) and, for an employee, the units where they hold each unit
+    /// permission, which become <see cref="UnitScope"/> (ORG-4, ORG-19). A partner is found by the link of its account
+    /// and sees by participation (ORG-8). Must run after authentication and before authorization.
     /// </summary>
     public static IApplicationBuilder UseCallerAccess(this IApplicationBuilder app) => app.Use(async (context, next) =>
     {
@@ -28,35 +29,42 @@ public static class CallerAccessMiddleware
             var directory = services.GetRequiredService<IUserUnitDirectory>();
             var scope = services.GetRequiredService<UnitScope>();
             var ct = context.RequestAborted;
+            await SignIns.TrackAsync(context, subject, ct);
 
             access.Set(subject, await resolver.RelationsAsync(subject, context.User.FindAll("roles").Select(c => c.Value), ct));
-            if (access.Has(CompanyRelations.Partner))
+            if (access.Has(AccessModel.AccountRelations.Partner) && !access.Has(AccessModel.AccountRelations.Staff))
             {
-                if (long.TryParse(context.User.FindFirst("party_id")?.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var partyId)
-                    && await directory.FindPartnerAsync(partyId, ct) is { } unit)
+                if (await directory.FindPartnerAsync(subject, ct) is { } partner)
                 {
-                    scope.SetPartner(partyId, unit.UnitId, new LTree(unit.Path), unit.IsAgent);
+                    scope.SetPartner(partner.PartyId, partner.UnitId, new LTree(partner.Path), partner.IsAgent);
                 }
             }
             else if (await directory.FindAsync(subject, ct) is { } home)
             {
                 // OpenFGA answers with ids; the paths come from the tree as the records know it (ORG-11 keeps the old
-                // ones until the records have moved), and the subtrees of the roots are what the filters compare with.
+                // ones until the records have moved).
                 var paths = await directory.UnitPathsAsync(ct);
-                var visible = (await resolver.UnitsAsync(subject, ct)).Select(id => paths.GetValueOrDefault(id)).OfType<string>();
-                scope.Set(home.UnitId, new LTree(home.Path), UnitPaths.Roots(visible).Select(p => new LTree(p)).ToArray());
-
-                // ORG-19: a role held in some units only holds there; under its policy the request changes records of those
-                // units, and the actions a response offers (RecordActions) follow the same units.
-                foreach (var role in UnitRoles.Values.Where(r => access.Has(r.Somewhere) && !access.Has(r.CompanyWide)))
+                var tree = paths.Values.ToArray();
+                var units = new Dictionary<string, UnitSet>(StringComparer.Ordinal);
+                var visible = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var permission in AccessModel.UnitPermissions.Where(access.Holds))
                 {
-                    var units = (await resolver.RoleUnitsAsync(subject, role, ct)).Select(id => paths.GetValueOrDefault(id)).OfType<string>();
-                    scope.SetRoleRoots(role.Key, UnitPaths.Roots(units).Select(p => new LTree(p)).ToArray());
+                    var held = access.HoldsEverywhere(permission)
+                        ? tree
+                        : (await resolver.UnitsAsync(subject, permission, ct)).Select(id => paths.GetValueOrDefault(id)).OfType<string>().ToArray();
+                    units[permission] = UnitSet.Cover(held, tree);
+                    if (Permissions.Reads.Contains(permission))
+                    {
+                        visible.UnionWith(held);
+                    }
                 }
 
-                if (RoleOfEndpoint(context) is { } endpointRole)
+                scope.Set(home.UnitId, new LTree(home.Path), units, UnitSet.Cover(visible, tree), AccessModel.UnitPermissions.Where(access.HoldsEverywhere));
+
+                // ORG-19: under the endpoint's permission the request changes records of the units where it is held.
+                if (PermissionOfEndpoint(context) is { } written)
                 {
-                    scope.RestrictWrites(endpointRole.Key, endpointRole.Label);
+                    scope.RestrictWrites(written);
                 }
             }
         }
@@ -64,9 +72,9 @@ public static class CallerAccessMiddleware
         await next(context);
     });
 
-    /// <summary>The unit role behind the endpoint's named policies (<see cref="PolicyUnitRoles"/>), if any.</summary>
-    private static UnitRole? RoleOfEndpoint(HttpContext context) =>
+    /// <summary>The unit permission behind the endpoint's named policies that changes records (<see cref="AccessModel.PolicyWrites"/>), if any.</summary>
+    private static string? PermissionOfEndpoint(HttpContext context) =>
         context.GetEndpoint()?.Metadata.GetOrderedMetadata<IAuthorizeData>()
-            .Select(a => a.Policy is { } policy ? PolicyUnitRoles.GetValueOrDefault(policy) : null)
-            .FirstOrDefault(r => r is not null);
+            .Select(a => a.Policy is { } policy ? AccessModel.PolicyWrites.GetValueOrDefault(policy) : null)
+            .FirstOrDefault(p => p is not null);
 }

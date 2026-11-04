@@ -28,6 +28,8 @@ public sealed class AuditDbContext(DbContextOptions<AuditDbContext> options, Uni
             b.Property(e => e.UserId).HasMaxLength(100);
             b.Property(e => e.UserName).HasMaxLength(200);
             b.Property(e => e.CorrelationId).HasMaxLength(100);
+            b.Property(e => e.IpAddress).HasMaxLength(64);
+            b.Property(e => e.Account).HasMaxLength(64);
             b.Property(e => e.Entity).HasMaxLength(100);
             b.Property(e => e.RootEntity).HasMaxLength(100);
             b.Property(e => e.Action).HasConversion<string>().HasMaxLength(20);
@@ -42,6 +44,7 @@ public sealed class AuditDbContext(DbContextOptions<AuditDbContext> options, Uni
             b.HasIndex(e => e.OccurredAt);
             b.HasIndex(e => e.CorrelationId);
             b.HasIndex(e => e.OwnerUnitPath).HasMethod("gist");
+            b.HasIndex(e => new { e.Account, e.OccurredAt }).HasFilter("account IS NOT NULL");
         });
     }
 }

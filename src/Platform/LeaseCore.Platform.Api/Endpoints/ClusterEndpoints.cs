@@ -206,8 +206,15 @@ public static class ClusterEndpoints
         var now = clock.GetUtcNow();
         var move = new TenantMove
         {
-            Id = $"{id}-{number}", TenantId = id, FromCluster = tenant.Cluster, ToCluster = target.Id, Database = tenant.Database, Step = MoveStep.Database,
-            StartedAt = now, UpdatedAt = now, StartedBy = http.Actor(),
+            Id = $"{id}-{number}",
+            TenantId = id,
+            FromCluster = tenant.Cluster,
+            ToCluster = target.Id,
+            Database = tenant.Database,
+            Step = MoveStep.Database,
+            StartedAt = now,
+            UpdatedAt = now,
+            StartedBy = http.Actor(),
         };
         return (TypedResults.Accepted($"/api/tenants/{id}", MoveDto.From(move)), [new StartTenantMove(move.Id, id, target.Id, http.Actor())]);
     }

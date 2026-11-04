@@ -1,7 +1,9 @@
 using System.Net;
 using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.Parties.Access;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Endpoints;
+using LeaseCore.Parties.Endpoints.Access;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LeaseCore.Api.IntegrationTests;
@@ -28,7 +30,7 @@ public sealed class EmployeeTransferTests(ApiFixture api)
             Position = "Менеджер",
             UnitId = minsk1.Id,
             From = new DateOnly(2025, 1, 1),
-            NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
+            NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null),
         }).Read<EmployeeDto>();
         var subject = employee.AccountSubject!;
 
@@ -37,17 +39,22 @@ public sealed class EmployeeTransferTests(ApiFixture api)
         var directory = scope.ServiceProvider.GetRequiredService<IUserUnitDirectory>();
         Assert.Equal(minsk1.Path, (await directory.FindAsync(subject, TestContext.Current.CancellationToken))!.Path);
         var hqRoot = units.Single(u => u.ParentId == null);
-        await hq.PostJson($"/api/employees/{employee.Id}/unit-roles", new AssignUnitRoleRequest(minsk1.Id, UnitRoleKind.DealManager)).Read<EmployeeUnitRoleDto>();
-        await hq.PostJson($"/api/employees/{employee.Id}/unit-roles", new AssignUnitRoleRequest(hqRoot.Id, UnitRoleKind.Accountant)).Read<EmployeeUnitRoleDto>();
+        var roles = (await hq.GetJson<List<AccessRoleRow>>("/api/access/roles")).ToDictionary(r => r.Code ?? r.Name, r => r.Id);
+        await hq.PostJson("/api/access/assignments", new AssignRoleRequest(
+            employee.Id, roles[AccessRoleTemplates.DealManager], minsk1.Id, true, api.Clock.Today, null, "Приказ 1")).Read<AssignmentRow>();
+        await hq.PostJson("/api/access/assignments", new AssignRoleRequest(
+            employee.Id, roles[AccessRoleTemplates.Accountant], hqRoot.Id, true, api.Clock.Today, null, "Приказ 2")).Read<AssignmentRow>();
 
         var transfer = await hq.PostJson($"/api/employees/{employee.Id}/transfer", new TransferEmployeeRequest(gomel1.Id, new DateOnly(2026, 3, 1)));
         var future = await hq.PostJson($"/api/employees/{employee.Id}/transfer", new TransferEmployeeRequest(minsk1.Id, api.Clock.Today.AddDays(30)));
         var assignments = await hq.GetJson<List<AssignmentDto>>($"/api/employees/{employee.Id}/assignments");
 
-        var roles = (await hq.GetJson<EmployeeAccessDto>($"/api/employees/{employee.Id}/access")).Roles;
+        var held = (await hq.GetJson<EmployeeAccessDto>($"/api/employees/{employee.Id}/access")).Assignments;
 
         Assert.Equal(HttpStatusCode.OK, transfer.StatusCode);
-        Assert.Equal([UnitRoleKind.Accountant], roles.Where(r => r.RevokedAt == null).Select(r => r.Role));
+        Assert.Equal(
+            [roles[AccessRoleTemplates.Accountant]],
+            held.Where(a => a.Id != null && a.State is AssignmentState.Active or AssignmentState.Upcoming).Select(a => a.RoleId));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, future.StatusCode);
         Assert.Equal(gomel1.Path, (await directory.FindAsync(subject, TestContext.Current.CancellationToken))!.Path);
         Assert.Collection(
@@ -67,7 +74,7 @@ public sealed class EmployeeTransferTests(ApiFixture api)
         {
             Person = PartyVisibilityTests.NewPerson(out _).Person,
             PersonnelNumber = number,
-            NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
+            NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null),
             Position = "Менеджер",
             UnitId = minsk1.Id,
             From = new DateOnly(2025, 1, 1),
@@ -77,7 +84,7 @@ public sealed class EmployeeTransferTests(ApiFixture api)
         {
             Person = PartyVisibilityTests.NewPerson(out _).Person,
             PersonnelNumber = number,
-            NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
+            NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null),
             Position = "Менеджер",
             UnitId = minsk1.Id,
             From = new DateOnly(2025, 1, 1),

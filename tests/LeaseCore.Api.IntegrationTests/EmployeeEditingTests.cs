@@ -20,18 +20,23 @@ public sealed class EmployeeEditingTests(ApiFixture api)
         var minsk1 = (await hq.GetJson<List<OrgUnitDto>>("/api/org-units")).Single(u => u.Code == "minsk1");
         object Hire(string? subject, NewAccountRequest? account, string? number = null) => new
         {
-            PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = number ?? "T" + TestJson.Unique(8), AccountSubject = subject,
-            NewAccount = account, Position = "Менеджер", UnitId = minsk1.Id, From = new DateOnly(2025, 1, 1),
+            PartyVisibilityTests.NewPerson(out _).Person,
+            PersonnelNumber = number ?? "T" + TestJson.Unique(8),
+            AccountSubject = subject,
+            NewAccount = account,
+            Position = "Менеджер",
+            UnitId = minsk1.Id,
+            From = new DateOnly(2025, 1, 1),
         };
 
         var missing = await hq.PostJson("/api/employees", Hire(Guid.NewGuid().ToString(), null));
         var taken = await hq.PostJson("/api/employees", Hire(HqAdminSubject, null));
         var neither = await hq.PostJson("/api/employees", Hire(null, null)).Read<Hired>();
-        var both = await hq.PostJson("/api/employees", Hire(HqAdminSubject, new NewAccountRequest("t" + TestJson.Unique(10), null, null)));
+        var both = await hq.PostJson("/api/employees", Hire(HqAdminSubject, new NewAccountRequest("t" + TestJson.Unique(10), null)));
         var login = "t" + TestJson.Unique(10);
-        var hired = await hq.PostJson("/api/employees", Hire(null, new NewAccountRequest(login, $"{login}@leasecore.local", ["deal-manager"]))).Read<Hired>();
+        var hired = await hq.PostJson("/api/employees", Hire(null, new NewAccountRequest(login, $"{login}@leasecore.local"))).Read<Hired>();
         var account = await hq.GetJson<AccountDto>($"/api/employees/accounts?login={login}");
-        var sameLogin = await hq.PostJson("/api/employees", Hire(null, new NewAccountRequest(login, null, null)));
+        var sameLogin = await hq.PostJson("/api/employees", Hire(null, new NewAccountRequest(login, null)));
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, missing.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
@@ -50,15 +55,23 @@ public sealed class EmployeeEditingTests(ApiFixture api)
         var number = "T" + TestJson.Unique(8);
         await hq.PostJson("/api/employees", new
         {
-            PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = number, Position = "Менеджер", UnitId = minsk1.Id, From = new DateOnly(2025, 1, 1),
-            NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
+            PartyVisibilityTests.NewPerson(out _).Person,
+            PersonnelNumber = number,
+            Position = "Менеджер",
+            UnitId = minsk1.Id,
+            From = new DateOnly(2025, 1, 1),
+            NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null),
         }).Read<Hired>();
         var login = "t" + TestJson.Unique(10);
 
         var sameNumber = await hq.PostJson("/api/employees", new
         {
-            PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = number, Position = "Менеджер", UnitId = minsk1.Id, From = new DateOnly(2025, 1, 1),
-            NewAccount = new NewAccountRequest(login, null, null),
+            PartyVisibilityTests.NewPerson(out _).Person,
+            PersonnelNumber = number,
+            Position = "Менеджер",
+            UnitId = minsk1.Id,
+            From = new DateOnly(2025, 1, 1),
+            NewAccount = new NewAccountRequest(login, null),
         });
 
         Assert.Equal(HttpStatusCode.Conflict, sameNumber.StatusCode);
@@ -74,8 +87,12 @@ public sealed class EmployeeEditingTests(ApiFixture api)
         var gomel1 = units.Single(u => u.Code == "gomel1");
         var employee = await hq.PostJson("/api/employees", new
         {
-            PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = "T" + TestJson.Unique(8), Position = "Менеджр", UnitId = minsk1.Id,
-            From = new DateOnly(2025, 1, 10), NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
+            PartyVisibilityTests.NewPerson(out _).Person,
+            PersonnelNumber = "T" + TestJson.Unique(8),
+            Position = "Менеджр",
+            UnitId = minsk1.Id,
+            From = new DateOnly(2025, 1, 10),
+            NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null),
         }).Read<EmployeeDto>();
         var number = "T" + TestJson.Unique(8);
 
@@ -115,21 +132,35 @@ public sealed class EmployeeEditingTests(ApiFixture api)
         var gomel1 = units.Single(u => u.Code == "gomel1");
         var employee = await hq.PostJson("/api/employees", new
         {
-            PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = "T" + TestJson.Unique(8), Position = "Менеджер", UnitId = minsk1.Id,
-            From = new DateOnly(2025, 1, 10), Contract = "FixedTerm", ProbationUntil = new DateOnly(2025, 4, 10), Order = "№ 2-к",
+            PartyVisibilityTests.NewPerson(out _).Person,
+            PersonnelNumber = "T" + TestJson.Unique(8),
+            Position = "Менеджер",
+            UnitId = minsk1.Id,
+            From = new DateOnly(2025, 1, 10),
+            Contract = "FixedTerm",
+            ProbationUntil = new DateOnly(2025, 4, 10),
+            Order = "№ 2-к",
         }).Read<EmployeeDto>();
         var login = "t" + TestJson.Unique(10);
 
-        var bound = await hq.PutJson($"/api/employees/{employee.Id}/account", new BindAccountRequest(null, new NewAccountRequest(login, null, null))).Read<Hired>();
+        var bound = await hq.PutJson($"/api/employees/{employee.Id}/account", new BindAccountRequest(null, new NewAccountRequest(login, null))).Read<Hired>();
         var account = await hq.GetJson<AccountDto>($"/api/employees/accounts?login={login}");
         await hq.PostJson($"/api/employees/{employee.Id}/dismiss", new DismissEmployeeRequest(new DateOnly(2025, 12, 1))).Read<EmployeeDto>();
         var again = await hq.PostJson("/api/employees", new
         {
-            employee.PartyId, PersonnelNumber = "T" + TestJson.Unique(8), Position = "Специалист", UnitId = gomel1.Id, From = new DateOnly(2026, 1, 12),
+            employee.PartyId,
+            PersonnelNumber = "T" + TestJson.Unique(8),
+            Position = "Специалист",
+            UnitId = gomel1.Id,
+            From = new DateOnly(2026, 1, 12),
         }).Read<EmployeeDto>();
         var twice = await hq.PostJson("/api/employees", new
         {
-            employee.PartyId, PersonnelNumber = "T" + TestJson.Unique(8), Position = "Специалист", UnitId = gomel1.Id, From = new DateOnly(2026, 1, 12),
+            employee.PartyId,
+            PersonnelNumber = "T" + TestJson.Unique(8),
+            Position = "Специалист",
+            UnitId = gomel1.Id,
+            From = new DateOnly(2026, 1, 12),
         });
         var assignments = await hq.GetJson<List<AssignmentDto>>($"/api/employees/{employee.Id}/assignments");
 
@@ -150,7 +181,11 @@ public sealed class EmployeeEditingTests(ApiFixture api)
         var from = new DateOnly(2025, 1, 1);
         var head = await hq.PostJson("/api/employees", new
         {
-            PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = "T" + TestJson.Unique(8), Position = "Директор", UnitId = root.Id, From = from,
+            PartyVisibilityTests.NewPerson(out _).Person,
+            PersonnelNumber = "T" + TestJson.Unique(8),
+            Position = "Директор",
+            UnitId = root.Id,
+            From = from,
         }).Read<EmployeeDto>();
 
         var unit = await hq.PostJson("/api/org-units", new CreateOrgUnitRequest(root.Id, code, "Филиал", from, head.Id)).Read<OrgUnitDto>();
@@ -177,8 +212,12 @@ public sealed class EmployeeEditingTests(ApiFixture api)
         var child = await hq.PostJson("/api/org-units", new CreateOrgUnitRequest(unit.Id, code + "_1", "Сектор", from)).Read<OrgUnitDto>();
         var employee = await hq.PostJson("/api/employees", new
         {
-            PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = "T" + TestJson.Unique(8), Position = "Менеджер", UnitId = child.Id,
-            From = new DateOnly(2025, 3, 1), NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
+            PartyVisibilityTests.NewPerson(out _).Person,
+            PersonnelNumber = "T" + TestJson.Unique(8),
+            Position = "Менеджер",
+            UnitId = child.Id,
+            From = new DateOnly(2025, 3, 1),
+            NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null),
         }).Read<EmployeeDto>();
 
         var renamed = await hq.PutJson($"/api/org-units/{unit.Id}", new UpdateOrgUnitRequest("Отдел лизинга", from, null)).Read<OrgUnitDto>();

@@ -276,7 +276,7 @@ public static class PartyEndpoints
     }
 
     [WolverinePost("/api/parties")]
-    [Authorize(Policy = Policies.Origination)]
+    [Authorize(Policy = Policies.PartyOriginate)]
     public static async Task<(Created<PartyDto>, OutgoingMessages)> Create(
         SavePartyRequest request, PartiesDbContext db, Managers managers, DuplicateCheck duplicates, UnitScope scope, HttpContext http,
         TimeProvider clock, CancellationToken ct)
@@ -331,7 +331,7 @@ public static class PartyEndpoints
                 "Клиент ждёт комплаенс-проверки",
                 party.DisplayName,
                 $"/parties/{party.Id}",
-                [Roles.ComplianceOfficer],
+                [Permissions.PartyCheck],
                 party.OwnerUnitPath.ToString(),
                 http.User.FindFirst("sub")?.Value,
                 clock.GetUtcNow()));
@@ -342,8 +342,8 @@ public static class PartyEndpoints
 
     // ORG-9: a caller without pii.read sees the sensitive fields masked, so it could only send the masks back.
     [WolverinePut("/api/parties/{id:long}")]
-    [Authorize(Policy = Policies.DealManager)]
-    [Authorize(Policy = Policies.PiiRead)]
+    [Authorize(Policy = Policies.PartyWrite)]
+    [Authorize(Policy = Policies.PartyPii)]
     public static async Task<(Results<Ok<PartyDto>, NotFound>, OutgoingMessages)> Update(
         long id, SavePartyRequest request, PartiesDbContext db, Managers managers, DuplicateCheck duplicates, TimeProvider clock, HttpContext http,
         CancellationToken ct)
@@ -382,7 +382,7 @@ public static class PartyEndpoints
 
     // PER-5, ORG-7: the answer names only the serving unit; the party itself only when the caller already sees it.
     [WolverinePost("/api/parties/check-duplicate")]
-    [Authorize(Policy = Policies.Origination)]
+    [Authorize(Policy = Policies.PartyOriginate)]
     public static async Task<DuplicateCheckResult> CheckDuplicate(
         CheckDuplicateRequest request, DuplicateCheck duplicates, PartiesDbContext db, CancellationToken ct)
     {

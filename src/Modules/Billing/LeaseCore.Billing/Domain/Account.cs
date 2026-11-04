@@ -1,4 +1,5 @@
 using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.SharedKernel.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeaseCore.Billing.Domain;
@@ -19,6 +20,7 @@ public enum AllocationStrategy
 /// (E7). The terms of the rate, the allocation order and the penalty are the revision's (PAY-3–5). The summary fields
 /// are what the ledger computed through <see cref="ReconciledThrough"/>; the register shows them (SRC-1).
 /// </summary>
+[VisibleWith(Permissions.PaymentRead)]
 public sealed class Account : IUnitScoped
 {
     private Account()
@@ -74,22 +76,22 @@ public sealed class Account : IUnitScoped
     public static Account Open(
         long contractId, string contractNumber, long clientId, string clientName, string? clientUnp, string currency, long revisionId, DateOnly openedOn,
         decimal markupPercent, AllocationStrategy strategy, decimal penaltyRatePerDay, long ownerUnitId, LTree ownerUnitPath, DateTimeOffset now) => new()
-    {
-        ContractId = contractId,
-        ContractNumber = contractNumber,
-        ClientId = clientId,
-        ClientName = clientName,
-        ClientUnp = string.IsNullOrWhiteSpace(clientUnp) ? null : clientUnp.Trim(),
-        Currency = currency,
-        RevisionId = revisionId,
-        OpenedOn = openedOn,
-        ExchangeRateMarkupPercent = markupPercent,
-        Strategy = strategy,
-        PenaltyRatePerDay = penaltyRatePerDay,
-        OpenedAt = now,
-        OwnerUnitId = ownerUnitId,
-        OwnerUnitPath = ownerUnitPath,
-    };
+        {
+            ContractId = contractId,
+            ContractNumber = contractNumber,
+            ClientId = clientId,
+            ClientName = clientName,
+            ClientUnp = string.IsNullOrWhiteSpace(clientUnp) ? null : clientUnp.Trim(),
+            Currency = currency,
+            RevisionId = revisionId,
+            OpenedOn = openedOn,
+            ExchangeRateMarkupPercent = markupPercent,
+            Strategy = strategy,
+            PenaltyRatePerDay = penaltyRatePerDay,
+            OpenedAt = now,
+            OwnerUnitId = ownerUnitId,
+            OwnerUnitPath = ownerUnitPath,
+        };
 
     /// <summary>PAY-6: the charges now come from a later revision; <c>false</c> when it is not later than the current one.</summary>
     public bool Follow(long revisionId)

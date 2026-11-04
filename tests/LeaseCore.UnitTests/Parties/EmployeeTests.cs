@@ -17,8 +17,11 @@ public sealed class EmployeeTests
         var party = Party.CreateIndividual(
             new PersonDetails
             {
-                LastName = "Петров", FirstName = "Пётр", BirthDate = new DateOnly(1990, 1, 1),
-                DocumentType = "passport", DocumentNumber = "MP7654321",
+                LastName = "Петров",
+                FirstName = "Пётр",
+                BirthDate = new DateOnly(1990, 1, 1),
+                DocumentType = "passport",
+                DocumentNumber = "MP7654321",
             },
             0,
             minsk.Path);
@@ -41,8 +44,11 @@ public sealed class EmployeeTests
         var party = Party.CreateIndividual(
             new PersonDetails
             {
-                LastName = "Петров", FirstName = "Пётр", BirthDate = new DateOnly(1990, 1, 1),
-                DocumentType = "passport", DocumentNumber = "MP7654321",
+                LastName = "Петров",
+                FirstName = "Пётр",
+                BirthDate = new DateOnly(1990, 1, 1),
+                DocumentType = "passport",
+                DocumentNumber = "MP7654321",
             },
             0,
             hq.Path);
@@ -60,8 +66,11 @@ public sealed class EmployeeTests
         var party = Party.CreateIndividual(
             new PersonDetails
             {
-                LastName = "Петров", FirstName = "Пётр", BirthDate = new DateOnly(1990, 1, 1),
-                DocumentType = "passport", DocumentNumber = "MP7654321",
+                LastName = "Петров",
+                FirstName = "Пётр",
+                BirthDate = new DateOnly(1990, 1, 1),
+                DocumentType = "passport",
+                DocumentNumber = "MP7654321",
             },
             0,
             hq.Path);
@@ -86,8 +95,11 @@ public sealed class EmployeeTests
         var party = Party.CreateIndividual(
             new PersonDetails
             {
-                LastName = "Петров", FirstName = "Пётр", BirthDate = new DateOnly(1990, 1, 1),
-                DocumentType = "passport", DocumentNumber = "MP7654321",
+                LastName = "Петров",
+                FirstName = "Пётр",
+                BirthDate = new DateOnly(1990, 1, 1),
+                DocumentType = "passport",
+                DocumentNumber = "MP7654321",
             },
             0,
             hq.Path);
@@ -111,8 +123,11 @@ public sealed class EmployeeTests
         var party = Party.CreateIndividual(
             new PersonDetails
             {
-                LastName = "Ковальчук", FirstName = "Андрей", BirthDate = new DateOnly(1988, 11, 3),
-                DocumentType = "passport", DocumentNumber = "MP7654322",
+                LastName = "Ковальчук",
+                FirstName = "Андрей",
+                BirthDate = new DateOnly(1988, 11, 3),
+                DocumentType = "passport",
+                DocumentNumber = "MP7654322",
             },
             0,
             hq.Path);

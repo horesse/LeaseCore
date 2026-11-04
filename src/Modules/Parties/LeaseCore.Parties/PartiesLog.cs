@@ -24,17 +24,17 @@ internal static partial class PartiesLog
     [LoggerMessage(EventId = 2006, Level = LogLevel.Information, Message = "OpenFGA tuples synced for one {Kind}: {Written} written, {Deleted} deleted")]
     public static partial void AccessSynced(ILogger logger, string kind, int written, int deleted);
 
-    [LoggerMessage(EventId = 2007, Level = LogLevel.Information, Message = "Employee {EmployeeId}: access {GrantId} to unit {UnitId} granted until {ValidTo}")]
-    public static partial void AccessGranted(ILogger logger, long employeeId, long grantId, long unitId, DateOnly validTo);
+    [LoggerMessage(EventId = 2007, Level = LogLevel.Information, Message = "Employee {EmployeeId}: role {RoleId} assigned ({AssignmentId}) in unit {UnitId}, empty for the company")]
+    public static partial void AssignmentMade(ILogger logger, long employeeId, long assignmentId, long roleId, long? unitId);
 
-    [LoggerMessage(EventId = 2008, Level = LogLevel.Information, Message = "Employee {EmployeeId}: access {GrantId} revoked")]
-    public static partial void AccessRevoked(ILogger logger, long employeeId, long grantId);
+    [LoggerMessage(EventId = 2008, Level = LogLevel.Information, Message = "Employee {EmployeeId}: assignment {AssignmentId} closed")]
+    public static partial void AssignmentClosed(ILogger logger, long employeeId, long assignmentId);
 
-    [LoggerMessage(EventId = 2009, Level = LogLevel.Information, Message = "Employee {EmployeeId}: role {Role} in unit {UnitId} assigned ({AssignmentId})")]
-    public static partial void UnitRoleAssigned(ILogger logger, long employeeId, long assignmentId, UnitRoleKind role, long unitId);
+    [LoggerMessage(EventId = 2009, Level = LogLevel.Information, Message = "Access role {RoleId} saved with {Count} permissions")]
+    public static partial void RoleSaved(ILogger logger, long roleId, int count);
 
-    [LoggerMessage(EventId = 2010, Level = LogLevel.Information, Message = "Employee {EmployeeId}: unit role {AssignmentId} revoked")]
-    public static partial void UnitRoleRevoked(ILogger logger, long employeeId, long assignmentId);
+    [LoggerMessage(EventId = 2010, Level = LogLevel.Information, Message = "Access role {RoleId} deleted")]
+    public static partial void RoleDeleted(ILogger logger, long roleId);
 
     [LoggerMessage(EventId = 2011, Level = LogLevel.Information, Message = "Employee {EmployeeId}: access to unit {UnitId} requested ({RequestId})")]
     public static partial void AccessRequested(ILogger logger, long employeeId, long requestId, long unitId);

@@ -52,18 +52,18 @@ public sealed class Allocation
     public static Allocation Create(
         long accountId, long paymentId, long chargeId, DateOnly date, decimal amount, decimal paymentAmount, string paymentCurrency, decimal rate, bool fromAdvance,
         DateTimeOffset now) => new()
-    {
-        AccountId = accountId,
-        PaymentId = paymentId,
-        ChargeId = chargeId,
-        Date = date,
-        Amount = amount,
-        PaymentAmount = paymentAmount,
-        PaymentCurrency = paymentCurrency,
-        Rate = rate,
-        FromAdvance = fromAdvance,
-        CreatedAt = now,
-    };
+        {
+            AccountId = accountId,
+            PaymentId = paymentId,
+            ChargeId = chargeId,
+            Date = date,
+            Amount = amount,
+            PaymentAmount = paymentAmount,
+            PaymentCurrency = paymentCurrency,
+            Rate = rate,
+            FromAdvance = fromAdvance,
+            CreatedAt = now,
+        };
 
     public Allocation Reverse(string reason, DateTimeOffset now) => new()
     {

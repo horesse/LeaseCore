@@ -24,8 +24,12 @@ public sealed class OrgUnitMoveTests(ApiFixture api)
         var target = await hq.PostJson("/api/org-units", new CreateOrgUnitRequest(root.Id, code + "_to", "Региональная дирекция", from)).Read<OrgUnitDto>();
         var employee = await hq.PostJson("/api/employees", new
         {
-            PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = "T" + TestJson.Unique(8), Position = "Менеджер",
-            UnitId = child.Id, From = from, NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null, null),
+            PartyVisibilityTests.NewPerson(out _).Person,
+            PersonnelNumber = "T" + TestJson.Unique(8),
+            Position = "Менеджер",
+            UnitId = child.Id,
+            From = from,
+            NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null),
         }).Read<EmployeeDto>();
         var subject = employee.AccountSubject!;
         using var tenant = api.InTenant();

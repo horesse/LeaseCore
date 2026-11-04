@@ -8,7 +8,7 @@ using Microsoft.Extensions.Caching.Hybrid;
 namespace LeaseCore.Parties;
 
 /// <summary>
-/// ORG-5: the caller's unit comes from the database by <c>sub</c> and is cached; a partner's unit is its party's (ORG-8).
+/// ORG-5: the caller's unit comes from the database by <c>sub</c> and is cached; a partner's unit is the one of the party its account is linked to (ORG-8, design A3).
 /// The paths of all units are cached the same way and dropped together when a move completes (ORG-11) or a unit is
 /// added, so during a move the filters keep comparing with the paths the records still have.
 /// </summary>
@@ -38,14 +38,20 @@ internal sealed class UserUnitDirectory(PartiesDbContext db, HybridCache cache) 
             Tags,
             cancellationToken);
 
-    public async Task<UserUnit?> FindPartnerAsync(long partyId, CancellationToken cancellationToken) =>
+    public async Task<PartnerUnit?> FindPartnerAsync(string subject, CancellationToken cancellationToken) =>
         await cache.GetOrCreateAsync(
-            $"parties:partner-unit:{partyId}",
+            PartnerKey(subject),
             async ct =>
             {
-                var party = await db.Parties.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(p => p.Id == partyId, ct);
+                var party = await (
+                        from a in db.PartnerAccounts.AsNoTracking()
+                        join p in db.Parties.IgnoreQueryFilters().AsNoTracking() on a.PartyId equals p.Id
+                        where a.Subject == subject
+                        select p)
+                    .SingleOrDefaultAsync(ct);
                 return party is not null && party.HasRole(PartyRoleKind.Partner)
-                    ? new UserUnit(party.OwnerUnitId, party.OwnerUnitPath.ToString(), party.Roles.Contains(new PartyRole(PartyRoleKind.Partner, PartnerKind.Agent)))
+                    ? new PartnerUnit(
+                        party.Id, party.OwnerUnitId, party.OwnerUnitPath.ToString(), party.Roles.Contains(new PartyRole(PartyRoleKind.Partner, PartnerKind.Agent)))
                     : null;
             },
             CacheOptions,
@@ -61,7 +67,9 @@ internal sealed class UserUnitDirectory(PartiesDbContext db, HybridCache cache) 
             cancellationToken);
 
     public Task InvalidateAsync(string subject, CancellationToken cancellationToken) =>
-        cache.RemoveAsync(Key(subject), cancellationToken).AsTask();
+        cache.RemoveAsync([Key(subject), PartnerKey(subject)], cancellationToken).AsTask();
 
     private static string Key(string subject) => $"parties:user-unit:{subject}";
+
+    private static string PartnerKey(string subject) => $"parties:partner-unit:{subject}";
 }

@@ -48,7 +48,7 @@ public static class DocumentTemplateEndpoints
 {
     [NonTransactional]
     [WolverineGet("/api/document-templates")]
-    [Authorize(Policy = Policies.ProductOwner)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<IEnumerable<DocumentTemplateDto>> List(
         DocumentType? type, long? productId, ProductsDbContext db, TimeProvider clock, CancellationToken ct)
     {
@@ -71,7 +71,7 @@ public static class DocumentTemplateEndpoints
 
     // DOC-3: the check the upload panel shows before saving; nothing is stored.
     [WolverinePost("/api/document-templates/check")]
-    [Authorize(Policy = Policies.ProductOwner)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<TemplateCheckDto> Check(
         DocumentType documentType, HttpRequest http, IMessageBus bus, CancellationToken ct)
     {
@@ -82,7 +82,7 @@ public static class DocumentTemplateEndpoints
 
     // DOC-1: a new template closes the previous one of the same product and type on the day it comes into force.
     [WolverinePost("/api/document-templates")]
-    [Authorize(Policy = Policies.ProductOwner)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<Created<DocumentTemplateDto>> Create(
         string name, DocumentType documentType, long? productId, DateOnly validFrom, bool? forPartner, HttpRequest http,
         ProductsDbContext db, IMessageBus bus, IFileStorage storage, TimeProvider clock, CancellationToken ct)
@@ -129,7 +129,7 @@ public static class DocumentTemplateEndpoints
     }
 
     [WolverinePut("/api/document-templates/{id:long}")]
-    [Authorize(Policy = Policies.ProductOwner)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<Results<Ok<DocumentTemplateDto>, NotFound>> Update(
         long id, UpdateDocumentTemplateRequest request, ProductsDbContext db, TimeProvider clock, CancellationToken ct)
     {
@@ -147,7 +147,7 @@ public static class DocumentTemplateEndpoints
 
     [NonTransactional]
     [WolverineGet("/api/document-templates/{id:long}/file")]
-    [Authorize(Policy = Policies.ProductOwner)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<Results<FileStreamHttpResult, NotFound>> DownloadFile(
         long id, ProductsDbContext db, IFileStorage storage, CancellationToken ct)
     {
@@ -164,7 +164,7 @@ public static class DocumentTemplateEndpoints
     // DOC-2: the catalog the template author picks tags from.
     [NonTransactional]
     [WolverineGet("/api/document-tags")]
-    [Authorize(Policy = Policies.ProductOwner)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<IReadOnlyList<DocumentTag>> Tags(DocumentType documentType, IMessageBus bus, CancellationToken ct) =>
         (await bus.InvokeAsync<DocumentTagCatalog>(new GetDocumentTagCatalog(documentType), ct)).Tags;
 

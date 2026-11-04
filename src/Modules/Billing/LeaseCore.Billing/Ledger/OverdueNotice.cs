@@ -29,7 +29,7 @@ internal static class OverdueNotice
             $"Просрочка по договору № {account.ContractNumber}",
             string.Create(Ru, $"{account.ClientName}: {account.Overdue:N2} {account.Currency} с {since:dd.MM.yyyy}"),
             $"/contracts/{account.ContractId}?tab=payments",
-            [Roles.DealManager, Roles.Accountant],
+            [Permissions.ContractConclude, Permissions.PaymentAllocate],
             account.OwnerUnitPath.ToString(),
             null,
             now);

@@ -114,7 +114,7 @@ public static class RevisionEndpoints
     }
 
     [WolverinePost("/api/contracts/{id:long}/draft")]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.ContractRevise)]
     public static async Task<Created<DraftDto>> OpenDraft(
         long id, OpenDraftRequest request, IDocumentSession session, RevisionDrafting drafting, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
@@ -123,7 +123,7 @@ public static class RevisionEndpoints
     }
 
     [WolverinePut("/api/contracts/{id:long}/draft")]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.ContractRevise)]
     public static async Task<Ok<DraftDto>> SaveDraft(
         long id, DraftInput input, IDocumentSession session, RevisionDrafting drafting, EditLocks locks, TimeProvider clock, HttpContext http,
         CancellationToken ct)
@@ -136,7 +136,7 @@ public static class RevisionEndpoints
     }
 
     [WolverinePost("/api/contracts/{id:long}/draft/rollback")]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.ContractRevise)]
     public static async Task<Ok<DraftDto>> RollbackDraft(
         long id, RollbackDraftRequest request, IDocumentSession session, RevisionDrafting drafting, EditLocks locks, TimeProvider clock, HttpContext http,
         CancellationToken ct)
@@ -149,7 +149,7 @@ public static class RevisionEndpoints
 
     // The revision, the register and Billing are one transaction: the messages leave the outbox with the events.
     [WolverinePost("/api/contracts/{id:long}/draft/sign")]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.ContractRevise)]
     public static async Task<(Ok<ContractDto>, OutgoingMessages)> SignDraft(
         long id, IDocumentSession session, RevisionDrafting drafting, EditLocks locks, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
@@ -162,7 +162,7 @@ public static class RevisionEndpoints
     }
 
     [WolverineDelete("/api/contracts/{id:long}/draft")]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.ContractRevise)]
     public static async Task<NoContent> DiscardDraft(
         long id, IDocumentSession session, RevisionDrafting drafting, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
@@ -180,7 +180,7 @@ public static class RevisionEndpoints
             : TypedResults.NoContent();
 
     [WolverinePost("/api/contracts/{id:long}/draft/lock")]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.ContractRevise)]
     public static async Task<EditLockState> TakeDraftLock(
         long id, bool? force, IQuerySession session, RevisionDrafting drafting, EditLocks locks, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
@@ -190,7 +190,7 @@ public static class RevisionEndpoints
     }
 
     [WolverineDelete("/api/contracts/{id:long}/draft/lock")]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.ContractRevise)]
     public static async Task<NoContent> ReleaseDraftLock(long id, EditLocks locks, HttpContext http, CancellationToken ct)
     {
         await locks.ReleaseAsync(DraftLock(id), http.User.FindFirst("sub")?.Value ?? "?", ct);

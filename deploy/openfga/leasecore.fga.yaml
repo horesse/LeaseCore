@@ -4,13 +4,7 @@ name: LeaseCore
 model_file: ./leasecore.fga
 
 tuples:
-  # What the API writes at start: a realm role means the company role.
-  - { user: "role:reference-admin#assignee", relation: reference_admin, object: "company:leasecore" }
-  - { user: "role:product-owner#assignee", relation: product_owner, object: "company:leasecore" }
-  - { user: "role:deal-manager#assignee", relation: company_deal_manager, object: "company:leasecore" }
-  - { user: "role:compliance-officer#assignee", relation: company_compliance_officer, object: "company:leasecore" }
-  - { user: "role:accountant#assignee", relation: company_accountant, object: "company:leasecore" }
-  - { user: "role:pii.read#assignee", relation: pii_reader, object: "company:leasecore" }
+  # What the API writes at start: the partner realm role means a partner of the company.
   - { user: "role:partner#assignee", relation: partner, object: "company:leasecore" }
 
   # The tree (Parties).
@@ -24,202 +18,257 @@ tuples:
   - { user: "org_unit:minsk1", relation: parent, object: "org_unit:office3" }
   - { user: "org_unit:hq", relation: parent, object: "org_unit:gomel" }
 
-  # Employees (Parties): admin in hq, a manager in minsk1, a regional head in minsk, a manager in gomel.
-  - { user: "user:admin", relation: employee, object: "company:leasecore" }
-  - { user: "user:admin", relation: member, object: "org_unit:hq" }
+  # Roles of the constructor: what each holds.
+  - { user: "user:*", relation: party_read, object: "access_role:base" }
+  - { user: "user:*", relation: application_read, object: "access_role:base" }
+  - { user: "user:*", relation: contract_read, object: "access_role:base" }
+  - { user: "user:*", relation: payment_read, object: "access_role:base" }
+  - { user: "user:*", relation: party_read, object: "access_role:manager" }
+  - { user: "user:*", relation: party_write, object: "access_role:manager" }
+  - { user: "user:*", relation: application_read, object: "access_role:manager" }
+  - { user: "user:*", relation: application_write, object: "access_role:manager" }
+  - { user: "user:*", relation: contract_read, object: "access_role:manager" }
+  - { user: "user:*", relation: contract_conclude, object: "access_role:manager" }
+  - { user: "user:*", relation: party_read, object: "access_role:viewer" }
+  - { user: "user:*", relation: contract_read, object: "access_role:viewer" }
+  - { user: "user:*", relation: payment_read, object: "access_role:accountant" }
+  - { user: "user:*", relation: payment_allocate, object: "access_role:accountant" }
+  - { user: "user:*", relation: access_admin, object: "access_role:admin" }
+  - { user: "user:*", relation: audit_read, object: "access_role:admin" }
+  - { user: "user:*", relation: access_approve, object: "access_role:head" }
+
+  # A manager of minsk1: the base role there and the manager role in minsk1 with the units below.
   - { user: "user:manager", relation: employee, object: "company:leasecore" }
-  - { user: "user:manager", relation: member, object: "org_unit:minsk1" }
-  - { user: "user:head", relation: employee, object: "company:leasecore" }
-  - { user: "user:head", relation: member, object: "org_unit:minsk" }
+  - { user: "company:leasecore", relation: company, object: "account:manager" }
+  - { user: "access_role:base", relation: role, object: "assignment:base-1" }
+  - { user: "user:manager", relation: holder, object: "assignment:base-1" }
+  - { user: "assignment:base-1", relation: granted, object: "org_unit:minsk1" }
+  - { user: "assignment:base-1", relation: held, object: "account:manager" }
+  - { user: "access_role:manager", relation: role, object: "assignment:2" }
+  - user: "user:manager"
+    relation: holder
+    object: "assignment:2"
+    condition: { name: active_period, context: { starts_at: "2024-03-14T21:00:00Z", ends_at: "9999-12-31T00:00:00Z" } }
+  - { user: "assignment:2", relation: granted, object: "org_unit:minsk1" }
+  - { user: "assignment:2", relation: held, object: "account:manager" }
+
+  # A manager of gomel who looks into minsk1 alone (without the units below it) until 2026-10-15 (Minsk: 21:00 UTC).
   - { user: "user:gomel", relation: employee, object: "company:leasecore" }
-  - { user: "user:gomel", relation: member, object: "org_unit:gomel" }
-
-  # ORG-18: the gomel manager stands in for minsk1 until 2026-10-15 (the end of the day in Minsk is 21:00 UTC).
+  - { user: "company:leasecore", relation: company, object: "account:gomel" }
+  - { user: "access_role:base", relation: role, object: "assignment:base-2" }
+  - { user: "user:gomel", relation: holder, object: "assignment:base-2" }
+  - { user: "assignment:base-2", relation: granted, object: "org_unit:gomel" }
+  - { user: "assignment:base-2", relation: held, object: "account:gomel" }
+  - { user: "access_role:viewer", relation: role, object: "assignment:3" }
   - user: "user:gomel"
-    relation: delegate
-    object: "org_unit:minsk1"
-    condition: { name: active_grant, context: { expires_at: "2026-10-15T21:00:00Z" } }
+    relation: holder
+    object: "assignment:3"
+    condition: { name: active_period, context: { starts_at: "2026-09-30T21:00:00Z", ends_at: "2026-10-15T21:00:00Z" } }
+  - { user: "assignment:3", relation: granted_here, object: "org_unit:minsk1" }
+  - { user: "assignment:3", relation: held, object: "account:gomel" }
 
-  # ORG-19: an accountant of the minsk1 branch only, who works in minsk, and a dismissed one who held the role in gomel.
+  # An accountant who works in minsk and allocates payments of minsk1 only.
   - { user: "user:accountant", relation: employee, object: "company:leasecore" }
-  - { user: "user:accountant", relation: member, object: "org_unit:minsk" }
-  - { user: "user:accountant", relation: unit_accountant, object: "company:leasecore" }
-  - { user: "user:accountant", relation: assigned_accountant, object: "org_unit:minsk1" }
-  - { user: "user:former", relation: unit_accountant, object: "company:leasecore" }
-  - { user: "user:former", relation: assigned_accountant, object: "org_unit:gomel" }
+  - { user: "company:leasecore", relation: company, object: "account:accountant" }
+  - { user: "access_role:base", relation: role, object: "assignment:base-3" }
+  - { user: "user:accountant", relation: holder, object: "assignment:base-3" }
+  - { user: "assignment:base-3", relation: granted, object: "org_unit:minsk" }
+  - { user: "assignment:base-3", relation: held, object: "account:accountant" }
+  - { user: "access_role:accountant", relation: role, object: "assignment:4" }
+  - user: "user:accountant"
+    relation: holder
+    object: "assignment:4"
+    condition: { name: active_period, context: { starts_at: "2024-01-01T00:00:00Z", ends_at: "9999-12-31T00:00:00Z" } }
+  - { user: "assignment:4", relation: granted, object: "org_unit:minsk1" }
+  - { user: "assignment:4", relation: held, object: "account:accountant" }
 
-  # ORG-22: the head of the gomel branch, who works in hq.
+  # The access administrator, for the whole company, and a manager role for the whole company.
+  - { user: "user:admin", relation: employee, object: "company:leasecore" }
+  - { user: "company:leasecore", relation: company, object: "account:admin" }
+  - { user: "access_role:admin", relation: role, object: "assignment:5" }
+  - user: "user:admin"
+    relation: holder
+    object: "assignment:5"
+    condition: { name: active_period, context: { starts_at: "2024-01-01T00:00:00Z", ends_at: "9999-12-31T00:00:00Z" } }
+  - { user: "assignment:5", relation: granted, object: "company:leasecore" }
+  - { user: "assignment:5", relation: held, object: "account:admin" }
+  - { user: "access_role:manager", relation: role, object: "assignment:6" }
+  - user: "user:admin"
+    relation: holder
+    object: "assignment:6"
+    condition: { name: active_period, context: { starts_at: "2024-01-01T00:00:00Z", ends_at: "9999-12-31T00:00:00Z" } }
+  - { user: "assignment:6", relation: granted, object: "company:leasecore" }
+  - { user: "assignment:6", relation: held, object: "account:admin" }
+
+  # The head of minsk1, who starts on 2026-11-01.
   - { user: "user:chief", relation: employee, object: "company:leasecore" }
-  - { user: "user:chief", relation: member, object: "org_unit:hq" }
-  - { user: "user:chief", relation: unit_head, object: "company:leasecore" }
-  - { user: "user:chief", relation: assigned_head, object: "org_unit:minsk1" }
+  - { user: "company:leasecore", relation: company, object: "account:chief" }
+  - { user: "access_role:head", relation: role, object: "assignment:7" }
+  - user: "user:chief"
+    relation: holder
+    object: "assignment:7"
+    condition: { name: active_period, context: { starts_at: "2026-10-31T21:00:00Z", ends_at: "9999-12-31T00:00:00Z" } }
+  - { user: "assignment:7", relation: granted, object: "org_unit:minsk1" }
+  - { user: "assignment:7", relation: held, object: "account:chief" }
 
-  # A dismissed employee: no `employee` tuple any more, but a grant that was not revoked.
+  # A dismissed employee: no `employee` tuple any more, but assignments that were not closed.
+  - { user: "company:leasecore", relation: company, object: "account:dismissed" }
+  - { user: "access_role:base", relation: role, object: "assignment:base-9" }
+  - { user: "user:dismissed", relation: holder, object: "assignment:base-9" }
+  - { user: "assignment:base-9", relation: granted, object: "org_unit:hq" }
+  - { user: "assignment:base-9", relation: held, object: "account:dismissed" }
+  - { user: "access_role:admin", relation: role, object: "assignment:9" }
   - user: "user:dismissed"
-    relation: delegate
-    object: "org_unit:hq"
-    condition: { name: active_grant, context: { expires_at: "2030-01-01T00:00:00Z" } }
+    relation: holder
+    object: "assignment:9"
+    condition: { name: active_period, context: { starts_at: "2024-01-01T00:00:00Z", ends_at: "9999-12-31T00:00:00Z" } }
+  - { user: "assignment:9", relation: granted, object: "company:leasecore" }
+  - { user: "assignment:9", relation: held, object: "account:dismissed" }
+
+  # A partner's account: no employee, the partner realm role comes from the token.
+  - { user: "company:leasecore", relation: company, object: "account:agent" }
 
 tests:
-  - name: ORG-4 an employee sees their unit and everything below it, nothing beside it
+  - name: ORG-4 the base role opens the employee's unit and everything below it, nothing beside it
     check:
       - user: "user:manager"
-        object: "org_unit:minsk1"
-        assertions: { viewer: true }
-      - user: "user:manager"
         object: "org_unit:office3"
-        assertions: { viewer: true }
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { party_read: true, payment_read: true }
       - user: "user:manager"
         object: "org_unit:minsk"
-        assertions: { viewer: false }
-      - user: "user:manager"
-        object: "org_unit:gomel"
-        assertions: { viewer: false }
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { party_read: false }
+      - user: "user:accountant"
+        object: "org_unit:minsk"
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { payment_read: true, party_read: true, payment_allocate: false }
     list_objects:
       - user: "user:manager"
         type: org_unit
-        assertions: { viewer: ["org_unit:minsk1", "org_unit:office3"] }
-      - user: "user:head"
-        type: org_unit
-        assertions: { viewer: ["org_unit:minsk", "org_unit:minsk1", "org_unit:office3"] }
-      - user: "user:admin"
-        type: org_unit
-        assertions: { viewer: ["org_unit:hq", "org_unit:minsk", "org_unit:minsk1", "org_unit:office3", "org_unit:gomel"] }
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { party_read: ["org_unit:minsk1", "org_unit:office3"], payment_read: ["org_unit:minsk1", "org_unit:office3"] }
 
-  - name: ORG-18 a grant opens the unit and its subtree until it expires
+  - name: ORG-19 a role holds in its unit and below it, nowhere else
+    check:
+      - user: "user:manager"
+        object: "org_unit:office3"
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { party_write: true, contract_conclude: true, payment_allocate: false }
+      - user: "user:manager"
+        object: "org_unit:gomel"
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { party_write: false }
+      - user: "user:accountant"
+        object: "org_unit:office3"
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { payment_allocate: true }
+    list_objects:
+      - user: "user:accountant"
+        type: org_unit
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { payment_allocate: ["org_unit:minsk1", "org_unit:office3"] }
+
+  - name: ORG-18 an assignment to one unit only opens that unit, for its period
     check:
       - user: "user:gomel"
-        object: "org_unit:office3"
+        object: "org_unit:minsk1"
         context: { current_time: "2026-10-15T20:59:59Z" }
-        assertions: { viewer: true }
+        assertions: { contract_read: true, party_read: true, payment_read: false }
+      - user: "user:gomel"
+        object: "org_unit:minsk1"
+        context: { current_time: "2026-10-15T21:00:00Z" }
+        assertions: { contract_read: false }
+      - user: "user:gomel"
+        object: "org_unit:minsk1"
+        context: { current_time: "2026-09-30T20:00:00Z" }
+        assertions: { contract_read: false }
       - user: "user:gomel"
         object: "org_unit:office3"
-        context: { current_time: "2026-10-15T21:00:00Z" }
-        assertions: { viewer: false }
-      - user: "user:gomel"
-        object: "org_unit:minsk"
-        context: { current_time: "2026-10-01T00:00:00Z" }
-        assertions: { viewer: false }
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { contract_read: false }
     list_objects:
       - user: "user:gomel"
         type: org_unit
         context: { current_time: "2026-10-02T00:00:00Z" }
-        assertions: { viewer: ["org_unit:gomel", "org_unit:minsk1", "org_unit:office3"] }
+        assertions: { contract_read: ["org_unit:gomel", "org_unit:minsk1"] }
       - user: "user:gomel"
         type: org_unit
         context: { current_time: "2026-10-16T00:00:00Z" }
-        assertions: { viewer: ["org_unit:gomel"] }
+        assertions: { contract_read: ["org_unit:gomel"] }
 
-  - name: A dismissed employee sees no unit, even with a grant left over
+  - name: An assignment to the whole company holds in every unit
+    check:
+      - user: "user:admin"
+        object: "org_unit:gomel"
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { party_write: true, payment_allocate: false }
+      - user: "user:admin"
+        object: "company:leasecore"
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { party_write: true, payment_read: false }
+      - user: "user:manager"
+        object: "company:leasecore"
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { party_write: false }
+
+  - name: What an account holds anywhere is what the policies read
+    check:
+      - user: "user:manager"
+        object: "account:manager"
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { staff: true, workspace: true, party_write: true, party_originate: true, application_originate: true, payment_allocate: false, access_admin: false, partner: false }
+      - user: "user:admin"
+        object: "account:admin"
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { access_admin: true, audit_read: true, party_read: true, payment_read: false }
+      - user: "user:gomel"
+        object: "account:gomel"
+        context: { current_time: "2026-10-16T00:00:00Z" }
+        assertions: { contract_read: true, party_write: false }
+
+  - name: An assignment counts from its first day
+    check:
+      - user: "user:chief"
+        object: "account:chief"
+        context: { current_time: "2026-10-31T20:59:59Z" }
+        assertions: { access_approve: false, staff: true }
+      - user: "user:chief"
+        object: "org_unit:office3"
+        context: { current_time: "2026-10-31T21:00:00Z" }
+        assertions: { access_approve: true }
+      - user: "user:chief"
+        object: "org_unit:minsk"
+        context: { current_time: "2026-11-02T00:00:00Z" }
+        assertions: { access_approve: false }
+
+  - name: A dismissed employee holds nothing, whatever was not closed
+    check:
+      - user: "user:dismissed"
+        object: "account:dismissed"
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { staff: false, workspace: false, access_admin: false, party_read: false }
+      - user: "user:dismissed"
+        object: "org_unit:hq"
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { party_read: false }
     list_objects:
       - user: "user:dismissed"
         type: org_unit
         context: { current_time: "2026-10-02T00:00:00Z" }
-        assertions: { viewer: [] }
+        assertions: { party_read: [] }
 
   # The API passes the token roles as contextual tuples; the model tests add them as tuples of the test.
-  - name: CMN-1 a staff role from the token counts for an employee only
-    tuples:
-      - { user: "user:manager", relation: assignee, object: "role:deal-manager" }
-      - { user: "user:dismissed", relation: assignee, object: "role:deal-manager" }
-      - { user: "user:dismissed", relation: assignee, object: "role:pii.read" }
-    check:
-      - user: "user:manager"
-        object: "company:leasecore"
-        assertions: { deal_manager: true, staff: true, workspace: true, originator: true, reference_admin: false, pii_reader: false, informing: false }
-      - user: "user:dismissed"
-        object: "company:leasecore"
-        assertions: { deal_manager: false, staff: false, workspace: false, pii_reader: false }
-      - user: "user:head"
-        object: "company:leasecore"
-        assertions: { deal_manager: false, staff: false, workspace: false }
-
-  - name: ORG-8 a partner works in the workspace and originates, sees no unit
+  - name: ORG-8 a partner works in the workspace and originates, holds no permission
     tuples:
       - { user: "user:agent", relation: assignee, object: "role:partner" }
     check:
       - user: "user:agent"
-        object: "company:leasecore"
-        assertions: { partner: true, workspace: true, originator: true, staff: false, deal_manager: false, pii_reader: false }
+        object: "account:agent"
+        context: { current_time: "2026-10-02T00:00:00Z" }
+        assertions: { partner: true, workspace: true, party_originate: true, application_originate: true, staff: false, party_write: false, party_pii: false }
     list_objects:
       - user: "user:agent"
         type: org_unit
         context: { current_time: "2026-10-02T00:00:00Z" }
-        assertions: { viewer: [] }
-
-  - name: Informing is kept by reference administrators and product owners
-    tuples:
-      - { user: "user:admin", relation: assignee, object: "role:product-owner" }
-      - { user: "user:admin", relation: assignee, object: "role:pii.read" }
-    check:
-      - user: "user:admin"
-        object: "company:leasecore"
-        assertions: { informing: true, product_owner: true, pii_reader: true, reference_admin: false, staff: true }
-
-  - name: ORG-19 a role held in a unit changes its records and those below it, nowhere else
-    check:
-      - user: "user:accountant"
-        object: "company:leasecore"
-        assertions: { accountant: true, company_accountant: false, staff: true, pii_reader: true, deal_manager: false }
-      - user: "user:accountant"
-        object: "org_unit:minsk1"
-        assertions: { accountant: true, viewer: true }
-      - user: "user:accountant"
-        object: "org_unit:office3"
-        assertions: { accountant: true, viewer: true }
-      - user: "user:accountant"
-        object: "org_unit:minsk"
-        assertions: { accountant: false, viewer: true }
-      - user: "user:accountant"
-        object: "org_unit:gomel"
-        assertions: { accountant: false, viewer: false }
-      - user: "user:former"
-        object: "company:leasecore"
-        assertions: { accountant: false, staff: false, pii_reader: false }
-      - user: "user:former"
-        object: "org_unit:gomel"
-        assertions: { accountant: false, viewer: false }
-    list_objects:
-      - user: "user:accountant"
-        type: org_unit
-        context: { current_time: "2026-10-02T00:00:00Z" }
-        assertions: { accountant: ["org_unit:minsk1", "org_unit:office3"] }
-
-  - name: ORG-19 the realm role holds in every unit
-    tuples:
-      - { user: "user:gomel", relation: assignee, object: "role:accountant" }
-    check:
-      - user: "user:gomel"
-        object: "org_unit:minsk"
-        assertions: { accountant: true, viewer: false, deal_manager: false }
-      - user: "user:gomel"
-        object: "company:leasecore"
-        assertions: { accountant: true, company_accountant: true, unit_accountant: false }
-
-  - name: ORG-22 the head of a unit approves access to it and below it; the reference administrator to any unit
-    tuples:
-      - { user: "user:admin", relation: assignee, object: "role:reference-admin" }
-    check:
-      - user: "user:chief"
-        object: "company:leasecore"
-        assertions: { unit_head: true, staff: true, workspace: true, deal_manager: false, pii_reader: false }
-      - user: "user:chief"
-        object: "org_unit:minsk1"
-        assertions: { approve_access: true, viewer: true }
-      - user: "user:chief"
-        object: "org_unit:office3"
-        assertions: { approve_access: true, viewer: true }
-      - user: "user:chief"
-        object: "org_unit:minsk"
-        assertions: { approve_access: false }
-      - user: "user:manager"
-        object: "org_unit:minsk1"
-        assertions: { approve_access: false }
-      - user: "user:admin"
-        object: "org_unit:minsk"
-        assertions: { approve_access: true }
-    list_objects:
-      - user: "user:chief"
-        type: org_unit
-        context: { current_time: "2026-10-02T00:00:00Z" }
-        assertions: { approve_access: ["org_unit:minsk1", "org_unit:office3"] }
+        assertions: { party_read: [] }

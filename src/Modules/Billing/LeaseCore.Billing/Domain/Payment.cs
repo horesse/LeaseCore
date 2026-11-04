@@ -1,5 +1,6 @@
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.SharedKernel.Errors;
+using LeaseCore.SharedKernel.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeaseCore.Billing.Domain;
@@ -57,6 +58,7 @@ public enum PaymentState
 /// into the contract currency once, at the NBRB rates of its date (PAY-3); the ledger then allocates it (PAY-4). A
 /// payment is never deleted: a wrong one is reversed, which reverses its allocations (PAY-7).
 /// </summary>
+[VisibleWith(Permissions.PaymentRead)]
 public sealed class Payment : IUnitScoped
 {
     private Payment()

@@ -11,3 +11,13 @@ public interface IUnitScoped
     /// <summary>ltree path of the owning org unit, e.g. <c>hq.minsk.minsk1</c>.</summary>
     LTree OwnerUnitPath { get; }
 }
+
+/// <summary>
+/// ORG-4: the reading permission whose units decide who sees the records of this type (<c>party.read</c>,
+/// <c>contract.read</c>…). A type without it is seen in the units of any reading permission.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class VisibleWithAttribute(string readPermission) : Attribute
+{
+    public string ReadPermission { get; } = readPermission;
+}

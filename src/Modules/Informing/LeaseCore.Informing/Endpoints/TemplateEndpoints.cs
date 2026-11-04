@@ -5,17 +5,17 @@ using LeaseCore.Informing.Persistence;
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
+using LeaseCore.SharedKernel.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Wolverine.Attributes;
 using Wolverine.Http;
-using LeaseCore.SharedKernel.Tenancy;
 
 namespace LeaseCore.Informing.Endpoints;
 
-/// <summary>Letter templates with tags, and the files letters attach as they are. Staff read; <see cref="Policies.Informing"/> keeps them.</summary>
+/// <summary>Letter templates with tags, and the files letters attach as they are. Staff read; <see cref="Policies.InformingWrite"/> keeps them.</summary>
 [Tags("Informing")]
 [RequiresFeature(Features.Informing)]
 public static class TemplateEndpoints
@@ -41,14 +41,14 @@ public static class TemplateEndpoints
     }
 
     [WolverinePost("/api/informing/templates/check")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static TemplateCheckDto Check(TemplateRequest request) =>
         new TemplateCheckDto(
             [.. TemplateText.Tags(request.Subject).Concat(TemplateText.Tags(request.Body)).Distinct(StringComparer.Ordinal)],
             TemplateText.Unknown(request.Subject ?? string.Empty, request.Body ?? string.Empty, EventCatalog.AllTags));
 
     [WolverinePost("/api/informing/templates")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static async Task<Created<TemplateDto>> Create(
         TemplateRequest request, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
     {
@@ -60,7 +60,7 @@ public static class TemplateEndpoints
     }
 
     [WolverinePut("/api/informing/templates/{id:long}")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static async Task<TemplateDto> Update(
         long id, TemplateRequest request, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
     {
@@ -85,7 +85,7 @@ public static class TemplateEndpoints
     }
 
     [WolverineDelete("/api/informing/templates/{id:long}")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static async Task<NoContent> Delete(
         long id, InformingDbContext db, CancellationToken ct)
     {
@@ -115,7 +115,7 @@ public static class TemplateEndpoints
     }
 
     [WolverinePost("/api/informing/files")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static async Task<Created<FileDto>> UploadFile(
         HttpRequest http, InformingDbContext db, IFileStorage storage, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
     {
@@ -142,7 +142,7 @@ public static class TemplateEndpoints
     }
 
     [WolverineDelete("/api/informing/files/{id:long}")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static async Task<NoContent> DeleteFile(
         long id, InformingDbContext db, IFileStorage storage, CancellationToken ct)
     {

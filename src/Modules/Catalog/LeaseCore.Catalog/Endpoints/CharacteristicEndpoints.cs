@@ -78,7 +78,7 @@ public static class CharacteristicEndpoints
             : TypedResults.NotFound();
 
     [WolverinePost("/api/characteristics")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<Created<CharacteristicDto>> Create(
         SaveCharacteristicRequest request, CatalogDbContext db, IMessageBus bus, TimeProvider clock, CancellationToken ct)
     {
@@ -98,7 +98,7 @@ public static class CharacteristicEndpoints
 
     // The code is the key values are stored under, so it never changes; the request's code is ignored.
     [WolverinePut("/api/characteristics/{id:long}")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<Results<Ok<CharacteristicDto>, NotFound>> Update(
         long id, SaveCharacteristicRequest request, CatalogDbContext db, IMessageBus bus, TimeProvider clock, CancellationToken ct)
     {
@@ -118,7 +118,7 @@ public static class CharacteristicEndpoints
     }
 
     [WolverineDelete("/api/characteristics/{id:long}")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<Results<NoContent, NotFound>> Delete(long id, CatalogDbContext db, CancellationToken ct)
     {
         var definition = await db.Characteristics.SingleOrDefaultAsync(c => c.Id == id, ct);
@@ -141,12 +141,12 @@ public static class CharacteristicEndpoints
 
     // CHR-5: a used characteristic is withdrawn from new schema versions instead of being deleted.
     [WolverinePost("/api/characteristics/{id:long}/archive")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static Task<Results<Ok<CharacteristicDto>, NotFound>> Archive(long id, CatalogDbContext db, CancellationToken ct) =>
         SetArchived(id, true, db, ct);
 
     [WolverinePost("/api/characteristics/{id:long}/restore")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static Task<Results<Ok<CharacteristicDto>, NotFound>> Restore(long id, CatalogDbContext db, CancellationToken ct) =>
         SetArchived(id, false, db, ct);
 

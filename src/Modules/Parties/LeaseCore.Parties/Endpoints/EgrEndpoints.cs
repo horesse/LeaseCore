@@ -16,7 +16,7 @@ public static class EgrEndpoints
 {
     [NonTransactional]
     [WolverineGet("/api/parties/egr/{unp}")]
-    [Authorize(Policy = Policies.Origination)]
+    [Authorize(Policy = Policies.PartyOriginate)]
     public static async Task<Results<Ok<EgrRecord>, NotFound>> Find(string unp, IEgrRegistry registry, CancellationToken ct)
     {
         var normalized = unp.Trim().ToUpperInvariant();

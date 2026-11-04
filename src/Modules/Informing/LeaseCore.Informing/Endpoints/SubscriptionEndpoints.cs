@@ -10,6 +10,7 @@ using LeaseCore.Informing.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
+using LeaseCore.SharedKernel.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -18,13 +19,12 @@ using MimeKit;
 using Wolverine;
 using Wolverine.Attributes;
 using Wolverine.Http;
-using LeaseCore.SharedKernel.Tenancy;
 
 namespace LeaseCore.Informing.Endpoints;
 
 /// <summary>
 /// The subscriptions: which event of a contract writes to the client, when, on which condition, for which products, with
-/// which template and files. Staff read; a reference administrator or a product owner keeps them (<see cref="Policies.Informing"/>).
+/// which template and files. Staff read; <see cref="Policies.InformingWrite"/> keeps them.
 /// </summary>
 [Tags("Informing")]
 [RequiresFeature(Features.Informing)]
@@ -96,7 +96,7 @@ public static class SubscriptionEndpoints
         ToDto(await FindAsync(db, id, ct));
 
     [WolverinePost("/api/informing/subscriptions")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static async Task<Created<SubscriptionDto>> Create(
         SubscriptionRequest request, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
     {
@@ -108,7 +108,7 @@ public static class SubscriptionEndpoints
     }
 
     [WolverinePut("/api/informing/subscriptions/{id:long}")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static async Task<SubscriptionDto> Update(
         long id, SubscriptionRequest request, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
     {
@@ -121,7 +121,7 @@ public static class SubscriptionEndpoints
     }
 
     [WolverineDelete("/api/informing/subscriptions/{id:long}")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static async Task<NoContent> Delete(
         long id, InformingDbContext db, CancellationToken ct)
     {
@@ -132,13 +132,13 @@ public static class SubscriptionEndpoints
     }
 
     [WolverinePost("/api/informing/subscriptions/preview")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static async Task<PreviewDto> Preview(
         PreviewRequest request, InformingDbContext db, IMessageBus bus, UnitScope scope, TimeProvider clock, CancellationToken ct) =>
         (await PreviewAsync(db, bus, scope, clock, request.Subscription, request.Contract, ct)).Preview;
 
     [WolverinePost("/api/informing/subscriptions/test")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static async Task<NoContent> SendTest(
         TestLetterRequest request, InformingDbContext db, IMessageBus bus, UnitScope scope, TimeProvider clock,
         LetterAttachments attachments, IMailSender mail, CancellationToken ct)
@@ -186,7 +186,7 @@ public static class SubscriptionEndpoints
     }
 
     [WolverinePut("/api/informing/products/{productId:long}/subscriptions/{id:long}")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static async Task<NoContent> UpdateForProduct(
         long productId, long id, ProductSubscriptionRequest request, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user,
         CancellationToken ct)
@@ -199,7 +199,7 @@ public static class SubscriptionEndpoints
 
     // «Привязать существующую»: a subscription of other products starts writing about this one too.
     [WolverinePost("/api/informing/products/{productId:long}/subscriptions/{id:long}/bind")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static async Task<NoContent> BindToProduct(
         long productId, long id, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
     {
@@ -361,7 +361,7 @@ public static class SubscriptionEndpoints
     {
         await CheckAsync(db, request, ct, preview: true);
         var contract = (await bus.InvokeAsync<InformingContracts>(new GetInformingContracts([], [number?.Trim() ?? string.Empty]), ct)).Contracts.SingleOrDefault();
-        if (contract is null || !scope.Sees(contract.OwnerUnitPath))
+        if (contract is null || !scope.Sees(Permissions.ContractRead, contract.OwnerUnitPath))
         {
             throw new NotFoundException($"Договор «{number}» не найден.");
         }

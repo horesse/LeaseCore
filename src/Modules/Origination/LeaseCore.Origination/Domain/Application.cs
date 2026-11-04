@@ -1,8 +1,10 @@
 using System.Text.Json.Serialization;
 using JasperFx;
 using LeaseCore.Infrastructure.EventSourcing;
+using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Origination.Domain.Events;
 using LeaseCore.SharedKernel.Errors;
+using LeaseCore.SharedKernel.Security;
 
 namespace LeaseCore.Origination.Domain;
 
@@ -40,6 +42,7 @@ public sealed record Actor(string? Subject, string? Name)
 /// <c>Apply</c> methods when it folds the stream.
 /// </para>
 /// </summary>
+[VisibleWith(Permissions.ApplicationRead)]
 public sealed class Application : IAuditedStream
 {
     /// <summary>The stream key: <see cref="Id"/> as a string.</summary>

@@ -152,12 +152,12 @@ public static class BillingEndpoints
     private static async Task<List<PaymentRow>> ToRowsAsync(IQueryable<Payment> query, HttpContext? http, CancellationToken ct)
     {
         var rows = await query.Select(p => new
-            {
-                Row = new PaymentRow(
+        {
+            Row = new PaymentRow(
                     p.Id, p.ValueDate, p.PayerName, p.PayerUnp, p.Purpose, p.Amount, p.Currency, p.ContractId, p.ContractNumber, p.MatchedBy, p.State,
                     p.ContractAmount, p.ContractCurrency, p.Allocated, p.Source, p.StatementFile, p.CreatedAt, p.CreatedByName, Array.Empty<PaymentAction>()),
-                Facts = new PaymentFacts(p.OwnerUnitPath, p.State, p.Refunded, p.CreatedBy),
-            })
+            Facts = new PaymentFacts(p.OwnerUnitPath, p.State, p.Refunded, p.CreatedBy),
+        })
             .ToListAsync(ct);
         return rows.Select(r => http is null ? r.Row : r.Row with { Actions = ActionsOf(r.Facts, http) }).ToList();
     }
@@ -167,7 +167,7 @@ public static class BillingEndpoints
 
     internal static IReadOnlyList<PaymentAction> ActionsOf(PaymentFacts p, HttpContext http)
     {
-        var accountant = RecordActions.May(http, Policies.Accountant, p.OwnerUnitPath.ToString());
+        var accountant = RecordActions.May(http, Policies.PaymentAllocate, p.OwnerUnitPath.ToString());
         var queued = p.State == PaymentState.Unmatched;
         return RecordActions.Of(
             (PaymentAction.Bind, accountant && queued),
@@ -209,7 +209,7 @@ public static class BillingEndpoints
     }
 
     [WolverinePost("/api/payments")]
-    [Authorize(Policy = Policies.Accountant)]
+    [Authorize(Policy = Policies.PaymentAllocate)]
     [Tags("Payments")]
     public static async Task<(Created<PaymentRow>, OutgoingMessages)> Create(
         ManualPayment request, PaymentIntake intake, HttpContext http, CancellationToken ct)
@@ -220,7 +220,7 @@ public static class BillingEndpoints
 
     // PAY-2: the bank statement in CSV; a file with an error is refused whole.
     [WolverinePost("/api/payments/import")]
-    [Authorize(Policy = Policies.Accountant)]
+    [Authorize(Policy = Policies.PaymentAllocate)]
     [Tags("Payments")]
     public static async Task<(StatementImport, OutgoingMessages)> Import(HttpRequest http, PaymentIntake intake, CancellationToken ct)
     {
@@ -259,7 +259,7 @@ public static class BillingEndpoints
     }
 
     [WolverinePost("/api/payments/{id:long}/bind")]
-    [Authorize(Policy = Policies.Accountant)]
+    [Authorize(Policy = Policies.PaymentAllocate)]
     [Tags("Payments")]
     public static async Task<(PaymentRow, OutgoingMessages)> Bind(
         long id, BindPaymentRequest request, PaymentIntake intake, HttpContext http, CancellationToken ct) =>
@@ -267,14 +267,14 @@ public static class BillingEndpoints
 
     // PAY-10: one payment between several contracts of one client.
     [WolverinePost("/api/payments/{id:long}/split")]
-    [Authorize(Policy = Policies.Accountant)]
+    [Authorize(Policy = Policies.PaymentAllocate)]
     [Tags("Payments")]
     public static async Task<(List<PaymentRow>, OutgoingMessages)> Split(
         long id, SplitPaymentRequest request, PaymentIntake intake, HttpContext http, CancellationToken ct) =>
         ((await intake.SplitAsync(id, request.Parts ?? [], Author(http.User), ct)).Select(p => Row(p, http)).ToList(), intake.Outgoing);
 
     [WolverinePost("/api/payments/{id:long}/reverse")]
-    [Authorize(Policy = Policies.Accountant)]
+    [Authorize(Policy = Policies.PaymentAllocate)]
     [Tags("Payments")]
     public static async Task<(PaymentRow, OutgoingMessages)> Reverse(
         long id, ReversePaymentRequest request, PaymentIntake intake, HttpContext http, CancellationToken ct) =>
@@ -302,7 +302,7 @@ public static class BillingEndpoints
 
     // PAY-10: an overpayment returned to the client from the account's advance.
     [WolverinePost("/api/billing/contracts/{contractId:long}/refunds")]
-    [Authorize(Policy = Policies.Accountant)]
+    [Authorize(Policy = Policies.PaymentAllocate)]
     [Tags("Billing")]
     public static async Task<(Ok<RefundView>, OutgoingMessages)> Refund(
         long contractId, RefundRequest request, PaymentIntake intake, ClaimsPrincipal user, CancellationToken ct)
@@ -480,7 +480,7 @@ internal static class AccountViews
             replays.Select(ReplayView.Of).ToList(),
             FxDifferences.Compute(account.Currency, fxAllocations, d => fxRates.GetValueOrDefault(d)),
             refunds.Select(BillingEndpoints.ToView).ToList(),
-            RecordActions.Of((AccountAction.Refund, knownBefore is null && RecordActions.May(http, Policies.Accountant, account.OwnerUnitPath.ToString()))));
+            RecordActions.Of((AccountAction.Refund, knownBefore is null && RecordActions.May(http, Policies.PaymentAllocate, account.OwnerUnitPath.ToString()))));
     }
 
     /// <summary>What the register said of a payment before <c>knownBefore</c>: from the allocations recorded by then.</summary>

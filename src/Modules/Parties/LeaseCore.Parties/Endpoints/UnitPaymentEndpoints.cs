@@ -56,7 +56,7 @@ public static class UnitPaymentEndpoints
     }
 
     [WolverinePut("/api/org-units/{id:long}/payment")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.StructureWrite)]
     public static async Task<Results<Ok<UnitPaymentDto>, NotFound>> Save(
         long id, SaveUnitPaymentRequest request, PartiesDbContext db, ILogger<UnitPaymentSettings> logger, CancellationToken ct)
     {
@@ -83,7 +83,7 @@ public static class UnitPaymentEndpoints
 
     // «Как у вышестоящего»: the own settings go, the ancestor's apply from now on.
     [WolverineDelete("/api/org-units/{id:long}/payment")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.StructureWrite)]
     public static async Task<Results<Ok<UnitPaymentDto>, NotFound>> Reset(
         long id, PartiesDbContext db, ILogger<UnitPaymentSettings> logger, CancellationToken ct)
     {

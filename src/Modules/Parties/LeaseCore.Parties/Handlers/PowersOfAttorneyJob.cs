@@ -55,7 +55,7 @@ public static class RemindPowersOfAttorneyHandler
                 $"Доверенность истекает {poa.ValidUntil.ToString("dd.MM.yyyy", Ru)}",
                 $"{person.DisplayName}, {organization.DisplayName}: после этой даты не сможет подписывать.",
                 $"/parties/{organization.Id}/employees/{employee.Id}",
-                [Roles.DealManager],
+                [Permissions.PartyWrite],
                 organization.OwnerUnitPath.ToString(),
                 null,
                 now));

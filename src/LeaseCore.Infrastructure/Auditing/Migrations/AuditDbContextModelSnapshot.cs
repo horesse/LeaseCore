@@ -33,6 +33,11 @@ namespace LeaseCore.Infrastructure.Auditing.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("Account")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("account");
+
                     b.Property<string>("Action")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -58,6 +63,11 @@ namespace LeaseCore.Infrastructure.Auditing.Migrations
                     b.Property<long?>("EntityId")
                         .HasColumnType("bigint")
                         .HasColumnName("entity_id");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ip_address");
 
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("timestamp with time zone")
@@ -100,6 +110,10 @@ namespace LeaseCore.Infrastructure.Auditing.Migrations
                         .HasDatabaseName("ix_entries_owner_unit_path");
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("OwnerUnitPath"), "gist");
+
+                    b.HasIndex("Account", "OccurredAt")
+                        .HasDatabaseName("ix_entries_account_occurred_at")
+                        .HasFilter("account IS NOT NULL");
 
                     b.HasIndex("Entity", "EntityId")
                         .HasDatabaseName("ix_entries_entity_entity_id");

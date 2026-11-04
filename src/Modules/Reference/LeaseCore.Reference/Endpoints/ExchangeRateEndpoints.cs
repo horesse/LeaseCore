@@ -71,7 +71,7 @@ public static class ExchangeRateEndpoints
     }
 
     [WolverinePut("/api/exchange-rates")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ReferenceWrite)]
     public static async Task<ExchangeRateRow> Set(
         SetExchangeRateRequest request, ExchangeRateService rates, ReferenceDbContext db, CancellationToken ct)
     {
@@ -81,7 +81,7 @@ public static class ExchangeRateEndpoints
     }
 
     [WolverinePost("/api/exchange-rates/import")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ReferenceWrite)]
     public static async Task<ImportRatesResult> Import(
         ImportRatesRequest request, NbrbRateImporter importer, CancellationToken ct)
     {

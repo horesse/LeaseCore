@@ -60,18 +60,18 @@ public sealed class Charge
 
     public static Charge Scheduled(
         long accountId, long revisionId, ChargeKind kind, int number, DateOnly due, decimal amount, decimal? principal, decimal? income, decimal? vat, DateTimeOffset now) => new()
-    {
-        AccountId = accountId,
-        RevisionId = revisionId,
-        Kind = kind,
-        Number = number,
-        DueDate = due,
-        Amount = amount,
-        Principal = principal,
-        Income = income,
-        Vat = vat,
-        CreatedAt = now,
-    };
+        {
+            AccountId = accountId,
+            RevisionId = revisionId,
+            Kind = kind,
+            Number = number,
+            DueDate = due,
+            Amount = amount,
+            Principal = principal,
+            Income = income,
+            Vat = vat,
+            CreatedAt = now,
+        };
 
     public static Charge Penalty(long accountId, DateOnly day, decimal @base, decimal rate, decimal amount, DateTimeOffset now) => new()
     {

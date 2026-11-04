@@ -109,7 +109,7 @@ public static class ProductEndpoints
     }
 
     [WolverinePost("/api/products")]
-    [Authorize(Policy = Policies.ProductOwner)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<Created<ProductDto>> Create(CreateProductRequest request, ProductsDbContext db, CancellationToken ct)
     {
         var product = Product.Create(request.Code, request.Name);
@@ -129,7 +129,7 @@ public static class ProductEndpoints
 
     // PRD-6: a new product starts as a draft copy of a version of another one.
     [WolverinePost("/api/products/{id:long}/copy")]
-    [Authorize(Policy = Policies.ProductOwner)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<Created<ProductDto>> Copy(
         long id, CopyProductRequest request, ProductsDbContext db, CancellationToken ct)
     {
@@ -164,7 +164,7 @@ public static class ProductEndpoints
     }
 
     [WolverinePut("/api/products/{id:long}")]
-    [Authorize(Policy = Policies.ProductOwner)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<NoContent> Update(long id, RenameProductRequest request, ProductsDbContext db, CancellationToken ct)
     {
         var product = await FindProductAsync(db, id, ct);
@@ -207,7 +207,7 @@ public static class ProductEndpoints
 
     // PRD-4: a new draft starts from the latest version.
     [WolverinePost("/api/products/{id:long}/draft")]
-    [Authorize(Policy = Policies.ProductOwner)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<Created<ProductVersionDto>> OpenDraft(
         long id, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock, CancellationToken ct)
     {
@@ -227,7 +227,7 @@ public static class ProductEndpoints
 
     // вне ТЗ: a draft nobody wants is deleted; published versions are closed by the next one or archived instead.
     [WolverineDelete("/api/products/{id:long}/draft")]
-    [Authorize(Policy = Policies.ProductOwner)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<NoContent> DiscardDraft(long id, ProductsDbContext db, CancellationToken ct)
     {
         var draft = await FindDraftAsync(db, id, ct);
@@ -239,7 +239,7 @@ public static class ProductEndpoints
 
     // FRM-4: the draft is saved even with problems; the answer lists them and publishing refuses them.
     [WolverinePut("/api/products/{id:long}/draft")]
-    [Authorize(Policy = Policies.ProductOwner)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<ProductVersionDto> SaveDraft(
         long id, SaveProductDraftRequest request, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock,
         CancellationToken ct)
@@ -259,7 +259,7 @@ public static class ProductEndpoints
     }
 
     [WolverinePost("/api/products/{id:long}/draft/publish")]
-    [Authorize(Policy = Policies.ProductOwner)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<ProductVersionDto> PublishDraft(
         long id, PublishProductRequest request, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock,
         ILogger<ProductVersion> logger, CancellationToken ct)
@@ -280,7 +280,7 @@ public static class ProductEndpoints
     }
 
     [WolverinePost("/api/products/{id:long}/versions/{number:int}/archive")]
-    [Authorize(Policy = Policies.ProductOwner)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<ProductVersionDto> ArchiveVersion(
         long id, int number, ProductsDbContext db, ILogger<ProductVersion> logger, CancellationToken ct)
     {

@@ -17,7 +17,7 @@ public sealed class AuthenticationTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task Keycloak_token_is_accepted_and_carries_realm_roles()
+    public async Task Keycloak_token_is_accepted_and_the_permissions_come_from_the_assignments()
     {
         using var client = await api.CreateClientAsync("minsk1.manager");
 
@@ -26,8 +26,10 @@ public sealed class AuthenticationTests(ApiFixture api)
         Assert.NotNull(me);
         Assert.Equal("minsk1.manager", me.UserName);
         Assert.False(string.IsNullOrEmpty(me.Subject));
-        Assert.Contains("deal-manager", me.Roles);
-        Assert.Contains("pii.read", me.Roles);
+        Assert.True(me.Staff);
+        Assert.Contains("contract.prepare", me.Permissions);
+        Assert.Contains("party.pii", me.Permissions);
+        Assert.DoesNotContain("access.admin", me.Permissions);
         Assert.Null(me.PartyId);
     }
 
@@ -39,9 +41,10 @@ public sealed class AuthenticationTests(ApiFixture api)
         var me = await client.GetFromJsonAsync<Me>("/api/me", TestContext.Current.CancellationToken);
 
         Assert.NotNull(me);
-        Assert.Equal("1001", me.PartyId);
-        Assert.Contains("partner", me.Roles);
-        Assert.DoesNotContain("pii.read", me.Roles);
+        Assert.Equal(1001, me.PartyId);
+        Assert.True(me.Partner);
+        Assert.False(me.Staff);
+        Assert.DoesNotContain("party.pii", me.Permissions);
     }
 
     [Fact]
@@ -54,5 +57,5 @@ public sealed class AuthenticationTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    private sealed record Me(string? Subject, string? UserName, string? PartyId, string[] Roles);
+    private sealed record Me(string? Subject, string? UserName, long? PartyId, bool Staff, bool Partner, string[] Permissions);
 }

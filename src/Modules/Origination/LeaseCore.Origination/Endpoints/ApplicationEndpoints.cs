@@ -184,7 +184,7 @@ public static class ApplicationEndpoints
 
     // APP-1: the application takes the product version in force today and keeps it.
     [WolverinePost("/api/applications")]
-    [Authorize(Policy = Policies.Origination)]
+    [Authorize(Policy = Policies.ApplicationOriginate)]
     public static async Task<(Created<ApplicationDto>, OutgoingMessages)> Create(
         CreateApplicationRequest request, IDocumentSession session, IMessageBus bus, UnitScope scope, ILogger<Application> logger,
         TimeProvider clock, ClaimsPrincipal user, HttpContext http, CancellationToken ct)
@@ -229,7 +229,7 @@ public static class ApplicationEndpoints
 
     // APP-3: the whole document in one request; APP-4: a draft is saved incomplete.
     [WolverinePut("/api/applications/{id:long}")]
-    [Authorize(Policy = Policies.Origination)]
+    [Authorize(Policy = Policies.ApplicationOriginate)]
     public static async Task<(Results<Ok<ApplicationDto>, NotFound>, OutgoingMessages)> Update(
         long id, SaveApplicationRequest request, HttpRequest http, IDocumentSession session, IMessageBus bus, UnitScope scope, EditLocks locks,
         TimeProvider clock, CancellationToken ct)
@@ -288,7 +288,7 @@ public static class ApplicationEndpoints
     }
 
     [WolverinePost("/api/applications/{id:long}/lock")]
-    [Authorize(Policy = Policies.Origination)]
+    [Authorize(Policy = Policies.ApplicationOriginate)]
     public static async Task<Results<Ok<EditLockState>, NotFound>> TakeLock(
         long id, bool? force, IQuerySession session, UnitScope scope, EditLocks locks, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
     {
@@ -304,7 +304,7 @@ public static class ApplicationEndpoints
     }
 
     [WolverineDelete("/api/applications/{id:long}/lock")]
-    [Authorize(Policy = Policies.Origination)]
+    [Authorize(Policy = Policies.ApplicationOriginate)]
     public static async Task<NoContent> ReleaseLock(long id, EditLocks locks, ClaimsPrincipal user, CancellationToken ct)
     {
         await locks.ReleaseAsync(ApplicationLock(id), user.FindFirst("sub")?.Value ?? "?", ct);
@@ -371,7 +371,7 @@ public static class ApplicationEndpoints
     // APP-5: to review after the full check (APP-4). The deal takes it from here (DEAL-1): it tells the deal managers
     // and starts the review's clock.
     [WolverinePost("/api/applications/{id:long}/submit")]
-    [Authorize(Policy = Policies.Origination)]
+    [Authorize(Policy = Policies.ApplicationOriginate)]
     public static Task<(Results<Ok<ApplicationDto>, NotFound>, OutgoingMessages)> Submit(
         long id, HttpRequest http, IDocumentSession session, ApplicationReview review, UnitScope scope, TimeProvider clock, CancellationToken ct) =>
         ChangeStatusAsync(id, http, session, scope, clock, ct, async (application, actor, now) =>
@@ -392,7 +392,7 @@ public static class ApplicationEndpoints
 
     [WolverinePost("/api/applications/{id:long}/approve")]
     [OptionalBody<StatusActionRequest>]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.ApplicationApprove)]
     public static async Task<(Results<Ok<ApplicationDto>, NotFound>, OutgoingMessages)> Approve(
         long id, HttpRequest http, IDocumentSession session, UnitScope scope, TimeProvider clock, CancellationToken ct)
     {
@@ -410,7 +410,7 @@ public static class ApplicationEndpoints
 
     [WolverinePost("/api/applications/{id:long}/reject")]
     [OptionalBody<StatusActionRequest>]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.ApplicationApprove)]
     public static async Task<(Results<Ok<ApplicationDto>, NotFound>, OutgoingMessages)> Reject(
         long id, HttpRequest http, IDocumentSession session, UnitScope scope, TimeProvider clock, CancellationToken ct)
     {
@@ -426,7 +426,7 @@ public static class ApplicationEndpoints
 
     [WolverinePost("/api/applications/{id:long}/withdraw")]
     [OptionalBody<StatusActionRequest>]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.ApplicationWrite)]
     public static async Task<(Results<Ok<ApplicationDto>, NotFound>, OutgoingMessages)> Withdraw(
         long id, HttpRequest http, IDocumentSession session, UnitScope scope, TimeProvider clock, CancellationToken ct)
     {
@@ -442,7 +442,7 @@ public static class ApplicationEndpoints
 
     // CMN-2: an upload is a request of its own; the application links the file on the next save (APP-3).
     [WolverinePost("/api/applications/{id:long}/files")]
-    [Authorize(Policy = Policies.Origination)]
+    [Authorize(Policy = Policies.ApplicationOriginate)]
     public static async Task<Results<Created<ApplicationFileDto>, NotFound>> UploadFile(
         long id, HttpRequest http, IDocumentSession session, IFileStorage storage, TenantUsage usage, UnitScope scope, TimeProvider clock, CancellationToken ct)
     {
@@ -628,7 +628,7 @@ public static class ApplicationEndpoints
         };
 
         // ORG-9: values of sensitive characteristics are masked without pii.read.
-        return SensitiveDataMasking.CanReadSensitive(http)
+        return SensitiveDataMasking.CanReadSensitive(http, application.OwnerUnitPath)
             ? dto
             : dto with { Document = await SensitiveCharacteristics.MaskAsync(http.RequestServices.GetRequiredService<IMessageBus>(), dto.Document, ct) };
     }
@@ -637,9 +637,11 @@ public static class ApplicationEndpoints
     private static IReadOnlyList<ApplicationAction> ActionsOf(Application application, HttpContext http, UnitScope scope)
     {
         var path = application.OwnerUnitPath;
-        var editable = application.IsEditable && RecordActions.May(http, Policies.Origination, path)
+        var editable = application.IsEditable && RecordActions.May(http, Policies.ApplicationOriginate, path)
             && (!scope.IsPartner || application.CreatedByPartnerId == scope.PartnerId);
-        var deciding = RecordActions.May(http, Policies.DealManager, path);
+        var deciding = RecordActions.May(http, Policies.ApplicationApprove, path);
+        var withdrawing = RecordActions.May(http, Policies.ApplicationWrite, path);
+        var concluding = RecordActions.May(http, Policies.ContractConclude, path);
         var status = application.Status;
         return RecordActions.Of(
             (ApplicationAction.Edit, editable),
@@ -647,8 +649,8 @@ public static class ApplicationEndpoints
             (ApplicationAction.Approve, deciding && status == ApplicationStatus.UnderReview
                 && SeparationOfDuties.Of(http).Allows(CallerAccess.Of(http).Subject, application.Authors)),
             (ApplicationAction.Reject, deciding && status == ApplicationStatus.UnderReview),
-            (ApplicationAction.Withdraw, deciding && status is ApplicationStatus.Draft or ApplicationStatus.UnderReview or ApplicationStatus.Approved),
-            (ApplicationAction.Conclude, deciding && status == ApplicationStatus.Approved));
+            (ApplicationAction.Withdraw, withdrawing && status is ApplicationStatus.Draft or ApplicationStatus.UnderReview or ApplicationStatus.Approved),
+            (ApplicationAction.Conclude, concluding && status == ApplicationStatus.Approved));
     }
 
     /// <summary>APP-3: the version from <c>If-Match: "7"</c>.</summary>

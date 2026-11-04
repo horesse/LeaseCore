@@ -4,6 +4,7 @@ using JasperFx;
 using LeaseCore.Deals.Contracts;
 using LeaseCore.Infrastructure.EventSourcing;
 using LeaseCore.Infrastructure.Notifications;
+using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Origination.Contracts;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.SharedKernel.Security;
@@ -29,6 +30,7 @@ public sealed record DealStep(DealStage Stage, string Title, string? Comment, st
 /// Wolverine applies a class attribute once per method of a chain, and a chain with <c>NotFound</c> has two.
 /// </summary>
 [RetryNow(typeof(ConcurrencyException), 50, 100, 250)]
+[VisibleWith(Permissions.ApplicationRead)]
 public sealed class Deal : Saga, IVisibleDocument, IRevisioned
 {
     /// <summary>The application's id.</summary>
@@ -180,7 +182,7 @@ public sealed class Deal : Saga, IVisibleDocument, IRevisioned
             $"Заявление № {Number} на рассмотрении",
             string.Join(" · ", new[] { ClientName, ProductName, message.ByName is { } name ? $"передал {name}" : null }.OfType<string>()),
             ApplicationLink,
-            [Roles.DealManager],
+            [Permissions.ApplicationWrite],
             OwnerUnitPath,
             message.By,
             message.At));
@@ -447,7 +449,7 @@ public sealed class Deal : Saga, IVisibleDocument, IRevisioned
         title,
         text ?? ProductName,
         link ?? ApplicationLink,
-        [Roles.DealManager],
+        [Permissions.ApplicationWrite],
         OwnerUnitPath,
         null,
         at);

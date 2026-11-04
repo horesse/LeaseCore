@@ -27,9 +27,9 @@ public enum NotificationKind
 }
 
 /// <summary>
-/// CMN-4: an in-app notification to everyone holding one of <see cref="Roles"/> in the owner unit or above it: the
-/// people who see the record it links to (ORG-6). The visibility filter on <see cref="IUnitScoped"/> does the unit
-/// half; the roles and <see cref="ExceptUserId"/> are checked by <see cref="NotificationInbox"/>.
+/// CMN-4: an in-app notification to everyone holding one of the unit permissions of <see cref="Roles"/> in the owner
+/// unit: the people who work with the record it links to (ORG-6). <see cref="NotificationInbox"/> checks them and
+/// <see cref="ExceptUserId"/>.
 /// </summary>
 [NotAudited("A message about audited changes, not a change itself.")]
 public sealed class Notification : IUnitScoped
@@ -48,6 +48,7 @@ public sealed class Notification : IUnitScoped
     /// <summary>Where a click leads in the web app, e.g. <c>/applications/12</c>.</summary>
     public string Link { get; private set; } = null!;
 
+    /// <summary>The unit permissions (<c>Permissions</c> codes) of the readers; the column keeps its old name.</summary>
     public List<string> Roles { get; private set; } = [];
 
     public LTree OwnerUnitPath { get; private set; }

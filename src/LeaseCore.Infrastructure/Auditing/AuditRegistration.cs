@@ -15,6 +15,7 @@ public static class AuditRegistration
         ArgumentNullException.ThrowIfNull(builder);
         builder.AddModuleDbContext<AuditDbContext>(AuditDbContext.SchemaName);
         builder.Services.AddScoped<AuditLog>();
+        builder.Services.AddScoped<AccountJournal>();
         return builder;
     }
 }

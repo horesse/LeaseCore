@@ -48,7 +48,8 @@ public sealed class XlsxExport<T>
 
             // As in JSON: a string keeps its partial mask, anything else (a status, a date) is hidden whole.
             return value is string text ? Mask.Apply(text, sensitive.Mode) : Mask.Hidden;
-        }));
+        }
+        ));
         return this;
     }
 

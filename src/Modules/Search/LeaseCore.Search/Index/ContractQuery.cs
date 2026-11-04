@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using LeaseCore.Catalog.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Scoping;
+using LeaseCore.SharedKernel.Security;
 
 namespace LeaseCore.Search.Index;
 
@@ -145,7 +146,7 @@ public static class ContractQuery
 
     /// <summary>
     /// ORG-6: a root the employee sees or below it (<c>1.2</c> and <c>1.2.*</c>, never <c>1.23</c>), for each root
-    /// (ORG-18 adds roots); ORG-8: a partner by its id. Without roots nothing matches.
+    /// and each unit held alone (design A8); ORG-8: a partner by its id. Without roots nothing matches.
     /// </summary>
     public static JsonObject Visibility(Viewer viewer)
     {
@@ -155,16 +156,23 @@ public static class ContractQuery
             return Term("partnerIds", partner);
         }
 
-        if (viewer.VisiblePaths.Count == 0)
+        var units = viewer.For(Permissions.ContractRead);
+        if (units.IsEmpty)
         {
             return new JsonObject { ["match_none"] = new JsonObject() };
         }
 
         var should = new JsonArray();
-        foreach (var root in viewer.VisiblePaths)
+        foreach (var root in units.Roots)
         {
             should.Add(Term("ownerUnitPath", root));
             should.Add(new JsonObject { ["prefix"] = new JsonObject { ["ownerUnitPath"] = root + "." } });
+        }
+
+        // A unit held without the units below it (design A8): its own contracts only.
+        foreach (var exact in units.Exact)
+        {
+            should.Add(Term("ownerUnitPath", exact.Path));
         }
 
         return new JsonObject { ["bool"] = new JsonObject { ["should"] = should, ["minimum_should_match"] = 1 } };

@@ -36,7 +36,7 @@ public static class CalendarEndpoints
     }
 
     [WolverinePut("/api/calendar/{date}")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ReferenceWrite)]
     public static async Task<CalendarDayDto> Set(
         DateOnly date, SetCalendarDayRequest request, ReferenceDbContext db, CancellationToken ct)
     {
@@ -56,7 +56,7 @@ public static class CalendarEndpoints
     }
 
     [WolverineDelete("/api/calendar/{date}")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ReferenceWrite)]
     public static async Task<IResult> Delete(DateOnly date, ReferenceDbContext db, CancellationToken ct)
     {
         var day = await db.CalendarDays.SingleOrDefaultAsync(d => d.Date == date, ct)

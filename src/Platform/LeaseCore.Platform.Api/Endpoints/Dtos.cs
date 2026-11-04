@@ -1,8 +1,8 @@
 using FluentValidation;
-using TenantCatalog = LeaseCore.Infrastructure.Tenancy.TenantCatalog;
 using LeaseCore.Platform.Api.Domain;
 using LeaseCore.Platform.Api.Provisioning;
 using LeaseCore.Platform.Contracts;
+using TenantCatalog = LeaseCore.Infrastructure.Tenancy.TenantCatalog;
 
 namespace LeaseCore.Platform.Api.Endpoints;
 

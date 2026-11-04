@@ -1,6 +1,7 @@
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Masking;
+using LeaseCore.SharedKernel.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeaseCore.Parties.Domain;
@@ -11,6 +12,7 @@ namespace LeaseCore.Parties.Domain;
 /// moment (PER-4). One table for all subtypes, because Hindsight does not version inheritance hierarchies.
 /// A partner sees the clients it brought in (ORG-8).
 /// </summary>
+[VisibleWith(Permissions.PartyRead)]
 public sealed class Party : IPartnerVisible
 {
     private Party()

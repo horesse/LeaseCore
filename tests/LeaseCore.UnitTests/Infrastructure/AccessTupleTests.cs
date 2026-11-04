@@ -13,8 +13,8 @@ public sealed class AccessTupleTests
     private static readonly DateTimeOffset Noon = new(2026, 10, 2, 12, 0, 0, TimeSpan.Zero);
 
     private static readonly Gen<AccessTuple> Tuple =
-        Gen.Select(Gen.Int[1, 4], Gen.OneOfConst("member", "delegate", "employee"), Gen.Int[1, 4], Gen.Int[0, 3])
-            .Select((u, r, o, e) => new AccessTuple($"user:u{u}", r, $"org_unit:{o}", e == 0 ? null : Noon.AddDays(e)));
+        Gen.Select(Gen.Int[1, 4], Gen.OneOfConst("holder", "granted", "employee"), Gen.Int[1, 4], Gen.Int[0, 3])
+            .Select((u, r, o, e) => new AccessTuple($"user:u{u}", r, $"assignment:{o}", e == 0 ? null : new AccessPeriod(Noon, Noon.AddDays(e))));
 
     private static readonly Gen<string> Path =
         Gen.Int[1, 3].Array[1, 4].Select(parts => "hq." + string.Join('.', parts.Select(p => $"u{p}")));
@@ -39,18 +39,18 @@ public sealed class AccessTupleTests
 
             var wanted = desired.DistinctBy(t => t.Key).ToDictionary(t => t.Key);
             Assert.Equal(wanted.Keys.ToHashSet(), result.Keys.ToHashSet());
-            Assert.All(wanted.Values, t => Assert.Equal(t.ExpiresAt, result[t.Key].ExpiresAt));
+            Assert.All(wanted.Values, t => Assert.Equal(t.Period, result[t.Key].Period));
             Assert.True(AccessChanges.Between(result.Values, desired).IsEmpty);
         });
     }
 
     [Fact]
-    public void An_expiry_within_the_same_second_is_no_change()
+    public void A_period_within_the_same_second_is_no_change()
     {
-        var held = new AccessTuple("user:u1", "delegate", "org_unit:3", Noon);
+        var held = new AccessTuple("user:u1", "holder", "assignment:3", new AccessPeriod(Noon, Noon.AddDays(1)));
 
-        Assert.True(AccessChanges.Between([held], [held with { ExpiresAt = Noon.AddMilliseconds(400) }]).IsEmpty);
-        Assert.Single(AccessChanges.Between([held], [held with { ExpiresAt = Noon.AddDays(1) }]).Writes);
+        Assert.True(AccessChanges.Between([held], [held with { Period = new AccessPeriod(Noon.AddMilliseconds(400), Noon.AddDays(1)) }]).IsEmpty);
+        Assert.Single(AccessChanges.Between([held], [held with { Period = new AccessPeriod(Noon, Noon.AddDays(2)) }]).Writes);
     }
 
     [Fact]

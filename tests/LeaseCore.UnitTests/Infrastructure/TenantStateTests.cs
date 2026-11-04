@@ -102,7 +102,11 @@ public sealed class RecurringJobTenantsTests
     {
         var tenants = new[] { "demo", "neman", "lida", "brest" }.Select(id => new LeaseCoreTenant
         {
-            Id = id, Identifier = id, Name = id, ConnectionString = "Host=db", Bucket = id,
+            Id = id,
+            Identifier = id,
+            Name = id,
+            ConnectionString = "Host=db",
+            Bucket = id,
         });
         var catalog = new TenantCatalog(tenants, new Dictionary<string, TenantState>
         {

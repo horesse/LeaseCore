@@ -55,14 +55,14 @@ public sealed class AssetSchemaVersion
     /// <summary>A new draft starts from the own items of the previous version, without archived characteristics.</summary>
     public static AssetSchemaVersion Draft(
         AssetType type, int number, IEnumerable<SchemaItem> items, IReadOnlyDictionary<long, CharacteristicDefinition> definitions) => new()
-    {
-        AssetTypeId = type.Id,
-        Number = number,
-        Status = SchemaStatus.Draft,
-        Items = items.Where(i => !i.Inherited && !definitions[i.CharacteristicId].IsArchived)
+        {
+            AssetTypeId = type.Id,
+            Number = number,
+            Status = SchemaStatus.Draft,
+            Items = items.Where(i => !i.Inherited && !definitions[i.CharacteristicId].IsArchived)
             .Select((item, index) => item with { Order = index + 1 })
             .ToList(),
-    };
+        };
 
     /// <summary>Replaces the draft's own items. Codes and order are taken from the definitions.</summary>
     public void SetItems(IReadOnlyList<SchemaItem> items, IReadOnlyDictionary<long, CharacteristicDefinition> definitions)

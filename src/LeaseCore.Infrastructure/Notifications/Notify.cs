@@ -6,7 +6,7 @@ namespace LeaseCore.Infrastructure.Notifications;
 /// CMN-4: a notification to send. A module publishes it through its outbox with the change it reports, so a rolled back
 /// change notifies nobody. <paramref name="Key"/> makes a repeated message one notification.
 /// </summary>
-/// <param name="Roles">Who hears about it: holders of any of these roles (<c>Roles</c> constants) at the unit or above.</param>
+/// <param name="Roles">Who hears about it: holders of any of these unit permissions (<c>Permissions</c> codes) in the unit.</param>
 /// <param name="UnitPath">The unit of the record, the same path that scopes the record (ORG-6).</param>
 /// <param name="ExceptUserId">Who caused it (<c>sub</c>).</param>
 public sealed record Notify(
