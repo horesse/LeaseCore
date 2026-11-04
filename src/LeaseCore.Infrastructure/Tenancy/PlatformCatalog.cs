@@ -103,27 +103,7 @@ public static class PlatformCatalog
     public static string? ClusterConnection(IConfiguration configuration, string cluster)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        if (!IsConfigured(configuration))
-        {
-            return null;
-        }
-
-        string? sealedConnection;
-        try
-        {
-            using var connection = new NpgsqlConnection(configuration.GetConnectionString(ConnectionName));
-            connection.Open();
-            using var command = new NpgsqlCommand($"select sealed_connection from {ClustersView} where id = @id", connection);
-            command.Parameters.AddWithValue("id", cluster);
-            sealedConnection = command.ExecuteScalar() as string;
-        }
-        catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InvalidSchemaName)
-        {
-            // A platform from before the registry's connections.
-            return null;
-        }
-
-        if (sealedConnection is null)
+        if (Registered(configuration, cluster) is not { SealedConnection: { } sealedConnection })
         {
             return null;
         }
@@ -131,6 +111,39 @@ public static class PlatformCatalog
         var key = ClusterSecrets.KeyOf(configuration[ClusterSecrets.KeySetting])
             ?? throw new InvalidOperationException($"The cluster {cluster} has its connection in the platform's registry: set {ClusterSecrets.KeySetting}, the platform's key.");
         return ClusterSecrets.Open(sealedConnection, key);
+    }
+
+    /// <summary>
+    /// The address (<c>host:port</c>) of the pool of connections in front of <paramref name="cluster"/> entered in the
+    /// platform's registry (docs/operations.md, «Пул подключений»); <see langword="null"/> without one.
+    /// </summary>
+    public static (string Host, int Port)? ClusterPooler(IConfiguration configuration, string cluster)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        return TenantCatalog.PoolerAddress(Registered(configuration, cluster)?.Pooler);
+    }
+
+    private static (string? SealedConnection, string? Pooler)? Registered(IConfiguration configuration, string cluster)
+    {
+        if (!IsConfigured(configuration))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var connection = new NpgsqlConnection(configuration.GetConnectionString(ConnectionName));
+            connection.Open();
+            using var command = new NpgsqlCommand($"select sealed_connection, pooler from {ClustersView} where id = @id", connection);
+            command.Parameters.AddWithValue("id", cluster);
+            using var reader = command.ExecuteReader();
+            return reader.Read() ? (reader.IsDBNull(0) ? null : reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1)) : null;
+        }
+        catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InvalidSchemaName or PostgresErrorCodes.UndefinedColumn)
+        {
+            // A platform from before the registry's connections or pools.
+            return null;
+        }
     }
 
     /// <summary>
@@ -145,7 +158,8 @@ public static class PlatformCatalog
             .AddIncomingIntegrationTopic(PlatformTopics.Provisioning, PlatformTopics.Partitions, t => t
                 .Event<TenantProvisioningRequested>(e => e.Tenant.Id)
                 .Event<TenantMoveSchemaRequested>(e => e.Tenant.Id)
-                .Event<TenantRestoreSchemaRequested>(e => e.Tenant.Id))
+                .Event<TenantRestoreSchemaRequested>(e => e.Tenant.Id)
+                .Event<TenantDeletionRequested>(e => e.Tenant.Id))
             .AddOutgoingIntegrationTopic(PlatformTopics.Tenancy, PlatformTopics.Partitions, t => t
                 .Event<TenantPrepared>(e => e.TenantId)
                 .Event<TenantPreparationFailed>(e => e.TenantId)
@@ -153,6 +167,8 @@ public static class PlatformCatalog
                 .Event<TenantMoveSchemaFailed>(e => e.TenantId)
                 .Event<TenantRestoreSchemaPrepared>(e => e.TenantId)
                 .Event<TenantRestoreSchemaFailed>(e => e.TenantId)
+                .Event<TenantDataDeleted>(e => e.TenantId)
+                .Event<TenantDataDeletionFailed>(e => e.TenantId)
                 .Event<TenantUsageReported>(e => e.TenantId));
     }
 }

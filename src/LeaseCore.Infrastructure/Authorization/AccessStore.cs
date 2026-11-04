@@ -70,6 +70,28 @@ public sealed partial class AccessStore(AccessSettings settings, CurrentTenant t
     }
 
     /// <summary>
+    /// Deletes the company's store with its tuples (docs/platform.md, «Удаление компании»); a fixed store
+    /// (<c>Authorization:OpenFga:StoreId</c>) is never deleted.
+    /// </summary>
+    public async Task DeleteStoreAsync(LeaseCoreTenant of, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(of);
+        if (settings.StoreId is not null)
+        {
+            return;
+        }
+
+        _stores.TryRemove(of.Id, out _);
+        var client = new OpenFgaClient(Configuration(null), http.CreateClient(AccessSettings.ConnectionName));
+        while (await FindStoreAsync(client, StoreName(of), ct) is { } storeId)
+        {
+            client.StoreId = storeId;
+            await client.DeleteStore(cancellationToken: ct);
+            StoreDeleted(logger, StoreName(of), storeId);
+        }
+    }
+
+    /// <summary>
     /// Finds the current tenant's store by name (creates it the first time) and writes the model when the latest one in
     /// the store differs from <see cref="AccessModel.Json"/>. Runs once per tenant and process; every call after the first
     /// returns at once.
@@ -302,9 +324,23 @@ public sealed partial class AccessStore(AccessSettings settings, CurrentTenant t
 
     private sealed record Ready(OpenFgaClient Client, string StoreId, string ModelId);
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "OpenFGA store {Store} deleted: {StoreId}")]
+    private static partial void StoreDeleted(ILogger logger, string store, string storeId);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "OpenFGA store {Store} created: {StoreId}")]
     private static partial void StoreCreated(ILogger logger, string store, string storeId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Authorization model written to OpenFGA store {StoreId}: {ModelId}")]
     private static partial void ModelWritten(ILogger logger, string storeId, string modelId);
+}
+
+/// <summary>The company's OpenFGA store as a place of its data: it goes with the company.</summary>
+internal sealed class AccessStoreTenants(AccessStore store) : ITenantResource
+{
+    // The store is found or created on the company's first question (AccessStore.EnsureReadyAsync).
+    public Task RegisterAsync(LeaseCoreTenant tenant, CancellationToken ct) => Task.CompletedTask;
+
+    public Task PrepareAsync(LeaseCoreTenant tenant, CancellationToken ct) => Task.CompletedTask;
+
+    public Task DeleteAsync(LeaseCoreTenant tenant, CancellationToken ct) => store.DeleteStoreAsync(tenant, ct);
 }

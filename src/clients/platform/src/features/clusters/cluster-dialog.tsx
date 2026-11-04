@@ -44,9 +44,10 @@ export function ClusterDialog({ cluster, open, onOpenChange }: { cluster?: Clust
     const [accepts, setAccepts] = React.useState(cluster?.acceptsTenants ?? true);
     const [note, setNote] = React.useState(cluster?.note ?? "");
     const [connection, setConnection] = React.useState("");
+    const [pooler, setPooler] = React.useState("");
     const shared = tier === "Shared";
     const errors = mutation.error?.fieldErrors ?? {};
-    const fields = ["id", "name", "tier", "location", "diskGb", "maxDatabases", "acceptsTenants", "note", "connectionString"];
+    const fields = ["id", "name", "tier", "location", "diskGb", "maxDatabases", "acceptsTenants", "note", "connectionString", "pooler"];
     const general = mutation.error && !fields.some((f) => errors[f]) ? mutation.error : null;
 
     const submit = (e: React.FormEvent) => {
@@ -72,7 +73,7 @@ export function ClusterDialog({ cluster, open, onOpenChange }: { cluster?: Clust
             );
         } else {
             create.mutate(
-                { data: { id: id.trim(), ...body, connectionString: connection.trim() || null } },
+                { data: { id: id.trim(), ...body, connectionString: connection.trim() || null, pooler: pooler.trim() || null } },
                 {
                     onSuccess: () => {
                         toast.success(`Кластер ${id.trim()} добавлен`);
@@ -162,6 +163,7 @@ export function ClusterDialog({ cluster, open, onOpenChange }: { cluster?: Clust
                             />
                         </Field>
                     )}
+                    {!cluster && <PoolerField id="cluster-pooler" cluster={id.trim()} value={pooler} onChange={setPooler} error={errors.pooler} className="col-span-2" />}
                     <div className="col-span-2">
                         <ErrorBanner error={general} />
                     </div>
@@ -179,18 +181,54 @@ export function ClusterDialog({ cluster, open, onOpenChange }: { cluster?: Clust
     );
 }
 
-/** C2 «Строка подключения»: a new connection string of the cluster in the registry, or back to the deployment's (empty). */
+/** The address of the pool of connections (PgBouncer) the companies' traffic goes through; empty: the deployment's. */
+function PoolerField({
+    id,
+    cluster,
+    value,
+    onChange,
+    error,
+    className,
+}: {
+    id: string;
+    cluster: string;
+    value: string;
+    onChange: (value: string) => void;
+    error?: string;
+    className?: string;
+}) {
+    return (
+        <Field
+            label="Пул подключений"
+            htmlFor={id}
+            hint={
+                <>
+                    Адрес PgBouncer перед кластером, через него ходят базы компаний. Пустое поле: <span className="font-mono">ConnectionStrings:cluster-{cluster || "<код>"}-pooler</span>{" "}
+                    стенда, а без него напрямую к серверу.
+                </>
+            }
+            error={error}
+            className={className}
+        >
+            <Input id={id} className="font-mono" placeholder="pooler.example:5432" value={value} onChange={(e) => onChange(e.target.value)} maxLength={260} />
+        </Field>
+    );
+}
+
+/** C2 «Подключение и пул»: a new connection string of the cluster and its pool's address in the registry, or back to the deployment's (empty). */
 export function ConnectionDialog({ cluster, open, onOpenChange }: { cluster: ClusterRowDto; open: boolean; onOpenChange: (open: boolean) => void }) {
     const refresh = useRefresh();
     const connect = useClusterConnect({ mutation: { onSuccess: refresh } });
     const [connection, setConnection] = React.useState("");
+    const [pooler, setPooler] = React.useState(cluster.poolerRegistered ? (cluster.pooler ?? "") : "");
     const error = connect.error?.fieldErrors.connectionString;
+    const poolerError = connect.error?.fieldErrors.pooler;
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="w-[560px]">
                 <DialogHeader>
-                    <DialogTitle>Строка подключения {cluster.id}</DialogTitle>
+                    <DialogTitle>Подключение {cluster.id}</DialogTitle>
                     <DialogDescription>
                         Сейчас: {cluster.connection ? <span className="font-mono">{cluster.connection}</span> : "из конфигурации"}. Компании на кластере переподключатся к
                         новому адресу.
@@ -198,10 +236,11 @@ export function ConnectionDialog({ cluster, open, onOpenChange }: { cluster: Clu
                 </DialogHeader>
                 <form
                     id="connection-form"
+                    className="flex flex-col gap-4"
                     onSubmit={(e) => {
                         e.preventDefault();
                         connect.mutate(
-                            { id: cluster.id, data: { connectionString: connection.trim() || null } },
+                            { id: cluster.id, data: { connectionString: connection.trim() || null, pooler: pooler.trim() || null } },
                             {
                                 onSuccess: () => {
                                     toast.success(connection.trim() ? `Кластер ${cluster.id}: строка подключения сохранена` : `Кластер ${cluster.id}: подключение из конфигурации`);
@@ -233,14 +272,15 @@ export function ConnectionDialog({ cluster, open, onOpenChange }: { cluster: Clu
                             autoFocus
                         />
                     </Field>
+                    <PoolerField id="connection-pooler" cluster={cluster.id} value={pooler} onChange={setPooler} error={poolerError} />
                 </form>
-                <ErrorBanner error={connect.error && !error ? connect.error : null} />
+                <ErrorBanner error={connect.error && !error && !poolerError ? connect.error : null} />
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>
                         Отмена
                     </Button>
                     <Button type="submit" form="connection-form" pending={connect.isPending}>
-                        {connection.trim() ? "Сохранить" : "Брать из конфигурации"}
+                        {connection.trim() ? "Сохранить" : pooler.trim() ? "Сохранить, подключение из конфигурации" : "Брать из конфигурации"}
                     </Button>
                 </DialogFooter>
             </DialogContent>

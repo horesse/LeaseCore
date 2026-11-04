@@ -21,7 +21,7 @@ public enum ClusterTier
 /// <c>ConnectionStrings:cluster-&lt;code&gt;</c> of the deployment. The registry keeps what the platform decides by: its
 /// tier, how many databases it takes and whether new companies go there.
 /// </summary>
-public sealed class Cluster
+public sealed partial class Cluster
 {
     private Cluster()
     {
@@ -56,6 +56,14 @@ public sealed class Cluster
 
     /// <summary>Where the entered connection goes, without the password: <c>postgres@pg-2.internal:5432</c>.</summary>
     public string? ConnectionDisplay { get; private set; }
+
+    /// <summary>
+    /// The address (<c>host:port</c>) of the pool of connections in front of the cluster (docs/operations.md, «Пул
+    /// подключений»): PgBouncer by transaction, CloudNativePG's <c>Pooler</c> on the stand. LeaseCore reaches the companies'
+    /// databases through it with the cluster's credentials; the platform, the moves and the restores go to the server
+    /// directly. <see langword="null"/>: the configuration's <c>ConnectionStrings:cluster-&lt;code&gt;-pooler</c>, or none.
+    /// </summary>
+    public string? Pooler { get; private set; }
 
     /// <summary>
     /// The PostgreSQL settings the engineer set from the platform (<see cref="Clusters.ClusterSettings"/>): a CloudNativePG
@@ -111,6 +119,24 @@ public sealed class Cluster
         ConnectionDisplay = sealedConnection is null ? null : display;
     }
 
+    /// <summary>The address of the pool of connections in front of the cluster; <see langword="null"/> goes back to the configuration's.</summary>
+    public void UsePooler(string? address)
+    {
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            Pooler = null;
+            return;
+        }
+
+        var text = address.Trim();
+        if (!PoolerAddress().IsMatch(text))
+        {
+            throw new DomainException("Адрес пула подключений: хост и порт, например pg-2-pooler.internal:5432.");
+        }
+
+        Pooler = text;
+    }
+
     /// <summary>Records a PostgreSQL setting set from the registry; <see langword="null"/> when it went back to the server's default.</summary>
     public void Set(string setting, string? value)
     {
@@ -155,6 +181,9 @@ public sealed class Cluster
         ClusterTier.Dedicated => "Выделенный кластер",
         _ => "Сервер арендатора",
     };
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9.\-]{0,252}:[0-9]{1,5}$")]
+    private static partial System.Text.RegularExpressions.Regex PoolerAddress();
 }
 
 /// <summary>Where a new company goes (C1, «Куда идут новые базы»): a pure function, the registration asks it.</summary>

@@ -159,6 +159,18 @@ public sealed class TenantMoveTests(ApiFixture api)
         Assert.Equal(0L, await ScalarAsync(source, "select count(*) from pg_replication_slots"));
         Assert.Equal(0L, await ScalarAsync(target, "select count(*) from pg_subscription"));
         Assert.Contains(moved.Journal, j => j.Action == "tenant.move" && j.Details.Contains("работает на кластере", StringComparison.Ordinal));
+
+        // The old database waits for its keeping to end; an engineer of the clusters may drop it at once, only once.
+        Assert.NotNull(moved.Move.KeepUntil);
+        Assert.Null(moved.Move.PurgedAt);
+        var purge = new Uri($"/api/tenants/{id}/moves/{moved.Move.Id}/source", UriKind.Relative);
+        Assert.Equal(HttpStatusCode.Forbidden, (await finance.DeleteAsync(purge, TestContext.Current.CancellationToken)).StatusCode);
+        var purged = await platform.DeleteAsync(purge, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, purged.StatusCode);
+        Assert.NotNull((await purged.Read<MoveDto>()).PurgedAt);
+        Assert.Equal(0L, await ScalarAsync(api.ClusterDatabase("shared", "postgres"), $"select count(*) from pg_database where datname = '{moved.Database}'"));
+        Assert.Equal(1L, await ScalarAsync(api.ClusterDatabase(ApiFixture.SecondCluster, "postgres"), $"select count(*) from pg_database where datname = '{moved.Database}'"));
+        Assert.Equal(HttpStatusCode.Conflict, (await platform.DeleteAsync(purge, TestContext.Current.CancellationToken)).StatusCode);
     }
 
     /// <summary>The preparation and the move run fresh databases through every module's migrations: longer than a request.</summary>

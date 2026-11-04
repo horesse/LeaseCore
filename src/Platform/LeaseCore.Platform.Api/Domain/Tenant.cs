@@ -307,6 +307,24 @@ public sealed class Tenant
         Database = database;
     }
 
+    /// <summary>
+    /// The company's data is deleted (docs/platform.md, «Удаление компании»): the record keeps its name, payer and history
+    /// for the invoices and the journal, not the personal data of its first administrator.
+    /// </summary>
+    public void Forget()
+    {
+        if (Status != TenantStatus.Deleted)
+        {
+            throw new DomainException("Данные администратора стираются только у удалённой компании.");
+        }
+
+        AdminEmail = string.Empty;
+        AdminLastName = string.Empty;
+        AdminFirstName = string.Empty;
+        AdminMiddleName = null;
+        AdminPersonnelNumber = null;
+    }
+
     public void Rename(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);

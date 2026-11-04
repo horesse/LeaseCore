@@ -46,12 +46,21 @@ helm template leasecore "$WORK/helm" --namespace "$NS" \
   --set "config.rustfs.rustfs_access_key=leasecore" \
   --set "secrets.rustfs.rustfs_secret_key=$S3_SECRET" > "$WORK/chart.yaml"
 yq 'select(.metadata.labels."app.kubernetes.io/component" == "postgres"
+        or .metadata.labels."app.kubernetes.io/component" == "postgres-pooler"
         or .metadata.labels."app.kubernetes.io/component" == "rustfs"
         or (.metadata.name | test("^platform-backups")))' "$WORK/chart.yaml" > "$WORK/backups.yaml"
 kubectl create namespace "$NS"
 kubectl -n "$NS" apply -f "$WORK/backups.yaml"
 kubectl -n "$NS" rollout status deploy/rustfs-deployment --timeout=300s
 kubectl -n "$NS" wait cluster/postgres --for=condition=Ready --timeout=600s
+
+# The pool of connections (docs/operations.md, «Пул подключений»): the companies' traffic reaches the server through
+# CloudNativePG's PgBouncer by transaction, with the credentials the API has, and a transaction keeps its session.
+kubectl -n "$NS" rollout status deploy/postgres-pooler --timeout=300s
+pooled="host=postgres-pooler-service port=5432 dbname=postgres user=postgres password=$PGPASSWORD"
+kubectl -n "$NS" exec postgres-1 -c postgres -- psql "$pooled" -v ON_ERROR_STOP=1 -tAc "select 1" | grep -qx 1
+kubectl -n "$NS" exec postgres-1 -c postgres -- psql "$pooled" -v ON_ERROR_STOP=1 -qtA \
+  -c "begin" -c "create temp table pooled (n int) on commit drop" -c "insert into pooled values (1)" -c "select count(*) from pooled" -c "commit" | grep -qx 1
 
 # kubectl port-forward exits on the first broken stream (kubernetes/kubectl#1169), and a test opens and drops many
 # connections: the loop brings it back. Readiness is its own "Forwarding from" line, not a probe connection, since
