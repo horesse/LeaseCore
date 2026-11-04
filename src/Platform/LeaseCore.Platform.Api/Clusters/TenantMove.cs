@@ -1,8 +1,10 @@
+using LeaseCore.Platform.Api.Backups;
 using LeaseCore.Platform.Api.Domain;
 using LeaseCore.Platform.Api.Persistence;
 using LeaseCore.Platform.Api.Provisioning;
 using LeaseCore.Platform.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using Wolverine;
 using Wolverine.Persistence.Sagas;
@@ -93,6 +95,12 @@ public sealed class TenantMove : Saga
     public DateTimeOffset UpdatedAt { get; set; }
 
     public DateTimeOffset? FinishedAt { get; set; }
+
+    /// <summary>The source database, read-only after the switch, is dropped after it (<see cref="BackupOptions.KeepDays"/>).</summary>
+    public DateTimeOffset? KeepUntil { get; set; }
+
+    /// <summary>When the source database was dropped.</summary>
+    public DateTimeOffset? PurgedAt { get; set; }
 
     public static async Task<(TenantMove, CreateMoveDatabase)> Start(StartTenantMove command, PlatformDbContext db, TimeProvider clock, CancellationToken ct)
     {
@@ -224,7 +232,8 @@ public sealed class TenantMove : Saga
         return [new CheckMoveSwitch(Id)];
     }
 
-    public async Task<OutgoingMessages> Handle(CheckMoveSwitch command, PlatformDbContext db, LogicalReplication replication, TimeProvider clock, CancellationToken ct)
+    public async Task<OutgoingMessages> Handle(
+        CheckMoveSwitch command, PlatformDbContext db, LogicalReplication replication, IOptions<BackupOptions> options, TimeProvider clock, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
         if (Step != MoveStep.Switch || Error is not null || FrozenAt is null)
@@ -252,7 +261,11 @@ public sealed class TenantMove : Saga
         var tenant = await db.Tenants.SingleAsync(t => t.Id == TenantId, ct);
         tenant.Relocate(ToCluster, Database);
         tenant.EndMaintenance();
-        Advance(db, MoveStep.Done, $"Арендатор работает на кластере {ToCluster}; последовательностей перенесено: {sequences}; старая база оставлена только для чтения", clock);
+        KeepUntil = clock.GetUtcNow().AddDays(options.Value.KeepDays);
+        Advance(
+            db, MoveStep.Done,
+            $"Арендатор работает на кластере {ToCluster}; последовательностей перенесено: {sequences}; старая база на {FromCluster} только для чтения до {TenantRestore.Day(KeepUntil.Value, clock.LocalTimeZone)}",
+            clock);
         FinishedAt = UpdatedAt;
         return [new TenantChanged(tenant.ToRecord())];
     }

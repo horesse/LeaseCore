@@ -87,6 +87,11 @@ public static class ModuleEventStore
                 // The store's outbox lives in each tenant's database; what belongs to no tenant goes to the system's
                 // (Program fails at start without it; the architecture tests only build the registrations).
                 wolverine.MainConnectionString = builder.Configuration.GetConnectionString(ModuleDbContextRegistration.SystemConnectionName);
+
+                // Wolverine keeps an ancillary store's envelopes in the store's own schema unless told otherwise
+                // (contracts.wolverine_*): they go to the tenant's `wolverine` schema with everyone else's, the tables a move
+                // copies and the one store the durability agents of the tenant drain.
+                wolverine.SchemaName = "wolverine";
             })
             .ApplyAllDatabaseChangesOnStartup();
     }

@@ -108,3 +108,16 @@ public sealed record TenantRestoreSchemaPrepared(string RestoreId, string Tenant
 
 /// <summary>LeaseCore could not update the restored database; <paramref name="Error"/> is for the platform's engineer.</summary>
 public sealed record TenantRestoreSchemaFailed(string RestoreId, string TenantId, string Error) : IIntegrationEvent;
+
+/// <summary>
+/// The platform deletes a company (docs/platform.md, «Удаление компании»): one process of LeaseCore removes what the
+/// company keeps outside its database (the bucket, the OpenFGA store, the contract index) and answers
+/// <see cref="TenantDataDeleted"/> or <see cref="TenantDataDeletionFailed"/>; the platform drops the database itself.
+/// </summary>
+public sealed record TenantDeletionRequested(TenantRecord Tenant) : IIntegrationEvent;
+
+/// <summary>LeaseCore removed what the company kept outside its database.</summary>
+public sealed record TenantDataDeleted(string TenantId) : IIntegrationEvent;
+
+/// <summary>LeaseCore could not remove the company's data; the platform shows the reason and offers to repeat.</summary>
+public sealed record TenantDataDeletionFailed(string TenantId, string Error) : IIntegrationEvent;

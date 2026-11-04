@@ -5,8 +5,8 @@ using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Parties.Endpoints;
 using LeaseCore.Parties.Endpoints.Access;
-using LeaseCore.SharedKernel.Security;
 using LeaseCore.SharedKernel.Masking;
+using LeaseCore.SharedKernel.Security;
 
 namespace LeaseCore.Api.IntegrationTests;
 

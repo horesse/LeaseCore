@@ -14,7 +14,7 @@ public sealed class IndividualScheduleTests
     private static readonly DateOnly Epoch = new(2025, 1, 1);
 
     private static readonly Gen<CalculateSchedule> Request =
-        from type in Gen.OneOfConst(ScheduleType.Annuity, ScheduleType.Differentiated)
+        from type in Gen.OneOf(ScheduleType.Annuity, ScheduleType.Differentiated)
         from start in Gen.Int[0, 3_650]
         from months in Gen.Int[2, 60]
         from day in Gen.Int[1, 31]

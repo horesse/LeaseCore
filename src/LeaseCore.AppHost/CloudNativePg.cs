@@ -1,5 +1,6 @@
 using System.Globalization;
 using Aspire.Hosting.Kubernetes.Resources;
+using Microsoft.Extensions.Configuration;
 using YamlDotNet.Serialization;
 
 /// <summary>
@@ -20,7 +21,7 @@ internal static class CloudNativePgExtensions
     public const string BarmanCloudPlugin = "barman-cloud.cloudnative-pg.io";
 
     public static IResourceBuilder<PostgresServerResource> PublishAsCloudNativePg(
-        this IResourceBuilder<PostgresServerResource> builder, IResourceBuilder<ContainerResource> objectStore)
+        this IResourceBuilder<PostgresServerResource> builder, IResourceBuilder<RustFsResource> objectStore)
     {
         var configuration = builder.ApplicationBuilder.Configuration;
         if (configuration["Deploy:Target"] != "kubernetes")
@@ -113,6 +114,80 @@ internal static class CloudNativePgExtensions
             service.AdditionalResources.Add(schedule);
         });
     }
+    /// <summary>The PgBouncer of `dotnet run` and of the compose stand; the chart takes CloudNativePG's own instead.</summary>
+    public const string PoolerImage = "edoburu/pgbouncer";
+
+    public const string PoolerTag = "v1.26.1-p0";
+
+    /// <summary>
+    /// The pool of connections in front of the cluster (docs/operations.md, «Пул подключений»): PgBouncer by transaction,
+    /// so the companies' many client connections share a few of the server's. LeaseCore reaches the companies' databases
+    /// through it (<c>ConnectionStrings:cluster-&lt;cluster&gt;-pooler</c>); the platform, the system's database and the moves
+    /// go to the server. In the chart it is CloudNativePG's <c>Pooler</c>, which authenticates through the operator's
+    /// <c>auth_query</c>; the Service keeps its name and points at the pooler's pods.
+    /// </summary>
+    public static IResourceBuilder<ContainerResource> AddPooler(this IResourceBuilder<PostgresServerResource> postgres)
+    {
+        var builder = postgres.ApplicationBuilder;
+        var configuration = builder.Configuration;
+        var name = $"{postgres.Resource.Name}-pooler";
+        var pooler = builder.AddContainer(name, PoolerImage, PoolerTag)
+            .WithEndpoint(targetPort: 5432, name: "tcp", scheme: "tcp")
+            .WaitFor(postgres);
+        if (configuration["Deploy:Target"] != "kubernetes")
+        {
+            // The server inside the containers' network, by the resource's name.
+            pooler
+                .WithEnvironment("DB_HOST", postgres.Resource.Name)
+                .WithEnvironment("DB_PORT", "5432")
+                .WithEnvironment("DB_USER", "postgres")
+                .WithEnvironment("DB_PASSWORD", postgres.Resource.PasswordParameter)
+                .WithEnvironment("AUTH_TYPE", "scram-sha-256");
+            foreach (var (setting, value) in PoolerSettings(configuration))
+            {
+                pooler.WithEnvironment(setting.ToUpperInvariant(), value);
+            }
+
+            return pooler;
+        }
+
+        var instances = int.Parse(configuration["Deploy:Postgres:PoolerInstances"] ?? "2", CultureInfo.InvariantCulture);
+        return pooler.PublishAsKubernetesService(service =>
+        {
+            service.Workload = null;
+            service.ConfigMap = null;
+            service.Secret = null;
+            service.Service!.Spec.Selector.Clear();
+            service.Service.Spec.Selector["cnpg.io/poolerName"] = name;
+
+            var resource = new CustomResource("postgresql.cnpg.io/v1", "Pooler", name);
+            resource.Spec["cluster"] = new Dictionary<string, object> { ["name"] = postgres.Resource.Name };
+            resource.Spec["instances"] = instances;
+            resource.Spec["type"] = "rw";
+            resource.Spec["pgbouncer"] = new Dictionary<string, object>
+            {
+                ["poolMode"] = "transaction",
+                ["parameters"] = PoolerSettings(configuration).Where(s => s.Setting != "pool_mode").ToDictionary(s => s.Setting, s => (object)s.Value),
+            };
+            service.AdditionalResources.Add(resource);
+        });
+    }
+
+    /// <summary>
+    /// PgBouncer's settings, the same for the container and the operator's pooler: by transaction, many clients (every
+    /// process keeps pools per company and module), a modest pool per database on the server side, idle server sessions
+    /// closed after a minute, Npgsql's prepared statements kept across transactions.
+    /// </summary>
+    private static IEnumerable<(string Setting, string Value)> PoolerSettings(IConfiguration configuration) =>
+    [
+        ("pool_mode", "transaction"),
+        ("max_client_conn", configuration["Deploy:Postgres:PoolerMaxClients"] ?? "5000"),
+        ("default_pool_size", configuration["Deploy:Postgres:PoolerPoolSize"] ?? "10"),
+        ("max_prepared_statements", "200"),
+        ("server_idle_timeout", "60"),
+        ("ignore_startup_parameters", "extra_float_digits"),
+    ];
+
     /// <summary>
     /// The platform drives the backups of the cluster (docs/operations.md): it reads their state, asks for copies and raises
     /// a recovery cluster with a copying Job for a restore; it sets the cluster's PostgreSQL settings in its spec. Its pods get a service account with exactly that in the namespace.

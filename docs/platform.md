@@ -82,7 +82,23 @@ LeaseCore проверяет лимит в момент записи (`TenantUsa
 
 ## Статусы
 
-`TenantLifecycle` задаёт переходы: Подготовка → Пробный → Активен ↔ Льготный период → Приостановлен → Отключён → Удалён. Приостановка и отключение требуют причину, её видят сотрудники компании (X1, X3). У отключённой компании данные хранятся 90 дней (`DataKeptUntil`). Удалённая пропадает из представления, LeaseCore отвечает на её адрес 404. Перенос базы на другой кластер описан в `docs/operations.md`.
+`TenantLifecycle` задаёт переходы: Подготовка → Пробный → Активен ↔ Льготный период → Приостановлен → Отключён → Удалён. Приостановка и отключение требуют причину, её видят сотрудники компании (X1, X3). У отключённой компании данные хранятся 90 дней (`DataKeptUntil`). Удалённая пропадает из представления, LeaseCore отвечает на её адрес 404. В удалённую компанию напрямую статусом не переводят: её даёт только удаление данных (ниже). Перенос базы на другой кластер описан в `docs/operations.md`.
+
+## Удаление компании
+
+Данные отключённой компании удаляет сага `TenantDeletion` (`src/Platform/LeaseCore.Platform.Api/Provisioning/TenantDeletion.cs`, таблица `catalog.deletions`). Её запускают:
+
+- ежедневная задача `PurgeClosedTenants` (04:00 по Минску) для отключённых компаний, у которых прошёл `DataKeptUntil`, кроме тех, что уже удаляются, переносятся или восстанавливаются;
+- владелец платформы раньше срока: «Удалить данные сейчас» в меню карточки, код компании подтверждает (`POST /api/tenants/{id}/deletion` с `confirm`, политика `DeleteTenants`).
+
+Шаги, каждый можно повторить после ошибки (`/deletion/retry`):
+
+1. **Данные в LeaseCore.** Платформа шлёт `TenantDeletionRequested`, процесс LeaseCore вызывает `DeleteAsync` у каждого `ITenantResource`: бакет RustFS со всеми файлами, store OpenFGA, индексы договоров Elasticsearch `<код>-contracts-v*`. Ответ `TenantDataDeleted` или `TenantDataDeletionFailed`.
+2. **База.** Компания переходит в «Удалён», `TenantChanged` уходит в Kafka, процессы LeaseCore убирают её из каталога (и перезапускаются при `Tenancy:RestartOnMove`, чтобы отпустить соединения). Через `Platform:Deletion:DropDelay` (15 с) платформа удаляет базу компании и всё, что от неё осталось на кластерах: старые базы переносов и копии восстановлений.
+3. **Организация.** Организация в realm `leasecore` удаляется с учётными записями, которые больше ни в какой компании не состоят; сотрудник другой компании только выходит из этой. Для этого у клиента `leasecore-platform` есть роль `manage-users`; без неё шаг падает с этой причиной.
+4. **Готово.** В каталоге остаются название, тариф, плательщик, счета, история статусов и журнал, персональные данные первого администратора стираются.
+
+Резервные копии CloudNativePG с данными компании уходят по своему сроку хранения (`Deploy:Postgres:Retention`).
 
 ## Подготовка компании
 
@@ -138,7 +154,8 @@ LeaseCore проверяет лимит в момент записи (`TenantUsa
 | `Provisioning` | `platform-owner`, `tenant-manager`, `support-engineer` | `POST /api/tenants/{id}/provisioning/retry` |
 | `Subscriptions` | `platform-owner`, `tenant-manager`, `finance` | `POST /api/tenants/{id}/plan`, `POST` и `DELETE /api/tenants/{id}/features`, `PUT` и `DELETE /api/tenants/{id}/quotas/{resource}`, `PUT /api/tenants/{id}/payer`, `POST` и `DELETE /api/tenants/{id}/charges`, `POST /api/invoices/{номер}/payment` и `/cancel` |
 | `ManagePlans` | `platform-owner`, `finance` | `POST /api/plans`, `PUT` и `DELETE /api/plans/{code}`, `POST /api/plans/{code}/archive` |
-| `ManageClusters` | `platform-owner`, `support-engineer` | `POST /api/clusters`, `PUT` и `DELETE /api/clusters/{id}`, `PUT /api/clusters/{id}/connection`, `PUT /api/clusters/{id}/settings/{name}`, `POST /api/tenants/{id}/move`, `/move/retry` и `/move/cancel` |
+| `ManageClusters` | `platform-owner`, `support-engineer` | `POST /api/clusters`, `PUT` и `DELETE /api/clusters/{id}`, `PUT /api/clusters/{id}/connection`, `PUT /api/clusters/{id}/settings/{name}`, `POST /api/tenants/{id}/move`, `/move/retry` и `/move/cancel`, `DELETE /api/tenants/{id}/moves/{moveId}/source` |
+| `DeleteTenants` | `platform-owner` | `POST /api/tenants/{id}/deletion`, `/deletion/retry` |
 
 Realm `platform` требует второй фактор (TOTP) у новых пользователей. Учётные записи стенда `platform.owner`, `tenants.manager`, `support.engineer`, `finance.officer` с паролем `dev` импортируются без него.
 
@@ -156,6 +173,7 @@ Platform:TenantDomain                 домен адресов компаний
 Platform:Seed:Tenants:N:Id|Name|Database|Bucket|Plan|Demo   компании, которые уже работают (стенд)
 Platform:Billing:Enabled              ежедневный биллинг, по умолчанию включён
 Platform:Billing:Cron                 его расписание, по умолчанию 0 6 * * * в поясе Business:TimeZone
+Platform:Deletion:DropDelay           пауза между удалением компании из каталогов LeaseCore и удалением её базы (00:00:15)
 ```
 
 Демо-компании стенда получают плательщика и счета: три прошлых месяца оплачены, текущий выставлен.

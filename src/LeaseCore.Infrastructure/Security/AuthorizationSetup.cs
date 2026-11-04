@@ -37,6 +37,7 @@ public static class AuthorizationSetup
         builder.Services.AddMetrics();
         builder.Services.AddSingleton<AccessMetrics>();
         builder.Services.AddSingleton<AccessStore>();
+        builder.Services.AddSingleton<ITenantResource, AccessStoreTenants>();
         builder.Services.AddSingleton<AccessResolver>();
         builder.Services.AddSingleton<AccessReconciler>();
         builder.Services.AddScoped<CallerAccess>();

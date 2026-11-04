@@ -51,8 +51,6 @@ public sealed record RetryTenantRestore(string Id);
 
 public sealed record CancelTenantRestore(string Id, string By);
 
-/// <summary>A day's sweep of what restores left behind past their keeping (<see cref="BackupOptions.KeepDays"/>).</summary>
-public sealed record PurgeRestoreLeftovers;
 
 /// <summary>
 /// A company's database restored as it was at a moment (docs/operations.md, «Восстановление на момент времени»), a Wolverine
@@ -376,6 +374,6 @@ public sealed class TenantRestore : Saga
     private static string Moment(DateTimeOffset at, TimeZoneInfo zone) =>
         TimeZoneInfo.ConvertTime(at, zone).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
 
-    private static string Day(DateTimeOffset at, TimeZoneInfo zone) =>
+    internal static string Day(DateTimeOffset at, TimeZoneInfo zone) =>
         TimeZoneInfo.ConvertTime(at, zone).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
 }

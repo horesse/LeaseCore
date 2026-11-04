@@ -501,6 +501,44 @@
         }
       }
     },
+    "/api/tenants/{id}/moves/{moveId}/source": {
+      "delete": {
+        "tags": [
+          "Clusters"
+        ],
+        "operationId": "clusterPurgeMoveSource",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "moveId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/clusters/{id}/settings": {
       "get": {
         "tags": [
@@ -1683,6 +1721,72 @@
         }
       }
     },
+    "/api/tenants/{id}/deletion": {
+      "post": {
+        "tags": [
+          "Tenants"
+        ],
+        "operationId": "tenantDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteTenantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{id}/deletion/retry": {
+      "post": {
+        "tags": [
+          "Tenants"
+        ],
+        "operationId": "tenantRetryDeletion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
     "/api/tenants/{id}/provisioning/retry": {
       "post": {
         "tags": [
@@ -2261,7 +2365,9 @@
           "databases",
           "nextForNewTenants",
           "health",
-          "connection"
+          "connection",
+          "pooler",
+          "poolerRegistered"
         ],
         "type": "object",
         "properties": {
@@ -2315,6 +2421,15 @@
               "null",
               "string"
             ]
+          },
+          "pooler": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "poolerRegistered": {
+            "type": "boolean"
           }
         }
       },
@@ -2491,6 +2606,12 @@
               "null",
               "string"
             ]
+          },
+          "pooler": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2540,6 +2661,12 @@
             ]
           },
           "connectionString": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pooler": {
             "type": [
               "null",
               "string"
@@ -2653,6 +2780,112 @@
               "integer"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "DeleteTenantRequest": {
+        "required": [
+          "confirm"
+        ],
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "type": "string"
+          }
+        }
+      },
+      "DeletionDto": {
+        "required": [
+          "step",
+          "why",
+          "error",
+          "retries",
+          "databases",
+          "accounts",
+          "startedAt",
+          "startedBy",
+          "updatedAt",
+          "finishedAt",
+          "steps"
+        ],
+        "type": "object",
+        "properties": {
+          "step": {
+            "$ref": "#/components/schemas/DeletionStep"
+          },
+          "why": {
+            "type": "string"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "retries": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "databases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "accounts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedBy": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeletionStepDto"
+            }
+          }
+        }
+      },
+      "DeletionStep": {
+        "enum": [
+          "LeaseCore",
+          "Database",
+          "Organization",
+          "Done"
+        ]
+      },
+      "DeletionStepDto": {
+        "required": [
+          "step",
+          "title",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "step": {
+            "$ref": "#/components/schemas/DeletionStep"
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
           }
         }
       },
@@ -2954,6 +3187,8 @@
           "startedBy",
           "updatedAt",
           "finishedAt",
+          "keepUntil",
+          "purgedAt",
           "active"
         ],
         "type": "object",
@@ -3009,6 +3244,20 @@
             "format": "date-time"
           },
           "finishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "keepUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "purgedAt": {
             "type": [
               "null",
               "string"
@@ -4017,7 +4266,9 @@
           "maintenance",
           "move",
           "restore",
-          "quotaExtras"
+          "quotaExtras",
+          "deletion",
+          "canDelete"
         ],
         "type": "object",
         "properties": {
@@ -4184,6 +4435,19 @@
             "items": {
               "$ref": "#/components/schemas/QuotaExtraDto"
             }
+          },
+          "deletion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DeletionDto"
+              }
+            ]
+          },
+          "canDelete": {
+            "type": "boolean"
           }
         }
       },

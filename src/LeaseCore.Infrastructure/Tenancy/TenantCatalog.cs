@@ -88,7 +88,7 @@ public sealed partial class TenantCatalog
 
     /// <summary>
     /// The platform changed the company's status, plan or name. The next request, job tick and letter meet the new state;
-    /// nothing is cached anywhere else. Where its database is never changes here: a move to another cluster is a new record.
+    /// nothing is cached anywhere else. Where its database is changes by <see cref="Relocate"/>.
     /// </summary>
     public void Update(string tenantId, string name, TenantState state)
     {
@@ -112,6 +112,38 @@ public sealed partial class TenantCatalog
             }
 
             _states[tenantId] = state;
+        }
+    }
+
+    /// <summary>
+    /// The company's database is now another one (a move, a restore with replacement) and this process is not restarted
+    /// (<c>Tenancy:RestartOnMove</c> off, the tests): what is built per request and message (the DbContexts, the health
+    /// check, the edit locks) follows the catalog; Marten's and Wolverine's stores keep the database they were given.
+    /// </summary>
+    public void Relocate(LeaseCoreTenant tenant)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        lock (_gate)
+        {
+            _ = Find(tenant.Id) ?? throw new TenantRequiredException(tenant.Id);
+            _byId[tenant.Id] = tenant;
+            Volatile.Write(ref _all, [.. _all.Select(t => t.Id == tenant.Id ? tenant : t)]);
+        }
+    }
+
+    /// <summary>The platform deleted the company (docs/platform.md, «Удаление компании»): requests and job ticks meet it no more.</summary>
+    public bool Remove(string tenantId)
+    {
+        lock (_gate)
+        {
+            if (!_byId.TryRemove(tenantId, out _))
+            {
+                return false;
+            }
+
+            _states.TryRemove(tenantId, out _);
+            Volatile.Write(ref _all, [.. _all.Where(t => t.Id != tenantId)]);
+            return true;
         }
     }
 
@@ -183,10 +215,58 @@ public sealed partial class TenantCatalog
             Id = record.Id,
             Identifier = record.Id,
             Name = record.Name,
-            ConnectionString = new NpgsqlConnectionStringBuilder(cluster) { Database = record.Database }.ConnectionString,
+            ConnectionString = Pooled(new NpgsqlConnectionStringBuilder(cluster) { Database = record.Database }, record.Cluster, configuration),
             Bucket = record.Bucket,
             Demo = record.Demo,
         };
+    }
+
+    /// <summary>
+    /// The company's connection through the cluster's pool of connections (docs/operations.md, «Пул подключений»), when the
+    /// cluster has one: the address entered in the platform's registry (<see cref="PlatformCatalog.ClusterPooler"/>) or
+    /// <c>ConnectionStrings:cluster-&lt;cluster&gt;-pooler</c>, with the cluster's credentials. PgBouncer pools by transaction,
+    /// so the connection does not reset the session on return: there is no session of its own to reset.
+    /// </summary>
+    private static string Pooled(NpgsqlConnectionStringBuilder direct, string cluster, IConfiguration configuration)
+    {
+        var address = PlatformCatalog.ClusterPooler(configuration, cluster)
+            ?? (configuration.GetConnectionString(PoolerConnectionName(cluster)) is { Length: > 0 } pooler ? PoolerAddress(pooler) : null);
+        if (address is null)
+        {
+            return direct.ConnectionString;
+        }
+
+        var (host, port) = address.Value;
+        return new NpgsqlConnectionStringBuilder(direct.ConnectionString) { Host = host, Port = port, NoResetOnClose = true }.ConnectionString;
+    }
+
+    /// <summary>The connection string of a cluster's pool of connections: <c>cluster-&lt;cluster&gt;-pooler</c>.</summary>
+    public static string PoolerConnectionName(string cluster) => $"{ClusterConnectionName(cluster)}-pooler";
+
+    /// <summary>The host and port of a pool's connection string, of <c>host:port</c> or of a host alone (port 5432); <see langword="null"/> for a port that is not one.</summary>
+    public static (string Host, int Port)? PoolerAddress(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        if (value.Contains('=', StringComparison.Ordinal))
+        {
+            var builder = new NpgsqlConnectionStringBuilder(value);
+            return builder.Host is { Length: > 0 } host ? (host, builder.Port) : null;
+        }
+
+        // A host alone listens on PostgreSQL's port; a port that is not one names no pool.
+        var colon = value.LastIndexOf(':');
+        if (colon < 0)
+        {
+            return (value.Trim(), 5432);
+        }
+
+        return colon > 0 && int.TryParse(value[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var port) && port is > 0 and < 65536
+            ? (value[..colon].Trim(), port)
+            : null;
     }
 
     /// <summary>The status and plan of a record of the platform's catalog.</summary>

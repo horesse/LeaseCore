@@ -82,7 +82,8 @@ builder.AddOutgoingIntegrationTopic(PlatformTopics.Tenants, PlatformTopics.Parti
 builder.AddOutgoingIntegrationTopic(PlatformTopics.Provisioning, PlatformTopics.Partitions, t => t
     .Event<TenantProvisioningRequested>(e => e.Tenant.Id)
     .Event<TenantMoveSchemaRequested>(e => e.Tenant.Id)
-    .Event<TenantRestoreSchemaRequested>(e => e.Tenant.Id));
+    .Event<TenantRestoreSchemaRequested>(e => e.Tenant.Id)
+    .Event<TenantDeletionRequested>(e => e.Tenant.Id));
 builder.AddIncomingIntegrationTopic(PlatformTopics.Tenancy, PlatformTopics.Partitions, t => t
     .Event<TenantPrepared>(e => e.TenantId)
     .Event<TenantPreparationFailed>(e => e.TenantId)
@@ -90,6 +91,8 @@ builder.AddIncomingIntegrationTopic(PlatformTopics.Tenancy, PlatformTopics.Parti
     .Event<TenantMoveSchemaFailed>(e => e.TenantId)
     .Event<TenantRestoreSchemaPrepared>(e => e.TenantId)
     .Event<TenantRestoreSchemaFailed>(e => e.TenantId)
+    .Event<TenantDataDeleted>(e => e.TenantId)
+    .Event<TenantDataDeletionFailed>(e => e.TenantId)
     .Event<TenantUsageReported>(e => e.TenantId));
 var kafka = KafkaSettings.From(builder.Configuration) with
 {
@@ -126,13 +129,21 @@ builder.UseWolverine(opts =>
     }
 
     // The steps of a restore at a moment (docs/operations.md): one queue, the checks of the recovery wait in it as scheduled messages.
-    foreach (var step in new[] { typeof(StartTenantRestore), typeof(CheckTenantRestore), typeof(SwitchTenantRestore), typeof(RetryTenantRestore), typeof(CancelTenantRestore), typeof(PurgeRestoreLeftovers) })
+    foreach (var step in new[] { typeof(StartTenantRestore), typeof(CheckTenantRestore), typeof(SwitchTenantRestore), typeof(RetryTenantRestore), typeof(CancelTenantRestore), typeof(PurgeLeftovers) })
     {
         opts.PublishMessage(step).ToLocalQueue("restores");
     }
 
-    // What the restores left past their keeping is dropped once a day.
-    opts.Schedules.ScheduleRecurring("platform-restore-leftovers", new CronSchedule("30 3 * * *", BusinessTime.Zone(builder.Configuration)), _ => new PurgeRestoreLeftovers());
+    // The steps of a deletion of a closed company (docs/platform.md, «Удаление компании»), and the day's sweep that starts them.
+    foreach (var step in new[] { typeof(StartTenantDeletion), typeof(RequestTenantDataDeletion), typeof(DropTenantDatabases), typeof(DeleteTenantOrganization), typeof(RetryTenantDeletion), typeof(PurgeClosedTenants) })
+    {
+        opts.PublishMessage(step).ToLocalQueue("deletions");
+    }
+
+    opts.Schedules.ScheduleRecurring("platform-closed-tenants", new CronSchedule("0 4 * * *", BusinessTime.Zone(builder.Configuration)), _ => new PurgeClosedTenants());
+
+    // What the moves and restores left past their keeping is dropped once a day.
+    opts.Schedules.ScheduleRecurring("platform-leftovers", new CronSchedule("30 3 * * *", BusinessTime.Zone(builder.Configuration)), _ => new PurgeLeftovers());
 
     // The billing's daily run (docs/platform.md, «Биллинг»): every company in a message and a transaction of its own.
     if (builder.Configuration.GetValue("Platform:Billing:Enabled", true))

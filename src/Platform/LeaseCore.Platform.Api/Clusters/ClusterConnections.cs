@@ -24,6 +24,12 @@ public sealed class ClusterConnections(IConfiguration configuration, TimeProvide
     public string? Find(string cluster) =>
         Registered(cluster) ?? (configuration.GetConnectionString(TenantCatalog.ClusterConnectionName(cluster)) is { Length: > 0 } configured ? configured : null);
 
+    /// <summary>The address of the cluster's pool of connections in the configuration (<c>ConnectionStrings:cluster-&lt;code&gt;-pooler</c>).</summary>
+    public string? ConfiguredPooler(string cluster) =>
+        TenantCatalog.PoolerAddress(configuration.GetConnectionString(TenantCatalog.PoolerConnectionName(cluster))) is { } address
+            ? $"{address.Host}:{address.Port.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
+            : null;
+
     /// <summary>The cluster's connection is the one entered in the registry.</summary>
     public bool IsRegistered(string cluster) => Registered(cluster) is not null;
 

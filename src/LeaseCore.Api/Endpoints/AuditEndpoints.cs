@@ -47,7 +47,7 @@ public static class AuditEndpoints
     }
 
     /// <summary>The section as the filter names it.</summary>
-    public static string SectionLabel(AuditSection section) => section switch
+    private static string SectionLabel(AuditSection section) => section switch
     {
         AuditSection.SignIn => "Вход",
         AuditSection.Accounts => "Учётные записи",

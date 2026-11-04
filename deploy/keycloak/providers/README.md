@@ -1,6 +1,6 @@
 # Тема страницы входа Keycloak
 
-`leasecore-keycloak-theme.jar` — собранная тема `leasecore` (Keycloakify, React) из [`src/clients/keycloak-theme`](../../../src/clients/keycloak-theme). Jar лежит в git, поэтому AppHost, интеграционные тесты и CI его не собирают: AppHost монтирует файл в `/opt/keycloak/providers`, тесты берут его отсюда же, а realm (`../leasecore-realm.json`) выбирает тему через `"loginTheme": "leasecore"` и `"emailTheme": "leasecore"`.
+`leasecore-keycloak-theme.jar` — собранная тема `leasecore` (Keycloakify, React) из [`src/clients/keycloak-theme`](../../../src/clients/keycloak-theme). Jar лежит в git, поэтому AppHost, интеграционные тесты и CI его не собирают: AppHost копирует файл в `/opt/keycloak/providers` при создании контейнера (`WithContainerFiles`, без bind mount; новый jar пересоздаёт контейнер при следующем запуске), тесты берут его отсюда же, а realm (`../leasecore-realm.json`) выбирает тему через `"loginTheme": "leasecore"` и `"emailTheme": "leasecore"`.
 
 ## Что в теме
 

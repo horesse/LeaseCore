@@ -78,10 +78,16 @@ public sealed class ApiFixture : IAsyncLifetime
 
     private readonly IContainer _kafka;
 
+    // The pool of connections in front of `shared` (docs/operations.md, «Пул подключений»): the companies' traffic goes
+    // through it by transaction, as on the stand; the platform, the migrations of the system and the tests' own checks
+    // reach the server directly.
+    private readonly IContainer _pooler;
+
     // DOC-4: the PDF converter. LibreOffice starts with the container and is never restarted: a cold start inside a request
     // under the load of the parallel tests outlasts the API's 10 s attempt timeout.
     private readonly IContainer _gotenberg = new ContainerBuilder("gotenberg/gotenberg:8")
-        .WithCommand("gotenberg", "--libreoffice-auto-start=true", "--libreoffice-restart-after=0")
+        // LibreOffice starts in about 15 s alone and longer next to the other containers: past Gotenberg's 20 s it exits.
+        .WithCommand("gotenberg", "--libreoffice-auto-start=true", "--libreoffice-restart-after=0", "--libreoffice-start-timeout=90s", "--api-start-timeout=120s")
         .WithPortBinding(3000, true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(3000).ForPath("/health")))
         .Build();
@@ -124,6 +130,21 @@ public sealed class ApiFixture : IAsyncLifetime
             .WithCommand("-c", "max_connections=200")
             .WithNetwork(_network)
             .Build();
+        _pooler = new ContainerBuilder(PoolerImage)
+            .WithPortBinding(5432, true)
+            .WithEnvironment("DB_HOST", "postgres")
+            .WithEnvironment("DB_USER", "postgres")
+            .WithEnvironment("DB_PASSWORD", "postgres")
+            .WithEnvironment("AUTH_TYPE", "scram-sha-256")
+            .WithEnvironment("POOL_MODE", "transaction")
+            .WithEnvironment("MAX_CLIENT_CONN", "5000")
+            .WithEnvironment("DEFAULT_POOL_SIZE", "10")
+            .WithEnvironment("MAX_PREPARED_STATEMENTS", "200")
+            .WithEnvironment("SERVER_IDLE_TIMEOUT", "60")
+            .WithEnvironment("IGNORE_STARTUP_PARAMETERS", "extra_float_digits")
+            .WithNetwork(_network)
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilInternalTcpPortIsAvailable(5432))
+            .Build();
         _kafka = new ContainerBuilder("apache/kafka:4.3.1")
             .WithPortBinding(_kafkaPort, _kafkaPort)
             .WithEnvironment("CLUSTER_ID", "tlcy7wFfQJOeCfN4kqU6xA")
@@ -143,7 +164,7 @@ public sealed class ApiFixture : IAsyncLifetime
             .WithEnvironment("KAFKA_HEAP_OPTS", "-Xms256m -Xmx256m")
             .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092"))
             .Build();
-        _mailpit = new ContainerBuilder("axllent/mailpit:v1.31")
+        _mailpit = new ContainerBuilder("axllent/mailpit:v1.31.2")
             .WithNetwork(_network)
             .WithNetworkAliases("mailpit")
             .WithPortBinding(1025, true)
@@ -176,6 +197,7 @@ public sealed class ApiFixture : IAsyncLifetime
     {
         await _network.CreateAsync();
         await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), _kafka.StartAsync(), _mailpit.StartAsync(), _openfga.StartAsync(), _second.StartAsync());
+        await _pooler.StartAsync();
 
         // Three companies (docs/multitenancy.md): the tests work in demo, the default tenant of a host without a company in
         // it; neman is the second database the isolation tests write to; lida is the company whose status and plan
@@ -184,13 +206,13 @@ public sealed class ApiFixture : IAsyncLifetime
 
         // Program reads configuration while building, so pass it through the environment.
         Environment.SetEnvironmentVariable("ConnectionStrings__system", Database("leasecore_system"));
-        Environment.SetEnvironmentVariable($"ConnectionStrings__{TenantCatalog.ConnectionName(DemoTenant)}", _postgres.GetConnectionString());
-        Environment.SetEnvironmentVariable($"ConnectionStrings__{TenantCatalog.ConnectionName(NemanTenant)}", Database("leasecore_neman"));
+        Environment.SetEnvironmentVariable($"ConnectionStrings__{TenantCatalog.ConnectionName(DemoTenant)}", Pooled("leasecore"));
+        Environment.SetEnvironmentVariable($"ConnectionStrings__{TenantCatalog.ConnectionName(NemanTenant)}", Pooled("leasecore_neman"));
         Environment.SetEnvironmentVariable("Tenancy__Tenants__0__Id", DemoTenant);
         Environment.SetEnvironmentVariable("Tenancy__Tenants__0__Name", "Демо Лизинг");
         Environment.SetEnvironmentVariable("Tenancy__Tenants__1__Id", NemanTenant);
         Environment.SetEnvironmentVariable("Tenancy__Tenants__1__Name", "Неман Лизинг");
-        Environment.SetEnvironmentVariable($"ConnectionStrings__{TenantCatalog.ConnectionName(LidaTenant)}", Database("leasecore_lida"));
+        Environment.SetEnvironmentVariable($"ConnectionStrings__{TenantCatalog.ConnectionName(LidaTenant)}", Pooled("leasecore_lida"));
         Environment.SetEnvironmentVariable("Tenancy__Tenants__2__Id", LidaTenant);
         Environment.SetEnvironmentVariable("Tenancy__Tenants__2__Name", "Лида Лизинг");
         Environment.SetEnvironmentVariable("Tenancy__DefaultTenant", DemoTenant);
@@ -213,6 +235,7 @@ public sealed class ApiFixture : IAsyncLifetime
 
         // The companies the platform creates live on its cluster `shared`, this server (docs/platform.md).
         Environment.SetEnvironmentVariable($"ConnectionStrings__{TenantCatalog.ClusterConnectionName("shared")}", _postgres.GetConnectionString());
+        Environment.SetEnvironmentVariable($"ConnectionStrings__{TenantCatalog.PoolerConnectionName("shared")}", Pooled("postgres"));
 
         // The cluster a company moves to; it subscribes to `shared` inside the containers' network. The processes keep running
         // after a move here: a test has no orchestrator to start them again.
@@ -400,6 +423,13 @@ public sealed class ApiFixture : IAsyncLifetime
     private string Database(string name) =>
         new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Database = name }.ConnectionString;
 
+    /// <summary>A database of `shared` through its pool of connections.</summary>
+    private string Pooled(string database) =>
+        $"Host={_pooler.Hostname};Port={_pooler.GetMappedPublicPort(5432)};Database={database};Username=postgres;Password=postgres;No Reset On Close=true";
+
+    /// <summary>PgBouncer of the AppHost's pool of connections.</summary>
+    public const string PoolerImage = "edoburu/pgbouncer:v1.26.1-p0";
+
     private async Task CreateDatabasesAsync(params string[] names)
     {
         await using var connection = new NpgsqlConnection(_postgres.GetConnectionString());
@@ -432,6 +462,7 @@ public sealed class ApiFixture : IAsyncLifetime
         await _openfga.DisposeAsync();
         await _postgres.DisposeAsync();
         await _second.DisposeAsync();
+        await _pooler.DisposeAsync();
         await _network.DisposeAsync();
     }
 

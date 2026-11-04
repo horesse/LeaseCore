@@ -9,10 +9,10 @@ namespace LeaseCore.UnitTests.Payments;
 /// </summary>
 public sealed class PaymentMethodResolverTests
 {
-    private static readonly Gen<string> Currency = Gen.OneOfConst("BYN", "EUR", "USD");
+    private static readonly Gen<string> Currency = Gen.OneOf("BYN", "EUR", "USD");
 
     private static readonly Gen<PaymentMethod> Method =
-        from kind in Gen.OneOfConst(PaymentMethodKind.Erip, PaymentMethodKind.BankTransfer)
+        from kind in Gen.OneOf(PaymentMethodKind.Erip, PaymentMethodKind.BankTransfer)
         from currency in Currency
         from contract in Currency.Array[1, 3]
         select new PaymentMethod(kind, kind == PaymentMethodKind.Erip ? "BYN" : currency, contract.Distinct().ToList());
@@ -20,8 +20,8 @@ public sealed class PaymentMethodResolverTests
     private static readonly Gen<(List<PaymentMethod> Unit, ProductPaymentRules Product, string Currency)> Case =
         from unit in Method.List[0, 6]
         from extras in Method.List[0, 3]
-        from disabled in Gen.OneOfConst(PaymentUse.Erip, PaymentUse.Transfer, PaymentUse.ConvertedTransfer).Array[0, 3]
-        from rule in Gen.OneOfConst(ForeignCurrencyRule.Convert, ForeignCurrencyRule.ContractCurrencyOnly)
+        from disabled in Gen.OneOf(PaymentUse.Erip, PaymentUse.Transfer, PaymentUse.ConvertedTransfer).Array[0, 3]
+        from rule in Gen.OneOf(ForeignCurrencyRule.Convert, ForeignCurrencyRule.ContractCurrencyOnly)
         from currency in Currency
         select (unit, new ProductPaymentRules(disabled.Distinct().ToList(), extras, rule), currency);
 

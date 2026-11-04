@@ -19,13 +19,13 @@ public sealed class SchedulePropertyTests
         select new ScheduleItem(cents / 100m, rate / 100m);
 
     private static readonly Gen<CalculateSchedule> Request =
-        from type in Gen.OneOfConst(ScheduleType.Annuity, ScheduleType.Differentiated, ScheduleType.Seasonal)
+        from type in Gen.OneOf(ScheduleType.Annuity, ScheduleType.Differentiated, ScheduleType.Seasonal)
         from start in Gen.Int[0, 3_650]
         from months in Gen.Int[1, 120]
         from day in Gen.Int[0, 31]
         from advance in Gen.Int[0, 5_000]
         from buyout in Gen.Int[0, 1_000]
-        from vat in Gen.OneOfConst(0m, 10m, 20m)
+        from vat in Gen.OneOf(0m, 10m, 20m)
         from seasonal in Gen.Int[0, 300].Array[12]
         from items in Item.List[1, 3]
         select new CalculateSchedule(

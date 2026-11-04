@@ -112,6 +112,34 @@ public sealed record ProvisioningDto(
         ]);
 }
 
+/// <summary>A step of the deletion of a company's data, for the card.</summary>
+public sealed record DeletionStepDto(DeletionStep Step, string Title, string State);
+
+/// <summary>How the company's data is being deleted, or was (T3, «Удаление данных»).</summary>
+/// <param name="Databases">The databases dropped, with the cluster: <c>shared/leasecore_neman</c>.</param>
+/// <param name="Accounts">The Keycloak accounts deleted with the organization.</param>
+public sealed record DeletionDto(
+    DeletionStep Step, string Why, string? Error, int Retries, IReadOnlyList<string> Databases, int Accounts, DateTimeOffset StartedAt, string StartedBy,
+    DateTimeOffset UpdatedAt, DateTimeOffset? FinishedAt, IReadOnlyList<DeletionStepDto> Steps)
+{
+    internal static DeletionDto From(TenantDeletion d) => new(
+        d.Step, d.Why, d.Error, d.Retries, d.Databases, d.Accounts, d.StartedAt, d.StartedBy, d.UpdatedAt, d.FinishedAt,
+        [
+            .. Enum.GetValues<DeletionStep>().Where(s => s != DeletionStep.Done).Select(s => new DeletionStepDto(
+                s,
+                TenantDeletion.Title(s),
+                s < d.Step ? "done" : s > d.Step ? "waiting" : d.Error is null ? "running" : "failed")),
+        ]);
+}
+
+/// <summary>Deletes a closed company's data now, before its keeping ends: the company's code typed again confirms it.</summary>
+public sealed record DeleteTenantRequest(string Confirm);
+
+public sealed class DeleteTenantRequestValidator : AbstractValidator<DeleteTenantRequest>
+{
+    public DeleteTenantRequestValidator() => RuleFor(r => r.Confirm).NotEmpty().MaximumLength(30);
+}
+
 public sealed record AdministratorDto(string Email, string LastName, string FirstName, string? MiddleName, string? PersonnelNumber);
 
 /// <summary>The card of a company (T3–T7).</summary>
@@ -119,13 +147,16 @@ public sealed record AdministratorDto(string Email, string LastName, string Firs
 /// <param name="Quotas">The plan's limits and their use in the last measurement of the month.</param>
 /// <param name="Hold">The overdue invoice that holds it in the grace period or suspended.</param>
 /// <param name="Restore">Its last restore at a moment (T5, W7).</param>
+/// <param name="Deletion">The deletion of its data, once started.</param>
+/// <param name="CanDelete">The caller may delete its data now: it is closed, nothing moves or restores it, and the caller owns the platform.</param>
 public sealed record TenantCardDto(
     string Id, string Name, TenantStatus Status, string? Reason, DateTimeOffset StatusSince, DateOnly? DataKeptUntil, DateOnly? TrialEndsOn,
     PlanDto Plan, decimal MonthlyAmount, IReadOnlyList<TenantFeatureDto> Features, string Host, string Cluster, string Database, string Bucket,
     AdministratorDto? Administrator, DateTimeOffset CreatedAt, string CreatedBy, IReadOnlyList<TenantStatus> NextStatuses,
     IReadOnlyList<TenantStatusChange> History, ProvisioningDto? Provisioning, IReadOnlyList<JournalEntryDto> Journal,
     IReadOnlyList<QuotaUseDto> Quotas, DateTimeOffset? MeasuredAt, UnpaidInvoice? Hold,
-    string ClusterName, ClusterTier ClusterTier, string? Maintenance, MoveDto? Move, RestoreDto? Restore, IReadOnlyList<QuotaExtraDto> QuotaExtras);
+    string ClusterName, ClusterTier ClusterTier, string? Maintenance, MoveDto? Move, RestoreDto? Restore, IReadOnlyList<QuotaExtraDto> QuotaExtras,
+    DeletionDto? Deletion, bool CanDelete);
 
 /// <summary>An addition to a limit of the plan for one company (T3, «Квоты»).</summary>
 /// <param name="Amount">Added to the plan's limit: bytes for storage and the database.</param>

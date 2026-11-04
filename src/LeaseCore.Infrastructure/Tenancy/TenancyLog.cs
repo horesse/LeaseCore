@@ -31,4 +31,13 @@ public static partial class TenancyLog
 
     [LoggerMessage(EventId = 9109, Level = LogLevel.Error, Message = "Tenant {Tenant}: the schema of the restored database {Database} could not be updated")]
     public static partial void RestoreSchemaFailed(ILogger logger, Exception exception, string tenant, string database);
+
+    [LoggerMessage(EventId = 9110, Level = LogLevel.Warning, Message = "Tenant {Tenant} deleted by the platform; the process restarts: {Restarts}")]
+    public static partial void Deleted(ILogger logger, string tenant, bool restarts);
+
+    [LoggerMessage(EventId = 9111, Level = LogLevel.Information, Message = "Tenant {Tenant}: {Resource} deleted")]
+    public static partial void ResourceDeleted(ILogger logger, string tenant, string resource);
+
+    [LoggerMessage(EventId = 9112, Level = LogLevel.Error, Message = "Tenant {Tenant}: its data could not be deleted")]
+    public static partial void DeletionFailed(ILogger logger, Exception exception, string tenant);
 }

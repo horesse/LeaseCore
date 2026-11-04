@@ -36,6 +36,67 @@ public sealed class KeycloakOrganizations(HttpClient http, IConfiguration config
         }
     }
 
+    /// <summary>
+    /// Deletes the company's organization and its people (docs/platform.md, «Удаление компании»): an account that belongs
+    /// to this organization only is deleted, one that is a member of another company too leaves this one. Nothing to
+    /// delete is not an error. The platform's client needs <c>manage-users</c> of the realm.
+    /// </summary>
+    /// <returns>How many accounts were deleted.</returns>
+    public async Task<int> DeleteAsync(string alias, CancellationToken ct)
+    {
+        if (await FindAsync(alias, ct) is not { } organization)
+        {
+            return 0;
+        }
+
+        var deleted = 0;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        while (true)
+        {
+            using var page = await RequestAsync(HttpMethod.Get, $"organizations/{organization.Id}/members?first=0&max=100&briefRepresentation=true", ct);
+            using var listed = await http.SendAsync(page, ct);
+            await EnsureSuccessAsync(listed, ct);
+            // A member removed is gone from the next page; one listed again would loop.
+            var members = (await listed.Content.ReadFromJsonAsync<List<MemberRepresentation>>(ct) ?? []).Where(m => seen.Add(m.Id)).ToList();
+            if (members.Count == 0)
+            {
+                break;
+            }
+
+            foreach (var member in members)
+            {
+                using var of = await RequestAsync(HttpMethod.Get, $"organizations/members/{member.Id}/organizations?briefRepresentation=true", ct);
+                using var memberships = await http.SendAsync(of, ct);
+                await EnsureSuccessAsync(memberships, ct);
+                var others = (await memberships.Content.ReadFromJsonAsync<List<OrganizationRepresentation>>(ct) ?? []).Count(o => o.Id != organization.Id);
+                using var remove = others == 0
+                    ? await RequestAsync(HttpMethod.Delete, $"users/{member.Id}", ct)
+                    : await RequestAsync(HttpMethod.Delete, $"organizations/{organization.Id}/members/{member.Id}", ct);
+                using var removed = await http.SendAsync(remove, ct);
+                if (removed.StatusCode == HttpStatusCode.Forbidden)
+                {
+                    throw new InvalidOperationException("Клиенту leasecore-platform в realm LeaseCore нужна роль manage-users, чтобы удалить учётные записи компании.");
+                }
+
+                if (removed.StatusCode != HttpStatusCode.NotFound)
+                {
+                    await EnsureSuccessAsync(removed, ct);
+                }
+
+                deleted += others == 0 ? 1 : 0;
+            }
+        }
+
+        using var delete = await RequestAsync(HttpMethod.Delete, $"organizations/{organization.Id}", ct);
+        using var done = await http.SendAsync(delete, ct);
+        if (done.StatusCode != HttpStatusCode.NotFound)
+        {
+            await EnsureSuccessAsync(done, ct);
+        }
+
+        return deleted;
+    }
+
     private async Task<OrganizationRepresentation?> FindAsync(string alias, CancellationToken ct)
     {
         using var list = await RequestAsync(HttpMethod.Get, $"organizations?search={Uri.EscapeDataString(alias)}&briefRepresentation=true&max=100", ct);
@@ -82,4 +143,6 @@ public sealed class KeycloakOrganizations(HttpClient http, IConfiguration config
     private sealed record TokenResponse([property: JsonPropertyName("access_token")] string AccessToken);
 
     private sealed record OrganizationRepresentation(string Id, string Alias);
+
+    private sealed record MemberRepresentation(string Id);
 }

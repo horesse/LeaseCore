@@ -24,9 +24,11 @@ public sealed record ClusterHealthDto(
 /// <param name="Databases">The companies' databases on it.</param>
 /// <param name="NextForNewTenants">New companies go to it now (<see cref="ClusterPlacement"/>).</param>
 /// <param name="Connection">Where the connection entered in the registry goes, without the password; <see langword="null"/> when it is the configuration's.</param>
+/// <param name="Pooler">The pool of connections the companies' traffic goes through (<c>host:port</c>); <see langword="null"/>: straight to the server.</param>
+/// <param name="PoolerRegistered">The pool's address is the registry's, not the configuration's.</param>
 public sealed record ClusterRowDto(
     string Id, string Name, ClusterTier Tier, string? Location, int? DiskGb, int MaxDatabases, bool AcceptsTenants, string? Note,
-    int Databases, bool NextForNewTenants, ClusterHealthDto Health, string? Connection);
+    int Databases, bool NextForNewTenants, ClusterHealthDto Health, string? Connection, string? Pooler, bool PoolerRegistered);
 
 /// <summary>A company's database on a cluster (C2).</summary>
 /// <param name="SizeBytes">Its size; <see langword="null"/> when the cluster did not answer or the database is not there yet.</param>
@@ -36,13 +38,16 @@ public sealed record ClusterDatabaseDto(
 
 /// <summary>A move between clusters (C2, T3).</summary>
 /// <param name="Copied">Tables copied and following, of <paramref name="Tables"/>.</param>
+/// <param name="KeepUntil">The source database, read-only after the switch, is dropped after it.</param>
+/// <param name="PurgedAt">When the source database was dropped.</param>
 public sealed record MoveDto(
     string Id, string TenantId, string FromCluster, string ToCluster, string Database, MoveStep Step, string StepTitle, string? Error,
-    int Retries, int Copied, int Tables, DateTimeOffset StartedAt, string StartedBy, DateTimeOffset UpdatedAt, DateTimeOffset? FinishedAt)
+    int Retries, int Copied, int Tables, DateTimeOffset StartedAt, string StartedBy, DateTimeOffset UpdatedAt, DateTimeOffset? FinishedAt,
+    DateTimeOffset? KeepUntil, DateTimeOffset? PurgedAt)
 {
     internal static MoveDto From(TenantMove m) => new(
         m.Id, m.TenantId, m.FromCluster, m.ToCluster, m.Database, m.Step, TenantMove.Title(m.Step), m.Error, m.Retries, m.Copied, m.Tables,
-        m.StartedAt, m.StartedBy, m.UpdatedAt, m.FinishedAt);
+        m.StartedAt, m.StartedBy, m.UpdatedAt, m.FinishedAt, m.KeepUntil, m.PurgedAt);
 
     /// <summary>The move still runs or waits for a retry.</summary>
     public bool Active => Step is not (MoveStep.Done or MoveStep.Cancelled);
@@ -55,14 +60,18 @@ public sealed record ClusterCardDto(ClusterRowDto Cluster, IReadOnlyList<Cluster
 /// <param name="ConnectionString">
 /// The administrative connection string; kept sealed in the registry. Without it the platform takes <c>ConnectionStrings:cluster-&lt;id&gt;</c>.
 /// </param>
+/// <param name="Pooler">The address (<c>host:port</c>) of the pool of connections in front of it, for the companies' traffic.</param>
 public sealed record CreateClusterRequest(
     string Id, string Name, ClusterTier Tier, string? Location, int? DiskGb, int MaxDatabases, bool AcceptsTenants, string? Note,
-    string? ConnectionString = null);
+    string? ConnectionString = null, string? Pooler = null);
 
 public sealed record UpdateClusterRequest(string Name, ClusterTier Tier, string? Location, int? DiskGb, int MaxDatabases, bool AcceptsTenants, string? Note);
 
-/// <summary>A new connection string of the cluster in the registry; <see langword="null"/> goes back to the configuration's.</summary>
-public sealed record ConnectClusterRequest(string? ConnectionString);
+/// <summary>
+/// A new connection string of the cluster in the registry and the address of its pool of connections;
+/// <see langword="null"/> goes back to the configuration's.
+/// </summary>
+public sealed record ConnectClusterRequest(string? ConnectionString, string? Pooler = null);
 
 /// <summary>Moves the company's database to <paramref name="Cluster"/>.</summary>
 public sealed record MoveTenantRequest(string Cluster);
@@ -78,6 +87,7 @@ public sealed partial class CreateClusterRequestValidator : AbstractValidator<Cr
         RuleFor(r => r.MaxDatabases).InclusiveBetween(1, 1000);
         RuleFor(r => r.DiskGb).InclusiveBetween(1, 1_000_000).When(r => r.DiskGb is not null);
         RuleFor(r => r.ConnectionString).MaximumLength(1000);
+        RuleFor(r => r.Pooler).MaximumLength(260);
     }
 
     [System.Text.RegularExpressions.GeneratedRegex("^[a-z][a-z0-9-]{1,39}$")]
@@ -98,7 +108,11 @@ public sealed class UpdateClusterRequestValidator : AbstractValidator<UpdateClus
 
 public sealed class ConnectClusterRequestValidator : AbstractValidator<ConnectClusterRequest>
 {
-    public ConnectClusterRequestValidator() => RuleFor(r => r.ConnectionString).MaximumLength(1000);
+    public ConnectClusterRequestValidator()
+    {
+        RuleFor(r => r.ConnectionString).MaximumLength(1000);
+        RuleFor(r => r.Pooler).MaximumLength(260);
+    }
 }
 
 public sealed class MoveTenantRequestValidator : AbstractValidator<MoveTenantRequest>

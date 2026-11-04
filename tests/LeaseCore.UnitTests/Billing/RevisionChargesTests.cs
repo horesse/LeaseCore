@@ -45,7 +45,7 @@ public sealed class RevisionChargesTests
     public void Replacing_the_charges_from_a_date_leaves_the_ledger_before_that_date_as_it_was()
     {
         var charges =
-            from list in Gen.Select(Gen.OneOfConst(ChargeKind.Advance, ChargeKind.Lease, ChargeKind.Commission), Gen.Int[0, 300], Gen.Long[1, 500_000]).List[0, 20]
+            from list in Gen.Select(Gen.OneOf(ChargeKind.Advance, ChargeKind.Lease, ChargeKind.Commission), Gen.Int[0, 300], Gen.Long[1, 500_000]).List[0, 20]
             select list.Select((c, i) => new LedgerCharge(i + 1, c.Item1, i, Epoch.AddDays(c.Item2), c.Item3 / 100m)).ToList();
         var payments =
             from list in Gen.Select(Gen.Int[0, 320], Gen.Long[1, 800_000]).List[0, 10]

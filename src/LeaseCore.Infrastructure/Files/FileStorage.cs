@@ -122,7 +122,7 @@ internal sealed class S3FileStorage(IOptions<FileStorageOptions> options, Curren
         }
     }
 
-    private static AmazonS3Client CreateClient(FileStorageOptions options)
+    internal static AmazonS3Client CreateClient(FileStorageOptions options)
     {
         if (string.IsNullOrEmpty(options.ServiceUrl) || string.IsNullOrEmpty(options.AccessKey) || string.IsNullOrEmpty(options.SecretKey))
         {
@@ -150,6 +150,7 @@ public static class FileStorageRegistration
         builder.Services.AddOptions<FileStorageOptions>().Bind(builder.Configuration.GetSection(FileStorageOptions.Section));
         builder.Services.TryAddSingleton<IFileStorage, S3FileStorage>();
         builder.Services.AddUsageMeter<StorageMeter>();
+        builder.Services.AddSingleton<ITenantResource, TenantBucket>();
         return builder;
     }
 }
@@ -160,4 +161,42 @@ internal sealed class StorageMeter(IFileStorage storage) : IUsageMeter
     public string Resource => QuotaResources.Storage;
 
     public Task<long> MeasureAsync(UsageMonth month, CancellationToken ct) => storage.UsedBytesAsync(ct);
+}
+
+/// <summary>The company's bucket as a place of its data: it goes with the company (docs/platform.md, «Удаление компании»).</summary>
+internal sealed class TenantBucket(IOptions<FileStorageOptions> options) : ITenantResource
+{
+    public Task RegisterAsync(LeaseCoreTenant tenant, CancellationToken ct) => Task.CompletedTask;
+
+    // The bucket is created with the company's first file.
+    public Task PrepareAsync(LeaseCoreTenant tenant, CancellationToken ct) => Task.CompletedTask;
+
+    public async Task DeleteAsync(LeaseCoreTenant tenant, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        using var client = S3FileStorage.CreateClient(options.Value);
+        try
+        {
+            var list = new ListObjectsV2Request { BucketName = tenant.Bucket };
+            ListObjectsV2Response page;
+            do
+            {
+                page = await client.ListObjectsV2Async(list, ct);
+                if (page.S3Objects is { Count: > 0 } objects)
+                {
+                    await client.DeleteObjectsAsync(
+                        new DeleteObjectsRequest { BucketName = tenant.Bucket, Objects = [.. objects.Select(o => new KeyVersion { Key = o.Key })] }, ct);
+                }
+
+                list.ContinuationToken = page.NextContinuationToken;
+            }
+            while (page.IsTruncated == true);
+
+            await client.DeleteBucketAsync(tenant.Bucket, ct);
+        }
+        catch (AmazonS3Exception e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            // No file was ever put, or a repeated deletion removed the bucket already.
+        }
+    }
 }

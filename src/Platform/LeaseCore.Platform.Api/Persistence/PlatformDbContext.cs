@@ -44,6 +44,9 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     /// <summary>The restores of companies' databases at a moment, kept after they end for the cards and the purge.</summary>
     public DbSet<TenantRestore> Restores => Set<TenantRestore>();
 
+    /// <summary>The deletions of closed companies' data, kept after they end for the card and the journal.</summary>
+    public DbSet<TenantDeletion> Deletions => Set<TenantDeletion>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -105,6 +108,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             b.Property(c => c.Note).HasMaxLength(500);
             b.Property(c => c.SealedConnection).HasMaxLength(2000);
             b.Property(c => c.ConnectionDisplay).HasMaxLength(300);
+            b.Property(c => c.Pooler).HasMaxLength(260);
             b.Property(c => c.Settings).HasJsonbObjectConversion();
             b.Property(c => c.CreatedBy).HasMaxLength(100);
         });
@@ -173,6 +177,18 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             b.Property(p => p.Id).HasMaxLength(30);
             b.Property(p => p.Step).HasConversion<string>().HasMaxLength(20);
             b.Property(p => p.Error).HasMaxLength(4000);
+        });
+
+        modelBuilder.Entity<TenantDeletion>(b =>
+        {
+            b.ToTable("deletions");
+            b.HasKey(d => d.Id);
+            b.Property(d => d.Id).HasMaxLength(30);
+            b.Property(d => d.Step).HasConversion<string>().HasMaxLength(20);
+            b.Property(d => d.Why).HasMaxLength(500);
+            b.Property(d => d.Error).HasMaxLength(4000);
+            b.Property(d => d.StartedBy).HasMaxLength(100);
+            b.HasOne<Tenant>().WithMany().HasForeignKey(d => d.Id).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<TenantMove>(b =>

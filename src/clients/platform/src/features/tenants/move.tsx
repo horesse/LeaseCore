@@ -2,14 +2,14 @@ import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { CircleCheck, CircleDashed, CircleX, LoaderCircle, RotateCw } from "lucide-react";
 import { toast } from "sonner";
-import { useClusterCancelMove, useClusterList, useClusterMove, useClusterRetryMove } from "@/api/generated/clusters/clusters";
+import { useClusterCancelMove, useClusterList, useClusterMove, useClusterPurgeMoveSource, useClusterRetryMove } from "@/api/generated/clusters/clusters";
 import type { ClusterRowDto, MoveDto, TenantCardDto } from "@/api/generated/model";
 import { useInvalidate } from "@/api/query";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatMoment } from "@/lib/format";
+import { formatDate, formatMoment } from "@/lib/format";
 import { actorName, clusterTierNames, moveStepState, moveSteps } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
@@ -243,6 +243,53 @@ function CancelMoveDialog({ tenant, move, open, onOpenChange }: { tenant: Tenant
                         }
                     >
                         Отменить перенос
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/**
+ * «Удалить старую базу»: the source of a finished move stays read-only on the old cluster until its keeping ends;
+ * this drops it now. The company works from the new cluster, nothing of it changes.
+ */
+export function PurgeMoveSourceDialog({ tenant, move, open, onOpenChange }: { tenant: TenantCardDto; move: MoveDto; open: boolean; onOpenChange: (open: boolean) => void }) {
+    const refresh = useRefresh();
+    const purge = useClusterPurgeMoveSource({ mutation: { onSuccess: refresh } });
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Удалить старую базу {tenant.name}?</DialogTitle>
+                    <DialogDescription>
+                        База <span className="font-mono">{move.database}</span> на кластере <span className="font-mono">{move.fromCluster}</span> осталась после переноса только для
+                        чтения{move.keepUntil && <> и сама удалится после {formatDate(move.keepUntil)}</>}. Компания работает с кластера{" "}
+                        <span className="font-mono">{move.toCluster}</span>, её это не затронет.
+                    </DialogDescription>
+                </DialogHeader>
+                <ErrorBanner error={purge.error} />
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Отмена
+                    </Button>
+                    <Button
+                        variant="destructive"
+                        pending={purge.isPending}
+                        onClick={() =>
+                            purge.mutate(
+                                { id: tenant.id, moveId: move.id },
+                                {
+                                    onSuccess: () => {
+                                        toast.success(`Старая база ${move.database} на ${move.fromCluster} удалена`);
+                                        onOpenChange(false);
+                                    },
+                                },
+                            )
+                        }
+                    >
+                        Удалить старую базу
                     </Button>
                 </DialogFooter>
             </DialogContent>

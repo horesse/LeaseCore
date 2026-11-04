@@ -13,7 +13,7 @@ public sealed class AccessTupleTests
     private static readonly DateTimeOffset Noon = new(2026, 10, 2, 12, 0, 0, TimeSpan.Zero);
 
     private static readonly Gen<AccessTuple> Tuple =
-        Gen.Select(Gen.Int[1, 4], Gen.OneOfConst("holder", "granted", "employee"), Gen.Int[1, 4], Gen.Int[0, 3])
+        Gen.Select(Gen.Int[1, 4], Gen.OneOf("holder", "granted", "employee"), Gen.Int[1, 4], Gen.Int[0, 3])
             .Select((u, r, o, e) => new AccessTuple($"user:u{u}", r, $"assignment:{o}", e == 0 ? null : new AccessPeriod(Noon, Noon.AddDays(e))));
 
     private static readonly Gen<string> Path =

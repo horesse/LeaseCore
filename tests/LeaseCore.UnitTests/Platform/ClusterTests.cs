@@ -64,4 +64,34 @@ public sealed class ClusterTests
         Assert.Equal("second", tenant.ToRecord().Cluster);
         Assert.Null(tenant.ToRecord().Maintenance);
     }
+
+    [Theory]
+    [InlineData("pg-2-pooler.internal:5432")]
+    [InlineData(" postgres-pooler-service:6432 ")]
+    public void The_pool_of_a_cluster_is_its_host_and_port(string address)
+    {
+        var cluster = Shared("a", 10);
+
+        cluster.UsePooler(address);
+
+        Assert.Equal(address.Trim(), cluster.Pooler);
+    }
+
+    [Theory]
+    [InlineData("pooler")]
+    [InlineData("Host=pooler;Port=5432")]
+    [InlineData("pooler:port")]
+    public void A_pool_without_a_port_or_with_a_connection_string_is_refused(string address) =>
+        Assert.Throws<DomainException>(() => Shared("a", 10).UsePooler(address));
+
+    [Fact]
+    public void An_empty_pool_goes_back_to_the_deployment_s()
+    {
+        var cluster = Shared("a", 10);
+        cluster.UsePooler("pooler:5432");
+
+        cluster.UsePooler(" ");
+
+        Assert.Null(cluster.Pooler);
+    }
 }
