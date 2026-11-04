@@ -28,6 +28,9 @@ const shortMoment = (iso: string) => formatMoment(iso).replace(/\.\d{4}/, "");
  * Design A2: an account. Whom it is linked to and the roles the employee holds, how they sign in, the open sessions and
  * the journal of the account; the administrator resets the password, ends sessions and blocks the account from here.
  */
+/** Sessions shown before «Показать все»: an account signed in from many places would push the journal off the page. */
+const SESSIONS = 5;
+
 export function AccountPage() {
     const { subject } = useParams({ from: "/admin/accounts/$subject" });
     const card = useAccountAdminGet(subject);
@@ -35,6 +38,7 @@ export function AccountPage() {
     const [linking, setLinking] = React.useState(false);
     const [resetting, setResetting] = React.useState(false);
     const [editing, setEditing] = React.useState(false);
+    const [allSessions, setAllSessions] = React.useState(false);
     const [assigning, setAssigning] = React.useState(false);
     const [password, setPassword] = React.useState<string | null>(null);
     const m = useAccessMutations();
@@ -141,7 +145,8 @@ export function AccountPage() {
                         {account.sessions.length === 0 ? (
                             <p className="px-4 py-3.5 text-[13px] text-muted-foreground">Открытых сеансов нет.</p>
                         ) : (
-                            account.sessions.map((s, i) => (
+                            <>
+                            {account.sessions.slice(0, allSessions ? undefined : SESSIONS).map((s, i) => (
                                 <div key={s.id} className={i > 0 ? "flex items-center justify-between gap-3 border-t px-4 py-2.5" : "flex items-center justify-between gap-3 px-4 py-2.5"}>
                                     <span className="flex flex-col text-[13px]">
                                         <b className="font-medium">{s.browser}</b>
@@ -163,7 +168,13 @@ export function AccountPage() {
                                         </Button>
                                     )}
                                 </div>
-                            ))
+                            ))}
+                            {account.sessions.length > SESSIONS && (
+                                <button type="button" className="border-t px-4 py-2.5 text-left text-[13px] underline underline-offset-4" onClick={() => setAllSessions((v) => !v)}>
+                                    {allSessions ? "Свернуть" : `Показать все ${account.sessions.length}`}
+                                </button>
+                            )}
+                            </>
                         )}
                     </Card>
                     <Card
