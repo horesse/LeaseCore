@@ -13,7 +13,11 @@ export default defineConfig({
         // Fixed: the realm platform allows redirects to this port only (client platform-web).
         port: 5174,
         strictPort: true,
-        proxy: { "/api": { target: api, changeOrigin: true } },
+        // /config.json too: the platform answers it with the Keycloak of the environment, the build carries none.
+        proxy: {
+            "/api": { target: api, changeOrigin: true },
+            "/config.json": { target: api, changeOrigin: true },
+        },
     },
     build: { chunkSizeWarningLimit: 1500 },
 });

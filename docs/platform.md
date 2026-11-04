@@ -121,7 +121,7 @@ LeaseCore проверяет лимит в момент записи (`TenantUsa
 
 ## Админка
 
-`src/clients/platform`: отдельное SPA в том же workspace pnpm, что и `src/clients/web`, на тех же компонентах и в стиле «Графит» (канвас «LeaseCore · админка арендаторов»). Вход по коду с PKCE в realm `platform` (публичный клиент `platform-web`), адрес Keycloak из `/config.json`. В Aspire это ресурс `platform-web` на http://localhost:5174 (redirect realm разрешён только на этот порт), Vite проксирует `/api` в платформу. В compose и Kubernetes это образ YARP со статикой (`platform-web.Dockerfile`), с `Web:Root` платформа отдаёт его сама, так работают e2e-тесты.
+`src/clients/platform`: отдельное SPA в том же workspace pnpm, что и `src/clients/web`, на тех же компонентах и в стиле «Графит» (канвас «LeaseCore · админка арендаторов»). Вход по коду с PKCE в realm `platform` (публичный клиент `platform-web`), адрес Keycloak из `/config.json`, который отдаёт сама платформа (`Web:Authority`, без него `Auth:Authority`). В Aspire это ресурс `platform-web` на http://localhost:5174 (redirect realm разрешён только на этот порт), Vite проксирует `/api` и `/config.json` в платформу. В compose и Kubernetes это образ YARP со статикой (`platform-web.Dockerfile`), с `Web:Root` платформа отдаёт его сама, так работают e2e-тесты.
 
 | экран | адрес | что делает |
 |---|---|---|

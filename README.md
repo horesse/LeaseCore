@@ -46,7 +46,7 @@ Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трё
 
 Фронтенды лежат в `src/clients`: это workspace pnpm (`pnpm-workspace.yaml`, один `pnpm-lock.yaml` на все клиенты), `.csproj` у них нет. AppHost сам ставит пакеты (`pnpm install`) и запускает Vite. Без Aspire: запустите API и Keycloak, затем `pnpm install` в `src/clients` и `pnpm dev` в `src/clients/web`. Vite слушает порт 5173 (на него настроен redirect в realm) и проксирует `/api` на `http://localhost:5080` (или на `API_HTTP`).
 
-Если задан `Web:Root` (папка `dist` после `pnpm build` в `src/clients`), API сам отдаёт приложение и `/config.json`. Так работают e2e-тесты.
+`/config.json` в сборку не входит: его всегда отдаёт API с адресом Keycloak стенда (`Web:Authority`, без него `Auth:Authority`), а Vite в разработке и YARP-контейнер SPA на стенде проксируют его в API так же, как `/api`. Если задан `Web:Root` (папка `dist` после `pnpm build` в `src/clients`), API сам отдаёт и приложение. Так работают e2e-тесты.
 
 ### Страница входа
 

@@ -1,4 +1,4 @@
-/** Runtime settings served next to the app (public/config.json in development, the static site elsewhere). */
+/** Runtime settings of the environment: the platform answers /config.json (Vite and the YARP container proxy it there). */
 export interface AppConfig {
     authority: string;
     clientId: string;
