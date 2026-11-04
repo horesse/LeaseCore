@@ -21,7 +21,7 @@ internal static class CloudNativePgExtensions
     public const string BarmanCloudPlugin = "barman-cloud.cloudnative-pg.io";
 
     public static IResourceBuilder<PostgresServerResource> PublishAsCloudNativePg(
-        this IResourceBuilder<PostgresServerResource> builder, IResourceBuilder<ContainerResource> objectStore)
+        this IResourceBuilder<PostgresServerResource> builder, IResourceBuilder<RustFsResource> objectStore)
     {
         var configuration = builder.ApplicationBuilder.Configuration;
         if (configuration["Deploy:Target"] != "kubernetes")

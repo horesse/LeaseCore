@@ -23,7 +23,7 @@ public sealed class RevisionSchedulePropertyTests
         select new ScheduleItem(cents / 100m, rate / 100m);
 
     private static readonly Gen<CalculateSchedule> Original =
-        from type in Gen.OneOfConst(ScheduleType.Annuity, ScheduleType.Differentiated)
+        from type in Gen.OneOf(ScheduleType.Annuity, ScheduleType.Differentiated)
         from start in Gen.Int[0, 3_650]
         from months in Gen.Int[2, 72]
         from day in Gen.Int[1, 31]
@@ -37,7 +37,7 @@ public sealed class RevisionSchedulePropertyTests
         from request in Original
         let previous = ScheduleCalculator.Calculate(request, WorkingCalendar.Weekends)
         from offset in Gen.Int[0, (request.TermMonths - 1) * 30]
-        from type in Gen.OneOfConst(ScheduleType.Annuity, ScheduleType.Differentiated, ScheduleType.Seasonal)
+        from type in Gen.OneOf(ScheduleType.Annuity, ScheduleType.Differentiated, ScheduleType.Seasonal)
         from extra in Gen.Int[1, 36]
         from day in Gen.Int[1, 31]
         from buyout in Gen.Int[0, 1_000]

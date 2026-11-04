@@ -1,4 +1,5 @@
 using Aspire.Hosting.JavaScript;
+using Aspire.Hosting.Kubernetes;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -8,7 +9,11 @@ var builder = DistributedApplication.CreateBuilder(args);
 var kubernetes = builder.Configuration["Deploy:Target"] == "kubernetes";
 if (kubernetes)
 {
-    builder.AddKubernetesEnvironment("k8s");
+    // The chart is LeaseCore's, not "leasecore-apphost"; its version is Deploy:ChartVersion at publish.
+    builder.AddKubernetesEnvironment("k8s")
+        .WithHelm(helm => helm
+            .WithChartName("leasecore")
+            .WithChartVersion(builder.Configuration["Deploy:ChartVersion"] ?? "0.1.0"));
 }
 else
 {
@@ -116,18 +121,18 @@ var elasticsearch = builder.AddElasticsearch("elasticsearch")
         }
     });
 
-// RustFS: S3-compatible file storage (CMN-2). No Aspire integration yet, so a plain container.
+// RustFS: S3-compatible file storage (CMN-2), the Community Toolkit integration: the S3 API on "http" with a health check
+// (the API waits until it answers, not only until the container runs) and RustFS's own console on "console", a browser
+// over the companies' buckets in the dashboard. The buckets themselves are the API's (FileStorage), one per company.
 var rustfsAccessKey = builder.AddParameter("rustfs-access-key", "leasecore");
 var rustfsSecretKey = builder.AddParameter(
     "rustfs-secret-key",
     new GenerateParameterDefault { MinLength = 24, Special = false },
     secret: true,
     persist: true);
-var rustfs = builder.AddContainer("rustfs", "rustfs/rustfs", "1.0.1")
-    .WithHttpEndpoint(targetPort: 9000, name: "s3")
-    .WithEnvironment("RUSTFS_ACCESS_KEY", rustfsAccessKey)
-    .WithEnvironment("RUSTFS_SECRET_KEY", rustfsSecretKey)
-    .WithVolume("leasecore-rustfs", "/data");
+var rustfs = builder.AddRustFs("rustfs", rustfsAccessKey, rustfsSecretKey)
+    .WithImageTag("1.0.1")
+    .WithDataVolume("leasecore-rustfs");
 
 // In the Helm chart PostgreSQL is a CloudNativePG cluster that archives the WAL and takes nightly copies into RustFS
 // (CloudNativePg.cs, docs/operations.md «Резервные копии»).
@@ -141,11 +146,10 @@ var poolerConnection = ReferenceExpression.Create(
 
 // Letters leave through SMTP: the API's letters to clients (Informing) and Keycloak's password-reset links. Locally Mailpit
 // takes them and shows every letter in its web UI (the «mailpit» link in the dashboard); in production
-// ConnectionStrings:smtp and the realm's SMTP settings point at the real server.
-var mailpit = builder.AddContainer("mailpit", "axllent/mailpit", "v1.31")
-    .WithEndpoint(targetPort: 1025, name: "smtp", scheme: "tcp")
-    .WithHttpEndpoint(targetPort: 8025, name: "http")
-    .WithHttpHealthCheck("/livez", endpointName: "http");
+// ConnectionStrings:smtp and the realm's SMTP settings point at the real server. The Community Toolkit integration gives the
+// endpoints "smtp" and "http", the /livez health check and the address smtp://host:port the API reads (its connection
+// string has an "Endpoint=" prefix and SMTP_* variables the API does not need, so the API gets the URI alone).
+var mailpit = builder.AddMailPit("mailpit");
 if (builder.ExecutionContext.IsPublishMode)
 {
     // On the compose stand the letters (reset links included) are read in Mailpit's UI on http://localhost:8025.
@@ -174,10 +178,15 @@ if (builder.ExecutionContext.IsRunMode)
 {
     keycloak
         .WithRealmImport("../../deploy/keycloak")
-        .WithBindMount(
-            "../../deploy/keycloak/providers/leasecore-keycloak-theme.jar",
-            "/opt/keycloak/providers/leasecore-keycloak-theme.jar",
-            isReadOnly: true);
+        // Copied into the container when it is created, not mounted: works with a remote Docker or Podman too, and a
+        // rebuilt jar recreates the container on the next start.
+        .WithContainerFiles("/opt/keycloak/providers", [
+            new ContainerFile
+            {
+                Name = "leasecore-keycloak-theme.jar",
+                SourcePath = Path.Combine(builder.AppHostDirectory, "../../deploy/keycloak/providers/leasecore-keycloak-theme.jar"),
+            },
+        ]);
 }
 else
 {
@@ -187,15 +196,28 @@ else
     keycloak.WithDockerfile("../../deploy/keycloak");
 }
 
+// The public addresses of the chart (docs/kubernetes.md, «Ingress»): every company's back office on its own host under one
+// wildcard, the platform's admin and Keycloak on theirs. Parameters, so a cluster sets them in its values.
+var authHost = kubernetes ? builder.AddParameter("auth-host", "auth.leasecore.by") : null;
 if (builder.ExecutionContext.IsPublishMode)
 {
-    // Compose runs Keycloak with `start` (production mode): plain HTTP has to be allowed, and the issuer is the address the
-    // browser uses, while the API keeps fetching keys over the compose network (http://keycloak:8080).
+    // Compose and the chart run Keycloak with `start` (production mode): plain HTTP has to be allowed (TLS ends at the
+    // ingress), and the issuer is the address the browser uses, while the API keeps fetching keys over the network of the
+    // containers (http://keycloak:8080).
     keycloak
         .WithExternalHttpEndpoints()
         .WithEnvironment("KC_HTTP_ENABLED", "true")
-        .WithEnvironment("KC_HOSTNAME", "http://localhost:8080")
         .WithEnvironment("KC_HOSTNAME_BACKCHANNEL_DYNAMIC", "true");
+    if (authHost is null)
+    {
+        keycloak.WithEnvironment("KC_HOSTNAME", "http://localhost:8080");
+    }
+    else
+    {
+        keycloak
+            .WithEnvironment("KC_HOSTNAME", ReferenceExpression.Create($"https://{authHost}"))
+            .WithEnvironment("KC_PROXY_HEADERS", "xforwarded");
+    }
 }
 
 // DOC-4: docx → PDF with LibreOffice behind Gotenberg's HTTP API; stateless, no volume.
@@ -297,11 +319,11 @@ IResourceBuilder<ProjectResource> Backend(string name, string role)
         // Employee accounts: the confidential client of the realm that checks and creates Keycloak users. The secret is the
         // development one from deploy/keycloak; a real realm gets its own through configuration.
         .WithEnvironment("Auth__Admin__ClientSecret", "leasecore-api-admin-dev-secret")
-        .WithEnvironment("Storage__ServiceUrl", rustfs.GetEndpoint("s3"))
+        .WithEnvironment("Storage__ServiceUrl", rustfs.Resource.PrimaryEndpoint)
         .WithEnvironment("Storage__AccessKey", rustfsAccessKey)
         .WithEnvironment("Storage__SecretKey", rustfsSecretKey)
         .WithEnvironment("ConnectionStrings__gotenberg", gotenberg.GetEndpoint("http"))
-        .WithEnvironment("ConnectionStrings__smtp", ReferenceExpression.Create($"smtp://{mailpit.GetEndpoint("smtp").Property(EndpointProperty.HostAndPort)}"))
+        .WithEnvironment("ConnectionStrings__smtp", mailpit.Resource.UriExpression)
         .WaitFor(redis)
         .WaitFor(openfga)
         .WaitFor(elasticsearch)
@@ -418,6 +440,28 @@ if (web.Resource.Annotations.OfType<JavaScriptPackageInstallerAnnotation>().Sing
     platformWeb.WaitForCompletion(builder.CreateResourceBuilder(installer.Resource));
 }
 #pragma warning restore ASPIREJAVASCRIPT001
+
+if (kubernetes)
+{
+    // Ingresses of the chart instead of hand-written ones: the controller passes the browser's host on, the SPA's YARP
+    // forwards it to the API as X-Forwarded-Host, and the API picks the company by it (docs/multitenancy.md). TLS ends at
+    // the ingress with the certificates cert-manager issues for the hosts (the issuer is a parameter).
+    var environment = builder.Resources.OfType<KubernetesEnvironmentResource>().Single();
+    var k8s = builder.CreateResourceBuilder(environment);
+    var ingressClass = builder.AddParameter("ingress-class", "nginx");
+    var tlsIssuer = builder.AddParameter("tls-issuer", "letsencrypt");
+    void Ingress(string name, IResourceBuilder<ParameterResource> host, EndpointReference endpoint) =>
+        k8s.AddIngress(name)
+            .WithIngressClass(ingressClass)
+            .WithHostname(host)
+            .WithPath("/", endpoint)
+            .WithIngressAnnotation("cert-manager.io/cluster-issuer", tlsIssuer)
+            .WithTls();
+
+    Ingress("web-ingress", builder.AddParameter("web-host", "*.leasecore.by"), web.GetEndpoint("http"));
+    Ingress("platform-ingress", builder.AddParameter("platform-host", "admin.leasecore.by"), platformWeb.GetEndpoint("http"));
+    Ingress("auth-ingress", authHost!, keycloak.GetEndpoint("http"));
+}
 
 builder.Build().Run();
 

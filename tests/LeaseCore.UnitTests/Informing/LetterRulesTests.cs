@@ -76,7 +76,7 @@ public sealed class LetterRulesTests
     public void Builder_condition_agrees_with_the_same_comparison_in_CSharp()
     {
         var gen =
-            from op in Gen.OneOfConst("eq", "ne", "gt", "ge", "lt", "le")
+            from op in Gen.OneOf("eq", "ne", "gt", "ge", "lt", "le")
             from threshold in Gen.Int[-30, 30]
             from daysLeft in Gen.Int[-30, 30]
             select (Op: op, Threshold: threshold, DaysLeft: daysLeft);

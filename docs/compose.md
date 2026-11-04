@@ -27,6 +27,7 @@ CI генерирует compose на каждом прогоне, проверя
 - `PublishAsStaticWebsite("/api", api)` у веб-приложения (экспериментальный API Aspire, `ASPIREJAVASCRIPT001`) превращает Vite-приложение в контейнер YARP.
 - `WithExternalHttpEndpoints()` публикует наружу порты API, веб-приложения (`5173`), админки платформы (`5174`), Keycloak (`8080`), pgweb (`8081`) и веб-интерфейса Mailpit (`8025`); остальные сервисы доступны только внутри сети.
 - pgweb (браузер по базе, в дашборде это `WithPgWeb`) в compose отдельный контейнер `postgres-ui`: http://localhost:8081.
+- RustFS и Mailpit заданы интеграциями Community Toolkit (`AddRustFs`, `AddMailPit`): у обоих есть проверка здоровья, и API ждёт, пока они ответят. У RustFS кроме S3 API (`9000`) есть своя консоль (`9001`, в дашборде ссылка `console`), в ней видны бакеты компаний.
 - `demo-seed` в compose не попадает: стенд наполняют отдельно (`docs/demo-script.md`).
 - API в стенде это три сервиса одного образа (`docs/operations.md`): `migrator` обновляет базы компаний и выходит, `api` и `worker` стартуют после его успешного завершения (`WaitForCompletion`). У `api` и `worker` политика `restart: unless-stopped`: после переноса базы компании на другой кластер они останавливаются сами и поднимаются на новой строке каталога.
 - Перед PostgreSQL стоит PgBouncer `postgres-pooler` в режиме транзакций: через него API ходит в базы компаний (`ConnectionStrings:cluster-shared-pooler`), остальное напрямую (`docs/operations.md`, «Пул подключений»).
