@@ -15,6 +15,9 @@
     <PackageVersion Include="Aspire.Hosting.Keycloak" Version="13.6.4-preview.1.26523.11" />
     <!-- `aspire publish` writes the Helm chart of the stand for Kubernetes (docs/kubernetes.md). -->
     <PackageVersion Include="Aspire.Hosting.Kubernetes" Version="13.6.4-preview.1.26523.11" />
+    <!-- Community Toolkit hosting: typed resources with health checks for the S3 storage and the test mail server. -->
+    <PackageVersion Include="CommunityToolkit.Aspire.Hosting.MailPit" Version="13.6.1" />
+    <PackageVersion Include="CommunityToolkit.Aspire.Hosting.RustFs" Version="13.6.1" />
     <!-- Aspire client integrations -->
     <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="13.6.4" />
     <!-- Service defaults -->

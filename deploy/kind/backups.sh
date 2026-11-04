@@ -51,7 +51,7 @@ yq 'select(.metadata.labels."app.kubernetes.io/component" == "postgres"
         or (.metadata.name | test("^platform-backups")))' "$WORK/chart.yaml" > "$WORK/backups.yaml"
 kubectl create namespace "$NS"
 kubectl -n "$NS" apply -f "$WORK/backups.yaml"
-kubectl -n "$NS" rollout status deploy/rustfs-deployment --timeout=300s
+kubectl -n "$NS" rollout status statefulset/rustfs-statefulset --timeout=300s
 kubectl -n "$NS" wait cluster/postgres --for=condition=Ready --timeout=600s
 
 # The pool of connections (docs/operations.md, «Пул подключений»): the companies' traffic reaches the server through

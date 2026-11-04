@@ -13,6 +13,8 @@
     <PackageReference Include="Aspire.Hosting.Kubernetes" />
     <PackageReference Include="Aspire.Hosting.PostgreSQL" />
     <PackageReference Include="Aspire.Hosting.Redis" />
+    <PackageReference Include="CommunityToolkit.Aspire.Hosting.MailPit" />
+    <PackageReference Include="CommunityToolkit.Aspire.Hosting.RustFs" />
     <!-- Health check of the brokers: the API waits until all three have joined the cluster. -->
     <PackageReference Include="Confluent.Kafka" />
   </ItemGroup>

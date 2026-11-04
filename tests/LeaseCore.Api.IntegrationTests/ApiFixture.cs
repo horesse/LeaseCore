@@ -165,7 +165,7 @@ public sealed class ApiFixture : IAsyncLifetime
             .WithEnvironment("KAFKA_HEAP_OPTS", "-Xms256m -Xmx256m")
             .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092"))
             .Build();
-        _mailpit = new ContainerBuilder("axllent/mailpit:v1.31")
+        _mailpit = new ContainerBuilder("axllent/mailpit:v1.31.2")
             .WithNetwork(_network)
             .WithNetworkAliases("mailpit")
             .WithPortBinding(1025, true)
