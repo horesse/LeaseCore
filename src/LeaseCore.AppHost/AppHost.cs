@@ -133,6 +133,12 @@ var rustfs = builder.AddContainer("rustfs", "rustfs/rustfs", "1.0.1")
 // (CloudNativePg.cs, docs/operations.md «Резервные копии»).
 postgres.PublishAsCloudNativePg(rustfs);
 
+// The companies' traffic goes through PgBouncer by transaction (docs/operations.md, «Пул подключений»): every process
+// keeps pools per company and module, the server sees a few sessions per database. CloudNativePG's Pooler in the chart.
+var pooler = postgres.AddPooler();
+var poolerConnection = ReferenceExpression.Create(
+    $"Host={pooler.GetEndpoint("tcp").Property(EndpointProperty.Host)};Port={pooler.GetEndpoint("tcp").Property(EndpointProperty.Port)};Username=postgres;Password={postgres.Resource.PasswordParameter}");
+
 // Letters leave through SMTP: the API's letters to clients (Informing) and Keycloak's password-reset links. Locally Mailpit
 // takes them and shows every letter in its web UI (the «mailpit» link in the dashboard); in production
 // ConnectionStrings:smtp and the realm's SMTP settings point at the real server.
@@ -208,6 +214,8 @@ var clustersKey = builder.AddParameter("clusters-key", new GenerateParameterDefa
 var platform = builder.AddProject<Projects.LeaseCore_Platform_Api>("platform")
     .WithReference(platformDatabase, "platform")
     .WithReference(postgres, "cluster-shared")
+    // The platform shows the pool in the registry; it goes to the server itself.
+    .WithEnvironment("ConnectionStrings__cluster-shared-pooler", poolerConnection)
     .WithEnvironment("Clusters__Key", clustersKey)
     // The target of a move connects to the source inside the containers' network, by the resource's name.
     .WithEnvironment("ConnectionStrings__cluster-shared-replication", ReferenceExpression.Create(
@@ -271,6 +279,8 @@ IResourceBuilder<ProjectResource> Backend(string name, string role)
         // The catalog of the companies is the platform's (PlatformCatalog), their databases are on the cluster `shared`.
         .WithReference(platformDatabase, "platform")
         .WithReference(postgres, "cluster-shared")
+        .WithEnvironment("ConnectionStrings__cluster-shared-pooler", poolerConnection)
+        .WaitFor(pooler)
         .WithEnvironment("Clusters__Key", clustersKey)
         .WaitFor(platform)
         // The SPA's proxy (Vite, the YARP container, an ingress) passes the browser's host in X-Forwarded-Host.

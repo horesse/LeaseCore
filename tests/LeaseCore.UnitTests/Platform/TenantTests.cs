@@ -87,4 +87,20 @@ public sealed class TenantTests
         Assert.Equal("Договор расторгнут", tenant.ToRecord().Reason);
         Assert.Equal("Disabled", tenant.ToRecord().Status);
     }
+
+    [Fact]
+    public void A_deleted_company_keeps_its_name_and_forgets_its_administrator()
+    {
+        var tenant = Working("start");
+        Assert.Throws<DomainException>(tenant.Forget);
+        tenant.Move(TenantStatus.Disabled, "Договор расторгнут", Now, "platform.owner", new DateOnly(2026, 10, 8));
+        tenant.Move(TenantStatus.Deleted, "Срок хранения данных истёк", Now, "platform");
+
+        tenant.Forget();
+
+        Assert.Equal("Брест Лизинг", tenant.Name);
+        Assert.Equal(string.Empty, tenant.AdminEmail);
+        Assert.Equal(string.Empty, tenant.AdminLastName);
+        Assert.Null(tenant.AdminMiddleName);
+    }
 }

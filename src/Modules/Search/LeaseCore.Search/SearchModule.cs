@@ -1,3 +1,4 @@
+using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Search.Endpoints;
 using LeaseCore.Search.Index;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +14,7 @@ public static class SearchModule
         ElasticsearchClient.Register(builder);
         builder.Services.AddScoped<ContractIndex>();
         builder.Services.AddHostedService<ContractIndexRebuild>();
+        builder.Services.AddSingleton<ITenantResource, ContractIndexTenants>();
         return builder;
     }
 }

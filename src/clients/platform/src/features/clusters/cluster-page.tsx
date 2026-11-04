@@ -154,7 +154,15 @@ export function ClusterPage() {
                         {c.tier === "Shared" && !c.acceptsTenants && <span>· новых компаний не принимает</span>}
                     </p>
                     <p className="text-[13px] text-muted-foreground">
-                        Подключение: {c.connection ? <span className="font-mono text-foreground">{c.connection}</span> : "из конфигурации"}
+                        Подключение: {c.connection ? <span className="font-mono text-foreground">{c.connection}</span> : "из конфигурации"} · Пул:{" "}
+                        {c.pooler ? (
+                            <>
+                                <span className="font-mono text-foreground">{c.pooler}</span>
+                                {!c.poolerRegistered && " (из конфигурации)"}
+                            </>
+                        ) : (
+                            "нет, компании подключаются к серверу напрямую"
+                        )}
                     </p>
                     {c.note && <p className="text-[13px]">{c.note}</p>}
                 </div>
@@ -170,7 +178,7 @@ export function ClusterPage() {
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-56">
-                                <DropdownMenuItem onSelect={() => setDialog("connection")}>Строка подключения</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => setDialog("connection")}>Подключение и пул</DropdownMenuItem>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onSelect={() => setDialog("delete")} className="text-destructive">
                                     Удалить кластер

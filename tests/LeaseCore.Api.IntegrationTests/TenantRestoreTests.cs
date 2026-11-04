@@ -6,7 +6,7 @@ using Npgsql;
 using platform::LeaseCore.Platform.Api.Endpoints;
 using Wolverine;
 using PlatformStatus = platform::LeaseCore.Platform.Api.Domain.TenantStatus;
-using PurgeRestoreLeftovers = platform::LeaseCore.Platform.Api.Backups.PurgeRestoreLeftovers;
+using PurgeLeftovers = platform::LeaseCore.Platform.Api.Backups.PurgeLeftovers;
 using RestoreMode = platform::LeaseCore.Platform.Api.Backups.RestoreMode;
 using RestoreStep = platform::LeaseCore.Platform.Api.Backups.RestoreStep;
 
@@ -91,7 +91,7 @@ public sealed class TenantRestoreTests(ApiFixture api)
 
         using (var scope = api.Platform.Services.CreateScope())
         {
-            await scope.ServiceProvider.GetRequiredService<IMessageBus>().InvokeAsync(new PurgeRestoreLeftovers(), TestContext.Current.CancellationToken);
+            await scope.ServiceProvider.GetRequiredService<IMessageBus>().InvokeAsync(new PurgeLeftovers(), TestContext.Current.CancellationToken);
         }
 
         Assert.Equal(0L, await ScalarAsync(api.ClusterDatabase("shared", "postgres"), $"select count(*) from pg_database where datname = '{tenant.Database}'"));

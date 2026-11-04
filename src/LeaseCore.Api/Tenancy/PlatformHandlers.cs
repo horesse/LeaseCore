@@ -15,23 +15,46 @@ public static class TenantChangedHandler
     /// <summary>A process that sees a company moved to another database stops, so its orchestrator starts it again on the new one.</summary>
     public const string RestartOnMoveKey = "Tenancy:RestartOnMove";
 
+    /// <summary>The platform's status of a deleted company: LeaseCore's catalog never has it, the platform sends it once.</summary>
+    public const string DeletedStatus = "Deleted";
+
     public static async Task Handle(
         TenantChanged message, TenantCatalog catalog, TenantDatabases databases, IConfiguration configuration, ILogger<TenantDatabases> logger,
         IHostApplicationLifetime lifetime, CancellationToken ct)
     {
         var record = message.Tenant;
+        var restart = configuration.GetValue(RestartOnMoveKey, true);
+        if (record.Status == DeletedStatus)
+        {
+            // The platform dropped the company's data (docs/platform.md, «Удаление компании»). The stores of Marten and
+            // Wolverine forget a database only with the process, as after a move.
+            if (catalog.Remove(record.Id))
+            {
+                TenancyLog.Deleted(logger, record.Id, restart);
+                if (restart)
+                {
+                    lifetime.StopApplication();
+                }
+            }
+
+            return;
+        }
+
         var state = TenantCatalog.StateOf(record);
-        if (catalog.Find(record.Id) is { } known && TenantCatalog.TenantOf(record, configuration).ConnectionString != known.ConnectionString)
+        if (catalog.Find(record.Id) is { } known && TenantCatalog.TenantOf(record, configuration) is var moved && moved.ConnectionString != known.ConnectionString)
         {
             // Marten's and Wolverine's stores keep a company's database for the life of the process: the process starts
             // again and reads the catalog anew (docs/operations.md, «Перенос между кластерами»). The company stays read-only
             // until then: the old database refuses writes.
             catalog.Update(record.Id, record.Name, state);
-            var restart = configuration.GetValue(RestartOnMoveKey, true);
             TenancyLog.Moved(logger, record.Id, record.Cluster, record.Database, restart);
             if (restart)
             {
                 lifetime.StopApplication();
+            }
+            else
+            {
+                catalog.Relocate(moved);
             }
 
             return;
@@ -141,6 +164,33 @@ public static class TenantProvisioningHandler
             // The platform shows the step as failed with the reason and offers to repeat it.
             TenancyLog.PreparationFailed(logger, e, record.Id);
             return new TenantPreparationFailed(record.Id, e.Message);
+        }
+    }
+}
+
+/// <summary>
+/// The platform deletes a company (docs/platform.md, «Удаление компании»): what it keeps outside its database goes (the
+/// bucket, the OpenFGA store, the contract index), every <see cref="ITenantResource"/> in turn. The company is closed
+/// already, nothing writes there. Runs again without harm; the platform's retry button sends the request again.
+/// </summary>
+public static class TenantDeletionHandler
+{
+    public static async Task<object> Handle(
+        TenantDeletionRequested message, TenantCatalog catalog, TenantDatabases databases, IConfiguration configuration,
+        ILogger<TenantDatabases> logger, CancellationToken ct)
+    {
+        var record = message.Tenant;
+        try
+        {
+            // A process that never met the company (it was closed before the start) still knows where its data is.
+            var tenant = catalog.Find(record.Id) ?? TenantCatalog.TenantOf(record, configuration);
+            await databases.DeleteAsync(tenant, logger, ct);
+            return new TenantDataDeleted(record.Id);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            TenancyLog.DeletionFailed(logger, e, record.Id);
+            return new TenantDataDeletionFailed(record.Id, e.Message);
         }
     }
 }

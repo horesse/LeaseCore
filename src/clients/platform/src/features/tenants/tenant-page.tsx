@@ -31,7 +31,8 @@ import {
     type FeatureChange,
 } from "./dialogs";
 import { ProvisioningSteps } from "./provisioning-steps";
-import { MoveDialog, MoveProgress } from "./move";
+import { MoveDialog, MoveProgress, PurgeMoveSourceDialog } from "./move";
+import { DeleteTenantDialog, DeletionProgress } from "./deletion";
 import { TenantBackups } from "./restore";
 import { QuotaActions, QuotaGrid, QuotaPressure } from "@/features/billing/quotas";
 import { QuotaExtraDialog, RemoveQuotaExtraDialog } from "@/features/billing/dialogs";
@@ -53,8 +54,13 @@ type Dialog =
     | { kind: "rename" }
     | { kind: "feature"; change: FeatureChange }
     | { kind: "move" }
+    | { kind: "delete" }
+    | { kind: "purge-source" }
     | { kind: "quota"; quota: QuotaUseDto; extra?: QuotaExtraDto }
     | { kind: "quota-remove"; extra: QuotaExtraDto };
+
+/** The deletion of the company's data runs: the card follows its steps. */
+const deleting = (t: TenantCardDto | undefined) => !!t?.deletion && t.deletion.step !== "Done" && !t.deletion.error;
 
 /** Days left of the trial: from today's date in the browser to the last day, as the platform counts 14. */
 function daysLeft(date: string | null | undefined) {
@@ -107,7 +113,7 @@ export function TenantPage() {
     const tenant = useTenantGet(id, {
         query: {
             refetchInterval: (q) =>
-                q.state.data?.status === "Provisioning" || q.state.data?.move?.active ? 2000 : q.state.data?.restore?.active ? 5000 : false,
+                q.state.data?.status === "Provisioning" || q.state.data?.move?.active || deleting(q.state.data) ? 2000 : q.state.data?.restore?.active ? 5000 : false,
         },
     });
     const [dialog, setDialog] = React.useState<Dialog | null>(null);
@@ -138,6 +144,7 @@ export function TenantPage() {
     const trialDays = t.status === "Trial" ? daysLeft(t.trialEndsOn) : null;
     const canChangePlan = session.subscriptions && t.status !== "Provisioning" && t.status !== "Deleted";
     const canChangeQuotas = session.subscriptions && t.status !== "Deleted";
+    const canDelete = t.canDelete && !t.deletion;
     const tabs = tenantTabs.filter((x) => x.id !== "provisioning" || t.provisioning);
     const moving = t.move?.active ? t.move : null;
     const canMove = session.manageClusters && t.status !== "Provisioning" && t.status !== "Deleted" && !moving && !t.restore?.active;
@@ -177,7 +184,7 @@ export function TenantPage() {
                             Сменить тариф
                         </Button>
                     )}
-                    {(session.manageTenants || canMove) && (
+                    {(session.manageTenants || canMove || canDelete) && (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Button variant="outline" size="icon" aria-label="Ещё действия">
@@ -190,6 +197,14 @@ export function TenantPage() {
                                     <DropdownMenuItem onSelect={() => setDialog({ kind: "move" })}>Перенести на другой кластер</DropdownMenuItem>
                                 )}
                                 {statusMoves.length > 0 && (session.manageTenants || canMove) && <DropdownMenuSeparator />}
+                                {canDelete && (
+                                    <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem onSelect={() => setDialog({ kind: "delete" })} className="text-destructive">
+                                            Удалить данные сейчас
+                                        </DropdownMenuItem>
+                                    </>
+                                )}
                                 {statusMoves.map((s) => (
                                     <DropdownMenuItem
                                         key={s}
@@ -220,6 +235,11 @@ export function TenantPage() {
                 <Fact label="Создан">{formatDate(t.createdAt)}</Fact>
                 <Fact label="Администратор">{t.administrator ? `${t.administrator.lastName} ${t.administrator.firstName}` : EMPTY}</Fact>
             </div>
+            {t.deletion && (
+                <div className="mx-6 mb-4">
+                    <DeletionProgress tenantId={t.id} deletion={t.deletion} canRetry={session.manageTenants} />
+                </div>
+            )}
             {(maintenance || moving) && (
                 <div className="mx-6 mb-4 flex flex-col gap-4">
                     {maintenance && (
@@ -256,6 +276,7 @@ export function TenantPage() {
                     <OverviewTab
                         tenant={t}
                         canManageClusters={session.manageClusters}
+                        onPurgeSource={() => setDialog({ kind: "purge-source" })}
                         quotaActions={
                             canChangeQuotas
                                 ? (quota, extra) => (
@@ -280,6 +301,8 @@ export function TenantPage() {
             {dialog?.kind === "rename" && <RenameDialog tenant={t} open onOpenChange={close} />}
             {dialog?.kind === "feature" && <FeatureDialog tenant={t} change={dialog.change} open onOpenChange={close} />}
             {dialog?.kind === "move" && <MoveDialog tenant={t} open onOpenChange={close} />}
+            {dialog?.kind === "delete" && <DeleteTenantDialog tenant={t} open onOpenChange={close} />}
+            {dialog?.kind === "purge-source" && t.move && <PurgeMoveSourceDialog tenant={t} move={t.move} open onOpenChange={close} />}
             {dialog?.kind === "quota" && <QuotaExtraDialog tenantId={t.id} quota={dialog.quota} extra={dialog.extra} open onOpenChange={close} />}
             {dialog?.kind === "quota-remove" && <RemoveQuotaExtraDialog tenantId={t.id} extra={dialog.extra} open onOpenChange={close} />}
         </div>
@@ -289,10 +312,12 @@ export function TenantPage() {
 function OverviewTab({
     tenant: t,
     canManageClusters,
+    onPurgeSource,
     quotaActions,
 }: {
     tenant: TenantCardDto;
     canManageClusters: boolean;
+    onPurgeSource: () => void;
     quotaActions?: (quota: QuotaUseDto, extra: QuotaExtraDto | undefined) => React.ReactNode;
 }) {
     return (
@@ -367,6 +392,28 @@ function OverviewTab({
                                               "Последний перенос",
                                               `${t.move.fromCluster} → ${t.move.toCluster} · ${t.move.step === "Done" ? `готово ${formatMoment(t.move.finishedAt)}` : `отменён ${formatMoment(t.move.finishedAt)}`}`,
                                           ],
+                                          ...(t.move.step === "Done"
+                                              ? [
+                                                    [
+                                                        "Старая база",
+                                                        t.move.purgedAt ? (
+                                                            `удалена ${formatMoment(t.move.purgedAt)}`
+                                                        ) : (
+                                                            <span className="flex flex-wrap items-center gap-x-2">
+                                                                <span>
+                                                                    на {t.move.fromCluster}, только чтение
+                                                                    {t.move.keepUntil && ` до ${formatDate(t.move.keepUntil)}`}
+                                                                </span>
+                                                                {canManageClusters && (
+                                                                    <button type="button" className="text-destructive hover:underline" onClick={onPurgeSource}>
+                                                                        Удалить сейчас
+                                                                    </button>
+                                                                )}
+                                                            </span>
+                                                        ),
+                                                    ],
+                                                ]
+                                              : []),
                                       ] as [string, React.ReactNode][])
                                     : []),
                             ]}

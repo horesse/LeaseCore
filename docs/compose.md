@@ -29,6 +29,7 @@ CI генерирует compose на каждом прогоне, проверя
 - pgweb (браузер по базе, в дашборде это `WithPgWeb`) в compose отдельный контейнер `postgres-ui`: http://localhost:8081.
 - `demo-seed` в compose не попадает: стенд наполняют отдельно (`docs/demo-script.md`).
 - API в стенде это три сервиса одного образа (`docs/operations.md`): `migrator` обновляет базы компаний и выходит, `api` и `worker` стартуют после его успешного завершения (`WaitForCompletion`). У `api` и `worker` политика `restart: unless-stopped`: после переноса базы компании на другой кластер они останавливаются сами и поднимаются на новой строке каталога.
+- Перед PostgreSQL стоит PgBouncer `postgres-pooler` в режиме транзакций: через него API ходит в базы компаний (`ConnectionStrings:cluster-shared-pooler`), остальное напрямую (`docs/operations.md`, «Пул подключений»).
 - PostgreSQL пишет логический WAL (`wal_level=logical`), чтобы с него можно было перенести компанию на другой кластер.
 
 ## Как поднять

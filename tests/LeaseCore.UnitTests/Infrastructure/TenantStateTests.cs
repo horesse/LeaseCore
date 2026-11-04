@@ -161,6 +161,37 @@ public sealed class TenantCatalogChangeTests
     }
 
     [Fact]
+    public void A_company_on_a_cluster_with_a_pool_connects_through_it_without_resetting_the_session()
+    {
+        var pooled = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:cluster-shared"] = "Host=db;Username=leasecore;Password=secret",
+            ["ConnectionStrings:cluster-shared-pooler"] = "pooler:6432",
+        }).Build();
+
+        var tenant = TenantCatalog.TenantOf(Record("brest"), pooled);
+
+        Assert.Equal("Host=pooler;Username=leasecore;Password=secret;Database=leasecore_brest;Port=6432;No Reset On Close=True", tenant.ConnectionString);
+    }
+
+    [Theory]
+    [InlineData("pooler:6432", "pooler", 6432)]
+    [InlineData("Host=postgres-pooler-service;Port=5432;Username=postgres", "postgres-pooler-service", 5432)]
+    [InlineData("Host=pooler", "pooler", 5432)]
+    [InlineData("pooler", "pooler", 5432)]
+    public void The_pool_s_address_is_a_host_and_port_or_a_connection_string(string value, string host, int port) =>
+        Assert.Equal((host, port), TenantCatalog.PoolerAddress(value));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("pooler:0")]
+    [InlineData("pooler:port")]
+    [InlineData(":5432")]
+    [InlineData("pooler:70000")]
+    public void Without_a_host_and_a_port_there_is_no_pool(string? value) => Assert.Null(TenantCatalog.PoolerAddress(value));
+
+    [Fact]
     public void A_status_this_version_does_not_know_is_refused()
     {
         var error = Assert.Throws<InvalidOperationException>(() => TenantCatalog.StateOf(Record("brest", "Frozen")));

@@ -1,5 +1,6 @@
 using LeaseCore.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace LeaseCore.Infrastructure.Tenancy;
 
@@ -22,6 +23,13 @@ public interface ITenantResource
     /// nothing in the database and do nothing.
     /// </summary>
     Task CopySchemaAsync(LeaseCoreTenant source, string target, CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>
+    /// The platform deletes the company (docs/platform.md, «Удаление компании»): the resource removes what it keeps outside
+    /// the company's database (a bucket, a store, an index); the platform drops the database itself afterwards. Runs again
+    /// without harm: what is gone already is not an error.
+    /// </summary>
+    Task DeleteAsync(LeaseCoreTenant tenant, CancellationToken ct) => Task.CompletedTask;
 }
 
 /// <summary>Adds the companies of the platform to the running API: the catalog and every <see cref="ITenantResource"/>.</summary>
@@ -54,6 +62,17 @@ public sealed class TenantDatabases(TenantCatalog catalog, IServiceProvider serv
         foreach (var resource in services.GetServices<ITenantResource>())
         {
             await resource.PrepareAsync(tenant, ct);
+        }
+    }
+
+    /// <summary>Removes what every resource keeps of the company outside its database, before the platform drops it.</summary>
+    public async Task DeleteAsync(LeaseCoreTenant tenant, ILogger logger, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        foreach (var resource in services.GetServices<ITenantResource>())
+        {
+            await resource.DeleteAsync(tenant, ct);
+            TenancyLog.ResourceDeleted(logger, tenant.Id, resource.GetType().Name);
         }
     }
 

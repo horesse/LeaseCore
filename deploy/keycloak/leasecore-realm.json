@@ -421,7 +421,8 @@
           "view-realm",
           "manage-realm",
           "query-users",
-          "view-users"
+          "view-users",
+          "manage-users"
         ]
       }
     }

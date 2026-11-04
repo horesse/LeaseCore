@@ -29,6 +29,9 @@ public static class PlatformPolicies
     /// <summary>Creates companies and moves their status.</summary>
     public const string ManageTenants = nameof(ManageTenants);
 
+    /// <summary>Deletes a closed company's data before its keeping ends (docs/platform.md, «Удаление компании»): it cannot be undone.</summary>
+    public const string DeleteTenants = nameof(DeleteTenants);
+
     /// <summary>Repeats a failed step of the preparation.</summary>
     public const string Provisioning = nameof(Provisioning);
 
@@ -45,6 +48,7 @@ public static class PlatformPolicies
     {
         [Read] = [.. PlatformRoles.All],
         [ManageTenants] = [PlatformRoles.Owner, PlatformRoles.TenantManager],
+        [DeleteTenants] = [PlatformRoles.Owner],
         [Provisioning] = [PlatformRoles.Owner, PlatformRoles.TenantManager, PlatformRoles.Support],
         [Subscriptions] = [PlatformRoles.Owner, PlatformRoles.TenantManager, PlatformRoles.Finance],
         [ManagePlans] = [PlatformRoles.Owner, PlatformRoles.Finance],

@@ -1,3 +1,5 @@
+using LeaseCore.Platform.Api.Backups;
+using LeaseCore.Platform.Api.Clusters;
 using LeaseCore.Platform.Api.Domain;
 using LeaseCore.Platform.Api.Persistence;
 using LeaseCore.Platform.Api.Provisioning;
@@ -53,10 +55,11 @@ public static class TenantEndpoints
     [NonTransactional]
     [WolverineGet("/api/tenants/{id}")]
     [Authorize(Policy = PlatformPolicies.Read)]
-    public static async Task<Results<Ok<TenantCardDto>, NotFound>> Get(string id, PlatformDbContext db, IConfiguration configuration, TimeProvider clock, CancellationToken ct)
+    public static async Task<Results<Ok<TenantCardDto>, NotFound>> Get(
+        string id, PlatformDbContext db, IConfiguration configuration, HttpContext http, TimeProvider clock, CancellationToken ct)
     {
         var tenant = await db.Tenants.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id, ct);
-        return tenant is null ? TypedResults.NotFound() : TypedResults.Ok(await CardAsync(tenant, db, configuration, clock, ct));
+        return tenant is null ? TypedResults.NotFound() : TypedResults.Ok(await CardAsync(tenant, db, configuration, http, clock, ct));
     }
 
     [WolverinePost("/api/tenants")]
@@ -213,6 +216,71 @@ public static class TenantEndpoints
         return await ChangedAsync(tenant, db, ct);
     }
 
+    /// <summary>
+    /// Deletes a closed company's data now, before its keeping ends (docs/platform.md, «Удаление компании»): the files, the
+    /// rights, the index, the databases and the accounts. It cannot be undone, so the company's code is typed again.
+    /// </summary>
+    [WolverinePost("/api/tenants/{id}/deletion")]
+    [Authorize(Policy = PlatformPolicies.DeleteTenants)]
+    public static async Task<(Accepted, OutgoingMessages)> Delete(
+        string id, DeleteTenantRequest request, PlatformDbContext db, HttpContext http, CancellationToken ct)
+    {
+        var tenant = await TenantAsync(db, id, ct);
+        if (request.Confirm.Trim() != tenant.Id)
+        {
+            throw new DomainException($"Для удаления введите код арендатора {tenant.Id}.");
+        }
+
+        await EnsureDeletableAsync(db, tenant, ct);
+        return (TypedResults.Accepted($"/api/tenants/{id}"), [new StartTenantDeletion(id, http.Actor(), "удалено вручную до конца срока хранения")]);
+    }
+
+    /// <summary>The retry button of a failed step of the deletion.</summary>
+    [WolverinePost("/api/tenants/{id}/deletion/retry")]
+    [Authorize(Policy = PlatformPolicies.DeleteTenants)]
+    public static async Task<(Accepted, OutgoingMessages)> RetryDeletion(string id, PlatformDbContext db, HttpContext http, TimeProvider clock, CancellationToken ct)
+    {
+        var deletion = await db.Deletions.AsNoTracking().SingleOrDefaultAsync(d => d.Id == id, ct)
+            ?? throw new NotFoundException($"Данные арендатора {id} не удаляются.");
+        if (deletion.Error is null)
+        {
+            throw new ConflictException(deletion.Step == DeletionStep.Done ? "Данные арендатора уже удалены." : "Шаг удаления ещё выполняется.");
+        }
+
+        db.Journal.Add(JournalEntry.Write(clock.GetUtcNow(), http.Actor(), id, "tenant.deletion.retry", $"Повторить шаг удаления «{TenantDeletion.Title(deletion.Step)}»"));
+        return (TypedResults.Accepted($"/api/tenants/{id}"), [new RetryTenantDeletion(id)]);
+    }
+
+    /// <summary>A company's data is deleted only when it is closed and nothing moves, restores or deletes it already.</summary>
+    private static async Task EnsureDeletableAsync(PlatformDbContext db, Tenant tenant, CancellationToken ct)
+    {
+        if (await DeletionBlockerAsync(db, tenant, ct) is { } blocker)
+        {
+            throw new DomainException(blocker);
+        }
+    }
+
+    private static async Task<string?> DeletionBlockerAsync(PlatformDbContext db, Tenant tenant, CancellationToken ct)
+    {
+        if (tenant.Status != TenantStatus.Disabled)
+        {
+            return $"Удалить можно только отключённого арендатора, а он в статусе {TenantLifecycle.Title(tenant.Status)}.";
+        }
+
+        if (await db.Deletions.AnyAsync(d => d.Id == tenant.Id, ct))
+        {
+            return "Данные арендатора уже удаляются.";
+        }
+
+        if (await db.Moves.AnyAsync(m => m.TenantId == tenant.Id && m.Step != MoveStep.Done && m.Step != MoveStep.Cancelled, ct)
+            || await db.Restores.AnyAsync(r => r.TenantId == tenant.Id && r.Step != RestoreStep.Done && r.Step != RestoreStep.Cancelled, ct))
+        {
+            return "Базу арендатора сейчас переносят или восстанавливают: дождитесь конца.";
+        }
+
+        return null;
+    }
+
     /// <summary>The retry button of a failed step of the preparation.</summary>
     [WolverinePost("/api/tenants/{id}/provisioning/retry")]
     [Authorize(Policy = PlatformPolicies.Provisioning)]
@@ -281,8 +349,11 @@ public static class TenantEndpoints
         await db.Plans.SingleOrDefaultAsync(p => p.Code == code, ct)
         ?? throw new NotFoundException($"Тарифа {code} нет.");
 
-    private static async Task<TenantCardDto> CardAsync(Tenant tenant, PlatformDbContext db, IConfiguration configuration, TimeProvider clock, CancellationToken ct)
+    private static async Task<TenantCardDto> CardAsync(
+        Tenant tenant, PlatformDbContext db, IConfiguration configuration, HttpContext http, TimeProvider clock, CancellationToken ct)
     {
+        var deletion = await db.Deletions.AsNoTracking().SingleOrDefaultAsync(d => d.Id == tenant.Id, ct);
+        var canDelete = PlatformPolicies.Roles[PlatformPolicies.DeleteTenants].Any(http.User.IsInRole) && await DeletionBlockerAsync(db, tenant, ct) is null;
         var plan = await db.Plans.AsNoTracking().SingleAsync(p => p.Code == tenant.PlanCode, ct);
         var onPlan = await db.Tenants.CountAsync(t => t.PlanCode == plan.Code && t.Status != TenantStatus.Deleted, ct);
         var month = Billing.MonthOf(SubscriptionEndpoints.Today(clock));
@@ -316,6 +387,6 @@ public static class TenantEndpoints
             [.. Billing.Use(plan, tenant.QuotaExtras, usage).Select(QuotaUseDto.From)], usage?.MeasuredAt,
             tenant.Status is TenantStatus.Grace or TenantStatus.Suspended or TenantStatus.Disabled ? tenant.Hold : null,
             cluster.Name, cluster.Tier, tenant.Maintenance, move is null ? null : MoveDto.From(move), restore is null ? null : RestoreDto.From(restore),
-            [.. tenant.QuotaExtras.Select(QuotaExtraDto.From)]);
+            [.. tenant.QuotaExtras.Select(QuotaExtraDto.From)], deletion is null ? null : DeletionDto.From(deletion), canDelete);
     }
 }
