@@ -114,7 +114,7 @@ export function AccountField({
                                 key={String(link)}
                                 className={cn(
                                     "flex cursor-pointer items-center gap-3 rounded-[10px] border px-3.5 py-2.5 text-[13px]",
-                                    value.account.sendLink === link && "border-foreground ring-1 ring-foreground",
+                                    value.account.sendLink === link && "border-selected ring-1 ring-selected",
                                 )}
                             >
                                 <input type="radio" name="account-delivery" checked={value.account.sendLink === link} onChange={() => set({ sendLink: link })} />

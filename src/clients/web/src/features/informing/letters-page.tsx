@@ -43,7 +43,7 @@ export function LettersPage() {
                                 type="button"
                                 aria-pressed={active}
                                 onClick={() => setSearch({ status: chip.key, awaitingEmail: chip.awaitingEmail })}
-                                className={cn("h-[30px] rounded-full border px-3 text-[13px]", active ? "border-zinc-900 bg-zinc-900 text-zinc-50" : "bg-background hover:bg-accent")}
+                                className={cn("h-[30px] rounded-full border px-3 text-[13px]", active ? "border-selected bg-selected text-white" : "bg-background hover:bg-accent")}
                             >
                                 {chip.label} <span className={active ? "text-zinc-400" : "text-muted-foreground"}>{chip.count}</span>
                             </button>

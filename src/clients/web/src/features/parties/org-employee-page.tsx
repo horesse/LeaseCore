@@ -302,7 +302,7 @@ function EmployeeEditor({ party, initial }: { party: PartyDto; initial: OrgEmplo
 
                 {current === "human" && initial && (
                     <FormSection title="Человек" hint="Сотрудник привязан к физлицу из базы. Чтобы указать другого человека, добавьте нового сотрудника.">
-                        <div className="flex items-center justify-between gap-3 rounded-[10px] border-[1.5px] border-foreground px-4 py-3 text-[13px]">
+                        <div className="flex items-center justify-between gap-3 rounded-[10px] border-[1.5px] border-selected px-4 py-3 text-[13px]">
                             <span className="font-medium">{initial.name}</span>
                             <Link
                                 to="/parties/$partyId"

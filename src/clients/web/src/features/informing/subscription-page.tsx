@@ -120,7 +120,7 @@ function Choice({ checked, onSelect, title, text, disabled }: { checked: boolean
             aria-checked={checked}
             disabled={disabled}
             onClick={onSelect}
-            className={cn("flex flex-1 flex-col gap-1 rounded-lg border p-3 text-left disabled:opacity-60", checked ? "border-zinc-900 ring-1 ring-zinc-900" : "hover:bg-accent")}
+            className={cn("flex flex-1 flex-col gap-1 rounded-lg border p-3 text-left disabled:opacity-60", checked ? "border-selected ring-1 ring-selected" : "hover:bg-accent")}
         >
             <span className="text-sm font-medium">{title}</span>
             <span className="text-xs text-muted-foreground">{text}</span>
