@@ -83,7 +83,9 @@ builder.AddOutgoingIntegrationTopic(PlatformTopics.Provisioning, PlatformTopics.
     .Event<TenantProvisioningRequested>(e => e.Tenant.Id)
     .Event<TenantMoveSchemaRequested>(e => e.Tenant.Id)
     .Event<TenantRestoreSchemaRequested>(e => e.Tenant.Id)
-    .Event<TenantDeletionRequested>(e => e.Tenant.Id));
+    .Event<TenantDeletionRequested>(e => e.Tenant.Id)
+    .Event<TenantMoveDataRequested>(e => e.Tenant.Id)
+    .Event<TenantSiteCleanupRequested>(e => e.TenantId));
 builder.AddIncomingIntegrationTopic(PlatformTopics.Tenancy, PlatformTopics.Partitions, t => t
     .Event<TenantPrepared>(e => e.TenantId)
     .Event<TenantPreparationFailed>(e => e.TenantId)
@@ -93,6 +95,8 @@ builder.AddIncomingIntegrationTopic(PlatformTopics.Tenancy, PlatformTopics.Parti
     .Event<TenantRestoreSchemaFailed>(e => e.TenantId)
     .Event<TenantDataDeleted>(e => e.TenantId)
     .Event<TenantDataDeletionFailed>(e => e.TenantId)
+    .Event<TenantMoveDataCopied>(e => e.TenantId)
+    .Event<TenantMoveDataFailed>(e => e.TenantId)
     .Event<TenantUsageReported>(e => e.TenantId));
 var kafka = KafkaSettings.From(builder.Configuration) with
 {

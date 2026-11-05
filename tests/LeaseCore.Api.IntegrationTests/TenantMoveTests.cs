@@ -1,6 +1,12 @@
 extern alias platform;
 using System.Net;
+using System.Text;
 using System.Text.Json.Nodes;
+using LeaseCore.Infrastructure.Files;
+using LeaseCore.Infrastructure.Tenancy;
+using LeaseCore.Search.Index;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using platform::LeaseCore.Platform.Api.Endpoints;
 using ClusterTier = platform::LeaseCore.Platform.Api.Domain.ClusterTier;
@@ -121,6 +127,11 @@ public sealed class TenantMoveTests(ApiFixture api)
         // So does a table an older release left in a module's schema (the per-module Wolverine envelopes in the demo one).
         await ScalarAsync(api.ClusterDatabase("shared", prepared.Database), "create table origination.wolverine_outgoing_envelopes (id serial primary key); insert into origination.wolverine_outgoing_envelopes default values");
 
+        // A file and the contract index at the shared places: the cluster `second` has its own, they follow the database.
+        var elastic = api.Factory.Services.GetRequiredService<ElasticsearchClient>();
+        await elastic.At(null).SendAsync(HttpMethod.Put, $"{id}-{ContractIndexMapping.Name}", null, TestContext.Current.CancellationToken);
+        await PutFileAsync(id, "files/1", "договор");
+
         // A move to where it is, to an unknown cluster or by an officer of finance is refused.
         using var finance = await api.CreatePlatformClientAsync("finance.officer");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await platform.PostJson($"/api/tenants/{id}/move", new MoveTenantRequest("shared"))).StatusCode);
@@ -159,6 +170,14 @@ public sealed class TenantMoveTests(ApiFixture api)
         Assert.Equal(0L, await ScalarAsync(target, "select count(*) from pg_subscription"));
         Assert.Contains(moved.Journal, j => j.Action == "tenant.move" && j.Details.Contains("работает на кластере", StringComparison.Ordinal));
 
+        // The files and the index are at the target's places; the company reads its file from there.
+        Assert.Equal(1, moved.Move.Files);
+        var catalog = api.Factory.Services.GetRequiredService<TenantCatalog>().Find(id)!;
+        Assert.Equal(api.SecondStorage, catalog.Storage);
+        Assert.Equal("договор", await ReadFileAsync(id, "files/1"));
+        Assert.True(await elastic.At(api.SecondSearch).ExistsAsync($"{id}-{ContractIndexMapping.Name}", TestContext.Current.CancellationToken));
+        Assert.True(await BucketExistsAsync(null, catalog.Bucket), "the source keeps its files until the old database goes");
+
         // The old database waits for its keeping to end; an engineer of the clusters may drop it at once, only once.
         Assert.NotNull(moved.Move.KeepUntil);
         Assert.Null(moved.Move.PurgedAt);
@@ -170,6 +189,88 @@ public sealed class TenantMoveTests(ApiFixture api)
         Assert.Equal(0L, await ScalarAsync(api.ClusterDatabase("shared", "postgres"), $"select count(*) from pg_database where datname = '{moved.Database}'"));
         Assert.Equal(1L, await ScalarAsync(api.ClusterDatabase(ApiFixture.SecondCluster, "postgres"), $"select count(*) from pg_database where datname = '{moved.Database}'"));
         Assert.Equal(HttpStatusCode.Conflict, (await platform.DeleteAsync(purge, TestContext.Current.CancellationToken)).StatusCode);
+
+        // With the old database go the files and the index at the old places; the new ones stay.
+        await UntilAsync(async () => !await BucketExistsAsync(null, catalog.Bucket) && !await elastic.At(null).ExistsAsync($"{id}-{ContractIndexMapping.Name}", TestContext.Current.CancellationToken));
+        Assert.True(await BucketExistsAsync(api.SecondStorage, catalog.Bucket));
+        Assert.True(await elastic.At(api.SecondSearch).ExistsAsync($"{id}-{ContractIndexMapping.Name}", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task The_places_of_data_change_only_on_an_empty_cluster_and_are_kept_sealed()
+    {
+        using var platform = await api.CreatePlatformClientAsync();
+        var id = $"s{Guid.NewGuid():N}"[..10];
+        var connection = new NpgsqlConnectionStringBuilder(api.ClusterDatabase(ApiFixture.SecondCluster, "postgres")) { Pooling = true }.ConnectionString;
+        (await platform.PostJson("/api/clusters", new CreateClusterRequest(id, "Свой ЦОД", ClusterTier.Dedicated, null, null, 1, false, null, connection))).EnsureSuccessStatusCode();
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await platform.PutJson($"/api/clusters/{id}/sites", new ClusterSitesRequest("Endpoint=http://s3;AccessKey=a", null))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await platform.PutJson($"/api/clusters/{id}/sites", new ClusterSitesRequest(null, "es-2:9200"))).StatusCode);
+        var set = await platform.PutJson($"/api/clusters/{id}/sites", new ClusterSitesRequest(api.SecondStorage, "http://elastic:secret@es-2.internal:9200"));
+        set.EnsureSuccessStatusCode();
+        var row = await set.Read<ClusterRowDto>();
+        Assert.True(row.StorageRegistered && row.SearchRegistered);
+        Assert.Equal("es-2.internal:9200", row.Search);
+        Assert.DoesNotContain("AccessKey", row.Storage, StringComparison.Ordinal);
+        Assert.StartsWith("v1:", (string)(await ScalarAsync(api.PlatformDatabase, $"select sealed_search from catalog.leasecore_clusters where id = '{id}'"))!, StringComparison.Ordinal);
+        Assert.Equal(("http://elastic:secret@es-2.internal:9200", api.SecondStorage), (DataSites.Of(api.Factory.Services.GetRequiredService<IConfiguration>(), id).Search, DataSites.Of(api.Factory.Services.GetRequiredService<IConfiguration>(), id).Storage));
+
+        // A cluster with companies keeps its places: their files would stay behind.
+        var shared = await platform.PutJson("/api/clusters/shared/sites", new ClusterSitesRequest(null, null));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, shared.StatusCode);
+
+        (await platform.PutJson($"/api/clusters/{id}/sites", new ClusterSitesRequest(null, null))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.NoContent, (await platform.DeleteAsync(new Uri($"/api/clusters/{id}", UriKind.Relative), TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    private async Task PutFileAsync(string tenantId, string key, string text)
+    {
+        var tenants = api.Factory.Services.GetRequiredService<CurrentTenant>();
+        using (tenants.Use(tenants.All.Single(t => t.Id == tenantId)))
+        {
+            using var content = new MemoryStream(Encoding.UTF8.GetBytes(text));
+            await api.Factory.Services.GetRequiredService<IFileStorage>().PutAsync(key, content, "text/plain", TestContext.Current.CancellationToken);
+        }
+    }
+
+    private async Task<string> ReadFileAsync(string tenantId, string key)
+    {
+        var tenants = api.Factory.Services.GetRequiredService<CurrentTenant>();
+        using (tenants.Use(tenants.All.Single(t => t.Id == tenantId)))
+        {
+            await using var stream = await api.Factory.Services.GetRequiredService<IFileStorage>().OpenAsync(key, TestContext.Current.CancellationToken);
+            using var reader = new StreamReader(stream);
+            return await reader.ReadToEndAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>The bucket at the deployment's storage (<see langword="null"/>) or at a cluster's own.</summary>
+    private async Task<bool> BucketExistsAsync(string? storage, string bucket)
+    {
+        var tenants = api.Factory.Services.GetRequiredService<CurrentTenant>();
+        using (tenants.Use(new LeaseCoreTenant { Id = "probe", Identifier = "probe", Name = "probe", ConnectionString = "Host=none", Bucket = bucket, Storage = storage }))
+        {
+            try
+            {
+                await api.Factory.Services.GetRequiredService<IFileStorage>().OpenAsync("files/1", TestContext.Current.CancellationToken);
+                return true;
+            }
+            catch (Amazon.S3.AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>LeaseCore cleans the old places on a message from the platform: a moment after the response.</summary>
+    private static async Task UntilAsync(Func<Task<bool>> done)
+    {
+        var deadline = DateTime.UtcNow.AddMinutes(1);
+        while (!await done())
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the old places were not cleaned");
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+        }
     }
 
     /// <summary>The preparation and the move run fresh databases through every module's migrations: longer than a request.</summary>

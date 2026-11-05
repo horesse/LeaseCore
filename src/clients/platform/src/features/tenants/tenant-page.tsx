@@ -390,7 +390,7 @@ function OverviewTab({
                                     ? ([
                                           [
                                               "Последний перенос",
-                                              `${t.move.fromCluster} → ${t.move.toCluster} · ${t.move.step === "Done" ? `готово ${formatMoment(t.move.finishedAt)}` : `отменён ${formatMoment(t.move.finishedAt)}`}`,
+                                              `${t.move.fromCluster} → ${t.move.toCluster} · ${t.move.step === "Done" ? `готово ${formatMoment(t.move.finishedAt)}` : `отменён ${formatMoment(t.move.finishedAt)}`}${t.move.files > 0 ? ` · файлов перенесено: ${t.move.files}` : ""}`,
                                           ],
                                           ...(t.move.step === "Done"
                                               ? [

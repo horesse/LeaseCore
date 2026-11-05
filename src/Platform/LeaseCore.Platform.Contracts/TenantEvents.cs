@@ -95,6 +95,29 @@ public sealed record TenantMoveSchemaPrepared(string MoveId, string TenantId) : 
 public sealed record TenantMoveSchemaFailed(string MoveId, string TenantId, string Error) : IIntegrationEvent;
 
 /// <summary>
+/// The company's database moves to <paramref name="Cluster"/> and that cluster keeps files and search of its own
+/// (docs/operations.md, «Места данных»): LeaseCore copies what each place of the company's data keeps outside its
+/// database (the bucket's files, the contract index) to the target's places. A first pass (<paramref name="Final"/> false)
+/// copies while the company works; the final one, while it is read-only, copies what changed since and rebuilds the
+/// index. Places the two clusters share are left alone. Answers <see cref="TenantMoveDataCopied"/> or
+/// <see cref="TenantMoveDataFailed"/>; can run again.
+/// </summary>
+public sealed record TenantMoveDataRequested(string MoveId, TenantRecord Tenant, string Cluster, string Database, bool Final) : IIntegrationEvent;
+
+/// <summary>LeaseCore copied the company's data outside its database to the target's places; <paramref name="Files"/> files were copied.</summary>
+public sealed record TenantMoveDataCopied(string MoveId, string TenantId, bool Final, int Files) : IIntegrationEvent;
+
+/// <summary>LeaseCore could not copy the company's files or index; <paramref name="Error"/> is for the platform's engineer.</summary>
+public sealed record TenantMoveDataFailed(string MoveId, string TenantId, bool Final, string Error) : IIntegrationEvent;
+
+/// <summary>
+/// The company left <paramref name="Cluster"/> and its old database there is dropped: LeaseCore removes the copies of its
+/// files (<paramref name="Bucket"/>) and its index at that cluster's places of data, unless the company still uses them.
+/// Nothing is answered; running again is harmless.
+/// </summary>
+public sealed record TenantSiteCleanupRequested(string TenantId, string Bucket, string Cluster) : IIntegrationEvent;
+
+/// <summary>
 /// The platform restored the company's database as it was at a moment into <paramref name="Database"/> beside the current
 /// one, on the company's cluster (docs/operations.md, «Восстановление на момент времени»), and is about to switch the
 /// company to it: LeaseCore brings that database's schema up to its own version (the modules' migrations, Marten's and

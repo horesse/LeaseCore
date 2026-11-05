@@ -25,11 +25,26 @@ public interface ITenantResource
     Task CopySchemaAsync(LeaseCoreTenant source, string target, CancellationToken ct) => Task.CompletedTask;
 
     /// <summary>
+    /// The company moves to a cluster with places of data of its own (docs/operations.md, «Места данных»): the resource
+    /// copies what it keeps outside the database from <paramref name="source"/>'s place to <paramref name="target"/>'s.
+    /// The first pass runs while the company works; the <paramref name="final"/> one, while it is read-only, copies what
+    /// changed since. Nothing to do where both are at the same place. Can run again.
+    /// </summary>
+    /// <returns>How many items (files) were copied.</returns>
+    Task<int> CopyDataAsync(LeaseCoreTenant source, LeaseCoreTenant target, bool final, CancellationToken ct) => Task.FromResult(0);
+
+    /// <summary>
     /// The platform deletes the company (docs/platform.md, «Удаление компании»): the resource removes what it keeps outside
     /// the company's database (a bucket, a store, an index); the platform drops the database itself afterwards. Runs again
     /// without harm: what is gone already is not an error.
     /// </summary>
     Task DeleteAsync(LeaseCoreTenant tenant, CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>
+    /// The company moved away and its old place <paramref name="left"/> is no longer needed: the resource removes its copy
+    /// there, unless <paramref name="current"/> is at the same place.
+    /// </summary>
+    Task CleanUpSiteAsync(LeaseCoreTenant current, LeaseCoreTenant left, CancellationToken ct) => Task.CompletedTask;
 }
 
 /// <summary>Adds the companies of the platform to the running API: the catalog and every <see cref="ITenantResource"/>.</summary>
@@ -98,6 +113,41 @@ public sealed class TenantDatabases(TenantCatalog catalog, IServiceProvider serv
         foreach (var resource in services.GetServices<ITenantResource>())
         {
             await resource.CopySchemaAsync(source, target.ConnectionString, ct);
+        }
+    }
+
+    /// <summary>
+    /// What the company keeps outside its database, copied to the places of data of <paramref name="target"/> (a move to a
+    /// cluster with its own, docs/operations.md, «Места данных»).
+    /// </summary>
+    /// <returns>How many items every resource copied.</returns>
+    public async Task<int> CopyDataAsync(LeaseCoreTenant source, LeaseCoreTenant target, bool final, ILogger logger, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        var copied = 0;
+        foreach (var resource in services.GetServices<ITenantResource>())
+        {
+            var count = await resource.CopyDataAsync(source, target, final, ct);
+            TenancyLog.ResourceCopied(logger, source.Id, resource.GetType().Name, count, final);
+            copied += count;
+        }
+
+        return copied;
+    }
+
+    /// <summary>
+    /// Removes the copies the company left at the places of data of a cluster it moved away from. A place the company still
+    /// uses is left alone: only another storage or Elasticsearch than its current one is cleaned.
+    /// </summary>
+    public async Task CleanUpSiteAsync(LeaseCoreTenant current, LeaseCoreTenant left, ILogger logger, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(left);
+        foreach (var resource in services.GetServices<ITenantResource>())
+        {
+            await resource.CleanUpSiteAsync(current, left, ct);
+            TenancyLog.SiteCleaned(logger, current.Id, resource.GetType().Name);
         }
     }
 }

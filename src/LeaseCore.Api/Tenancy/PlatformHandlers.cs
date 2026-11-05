@@ -194,3 +194,61 @@ public static class TenantDeletionHandler
         }
     }
 }
+
+/// <summary>
+/// The company moves to a cluster with places of data of its own (docs/operations.md, «Места данных»): its files and its
+/// contract index follow the database, first while it works, finally while it is read-only.
+/// </summary>
+public static class TenantMoveDataHandler
+{
+    public static async Task<object> Handle(
+        TenantMoveDataRequested message, TenantCatalog catalog, TenantDatabases databases, IConfiguration configuration,
+        ILogger<TenantDatabases> logger, CancellationToken ct)
+    {
+        var record = message.Tenant;
+        try
+        {
+            var source = catalog.Find(record.Id) ?? throw new InvalidOperationException($"Компании {record.Id} нет в каталоге LeaseCore.");
+            var target = TenantCatalog.TenantOf(record with { Cluster = message.Cluster, Database = message.Database }, configuration);
+            var files = await databases.CopyDataAsync(source, target, message.Final, logger, ct);
+            return new TenantMoveDataCopied(message.MoveId, record.Id, message.Final, files);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            TenancyLog.DataCopyFailed(logger, e, record.Id);
+            return new TenantMoveDataFailed(message.MoveId, record.Id, message.Final, e.Message);
+        }
+    }
+}
+
+/// <summary>
+/// The company's old database on a cluster it left is dropped: the copies of its files and index at that cluster's places
+/// of data go too, unless the company still uses those places. A deleted company has none left to keep.
+/// </summary>
+public static class TenantSiteCleanupHandler
+{
+    public static async Task Handle(
+        TenantSiteCleanupRequested message, TenantCatalog catalog, TenantDatabases databases, IConfiguration configuration,
+        ILogger<TenantDatabases> logger, CancellationToken ct)
+    {
+        var (storage, search) = DataSites.Of(configuration, message.Cluster);
+        var left = new LeaseCoreTenant
+        {
+            Id = message.TenantId,
+            Identifier = message.TenantId,
+            Name = message.TenantId,
+            ConnectionString = string.Empty,
+            Bucket = message.Bucket,
+            Storage = storage,
+            Search = search,
+        };
+        var current = catalog.Find(message.TenantId);
+        if (current is null)
+        {
+            await databases.DeleteAsync(left, logger, ct);
+            return;
+        }
+
+        await databases.CleanUpSiteAsync(current, left, logger, ct);
+    }
+}

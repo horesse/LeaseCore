@@ -25,6 +25,15 @@ public sealed class LeaseCoreTenant : ITenantInfo
     public required string Bucket { get; init; }
 
     /// <summary>
+    /// The storage of the tenant's files when its cluster has one of its own (<see cref="StorageSite"/>, docs/operations.md,
+    /// «Места данных»); <see langword="null"/>: the deployment's.
+    /// </summary>
+    public string? Storage { get; init; }
+
+    /// <summary>The Elasticsearch of the tenant's index when its cluster has one of its own; <see langword="null"/>: the deployment's.</summary>
+    public string? Search { get; init; }
+
+    /// <summary>
     /// The demo data of development goes into it (the org tree of the spec, the staff of the dev realm); a company the
     /// platform prepares gets only its head office and its first administrator.
     /// </summary>

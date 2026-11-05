@@ -1,3 +1,5 @@
+using DataSites = LeaseCore.Infrastructure.Tenancy.DataSites;
+using StorageSite = LeaseCore.Infrastructure.Tenancy.StorageSite;
 using LeaseCore.Platform.Api.Backups;
 using LeaseCore.Platform.Api.Clusters;
 using LeaseCore.Platform.Api.Domain;
@@ -137,6 +139,43 @@ public static class ClusterEndpoints
         return (TypedResults.Ok(Row(cluster, tenants.Count, false, state, connections)), changed);
     }
 
+    /// <summary>
+    /// The places of the companies' files and search on the cluster (docs/operations.md, «Места данных»): an S3 storage and
+    /// an Elasticsearch of its own, sealed in the registry, or back to the configuration's (empty). Only an empty cluster.
+    /// </summary>
+    [WolverinePut("/api/clusters/{id}/sites")]
+    [Authorize(Policy = PlatformPolicies.ManageClusters)]
+    public static async Task<Ok<ClusterRowDto>> UseSites(
+        string id, ClusterSitesRequest request, PlatformDbContext db, ClusterProbe probe, ClusterConnections connections, HttpContext http,
+        TimeProvider clock, CancellationToken ct)
+    {
+        var cluster = await db.Clusters.SingleOrDefaultAsync(c => c.Id == id, ct) ?? throw new NotFoundException($"Кластера {id} нет.");
+        var databases = await db.Tenants.CountAsync(t => t.Cluster == id && t.Status != TenantStatus.Deleted, ct)
+            + await db.Moves.CountAsync(m => m.ToCluster == id && m.Step != MoveStep.Done && m.Step != MoveStep.Cancelled, ct);
+        (string, string)? storage = null;
+        (string, string)? search = null;
+        if (!string.IsNullOrWhiteSpace(request.Storage) || !string.IsNullOrWhiteSpace(request.Search))
+        {
+            var key = connections.Key
+                ?? throw new DomainException($"У платформы не задан ключ {ClusterSecrets.KeySetting}: места данных негде хранить, задайте их в конфигурации.");
+            try
+            {
+                storage = string.IsNullOrWhiteSpace(request.Storage) ? null : (ClusterSecrets.Seal(request.Storage.Trim(), key), StorageSite.Parse(request.Storage.Trim()).Display);
+                search = string.IsNullOrWhiteSpace(request.Search) ? null : (ClusterSecrets.Seal(request.Search.Trim(), key), DataSites.SearchDisplay(request.Search));
+            }
+            catch (FormatException e)
+            {
+                throw new DomainException(e.Message);
+            }
+        }
+
+        cluster.UseSites(databases, storage, search);
+        db.Journal.Add(JournalEntry.Write(
+            clock.GetUtcNow(), http.Actor(), null, "cluster.sites",
+            $"Кластер {id}: файлы {cluster.StorageDisplay ?? "из конфигурации"}, поиск {cluster.SearchDisplay ?? "из конфигурации"}"));
+        return TypedResults.Ok(Row(cluster, 0, false, await probe.ProbeAsync(id, [], ct), connections));
+    }
+
     /// <summary>Takes an empty cluster out of the registry: no company's database on it, no move or restore through it.</summary>
     [WolverineDelete("/api/clusters/{id}")]
     [Authorize(Policy = PlatformPolicies.ManageClusters)]
@@ -251,7 +290,7 @@ public static class ClusterEndpoints
     /// <summary>Drops the read-only source database of a finished move now, before its keeping ends.</summary>
     [WolverineDelete("/api/tenants/{id}/moves/{moveId}/source")]
     [Authorize(Policy = PlatformPolicies.ManageClusters)]
-    public static async Task<Ok<MoveDto>> PurgeMoveSource(
+    public static async Task<(Ok<MoveDto>, OutgoingMessages)> PurgeMoveSource(
         string id, string moveId, PlatformDbContext db, ClusterDatabases clusters, HttpContext http, TimeProvider clock, CancellationToken ct)
     {
         var move = await db.Moves.SingleOrDefaultAsync(m => m.Id == moveId && m.TenantId == id, ct) ?? throw new NotFoundException($"Переноса {moveId} нет.");
@@ -266,12 +305,13 @@ public static class ClusterEndpoints
         }
 
         var used = await Leftovers.UsedAsync(db, ct);
-        if (!await Leftovers.DropMoveSourceAsync(db, clusters, move, used, http.Actor(), "удалена вручную", clock.GetUtcNow(), ct))
+        var cleanups = new OutgoingMessages();
+        if (!await Leftovers.DropMoveSourceAsync(db, clusters, move, used, http.Actor(), "удалена вручную", clock.GetUtcNow(), cleanups, ct))
         {
             throw new DomainException($"Кластер {move.FromCluster} не ответил: попробуйте позже.");
         }
 
-        return TypedResults.Ok(MoveDto.From(move));
+        return (TypedResults.Ok(MoveDto.From(move)), cleanups);
     }
 
     private static async Task<TenantMove> ActiveMoveAsync(PlatformDbContext db, string id, CancellationToken ct) =>
@@ -281,5 +321,7 @@ public static class ClusterEndpoints
 
     private static ClusterRowDto Row(Cluster c, int databases, bool next, ClusterState state, ClusterConnections connections) => new(
         c.Id, c.Name, c.Tier, c.Location, c.DiskGb, c.MaxDatabases, c.AcceptsTenants, c.Note, databases, next, ClusterHealthDto.From(state),
-        c.ConnectionDisplay, c.Pooler ?? connections.ConfiguredPooler(c.Id), c.Pooler is not null);
+        c.ConnectionDisplay, c.Pooler ?? connections.ConfiguredPooler(c.Id), c.Pooler is not null,
+        c.StorageDisplay ?? connections.ConfiguredSites(c.Id).Storage, c.StorageDisplay is not null,
+        c.SearchDisplay ?? connections.ConfiguredSites(c.Id).Search, c.SearchDisplay is not null);
 }

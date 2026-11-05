@@ -40,4 +40,13 @@ public static partial class TenancyLog
 
     [LoggerMessage(EventId = 9112, Level = LogLevel.Error, Message = "Tenant {Tenant}: its data could not be deleted")]
     public static partial void DeletionFailed(ILogger logger, Exception exception, string tenant);
+
+    [LoggerMessage(EventId = 9113, Level = LogLevel.Information, Message = "Tenant {Tenant}: {Resource} copied {Count} items to the move's target (final: {Final})")]
+    public static partial void ResourceCopied(ILogger logger, string tenant, string resource, int count, bool final);
+
+    [LoggerMessage(EventId = 9114, Level = LogLevel.Error, Message = "Tenant {Tenant}: its files or index could not be copied to the move's target")]
+    public static partial void DataCopyFailed(ILogger logger, Exception exception, string tenant);
+
+    [LoggerMessage(EventId = 9115, Level = LogLevel.Information, Message = "Tenant {Tenant}: {Resource} cleaned at the place it left")]
+    public static partial void SiteCleaned(ILogger logger, string tenant, string resource);
 }

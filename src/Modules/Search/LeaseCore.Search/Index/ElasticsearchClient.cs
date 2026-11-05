@@ -1,9 +1,11 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LeaseCore.Infrastructure.Tenancy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -13,21 +15,46 @@ namespace LeaseCore.Search.Index;
 /// <summary>
 /// A thin client of the Elasticsearch REST API: the register needs a mapping, a bulk upsert and a search, so the
 /// requests are plain JSON over <see cref="HttpClient"/>. The address comes from the connection string
-/// <c>elasticsearch</c> (Aspire gives <c>http://elastic:password@host:port</c>).
+/// <c>elasticsearch</c> (Aspire gives <c>http://elastic:password@host:port</c>), or from the current company's cluster
+/// when it has an Elasticsearch of its own (<see cref="LeaseCoreTenant.Search"/>, docs/operations.md, «Места данных»).
 /// </summary>
 /// <remarks>
 /// A singleton over a named client of <see cref="IHttpClientFactory"/>: Wolverine builds handlers without service
 /// location, so the client is a plain type registration rather than a typed-client factory.
 /// </remarks>
-public sealed class ElasticsearchClient(IHttpClientFactory clients)
+public sealed class ElasticsearchClient
 {
     public const string ConnectionName = "elasticsearch";
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    // A cluster's own Elasticsearch: one client per address for the process, as the factory's are for the deployment's.
+    private static readonly ConcurrentDictionary<string, HttpClient> Sites = new(StringComparer.Ordinal);
+
+    private readonly IHttpClientFactory _clients;
+    private readonly CurrentTenant? _tenant;
+    private readonly string? _site;
+
+    public ElasticsearchClient(IHttpClientFactory clients, CurrentTenant tenant)
+    {
+        _clients = clients;
+        _tenant = tenant;
+    }
+
+    private ElasticsearchClient(IHttpClientFactory clients, string? site)
+    {
+        _clients = clients;
+        _site = site;
+    }
+
+    /// <summary>The Elasticsearch of a place of data (<see langword="null"/>: the deployment's), whatever the current company.</summary>
+    public ElasticsearchClient At(string? site) => new(_clients, site);
+
     public bool IsConfigured => Http.BaseAddress is not null;
 
-    private HttpClient Http => clients.CreateClient(ConnectionName);
+    private HttpClient Http => (_tenant is null ? _site : _tenant.Value?.Search) is { Length: > 0 } site
+        ? Sites.GetOrAdd(site, Create)
+        : _clients.CreateClient(ConnectionName);
 
     public async Task<bool> ExistsAsync(string path, CancellationToken ct)
     {
@@ -94,18 +121,28 @@ public sealed class ElasticsearchClient(IHttpClientFactory clients)
         builder.Services.AddSingleton<ElasticsearchClient>();
         builder.Services.AddHttpClient(ConnectionName, client =>
         {
-            if (string.IsNullOrWhiteSpace(connectionString))
+            if (!string.IsNullOrWhiteSpace(connectionString))
             {
-                return;
-            }
-
-            var uri = new Uri(connectionString);
-            client.BaseAddress = new Uri(uri.GetLeftPart(UriPartial.Authority) + "/");
-            if (!string.IsNullOrEmpty(uri.UserInfo))
-            {
-                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
-                    "Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(Uri.UnescapeDataString(uri.UserInfo))));
+                Address(client, connectionString);
             }
         });
+    }
+
+    private static HttpClient Create(string site)
+    {
+        var client = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
+        Address(client, site);
+        return client;
+    }
+
+    private static void Address(HttpClient client, string connectionString)
+    {
+        var uri = new Uri(connectionString);
+        client.BaseAddress = new Uri(uri.GetLeftPart(UriPartial.Authority) + "/");
+        if (!string.IsNullOrEmpty(uri.UserInfo))
+        {
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+                "Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(Uri.UnescapeDataString(uri.UserInfo))));
+        }
     }
 }

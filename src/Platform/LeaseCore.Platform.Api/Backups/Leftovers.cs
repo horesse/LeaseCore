@@ -3,7 +3,9 @@ using LeaseCore.Platform.Api.Domain;
 using LeaseCore.Platform.Api.Persistence;
 using LeaseCore.Platform.Api.Provisioning;
 using Microsoft.EntityFrameworkCore;
+using LeaseCore.Platform.Contracts;
 using Npgsql;
+using Wolverine;
 
 namespace LeaseCore.Platform.Api.Backups;
 
@@ -17,20 +19,23 @@ public sealed record PurgeLeftovers;
 /// </summary>
 public static class PurgeLeftoversHandler
 {
-    public static async Task Handle(PurgeLeftovers message, PlatformDbContext db, ClusterDatabases clusters, TimeProvider clock, CancellationToken ct)
+    public static async Task<OutgoingMessages> Handle(PurgeLeftovers message, PlatformDbContext db, ClusterDatabases clusters, TimeProvider clock, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(message);
         var now = clock.GetUtcNow();
         var used = await Leftovers.UsedAsync(db, ct);
+        var cleanups = new OutgoingMessages();
         foreach (var move in await db.Moves.Where(m => m.Step == MoveStep.Done && m.PurgedAt == null && m.KeepUntil < now).ToListAsync(ct))
         {
-            await Leftovers.DropMoveSourceAsync(db, clusters, move, used, "platform", "срок хранения после переноса истёк", now, ct);
+            await Leftovers.DropMoveSourceAsync(db, clusters, move, used, "platform", "срок хранения после переноса истёк", now, cleanups, ct);
         }
 
         foreach (var restore in await db.Restores.Where(r => r.Step == RestoreStep.Done && r.PurgedAt == null && r.KeepUntil < now).ToListAsync(ct))
         {
             await Leftovers.DropRestoreLeftoverAsync(db, clusters, restore, used, "platform", "срок хранения после восстановления истёк", now, ct);
         }
+
+        return cleanups;
     }
 }
 
@@ -42,11 +47,16 @@ public static class Leftovers
         (await db.Tenants.AsNoTracking().Where(t => t.Status != TenantStatus.Deleted).Select(t => new { t.Cluster, t.Database }).ToListAsync(ct))
         .Select(t => (t.Cluster, t.Database)).ToHashSet();
 
-    /// <summary>Drops the source of a finished move; <see langword="false"/> when its cluster does not answer (the next sweep tries again).</summary>
+    /// <summary>
+    /// Drops the source of a finished move and asks LeaseCore to remove the company's files and index at the source's
+    /// places of data (<see cref="TenantSiteCleanupRequested"/>, into <paramref name="cleanups"/>); LeaseCore keeps the
+    /// places the company still uses. <see langword="false"/> when its cluster does not answer (the next sweep tries again).
+    /// </summary>
     public static async Task<bool> DropMoveSourceAsync(
         PlatformDbContext db, ClusterDatabases clusters, TenantMove move, HashSet<(string Cluster, string Database)> used, string by, string why,
-        DateTimeOffset now, CancellationToken ct)
+        DateTimeOffset now, OutgoingMessages cleanups, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(cleanups);
         ArgumentNullException.ThrowIfNull(move);
         ArgumentNullException.ThrowIfNull(used);
         if (!used.Contains((move.FromCluster, move.Database)))
@@ -63,6 +73,8 @@ public static class Leftovers
             db.Journal.Add(JournalEntry.Write(now, by, move.TenantId, "tenant.move.purged", $"Старая база {move.Database} на кластере {move.FromCluster} удалена: {why}"));
         }
 
+        var bucket = await db.Tenants.AsNoTracking().Where(t => t.Id == move.TenantId).Select(t => t.Bucket).SingleAsync(ct);
+        cleanups.Add(new TenantSiteCleanupRequested(move.TenantId, bucket, move.FromCluster));
         move.PurgedAt = now;
         return true;
     }

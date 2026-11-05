@@ -66,6 +66,22 @@ public sealed partial class Cluster
     public string? Pooler { get; private set; }
 
     /// <summary>
+    /// The S3 storage of the companies' files on this cluster, entered in the registry and sealed (docs/operations.md,
+    /// «Места данных»); <see langword="null"/>: the configuration's <c>ConnectionStrings:cluster-&lt;code&gt;-storage</c>, or
+    /// the deployment's shared storage.
+    /// </summary>
+    public string? SealedStorage { get; private set; }
+
+    /// <summary>Where the entered storage is, without its keys.</summary>
+    public string? StorageDisplay { get; private set; }
+
+    /// <summary>The Elasticsearch of the companies' index on this cluster, entered in the registry and sealed; <see langword="null"/>: the configuration's or the shared one.</summary>
+    public string? SealedSearch { get; private set; }
+
+    /// <summary>Where the entered Elasticsearch is, without its password.</summary>
+    public string? SearchDisplay { get; private set; }
+
+    /// <summary>
     /// The PostgreSQL settings the engineer set from the platform (<see cref="Clusters.ClusterSettings"/>): a CloudNativePG
     /// cluster keeps them in its spec, a server of its own in <c>postgresql.auto.conf</c> (<c>ALTER SYSTEM</c>). The
     /// registry remembers them for the tab and the journal; the server's own value is the one in force.
@@ -117,6 +133,22 @@ public sealed partial class Cluster
     {
         SealedConnection = sealedConnection;
         ConnectionDisplay = sealedConnection is null ? null : display;
+    }
+
+    /// <summary>
+    /// The places of the companies' files and search on the cluster, sealed, and where they are; a <see langword="null"/>
+    /// one goes back to the configuration's. Only an empty cluster changes them: the files and the index of the companies
+    /// on it would stay behind at the old places.
+    /// </summary>
+    public void UseSites(int databases, (string Sealed, string Display)? storage, (string Sealed, string Display)? search)
+    {
+        if (databases > 0)
+        {
+            throw new DomainException("Места файлов и поиска меняются только у кластера без баз компаний: перенесите компании, затем поменяйте.");
+        }
+
+        (SealedStorage, StorageDisplay) = storage is { } s ? (s.Sealed, s.Display) : (null, null);
+        (SealedSearch, SearchDisplay) = search is { } e ? (e.Sealed, e.Display) : (null, null);
     }
 
     /// <summary>The address of the pool of connections in front of the cluster; <see langword="null"/> goes back to the configuration's.</summary>

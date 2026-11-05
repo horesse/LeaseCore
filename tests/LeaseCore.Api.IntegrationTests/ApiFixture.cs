@@ -72,6 +72,24 @@ public sealed class ApiFixture : IAsyncLifetime
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(9200).ForPath("/_cluster/health")))
         .Build();
 
+    // The places of data of the cluster `second` (docs/operations.md, «Места данных»): a company moved there takes its files
+    // and its index along. A smaller heap than the main Elasticsearch: it holds the moved companies' indexes only.
+    private readonly IContainer _secondRustfs = new ContainerBuilder("rustfs/rustfs:1.0.1")
+        .WithPortBinding(9000, true)
+        .WithEnvironment("RUSTFS_ACCESS_KEY", StorageAccessKey)
+        .WithEnvironment("RUSTFS_SECRET_KEY", StorageSecretKey)
+        .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(9000).ForPath("/health")))
+        .Build();
+
+    private readonly IContainer _secondElasticsearch = new ContainerBuilder("elasticsearch:8.19.23")
+        .WithPortBinding(9200, true)
+        .WithEnvironment("discovery.type", "single-node")
+        .WithEnvironment("xpack.security.enabled", "false")
+        .WithEnvironment("ES_JAVA_OPTS", "-Xms256m -Xmx256m")
+        .WithEnvironment("cluster.routing.allocation.disk.threshold_enabled", "false")
+        .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(9200).ForPath("/_cluster/health")))
+        .Build();
+
     // Integration events: one KRaft broker. Production runs three (AppHost); here the replication factor is 1 and the topics
     // are created by the API at start from the modules' declarations, as there. The host port is picked first: a broker advertises the address the client dials.
     private readonly int _kafkaPort = FreePort();
@@ -196,7 +214,7 @@ public sealed class ApiFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _network.CreateAsync();
-        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), _kafka.StartAsync(), _mailpit.StartAsync(), _openfga.StartAsync(), _second.StartAsync());
+        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), _kafka.StartAsync(), _mailpit.StartAsync(), _openfga.StartAsync(), _second.StartAsync(), _secondRustfs.StartAsync(), _secondElasticsearch.StartAsync());
         await _pooler.StartAsync();
 
         // Three companies (docs/multitenancy.md): the tests work in demo, the default tenant of a host without a company in
@@ -242,6 +260,8 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable($"ConnectionStrings__{TenantCatalog.ClusterConnectionName(SecondCluster)}", _second.GetConnectionString());
         Environment.SetEnvironmentVariable(
             $"ConnectionStrings__{TenantCatalog.ClusterConnectionName("shared")}-replication", "Host=postgres;Port=5432;Username=postgres;Password=postgres");
+        Environment.SetEnvironmentVariable($"ConnectionStrings__{DataSites.StorageConnectionName(SecondCluster)}", SecondStorage);
+        Environment.SetEnvironmentVariable($"ConnectionStrings__{DataSites.SearchConnectionName(SecondCluster)}", SecondSearch);
         Environment.SetEnvironmentVariable("Tenancy__RestartOnMove", "false");
         Environment.SetEnvironmentVariable("Clusters__Key", ClustersKey);
 
@@ -284,6 +304,13 @@ public sealed class ApiFixture : IAsyncLifetime
     /// A database of a cluster as the platform's administrator connects to it, without the pool: the API's pool in this
     /// process has the same connection string, and a move closes its sessions.
     /// </summary>
+    /// <summary>The storage of the files of the companies on <see cref="SecondCluster"/>.</summary>
+    public string SecondStorage =>
+        $"Endpoint=http://{_secondRustfs.Hostname}:{_secondRustfs.GetMappedPublicPort(9000)};AccessKey={StorageAccessKey};SecretKey={StorageSecretKey}";
+
+    /// <summary>The Elasticsearch of the index of the companies on <see cref="SecondCluster"/>.</summary>
+    public string SecondSearch => $"http://{_secondElasticsearch.Hostname}:{_secondElasticsearch.GetMappedPublicPort(9200)}";
+
     public string ClusterDatabase(string cluster, string database) =>
         new NpgsqlConnectionStringBuilder((cluster == SecondCluster ? _second : _postgres).GetConnectionString()) { Database = database, Pooling = false }.ConnectionString;
 
@@ -456,6 +483,8 @@ public sealed class ApiFixture : IAsyncLifetime
         await _keycloak.DisposeAsync();
         await _rustfs.DisposeAsync();
         await _elasticsearch.DisposeAsync();
+        await _secondRustfs.DisposeAsync();
+        await _secondElasticsearch.DisposeAsync();
         await _gotenberg.DisposeAsync();
         await _kafka.DisposeAsync();
         await _mailpit.DisposeAsync();

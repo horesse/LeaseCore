@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { useClusterConnect, useClusterCreate, useClusterDelete, useClusterUpdate } from "@/api/generated/clusters/clusters";
+import { useClusterConnect, useClusterCreate, useClusterDelete, useClusterUpdate, useClusterUseSites } from "@/api/generated/clusters/clusters";
 import type { ClusterRowDto, ClusterTier } from "@/api/generated/model";
 import { useInvalidate } from "@/api/query";
 import { ErrorBanner } from "@/components/common/error-banner";
@@ -282,6 +282,113 @@ export function ConnectionDialog({ cluster, open, onOpenChange }: { cluster: Clu
                     <Button type="submit" form="connection-form" pending={connect.isPending}>
                         {connection.trim() ? "Сохранить" : pooler.trim() ? "Сохранить, подключение из конфигурации" : "Брать из конфигурации"}
                     </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/**
+ * C2 «Места файлов и поиска»: the S3 storage and the Elasticsearch of the companies on the cluster, when it has its own
+ * (a company's server, a dedicated cluster in another data centre). Empty: the configuration's, or the shared ones. Only
+ * an empty cluster: the companies' files would stay behind; a move takes them along.
+ */
+export function SitesDialog({ cluster, open, onOpenChange }: { cluster: ClusterRowDto; open: boolean; onOpenChange: (open: boolean) => void }) {
+    const refresh = useRefresh();
+    const sites = useClusterUseSites({ mutation: { onSuccess: refresh } });
+    const [storage, setStorage] = React.useState("");
+    const [search, setSearch] = React.useState("");
+    const errors = sites.error?.fieldErrors ?? {};
+    const busy = cluster.databases > 0;
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="w-[600px]">
+                <DialogHeader>
+                    <DialogTitle>Места файлов и поиска {cluster.id}</DialogTitle>
+                    <DialogDescription>
+                        Сейчас файлы: {cluster.storage ?? "общие стенда"}, поиск: {cluster.search ?? "общий стенда"}. Компания, которую переносят на этот кластер, забирает
+                        сюда свои файлы и индекс договоров.
+                    </DialogDescription>
+                </DialogHeader>
+                {busy ? (
+                    <p className="rounded-lg bg-muted px-3 py-2.5 text-[13px]">
+                        На кластере {cluster.databases} баз компаний: места меняются только у пустого кластера, иначе их файлы останутся на старом месте. Перенесите компании, затем
+                        поменяйте.
+                    </p>
+                ) : (
+                    <form
+                        id="sites-form"
+                        className="flex flex-col gap-4"
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            sites.mutate(
+                                { id: cluster.id, data: { storage: storage.trim() || null, search: search.trim() || null } },
+                                {
+                                    onSuccess: () => {
+                                        toast.success(`Кластер ${cluster.id}: места данных сохранены`);
+                                        onOpenChange(false);
+                                    },
+                                },
+                            );
+                        }}
+                    >
+                        <Field
+                            label="Хранилище файлов (S3)"
+                            htmlFor="sites-storage"
+                            hint={
+                                <>
+                                    Хранится зашифрованной. Пустое поле: <span className="font-mono">ConnectionStrings:cluster-{cluster.id}-storage</span> или общее хранилище стенда.
+                                </>
+                            }
+                            error={errors.storage}
+                        >
+                            <Input
+                                id="sites-storage"
+                                type="password"
+                                autoComplete="off"
+                                className="font-mono"
+                                placeholder="Endpoint=http://rustfs-2.internal:9000;AccessKey=…;SecretKey=…"
+                                value={storage}
+                                onChange={(e) => setStorage(e.target.value)}
+                                maxLength={1000}
+                                autoFocus
+                            />
+                        </Field>
+                        <Field
+                            label="Elasticsearch"
+                            htmlFor="sites-search"
+                            hint={
+                                <>
+                                    Адрес с паролем, хранится зашифрованным. Пустое поле: <span className="font-mono">ConnectionStrings:cluster-{cluster.id}-search</span> или общий
+                                    поиск стенда.
+                                </>
+                            }
+                            error={errors.search}
+                        >
+                            <Input
+                                id="sites-search"
+                                type="password"
+                                autoComplete="off"
+                                className="font-mono"
+                                placeholder="http://elastic:…@es-2.internal:9200"
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                maxLength={1000}
+                            />
+                        </Field>
+                    </form>
+                )}
+                <ErrorBanner error={sites.error && !errors.storage && !errors.search ? sites.error : null} />
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        {busy ? "Закрыть" : "Отмена"}
+                    </Button>
+                    {!busy && (
+                        <Button type="submit" form="sites-form" pending={sites.isPending}>
+                            {storage.trim() || search.trim() ? "Сохранить" : "Брать из конфигурации"}
+                        </Button>
+                    )}
                 </DialogFooter>
             </DialogContent>
         </Dialog>

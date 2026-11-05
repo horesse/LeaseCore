@@ -23,6 +23,9 @@ public enum MoveStep
     /// <summary>The logical replication copies the rows and follows the source.</summary>
     Copy,
 
+    /// <summary>LeaseCore copies the files and the index to the target's places of data, while the company works.</summary>
+    Files,
+
     /// <summary>The company is read-only, the source is frozen, the target applies the last changes; then the switch.</summary>
     Switch,
 
@@ -51,7 +54,8 @@ public sealed record CancelTenantMove(string Id, string By);
 /// A company's database moves to another cluster (docs/operations.md, «Перенос между кластерами»), a Wolverine saga
 /// kept with the catalog: the empty database on the target, its schema by LeaseCore (<see cref="TenantMoveSchemaRequested"/>),
 /// the copy and the following by PostgreSQL's logical replication, then the switch: the company goes read-only, the
-/// source is frozen, the target catches up, the sequences follow, the catalog points at the target and LeaseCore's
+/// source is frozen, the target catches up, the sequences follow, LeaseCore copies what changed in the files and builds the
+/// index at the target's places of data (<see cref="TenantMoveDataRequested"/>), the catalog points at the target and LeaseCore's
 /// processes start again on it. Until the switch the company works as usual, and the move can be cancelled. A failed step
 /// stops with its error; <see cref="RetryTenantMove"/> runs it again.
 /// </summary>
@@ -87,6 +91,12 @@ public sealed class TenantMove : Saga
 
     /// <summary>The source's WAL position at the freeze: the target has to apply everything before it.</summary>
     public string? FrozenAt { get; set; }
+
+    /// <summary>The target applied everything and the replication is gone: the final copy of the files and the index is next.</summary>
+    public bool Replicated { get; set; }
+
+    /// <summary>Files LeaseCore copied to the target's storage, both passes.</summary>
+    public int Files { get; set; }
 
     public string StartedBy { get; set; } = null!;
 
@@ -203,11 +213,52 @@ public sealed class TenantMove : Saga
             return [new CheckMoveCopy(Id).DelayedFor(Poll)];
         }
 
-        // Every table is copied and follows the source: the company goes read-only for the switch.
+        // Every table is copied and follows the source: the files and the index follow, the company still works.
+        Advance(db, MoveStep.Files, $"Скопировано таблиц: {progress.Total}, они следуют за источником", clock);
+        return [await RequestDataAsync(db, final: false, ct)];
+    }
+
+    public async Task<OutgoingMessages> Handle(
+        [SagaIdentityFrom(nameof(TenantMoveDataCopied.MoveId))] TenantMoveDataCopied message, PlatformDbContext db, IOptions<BackupOptions> options,
+        TimeProvider clock, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (!message.Final && Step == MoveStep.Files && Error is null)
+        {
+            // The first pass is done: the company goes read-only for the switch.
+            Files += message.Files;
+            var working = await db.Tenants.SingleAsync(t => t.Id == TenantId, ct);
+            working.StartMaintenance(MaintenanceText);
+            Advance(db, MoveStep.Switch, $"Файлов скопировано: {message.Files}; арендатор только для чтения на время переключения", clock);
+            return [new TenantChanged(working.ToRecord()), new FreezeMoveSource(Id).DelayedFor(Poll)];
+        }
+
+        if (!message.Final || Step != MoveStep.Switch || !Replicated || Error is not null)
+        {
+            return [];
+        }
+
+        Files += message.Files;
         var tenant = await db.Tenants.SingleAsync(t => t.Id == TenantId, ct);
-        tenant.StartMaintenance(MaintenanceText);
-        Advance(db, MoveStep.Switch, $"Скопировано таблиц: {progress.Total}; арендатор только для чтения на время переключения", clock);
-        return [new TenantChanged(tenant.ToRecord()), new FreezeMoveSource(Id).DelayedFor(Poll)];
+        tenant.Relocate(ToCluster, Database);
+        tenant.EndMaintenance();
+        KeepUntil = clock.GetUtcNow().AddDays(options.Value.KeepDays);
+        Advance(
+            db, MoveStep.Done,
+            $"Арендатор работает на кластере {ToCluster}; файлов скопировано: {Files}; старая база на {FromCluster} только для чтения до {TenantRestore.Day(KeepUntil.Value, clock.LocalTimeZone)}",
+            clock);
+        FinishedAt = UpdatedAt;
+        return [new TenantChanged(tenant.ToRecord())];
+    }
+
+    public void Handle(
+        [SagaIdentityFrom(nameof(TenantMoveDataFailed.MoveId))] TenantMoveDataFailed message, PlatformDbContext db, TimeProvider clock)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (Step == (message.Final ? MoveStep.Switch : MoveStep.Files))
+        {
+            Fail(db, message.Error, clock);
+        }
     }
 
     public async Task<OutgoingMessages> Handle(FreezeMoveSource command, PlatformDbContext db, LogicalReplication replication, TimeProvider clock, CancellationToken ct)
@@ -233,10 +284,10 @@ public sealed class TenantMove : Saga
     }
 
     public async Task<OutgoingMessages> Handle(
-        CheckMoveSwitch command, PlatformDbContext db, LogicalReplication replication, IOptions<BackupOptions> options, TimeProvider clock, CancellationToken ct)
+        CheckMoveSwitch command, PlatformDbContext db, LogicalReplication replication, TimeProvider clock, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (Step != MoveStep.Switch || Error is not null || FrozenAt is null)
+        if (Step != MoveStep.Switch || Error is not null || FrozenAt is null || Replicated)
         {
             return [];
         }
@@ -258,16 +309,11 @@ public sealed class TenantMove : Saga
             return [];
         }
 
-        var tenant = await db.Tenants.SingleAsync(t => t.Id == TenantId, ct);
-        tenant.Relocate(ToCluster, Database);
-        tenant.EndMaintenance();
-        KeepUntil = clock.GetUtcNow().AddDays(options.Value.KeepDays);
-        Advance(
-            db, MoveStep.Done,
-            $"Арендатор работает на кластере {ToCluster}; последовательностей перенесено: {sequences}; старая база на {FromCluster} только для чтения до {TenantRestore.Day(KeepUntil.Value, clock.LocalTimeZone)}",
-            clock);
-        FinishedAt = UpdatedAt;
-        return [new TenantChanged(tenant.ToRecord())];
+        // The rows are all on the target; the files changed since the first pass and the index follow before the catalog does.
+        Replicated = true;
+        UpdatedAt = clock.GetUtcNow();
+        db.Journal.Add(JournalEntry.Write(UpdatedAt, "platform", TenantId, "tenant.move", $"Последние изменения применены, последовательностей перенесено: {sequences}"));
+        return [await RequestDataAsync(db, final: true, ct)];
     }
 
     public async Task<OutgoingMessages> Handle(RetryTenantMove command, PlatformDbContext db, LogicalReplication replication, TimeProvider clock, CancellationToken ct)
@@ -287,7 +333,8 @@ public sealed class TenantMove : Saga
             MoveStep.Database => [new CreateMoveDatabase(Id)],
             MoveStep.Schema => [await RequestSchemaAsync(db, ct)],
             MoveStep.Copy => [await ReplicateAsync(db, replication, clock, ct)],
-            _ => FrozenAt is null ? [new FreezeMoveSource(Id)] : [new CheckMoveSwitch(Id)],
+            MoveStep.Files => [await RequestDataAsync(db, final: false, ct)],
+            _ => Replicated ? [await RequestDataAsync(db, final: true, ct)] : FrozenAt is null ? [new FreezeMoveSource(Id)] : [new CheckMoveSwitch(Id)],
         };
     }
 
@@ -306,7 +353,7 @@ public sealed class TenantMove : Saga
 
         try
         {
-            if (Step >= MoveStep.Copy)
+            if (Step >= MoveStep.Copy && !Replicated)
             {
                 await replication.DropAsync(FromCluster, ToCluster, Database, ct);
             }
@@ -332,7 +379,15 @@ public sealed class TenantMove : Saga
         UpdatedAt = clock.GetUtcNow();
         FinishedAt = UpdatedAt;
         db.Journal.Add(JournalEntry.Write(UpdatedAt, command.By, TenantId, "tenant.move.cancelled", $"Перенос на кластер {ToCluster} отменён, арендатор остался на {FromCluster}"));
-        return changed ? [new TenantChanged(tenant.ToRecord())] : [];
+
+        // The files already copied to the target's storage go; LeaseCore keeps them where the two clusters share it.
+        OutgoingMessages messages = [new TenantSiteCleanupRequested(TenantId, tenant.Bucket, ToCluster)];
+        if (changed)
+        {
+            messages.Add(new TenantChanged(tenant.ToRecord()));
+        }
+
+        return messages;
     }
 
     public static string Title(MoveStep step) => step switch
@@ -340,6 +395,7 @@ public sealed class TenantMove : Saga
         MoveStep.Database => "База на новом кластере",
         MoveStep.Schema => "Схема в LeaseCore",
         MoveStep.Copy => "Копирование данных",
+        MoveStep.Files => "Файлы и поиск",
         MoveStep.Switch => "Переключение",
         MoveStep.Done => "Готово",
         _ => "Отменён",
@@ -349,6 +405,12 @@ public sealed class TenantMove : Saga
     {
         var tenant = await db.Tenants.AsNoTracking().SingleAsync(t => t.Id == TenantId, ct);
         return new TenantMoveSchemaRequested(Id, tenant.ToRecord(), ToCluster, Database);
+    }
+
+    private async Task<TenantMoveDataRequested> RequestDataAsync(PlatformDbContext db, bool final, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.AsNoTracking().SingleAsync(t => t.Id == TenantId, ct);
+        return new TenantMoveDataRequested(Id, tenant.ToRecord(), ToCluster, Database, final);
     }
 
     private async Task<CheckMoveCopy> ReplicateAsync(PlatformDbContext db, LogicalReplication replication, TimeProvider clock, CancellationToken ct)

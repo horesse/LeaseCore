@@ -30,6 +30,26 @@ public sealed class ClusterConnections(IConfiguration configuration, TimeProvide
             ? $"{address.Host}:{address.Port.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
             : null;
 
+    /// <summary>
+    /// Where the configuration puts the files and the search of the cluster's companies (<c>ConnectionStrings:cluster-&lt;code&gt;-storage</c>
+    /// and <c>-search</c>), without keys; <see langword="null"/>: the deployment's shared ones.
+    /// </summary>
+    public (string? Storage, string? Search) ConfiguredSites(string cluster) => (
+        configuration.GetConnectionString(DataSites.StorageConnectionName(cluster)) is { Length: > 0 } storage ? Safe(() => StorageSite.Parse(storage).Display) : null,
+        configuration.GetConnectionString(DataSites.SearchConnectionName(cluster)) is { Length: > 0 } search ? Safe(() => DataSites.SearchDisplay(search)) : null);
+
+    private static string Safe(Func<string> display)
+    {
+        try
+        {
+            return display();
+        }
+        catch (FormatException)
+        {
+            return "строка не разбирается";
+        }
+    }
+
     /// <summary>The cluster's connection is the one entered in the registry.</summary>
     public bool IsRegistered(string cluster) => Registered(cluster) is not null;
 
