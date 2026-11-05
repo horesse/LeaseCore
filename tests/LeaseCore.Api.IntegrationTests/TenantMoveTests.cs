@@ -172,8 +172,13 @@ public sealed class TenantMoveTests(ApiFixture api)
 
         // The files and the index are at the target's places; the company reads its file from there.
         Assert.Equal(1, moved.Move.Files);
-        var catalog = api.Factory.Services.GetRequiredService<TenantCatalog>().Find(id)!;
-        Assert.Equal(api.SecondStorage, catalog.Storage);
+        var catalogs = api.Factory.Services.GetRequiredService<TenantCatalog>();
+        await UntilAsync(() => Task.FromResult(catalogs.Find(id)?.Storage == api.SecondStorage));
+        var catalog = catalogs.Find(id)!;
+
+        // A cluster with companies keeps its places: their files would stay behind.
+        var busy = await platform.PutJson($"/api/clusters/{ApiFixture.SecondCluster}/sites", new ClusterSitesRequest(null, null));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, busy.StatusCode);
         Assert.Equal("договор", await ReadFileAsync(id, "files/1"));
         Assert.True(await elastic.At(api.SecondSearch).ExistsAsync($"{id}-{ContractIndexMapping.Name}", TestContext.Current.CancellationToken));
         Assert.True(await BucketExistsAsync(null, catalog.Bucket), "the source keeps its files until the old database goes");
@@ -220,10 +225,6 @@ public sealed class TenantMoveTests(ApiFixture api)
         }).Build();
         Assert.Equal((api.SecondStorage, "http://elastic:secret@es-2.internal:9200"), DataSites.Of(registry, id));
 
-        // A cluster with companies keeps its places: their files would stay behind.
-        var shared = await platform.PutJson("/api/clusters/shared/sites", new ClusterSitesRequest(null, null));
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, shared.StatusCode);
-
         (await platform.PutJson($"/api/clusters/{id}/sites", new ClusterSitesRequest(null, null))).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.NoContent, (await platform.DeleteAsync(new Uri($"/api/clusters/{id}", UriKind.Relative), TestContext.Current.CancellationToken)).StatusCode);
     }
@@ -267,13 +268,13 @@ public sealed class TenantMoveTests(ApiFixture api)
         }
     }
 
-    /// <summary>LeaseCore cleans the old places on a message from the platform: a moment after the response.</summary>
+    /// <summary>LeaseCore learns of a move and cleans the old places on messages from the platform: a moment after the response.</summary>
     private static async Task UntilAsync(Func<Task<bool>> done)
     {
         var deadline = DateTime.UtcNow.AddMinutes(1);
         while (!await done())
         {
-            Assert.True(DateTime.UtcNow < deadline, "the old places were not cleaned");
+            Assert.True(DateTime.UtcNow < deadline, "LeaseCore did not catch up with the platform within a minute");
             await Task.Delay(500, TestContext.Current.CancellationToken);
         }
     }
