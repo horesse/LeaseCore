@@ -71,7 +71,7 @@ public sealed partial class AccessReconciler(
     private static partial void Reconciled(ILogger logger, string source, int written, int deleted);
 }
 
-/// <summary>The realm roles of Keycloak and the company relations they mean (<see cref="AccessModel.RoleWiring"/>).</summary>
+/// <summary>The realm role of a partner and the company relation it means (<see cref="AccessModel.RoleWiring"/>).</summary>
 internal sealed class RoleWiringSource : IAccessTupleSource
 {
     public string Name => "roles";

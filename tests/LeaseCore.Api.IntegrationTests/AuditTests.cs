@@ -4,7 +4,9 @@ using LeaseCore.Contracts.Endpoints;
 using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Parties.Endpoints;
+using LeaseCore.Parties.Endpoints.Access;
 using LeaseCore.SharedKernel.Masking;
+using LeaseCore.SharedKernel.Security;
 
 namespace LeaseCore.Api.IntegrationTests;
 
@@ -44,6 +46,33 @@ public sealed class AuditTests(ApiFixture api)
 
     private static string? Event(AuditEntryDto entry) => entry.Changes.FirstOrDefault(c => c.Field == "Событие")?.New;
 
+    /// <summary>
+    /// The journal needs <c>audit.read</c> (design A10): the users get a role with it for the whole company, once. What
+    /// they see of it is still limited by what they may read, and masked without <c>party.pii</c>.
+    /// </summary>
+    private sealed record CurrentUserDto(string[] Permissions);
+
+    private async Task ReadTheJournalAsync(params string[] logins)
+    {
+        using var hq = await api.CreateClientAsync("hq.admin");
+        const string name = "Чтение журнала (тесты)";
+        var role = (await hq.GetJson<List<AccessRoleRow>>("/api/access/roles")).FirstOrDefault(r => r.Name == name)?.Id
+            ?? (await hq.PostJson("/api/access/roles", new SaveAccessRoleRequest(name, null, [Permissions.AuditRead])).Read<AccessRoleDto>()).Id;
+        foreach (var login in logins)
+        {
+            var account = (await hq.GetJson<AccountPage>($"/api/access/accounts?search={login}")).Items.Single(a => a.Login == login);
+            var held = await hq.GetJson<AssignmentPage>($"/api/access/assignments?employeeId={account.EmployeeId}&roleId={role}");
+            if (held.Items.Count == 0)
+            {
+                (await hq.PostJson("/api/access/assignments", new AssignRoleRequest(account.EmployeeId!.Value, role, null, true, api.Clock.Today, null, "Тесты журнала")))
+                    .EnsureSuccessStatusCode();
+            }
+
+            using var user = await api.CreateClientAsync(login);
+            await Eventually.Async(() => user.GetJson<CurrentUserDto>("/api/me"), m => m.Permissions.Contains(Permissions.AuditRead));
+        }
+    }
+
     [Fact]
     public async Task Journal_hides_other_branches_and_masks_sensitive_fields_without_pii_read()
     {
@@ -51,6 +80,7 @@ public sealed class AuditTests(ApiFixture api)
         using var owner = await api.CreateClientAsync("product.owner");
         using var gomel = await api.CreateClientAsync("gomel1.manager");
         var request = PartyVisibilityTests.NewPerson(out _);
+        await ReadTheJournalAsync("minsk1.manager", "product.owner", "gomel1.manager");
         var party = await manager.PostJson("/api/parties", request).Read<PartyDto>();
         var document = "MP" + TestJson.Unique(7);
         (await manager.PutJson($"/api/parties/{party.Id}", request with { Person = request.Person! with { DocumentNumber = document } }))
@@ -73,6 +103,7 @@ public sealed class AuditTests(ApiFixture api)
     public async Task A_rejected_change_leaves_nothing_in_the_journal()
     {
         using var manager = await api.CreateClientAsync("minsk1.manager");
+        await ReadTheJournalAsync("minsk1.manager");
         var person = PartyVisibilityTests.NewPerson(out _);
         var created = (await manager.PostJson("/api/parties", person)).EnsureSuccessStatusCode();
         var saved = await manager.GetJson<AuditPage>($"/api/audit?correlationId={Assert.Single(created.Headers.GetValues(Correlation.Header))}");

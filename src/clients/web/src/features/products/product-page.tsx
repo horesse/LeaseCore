@@ -17,7 +17,7 @@ import { Field } from "@/components/common/field";
 import { Input } from "@/components/ui/input";
 import { Breadcrumbs } from "@/components/common/page";
 import { formatDate, today } from "@/lib/format";
-import { Features, Roles, useSession } from "@/lib/session";
+import { Features, Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { draftOf, useProductMutations, useProductVersion, useProducts, useVersionDiff, type Draft } from "./api";
 import { ProductInformingTab } from "@/features/informing/product-informing-tab";
@@ -55,7 +55,7 @@ export function ProductPage({ productId }: { productId: number }) {
     const search = useSearch({ from: "/catalog/products/$productId" }) as ProductSearch;
     const navigate = useNavigate();
     const { has, hasFeature } = useSession();
-    const canEdit = has(Roles.ProductOwner);
+    const canEdit = has(Permissions.ProductWrite);
     const products = useProducts();
     const versions = useProductVersions(productId);
     const product = products.data?.find((p) => p.id === productId);

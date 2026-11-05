@@ -14,7 +14,7 @@ import { Field } from "@/components/common/field";
 import { FormSection, FormTabsLayout, SideNote } from "@/components/common/form-tabs";
 import { PageBody, PageHeader } from "@/components/common/page-header";
 import { formatDate } from "@/lib/format";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { contractLabels, contracts, isWorking, managerOf, shortName, tenure, unitLabel, useAssignments, useEmployee, useEmployeeMutations, useEmployees, useOrgUnits } from "./api";
 import { DismissDialog, TransferDialog } from "./employee-dialogs";
 
@@ -75,7 +75,7 @@ export function EmployeePage({ employeeId }: { employeeId: number }) {
 function EmployeeCard({ employee, units, employees }: { employee: Employee; units: OrgUnit[]; employees: Employee[] }) {
     const navigate = useNavigate();
     const { has } = useSession();
-    const canEdit = has(Roles.ReferenceAdmin);
+    const canEdit = has(Permissions.StructureWrite);
     const { update } = useEmployeeMutations();
     const [form, setForm] = React.useState<CardForm>(() => formOf(employee));
     const [current, setCurrent] = React.useState<SectionKey>("staff");

@@ -89,7 +89,7 @@ public static class AssetTypeEndpoints
     }
 
     [WolverinePost("/api/asset-types")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<Created<AssetTypeDto>> Create(
         CreateAssetTypeRequest request, CatalogDbContext db, CancellationToken ct)
     {
@@ -136,7 +136,7 @@ public static class AssetTypeEndpoints
 
     // CHR-3: a new draft starts from the latest published version.
     [WolverinePost("/api/asset-types/{id:long}/draft")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<Created<SchemaVersionDto>> OpenDraft(long id, CatalogDbContext db, CancellationToken ct)
     {
         var type = await db.AssetTypes.SingleOrDefaultAsync(t => t.Id == id, ct) ?? throw new NotFoundException($"Вид {id} не найден.");
@@ -155,7 +155,7 @@ public static class AssetTypeEndpoints
     }
 
     [WolverinePut("/api/asset-types/{id:long}/draft")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<SchemaVersionDto> SaveDraft(
         long id, SaveDraftRequest request, CatalogDbContext db, CancellationToken ct)
     {
@@ -167,7 +167,7 @@ public static class AssetTypeEndpoints
     }
 
     [WolverinePost("/api/asset-types/{id:long}/draft/publish")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<SchemaVersionDto> PublishDraft(
         long id, CatalogDbContext db, TimeProvider clock, ILogger<AssetSchemaVersion> logger, CancellationToken ct)
     {

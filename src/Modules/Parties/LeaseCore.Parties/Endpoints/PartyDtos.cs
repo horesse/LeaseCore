@@ -94,13 +94,13 @@ public sealed record PartyDto(
         p.Roles, p.Contacts, p.Addresses, p.BankAccounts, p.Compliance, p.OwnerUnitId, http is null ? [] : ActionsOf(p, http),
         p.ManagerId, p.Client, p.Partner, p.EffectiveFrom, p.ChangeReason, names);
 
-    /// <summary>ORG-20: editing asks a deal manager who reads the sensitive fields (ORG-9); the decision asks compliance.</summary>
+    /// <summary>ORG-20: editing asks <c>party.write</c> with <c>party.pii</c> (ORG-9) in the party's unit; the decision asks <c>party.check</c>.</summary>
     private static IReadOnlyList<PartyAction> ActionsOf(Party p, HttpContext http)
     {
         var path = p.OwnerUnitPath.ToString();
         return RecordActions.Of(
-            (PartyAction.Edit, RecordActions.May(http, Policies.DealManager, path) && RecordActions.May(http, Policies.PiiRead, path)),
-            (PartyAction.DecideCompliance, RecordActions.May(http, Policies.Compliance, path)));
+            (PartyAction.Edit, RecordActions.May(http, Policies.PartyWrite, path) && RecordActions.May(http, Policies.PartyPii, path)),
+            (PartyAction.DecideCompliance, RecordActions.May(http, Policies.PartyCheck, path)));
     }
 }
 

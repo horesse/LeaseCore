@@ -1,6 +1,6 @@
 namespace LeaseCore.SharedKernel.Masking;
 
-/// <summary>How much of a sensitive value a caller without <c>pii.read</c> still sees (ORG-9).</summary>
+/// <summary>How much of a sensitive value a caller without <c>party.pii</c> still sees (ORG-9).</summary>
 public enum MaskMode
 {
     /// <summary>The first and last two characters: «МР *****12». Enough to tell documents apart, not to use one.</summary>
@@ -12,7 +12,8 @@ public enum MaskMode
 
 /// <summary>
 /// ORG-9: a field classified <c>Sensitive</c> (document, birth date, residence address, phone, e-mail, bank accounts,
-/// compliance status). The API serializes it masked for a caller without <c>pii.read</c>; the frontend never masks.
+/// compliance status). The API serializes it masked for a caller without <c>party.pii</c> in the record's unit; the
+/// frontend never masks.
 /// </summary>
 [AttributeUsage(AttributeTargets.Property, Inherited = true)]
 public sealed class SensitiveAttribute(MaskMode mode = MaskMode.Partial) : Attribute
@@ -37,4 +38,13 @@ public static class Mask
             ? Hidden
             : $"{trimmed[..2]} *****{trimmed[^2..]}";
     }
+}
+
+/// <summary>
+/// ORG-9: an answer object of one unit: the sensitive fields within it are unmasked for a caller who holds
+/// <c>party.pii</c> in <see cref="OwnerUnitPath"/>.
+/// </summary>
+public interface IUnitOwned
+{
+    string OwnerUnitPath { get; }
 }

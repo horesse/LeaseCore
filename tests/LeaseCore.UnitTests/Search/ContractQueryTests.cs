@@ -2,6 +2,7 @@ using LeaseCore.Catalog.Contracts;
 using LeaseCore.Search.Index;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Scoping;
+using LeaseCore.SharedKernel.Security;
 
 namespace LeaseCore.UnitTests.Search;
 
@@ -15,7 +16,10 @@ public sealed class ContractQueryTests
         ["made"] = CharacteristicKind.Date,
     };
 
-    private static readonly Viewer Minsk1 = new(3, "hq.minsk.minsk1", ["hq.minsk.minsk1"]);
+    private static readonly Viewer Minsk1 = Reading(new UnitSet(["hq.minsk.minsk1"], []));
+
+    private static Viewer Reading(UnitSet units, long? partner = null) =>
+        new(3, "hq.minsk.minsk1", new Dictionary<string, UnitSet> { [Permissions.ContractRead] = units }, units, partner);
 
     [Fact]
     public void Staff_see_their_unit_and_units_below_but_not_a_unit_with_a_longer_name()
@@ -29,16 +33,25 @@ public sealed class ContractQueryTests
     [Fact]
     public void An_employee_with_a_grant_sees_both_subtrees()
     {
-        var visibility = ContractQuery.Visibility(new Viewer(3, "hq.minsk.minsk1", ["hq.gomel", "hq.minsk.minsk1"])).ToJsonString();
+        var visibility = ContractQuery.Visibility(Reading(new UnitSet(["hq.gomel", "hq.minsk.minsk1"], []))).ToJsonString();
 
         Assert.Contains("\"prefix\":{\"ownerUnitPath\":\"hq.gomel.\"}", visibility, StringComparison.Ordinal);
         Assert.Contains("\"prefix\":{\"ownerUnitPath\":\"hq.minsk.minsk1.\"}", visibility, StringComparison.Ordinal);
     }
 
     [Fact]
+    public void A_role_in_a_unit_only_sees_that_unit_without_the_units_below()
+    {
+        var visibility = ContractQuery.Visibility(Reading(new UnitSet([], [new ExactUnit("hq.gomel", ["hq.gomel.gomel1"])]))).ToJsonString();
+
+        Assert.Contains("\"term\":{\"ownerUnitPath\":\"hq.gomel\"}", visibility, StringComparison.Ordinal);
+        Assert.DoesNotContain("prefix", visibility, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void An_employee_who_sees_no_unit_finds_nothing()
     {
-        var visibility = ContractQuery.Visibility(new Viewer(3, "hq.minsk.minsk1", [])).ToJsonString();
+        var visibility = ContractQuery.Visibility(Reading(UnitSet.Empty)).ToJsonString();
 
         Assert.Equal("{\"match_none\":{}}", visibility);
     }
@@ -46,7 +59,7 @@ public sealed class ContractQueryTests
     [Fact]
     public void Partner_sees_only_contracts_it_takes_part_in()
     {
-        var visibility = ContractQuery.Visibility(new Viewer(3, "hq.minsk.minsk1", [], 1001)).ToJsonString();
+        var visibility = ContractQuery.Visibility(Reading(UnitSet.Empty, 1001)).ToJsonString();
 
         Assert.Equal("{\"term\":{\"partnerIds\":1001}}", visibility);
     }

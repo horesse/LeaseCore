@@ -180,7 +180,8 @@ public sealed class AuditInterceptor(IHttpContextAccessor httpContextAccessor, T
             clock.GetUtcNow(),
             user?.FindFirst("sub")?.Value ?? SystemUser,
             user?.FindFirst("name")?.Value ?? user?.FindFirst("preferred_username")?.Value,
-            Correlation.Current(httpContextAccessor.HttpContext));
+            Correlation.Current(httpContextAccessor.HttpContext),
+            httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString());
     }
 
     /// <summary>Hindsight history (property bags) and records marked <see cref="NotAuditedAttribute"/> are left out.</summary>
@@ -372,6 +373,7 @@ public sealed class AuditInterceptor(IHttpContextAccessor httpContextAccessor, T
                 user_id = pending.UserId,
                 user_name = pending.UserName,
                 correlation_id = pending.CorrelationId,
+                ip_address = pending.IpAddress,
                 entity = Name(context, entry.Metadata),
                 entity_id = record.Action == AuditAction.Deleted ? record.DeletedKey : Key(entry),
                 action = record.Action.ToString(),
@@ -384,10 +386,10 @@ public sealed class AuditInterceptor(IHttpContextAccessor httpContextAccessor, T
 
         const string sql = """
             insert into audit.entries
-                (occurred_at, user_id, user_name, correlation_id, entity, entity_id, action, root_entity, root_id, owner_unit_path, changes)
-            select occurred_at, user_id, user_name, correlation_id, entity, entity_id, action, root_entity, root_id, owner_unit_path::ltree, changes
+                (occurred_at, user_id, user_name, correlation_id, ip_address, entity, entity_id, action, root_entity, root_id, owner_unit_path, changes)
+            select occurred_at, user_id, user_name, correlation_id, ip_address, entity, entity_id, action, root_entity, root_id, owner_unit_path::ltree, changes
             from jsonb_to_recordset(@rows) as r(
-                occurred_at timestamptz, user_id text, user_name text, correlation_id text, entity text, entity_id bigint, action text,
+                occurred_at timestamptz, user_id text, user_name text, correlation_id text, ip_address text, entity text, entity_id bigint, action text,
                 root_entity text, root_id bigint, owner_unit_path text, changes jsonb)
             """;
         return (sql, new NpgsqlParameter("rows", NpgsqlDbType.Jsonb) { Value = JsonSerializer.Serialize(rows, AuditJson.Options) });
@@ -401,7 +403,8 @@ public sealed class AuditInterceptor(IHttpContextAccessor httpContextAccessor, T
         (IEntityType Entity, long Id)? DeletedRoot = null,
         string? OwnerUnitPath = null);
 
-    private sealed record PendingAudit(List<PendingRecord> Records, DateTimeOffset OccurredAt, string UserId, string? UserName, string? CorrelationId)
+    private sealed record PendingAudit(
+        List<PendingRecord> Records, DateTimeOffset OccurredAt, string UserId, string? UserName, string? CorrelationId, string? IpAddress)
     {
         public IDbContextTransaction? Transaction { get; set; }
     }

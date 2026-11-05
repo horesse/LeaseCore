@@ -22,8 +22,11 @@ public sealed partial class PasswordResetScenario(ApiFixture api, Browser browse
         var email = $"{login}@leasecore.local";
         (await hq.PostJson("/api/employees", new
         {
-            PartyVisibilityTests.NewPerson(out _).Person, PersonnelNumber = "R" + TestJson.Unique(8),
-            NewAccount = new NewAccountRequest(login, email, ["deal-manager"]), Position = "Менеджер", UnitId = minsk1.Id,
+            PartyVisibilityTests.NewPerson(out _).Person,
+            PersonnelNumber = "R" + TestJson.Unique(8),
+            NewAccount = new NewAccountRequest(login, email),
+            Position = "Менеджер",
+            UnitId = minsk1.Id,
             From = new DateOnly(2025, 1, 1),
         })).EnsureSuccessStatusCode();
         var page = await browser.NewPageAsync(api);

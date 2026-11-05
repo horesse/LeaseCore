@@ -10,7 +10,7 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { PageBody, PageHeader, UnderlineTabs } from "@/components/common/page-header";
 import type { Crumb } from "@/components/common/page";
 import { EMPTY, formatDate, formatMoment } from "@/lib/format";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { useOrgUnits } from "@/features/admin/api";
 import { ApiError } from "@/api/client";
 import { ClientCardPage } from "./client-directory";
@@ -110,7 +110,7 @@ export function PartyPage({ partyId }: { partyId: number }) {
                 titleTestId="party-name"
                 actions={
                     <>
-                        {isClient && has(Roles.DealManager) && !search.asOf && (
+                        {isClient && has(Permissions.ApplicationWrite) && !search.asOf && (
                             <Button variant="outline" asChild>
                                 <Link to="/applications/new" search={{ client: data.id } as never}>
                                     Новое заявление

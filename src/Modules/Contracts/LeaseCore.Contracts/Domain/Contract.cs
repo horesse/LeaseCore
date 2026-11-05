@@ -5,9 +5,11 @@ using JasperFx;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain.Events;
 using LeaseCore.Infrastructure.EventSourcing;
+using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.Products.Contracts;
 using LeaseCore.SharedKernel.Errors;
+using LeaseCore.SharedKernel.Security;
 
 namespace LeaseCore.Contracts.Domain;
 
@@ -49,6 +51,7 @@ public sealed record RevisionHeader(
 /// <c>Apply</c> evolves the state by an event.
 /// </para>
 /// </summary>
+[VisibleWith(Permissions.ContractRead)]
 public sealed class Contract : IAuditedStream
 {
     [Identity]

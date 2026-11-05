@@ -28,6 +28,9 @@ public static partial class SecurityLog
     [LoggerMessage(EventId = 1004, Level = LogLevel.Warning, Message = "Access denied to {User} ({Subject}): {Method} {Path} from {RemoteIp}: {Reason}")]
     public static partial void Denied(ILogger logger, string? user, string? subject, string method, string path, string? remoteIp, string reason);
 
+    [LoggerMessage(EventId = 1005, Level = LogLevel.Information, Message = "Account {Account} administered by {Subject}: {Action}")]
+    public static partial void AccountAdministered(ILogger logger, string? subject, string account, string action);
+
     /// <summary>A 403 the application decided itself (<c>ForbiddenException</c>): a record outside the caller's scope, a foreign draft.</summary>
     public static void Denied(ILogger logger, HttpContext http, string reason)
     {

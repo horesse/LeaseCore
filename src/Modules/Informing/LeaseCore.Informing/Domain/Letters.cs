@@ -2,6 +2,7 @@ using LeaseCore.Informing.Contracts;
 using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.SharedKernel.Errors;
+using LeaseCore.SharedKernel.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeaseCore.Informing.Domain;
@@ -105,6 +106,7 @@ public sealed record LetterStep(DateTimeOffset At, string Text);
 /// contract's unit and above.
 /// </summary>
 [NotAudited("A journal itself: every step of the letter is in its History.")]
+[VisibleWith(Permissions.ContractRead)]
 public sealed class Letter : IUnitScoped
 {
     private Letter()

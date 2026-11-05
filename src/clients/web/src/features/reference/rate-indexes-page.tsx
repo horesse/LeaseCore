@@ -13,7 +13,7 @@ import { Field } from "@/components/common/field";
 import { NumberInput } from "@/components/common/number-input";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { formatDate, formatNumber, today } from "@/lib/format";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import type { RateIndexDto as RateIndex } from "@/api/generated/model";
 import { useRateIndexList, useRateIndexValues } from "@/api/generated/rate-indexes/rate-indexes";
 import { useRateIndexMutations } from "./api";
@@ -25,7 +25,7 @@ import { useRateIndexMutations } from "./api";
 export function RateIndexesPage() {
     const indexes = useRateIndexList();
     const { has } = useSession();
-    const admin = has(Roles.ReferenceAdmin);
+    const admin = has(Permissions.ReferenceWrite);
     const [selected, setSelected] = React.useState<RateIndex | null>(null);
     const [creating, setCreating] = React.useState(false);
 

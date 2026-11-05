@@ -71,7 +71,7 @@ public static class TenantEndpoints
     /// it answers in every status: the owner of a closed company sees the invoice to pay (X2).
     /// </summary>
     [NonTransactional]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.AccessAdmin)]
     [WolverineGet(TenancySetup.TenantInfoPath + "/subscription", OperationId = "GetSubscription")]
     public static async Task<Ok<TenantSubscription>> GetSubscription(CurrentTenant current, TenantUsage usage, TimeProvider clock, CancellationToken ct)
     {

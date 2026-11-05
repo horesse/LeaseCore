@@ -70,6 +70,168 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     b.ToView("client_directory", "parties");
                 });
 
+            modelBuilder.Entity("LeaseCore.Parties.Domain.AccessAssignment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("AssignedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("assigned_at");
+
+                    b.Property<string>("AssignedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("assigned_by");
+
+                    b.Property<string>("AssignedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("assigned_by_name");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("basis");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<string>("ClosedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("closed_by");
+
+                    b.Property<string>("ClosedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("closed_by_name");
+
+                    b.Property<long>("EmployeeId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("employee_id");
+
+                    b.Property<DateOnly?>("EndsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("ends_on");
+
+                    b.Property<bool>("IncludeChildren")
+                        .HasColumnType("boolean")
+                        .HasColumnName("include_children");
+
+                    b.Property<long?>("RequestId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("request_id");
+
+                    b.Property<long>("RoleId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("role_id");
+
+                    b.Property<DateOnly>("StartsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("starts_on");
+
+                    b.Property<long?>("UnitId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("unit_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_access_assignments");
+
+                    b.HasIndex("EmployeeId")
+                        .HasDatabaseName("ix_access_assignments_employee_id");
+
+                    b.HasIndex("EndsOn")
+                        .HasDatabaseName("ix_access_assignments_ends_on")
+                        .HasFilter("closed_at IS NULL");
+
+                    b.HasIndex("RequestId")
+                        .HasDatabaseName("ix_access_assignments_request_id");
+
+                    b.HasIndex("RoleId")
+                        .HasDatabaseName("ix_access_assignments_role_id");
+
+                    b.HasIndex("UnitId")
+                        .HasDatabaseName("ix_access_assignments_unit_id");
+
+                    b.ToTable("access_assignments", "parties");
+                });
+
+            modelBuilder.Entity("LeaseCore.Parties.Domain.AccessRole", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<string>("ChangedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("changed_by");
+
+                    b.Property<string>("ChangedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("changed_by_name");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.PrimitiveCollection<List<string>>("Permissions")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("permissions");
+
+                    b.HasKey("Id")
+                        .HasName("pk_access_roles");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_access_roles_code")
+                        .HasFilter("code IS NOT NULL");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_access_roles_name")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("access_roles", "parties");
+                });
+
             modelBuilder.Entity("LeaseCore.Parties.Domain.ComplianceDecision", b =>
                 {
                     b.Property<long>("Id")
@@ -415,6 +577,47 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Path"), "gist");
 
                     b.ToTable("org_units", "parties");
+                });
+
+            modelBuilder.Entity("LeaseCore.Parties.Domain.PartnerAccount", b =>
+                {
+                    b.Property<string>("Subject")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("subject");
+
+                    b.Property<DateTimeOffset>("LinkedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("linked_at");
+
+                    b.Property<string>("LinkedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("linked_by");
+
+                    b.Property<string>("LinkedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("linked_by_name");
+
+                    b.Property<long?>("OrgEmployeeId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("org_employee_id");
+
+                    b.Property<long>("PartyId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("party_id");
+
+                    b.HasKey("Subject")
+                        .HasName("pk_partner_accounts");
+
+                    b.HasIndex("OrgEmployeeId")
+                        .HasDatabaseName("ix_partner_accounts_org_employee_id");
+
+                    b.HasIndex("PartyId")
+                        .HasDatabaseName("ix_partner_accounts_party_id");
+
+                    b.ToTable("partner_accounts", "parties");
                 });
 
             modelBuilder.Entity("LeaseCore.Parties.Domain.Party", b =>
@@ -1024,6 +1227,10 @@ namespace LeaseCore.Parties.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<long?>("AssignmentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("assignment_id");
+
                     b.Property<string>("Comment")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
@@ -1076,6 +1283,10 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("requester_unit_id");
 
+                    b.Property<long?>("RoleId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("role_id");
+
                     b.Property<string>("State")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1096,6 +1307,9 @@ namespace LeaseCore.Parties.Persistence.Migrations
                     b.HasIndex("GrantId")
                         .HasDatabaseName("ix_unit_access_requests_grant_id");
 
+                    b.HasIndex("RoleId")
+                        .HasDatabaseName("ix_unit_access_requests_role_id");
+
                     b.HasIndex("UnitId")
                         .HasDatabaseName("ix_unit_access_requests_unit_id")
                         .HasFilter("state = 'Pending'");
@@ -1106,6 +1320,35 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasFilter("state = 'Pending'");
 
                     b.ToTable("unit_access_requests", "parties");
+                });
+
+            modelBuilder.Entity("LeaseCore.Parties.Domain.UnitAccessSettings", b =>
+                {
+                    b.Property<long>("UnitId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("unit_id");
+
+                    b.Property<bool>("AcceptsRequests")
+                        .HasColumnType("boolean")
+                        .HasColumnName("accepts_requests");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<string>("ChangedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("changed_by");
+
+                    b.Property<int>("MaxDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_days");
+
+                    b.HasKey("UnitId")
+                        .HasName("pk_unit_access_settings");
+
+                    b.ToTable("unit_access_settings", "parties");
                 });
 
             modelBuilder.Entity("LeaseCore.Parties.Domain.UnitMove", b =>
@@ -1203,6 +1446,35 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasName("pk_unit_payment_settings");
 
                     b.ToTable("unit_payment_settings", "parties");
+                });
+
+            modelBuilder.Entity("LeaseCore.Parties.Domain.AccessAssignment", b =>
+                {
+                    b.HasOne("LeaseCore.Parties.Domain.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_access_assignments_employees_employee_id");
+
+                    b.HasOne("LeaseCore.Parties.Domain.UnitAccessRequest", null)
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_access_assignments_unit_access_requests_request_id");
+
+                    b.HasOne("LeaseCore.Parties.Domain.AccessRole", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_access_assignments_access_roles_role_id");
+
+                    b.HasOne("LeaseCore.Parties.Domain.OrgUnit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_access_assignments_org_units_unit_id");
                 });
 
             modelBuilder.Entity("LeaseCore.Parties.Domain.ComplianceDecision", b =>
@@ -1330,6 +1602,22 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasConstraintName("fk_org_units_org_units_parent_id");
                 });
 
+            modelBuilder.Entity("LeaseCore.Parties.Domain.PartnerAccount", b =>
+                {
+                    b.HasOne("LeaseCore.Parties.Domain.OrgEmployee", null)
+                        .WithMany()
+                        .HasForeignKey("OrgEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_partner_accounts_org_employees_org_employee_id");
+
+                    b.HasOne("LeaseCore.Parties.Domain.Party", null)
+                        .WithMany()
+                        .HasForeignKey("PartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_partner_accounts_parties_party_id");
+                });
+
             modelBuilder.Entity("LeaseCore.Parties.Domain.PartyFile", b =>
                 {
                     b.HasOne("LeaseCore.Parties.Domain.Party", null)
@@ -1372,12 +1660,28 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_unit_access_requests_unit_access_grants_grant_id");
 
+                    b.HasOne("LeaseCore.Parties.Domain.AccessRole", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_unit_access_requests_access_roles_role_id");
+
                     b.HasOne("LeaseCore.Parties.Domain.OrgUnit", null)
                         .WithMany()
                         .HasForeignKey("UnitId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_unit_access_requests_org_units_unit_id");
+                });
+
+            modelBuilder.Entity("LeaseCore.Parties.Domain.UnitAccessSettings", b =>
+                {
+                    b.HasOne("LeaseCore.Parties.Domain.OrgUnit", null)
+                        .WithOne()
+                        .HasForeignKey("LeaseCore.Parties.Domain.UnitAccessSettings", "UnitId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_unit_access_settings_org_units_unit_id");
                 });
 
             modelBuilder.Entity("LeaseCore.Parties.Domain.UnitPaymentSettings", b =>

@@ -26,7 +26,7 @@ import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { PropertyTabs } from "./property-tabs";
 import { Pagination, paginate } from "@/components/common/pagination";
 import { SearchInput } from "@/components/common/search-input";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { useDictionaryList as useDictionaries } from "@/api/generated/reference-data/reference-data";
 import { typeLabels, useCharacteristicMutations, useCharacteristics } from "./api";
@@ -43,7 +43,7 @@ export function CharacteristicsPage() {
     const search = useSearch({ from: "/catalog/characteristics" }) as CharacteristicsSearch;
     const navigate = useNavigate();
     const { has } = useSession();
-    const canEdit = has(Roles.ReferenceAdmin);
+    const canEdit = has(Permissions.ReferenceWrite);
     const characteristics = useCharacteristics(search.archived);
     const dictionaries = useDictionaries();
     const { archive, remove } = useCharacteristicMutations();

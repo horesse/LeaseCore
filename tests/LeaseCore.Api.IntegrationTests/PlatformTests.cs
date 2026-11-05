@@ -1,17 +1,16 @@
 extern alias platform;
-
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LeaseCore.Api.Endpoints;
+using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Parties.Endpoints;
 using LeaseCore.Parties.Onboarding;
 using LeaseCore.Parties.Persistence;
-using platform::LeaseCore.Platform.Api.Endpoints;
-using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.SharedKernel.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using platform::LeaseCore.Platform.Api.Endpoints;
 using ExtraKind = platform::LeaseCore.Platform.Api.Domain.ExtraKind;
 using PlatformStatus = platform::LeaseCore.Platform.Api.Domain.TenantStatus;
 

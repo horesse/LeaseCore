@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using LeaseCore.Infrastructure.Authorization;
+using LeaseCore.SharedKernel.Security;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LeaseCore.Api.IntegrationTests;
@@ -32,7 +33,7 @@ public sealed class AuthorizationLoadTests(ApiFixture api)
         }
 
         var now = api.Clock.GetUtcNow();
-        await store.CompanyRelationsAsync(subjects[0], ["deal-manager"], ct);
+        await store.CallerRelationsAsync(subjects[0], [], now, ct);
         var times = new ConcurrentBag<double>();
         var total = Stopwatch.StartNew();
         await System.Threading.Tasks.Parallel.ForAsync(0, Calls, new ParallelOptions { MaxDegreeOfParallelism = Parallel, CancellationToken = ct }, async (i, token) =>
@@ -41,11 +42,11 @@ public sealed class AuthorizationLoadTests(ApiFixture api)
             var started = Stopwatch.GetTimestamp();
             if (i % 2 == 0)
             {
-                await store.CompanyRelationsAsync(subject, ["deal-manager", "pii.read"], token);
+                await store.CallerRelationsAsync(subject, [], now, token);
             }
             else
             {
-                await store.VisibleUnitsAsync(subject, now, token);
+                await store.UnitsAsync(subject, AccessModel.RelationOf(Permissions.ContractRead), now, token);
             }
 
             times.Add(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
@@ -62,7 +63,7 @@ public sealed class AuthorizationLoadTests(ApiFixture api)
         Assert.True(p95 < 1_000, $"p95 {p95:0} ms");
     }
 
-    private sealed record Me(string? Subject, string? UserName, string? PartyId, string[] Roles);
+    private sealed record Me(string? Subject, string? UserName, long? PartyId, string[] Permissions);
 }
 
 /// <summary>The OpenFGA load test: alone, so the bound measures OpenFGA, not the tests that run beside it.</summary>

@@ -1,12 +1,11 @@
 extern alias platform;
-
 using System.Net;
 using System.Text.Json.Nodes;
 using Npgsql;
 using platform::LeaseCore.Platform.Api.Endpoints;
+using ClusterTier = platform::LeaseCore.Platform.Api.Domain.ClusterTier;
 using MoveStep = platform::LeaseCore.Platform.Api.Clusters.MoveStep;
 using PlatformStatus = platform::LeaseCore.Platform.Api.Domain.TenantStatus;
-using ClusterTier = platform::LeaseCore.Platform.Api.Domain.ClusterTier;
 
 namespace LeaseCore.Api.IntegrationTests;
 

@@ -46,7 +46,7 @@ public static class ComplianceEndpoints
 
     // The decision, the party's status and the event are one transaction: the event leaves the outbox only if both are saved.
     [WolverinePost("/api/parties/{id:long}/compliance")]
-    [Authorize(Policy = Policies.Compliance)]
+    [Authorize(Policy = Policies.PartyCheck)]
     public static async Task<(Results<Ok<ComplianceDto>, NotFound>, OutgoingMessages)> Decide(
         long id, DecideComplianceRequest request, PartiesDbContext db, HttpContext http, TimeProvider clock, ILogger<Party> logger, CancellationToken ct)
     {

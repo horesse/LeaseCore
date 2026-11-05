@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Linq.Expressions;
+using System.Reflection;
 using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.SharedKernel.Scoping;
 
 namespace LeaseCore.Infrastructure.EventSourcing;
 
@@ -35,32 +37,49 @@ public static class DocumentVisibility
             .ToArray();
     }
 
-    /// <summary>
-    /// The caller's keys: the roots of the subtrees they see (a document lists every ancestor of its unit, so a root
-    /// is enough), or the partner they are (ORG-8). A caller who sees nothing has a key no document lists.
-    /// </summary>
-    public static IReadOnlyList<string> ViewerKeys(this UnitScope scope)
-    {
-        ArgumentNullException.ThrowIfNull(scope);
-        return scope.PartnerId is { } partner ? [PartnerKey(partner)]
-            : scope.Paths.Count > 0 ? scope.Paths.Select(p => UnitKey(p.ToString())).ToArray()
-            : [UnitKey(UnitScope.Nowhere.ToString())];
-    }
-
     /// <summary>ORG-4, ORG-5, ORG-8 for one document already loaded: a command checks it before it changes anything.</summary>
     public static bool Sees(this UnitScope scope, IVisibleDocument document)
     {
+        ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(document);
-        return scope.ViewerKeys().Any(k => document.Audience.Contains(k, StringComparer.Ordinal));
+        return scope.PartnerId is { } partner
+            ? document.Audience.Contains(PartnerKey(partner), StringComparer.Ordinal)
+            : UnitsFor(scope, document.GetType()).Contains(document.OwnerUnitPath);
     }
 
-    /// <summary>ORG-4, ORG-5, ORG-8: only the documents the caller sees.</summary>
+    /// <summary>
+    /// ORG-4, ORG-5, ORG-8: only the documents the caller sees: those of the units where they hold the type's reading
+    /// permission (<see cref="VisibleWithAttribute"/>), or the ones a partner takes part in. A document lists every
+    /// ancestor of its unit, so a root of a subtree is one key; a unit without its subtree is its key without the keys
+    /// of the units right below it.
+    /// </summary>
     public static IQueryable<T> VisibleTo<T>(this IQueryable<T> query, UnitScope scope)
         where T : IVisibleDocument
     {
         ArgumentNullException.ThrowIfNull(query);
-        return query.ListedFor(scope.ViewerKeys());
+        ArgumentNullException.ThrowIfNull(scope);
+        if (scope.PartnerId is { } partner)
+        {
+            return query.ListedFor(PartnerKey(partner));
+        }
+
+        var units = UnitsFor(scope, typeof(T));
+        if (units.IsEmpty)
+        {
+            return query.ListedFor(UnitKey(UnitScope.Nowhere.ToString()));
+        }
+
+        var document = Expression.Parameter(typeof(T), "d");
+        var audience = Expression.Property(document, typeof(T).GetProperty(nameof(IVisibleDocument.Audience))!);
+        Expression Listed(string key) => Expression.Call(typeof(Enumerable), nameof(Enumerable.Contains), [typeof(string)], audience, Expression.Constant(key));
+        var visible = units.Roots.Select(root => Listed(UnitKey(root)))
+            .Concat(units.Exact.Select(e => e.Children.Aggregate(Listed(UnitKey(e.Path)), (all, child) => Expression.AndAlso(all, Expression.Not(Listed(UnitKey(child)))))))
+            .Aggregate(Expression.OrElse);
+        return query.Where(Expression.Lambda<Func<T, bool>>(visible, document));
     }
+
+    private static UnitSet UnitsFor(UnitScope scope, Type documentType) =>
+        documentType.GetCustomAttribute<VisibleWithAttribute>()?.ReadPermission is { } permission ? scope.UnitsOf(permission) : scope.Visible;
 
     /// <summary>The documents whose audience lists any of <paramref name="keys"/>: one containment per key, each served by the GIN index.</summary>
     public static IQueryable<T> ListedFor<T>(this IQueryable<T> query, IReadOnlyList<string> keys)

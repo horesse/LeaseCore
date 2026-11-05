@@ -46,8 +46,11 @@ public sealed record HiredEmployeeDto : EmployeeDto
 /// <summary>A Keycloak account and the employee it is bound to, if any (<paramref name="BoundTo"/>: «табельный – ФИО»).</summary>
 public sealed record AccountDto(string Subject, string Login, string? FullName, string? Email, bool Enabled, long? EmployeeId, string? BoundTo);
 
-/// <summary>A Keycloak account to create for the employee (вне ТЗ): login, e-mail and realm roles.</summary>
-public sealed record NewAccountRequest(string Login, string? Email, string[]? Roles);
+/// <summary>
+/// A Keycloak account to create for the employee: login and e-mail. With <paramref name="SendLink"/> Keycloak mails a link to
+/// set the password; <paramref name="RequireTwoFactor"/> asks for an authenticator app at the first sign-in (design A4).
+/// </summary>
+public sealed record NewAccountRequest(string Login, string? Email, bool SendLink = false, bool RequireTwoFactor = false);
 
 /// <summary>
 /// The employee card (design S2): personnel data and work contacts. <paramref name="UnitId"/> corrects the unit of the
@@ -142,15 +145,12 @@ public sealed class TransferEmployeeRequestValidator : AbstractValidator<Transfe
 
 public sealed partial class NewAccountRequestValidator : AbstractValidator<NewAccountRequest>
 {
-    /// <summary>Roles an administrator grants to a new account: the staff roles and <c>pii.read</c>; partners get accounts elsewhere.</summary>
-    public static readonly string[] GrantableRoles = [.. Roles.Staff, Roles.PiiRead];
-
     public NewAccountRequestValidator()
     {
         RuleFor(r => r.Login).NotEmpty().MaximumLength(100)
             .Matches(LoginPattern()).WithMessage("Логин: латиница, цифры, точка, дефис, «_» или «@», от 3 символов.");
         RuleFor(r => r.Email).EmailAddress().MaximumLength(255).When(r => !string.IsNullOrEmpty(r.Email));
-        RuleFor(r => r.Roles).Must(roles => roles is null || roles.All(GrantableRoles.Contains)).WithMessage("Можно выдать только роли сотрудников.");
+        RuleFor(r => r.Email).NotEmpty().When(r => r.SendLink).WithMessage("Для письма со ссылкой укажите e-mail.");
     }
 
     [GeneratedRegex("^[A-Za-z0-9._@-]{3,}$")]
@@ -226,7 +226,7 @@ public static class EmployeeEndpoints
     // Вне ТЗ: the administrator types a login and sees whose account it is before binding it.
     [NonTransactional]
     [WolverineGet("/api/employees/accounts")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.AccessAdmin)]
     public static async Task<Results<Ok<AccountDto>, NotFound>> Accounts(
         string? login, string? subject, PartiesDbContext db, IAccountDirectory accounts, CancellationToken ct)
     {
@@ -252,7 +252,7 @@ public static class EmployeeEndpoints
     // which the middleware's transaction could not do.
     [NonTransactional]
     [WolverinePost("/api/employees")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.StructureWrite)]
     public static async Task<(Created<HiredEmployeeDto>, OutgoingMessages)> Hire(
         HireEmployeeRequest request, PartiesDbContext db, DuplicateCheck duplicates, IUserUnitDirectory directory,
         IAccountDirectory accounts, TenantUsage usage, ILogger<Employee> logger, CancellationToken ct)
@@ -357,7 +357,7 @@ public static class EmployeeEndpoints
 
     // Design S2: a mistake made at hire is fixed here, not by dismissing and hiring again.
     [WolverinePut("/api/employees/{id:long}")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.StructureWrite)]
     public static async Task<(Results<Ok<EmployeeDto>, NotFound>, OutgoingMessages)> Update(
         long id, UpdateEmployeeRequest request, PartiesDbContext db, IUserUnitDirectory directory, ILogger<Employee> logger, CancellationToken ct)
     {
@@ -393,7 +393,7 @@ public static class EmployeeEndpoints
     // a new Keycloak account is deleted again when the binding does not commit.
     [NonTransactional]
     [WolverinePut("/api/employees/{id:long}/account")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.AccessAdmin)]
     public static async Task<(Results<Ok<HiredEmployeeDto>, NotFound>, OutgoingMessages)> BindAccount(
         long id, BindAccountRequest request, PartiesDbContext db, IUserUnitDirectory directory, IAccountDirectory accounts, TenantUsage usage,
         ILogger<Employee> logger, CancellationToken ct)
@@ -447,7 +447,7 @@ public static class EmployeeEndpoints
     /// the new one close the same day (ORG-19): the administrator gives new ones in Администрирование.
     /// </summary>
     [WolverinePost("/api/employees/{id:long}/transfer")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.StructureWrite)]
     public static async Task<(Results<Ok<EmployeeDto>, NotFound>, OutgoingMessages)> Transfer(
         long id, TransferEmployeeRequest request, PartiesDbContext db, IUserUnitDirectory directory, TimeProvider clock, ClaimsPrincipal user,
         CancellationToken ct)
@@ -468,15 +468,16 @@ public static class EmployeeEndpoints
         var party = await db.Parties.SingleAsync(p => p.Id == employee.PartyId, ct);
 
         employee.Transfer(unit, request.Date, request.Position, request.Order);
-        var held = await (from r in db.EmployeeUnitRoles
-                          join u in db.OrgUnits on r.UnitId equals u.Id
-                          where r.EmployeeId == employee.Id && r.RevokedAt == null
-                          select new { Role = r, Path = u.Path.ToString() })
+        var today = DateOnly.FromDateTime(clock.GetLocalNow().Date);
+        var held = await (from a in db.AccessAssignments
+                          join u in db.OrgUnits on a.UnitId equals u.Id
+                          where a.EmployeeId == employee.Id && a.ClosedAt == null && (a.EndsOn == null || a.EndsOn >= today)
+                          select new { Assignment = a, Path = u.Path.ToString() })
             .ToListAsync(ct);
         var path = unit.Path.ToString();
-        foreach (var role in held.Where(r => path != r.Path && !path.StartsWith($"{r.Path}.", StringComparison.Ordinal)))
+        foreach (var assignment in held.Where(h => path != h.Path && !(h.Assignment.IncludeChildren && path.StartsWith($"{h.Path}.", StringComparison.Ordinal))))
         {
-            role.Role.Revoke(user.FindFirst("sub")?.Value, user.FindFirst("name")?.Value ?? user.Identity?.Name, clock.GetUtcNow());
+            assignment.Assignment.Close(user.FindFirst("sub")?.Value, user.FindFirst("name")?.Value ?? user.Identity?.Name, clock.GetUtcNow(), today);
         }
 
         await db.SaveChangesAsync(ct);
@@ -496,7 +497,7 @@ public static class EmployeeEndpoints
     /// last working day is today). The account loses every tuple at once.
     /// </summary>
     [WolverinePost("/api/employees/{id:long}/dismiss")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.StructureWrite)]
     public static async Task<(Results<Ok<EmployeeDto>, NotFound>, OutgoingMessages)> Dismiss(
         long id, DismissEmployeeRequest request, PartiesDbContext db, IUserUnitDirectory directory, TimeProvider clock,
         CancellationToken ct)
@@ -533,7 +534,7 @@ public static class EmployeeEndpoints
     }
 
     /// <summary>The account exists in Keycloak, is enabled and is not bound to another employee.</summary>
-    private static async Task EnsureAccountAsync(string subject, long? employeeId, PartiesDbContext db, IAccountDirectory accounts, CancellationToken ct)
+    internal static async Task EnsureAccountAsync(string subject, long? employeeId, PartiesDbContext db, IAccountDirectory accounts, CancellationToken ct)
     {
         var account = await accounts.FindAsync(subject, ct)
             ?? throw new DomainException("Учётная запись не найдена в Keycloak: выберите существующую или создайте новую.");
@@ -551,11 +552,13 @@ public static class EmployeeEndpoints
         await accounts.JoinCompanyAsync(subject, ct);
     }
 
-    private static async Task<CreatedAccount> CreateAccountAsync(
+    internal static async Task<CreatedAccount> CreateAccountAsync(
         NewAccountRequest request, PersonDetails? person, IAccountDirectory accounts, ILogger<Employee> logger, CancellationToken ct)
     {
         var created = await accounts.CreateAsync(
-            new NewAccount(request.Login.Trim(), string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(), person?.FirstName, person?.LastName, request.Roles ?? []),
+            new NewAccount(
+                request.Login.Trim(), string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(), person?.FirstName, person?.LastName,
+                RequireTwoFactor: request.RequireTwoFactor, SendLink: request.SendLink),
             ct);
         PartiesLog.AccountCreated(logger, created.Account.Subject);
         return created;

@@ -17,7 +17,7 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
 import { EMPTY, formatDate, today } from "@/lib/format";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { useProducts } from "@/features/products/api";
 import {
     checkTemplate,
@@ -47,7 +47,7 @@ export function TemplatesPage() {
     const search = useSearch({ from: "/catalog/templates" }) as TemplatesFilter;
     const navigate = useNavigate();
     const { has } = useSession();
-    const canEdit = has(Roles.ProductOwner);
+    const canEdit = has(Permissions.ProductWrite);
     const products = useProducts();
     const templates = useDocumentTemplates(search);
     const [uploading, setUploading] = React.useState(false);

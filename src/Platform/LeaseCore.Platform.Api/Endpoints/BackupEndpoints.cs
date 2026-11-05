@@ -109,8 +109,18 @@ public static class BackupEndpoints
         var by = http.Actor();
         var restore = new TenantRestore
         {
-            Id = restoreId, TenantId = id, Cluster = tenant.Cluster, Database = tenant.Database, CopyDatabase = "", At = request.At.ToUniversalTime(),
-            Mode = request.Mode, Reason = request.Reason.Trim(), Step = RestoreStep.Recover, StartedAt = now, UpdatedAt = now, StartedBy = by,
+            Id = restoreId,
+            TenantId = id,
+            Cluster = tenant.Cluster,
+            Database = tenant.Database,
+            CopyDatabase = "",
+            At = request.At.ToUniversalTime(),
+            Mode = request.Mode,
+            Reason = request.Reason.Trim(),
+            Step = RestoreStep.Recover,
+            StartedAt = now,
+            UpdatedAt = now,
+            StartedBy = by,
         };
         return (TypedResults.Accepted($"/api/tenants/{id}/backups", RestoreDto.From(restore)),
             [new StartTenantRestore(restoreId, id, restore.At, request.Mode, restore.Reason, by)]);

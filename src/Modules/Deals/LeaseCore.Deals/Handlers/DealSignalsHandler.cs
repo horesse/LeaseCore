@@ -41,7 +41,7 @@ public static class DealSignalsHandler
         ClientComplianceStatus? compliance = null;
         if (e.ClientId is { } clientId)
         {
-            var parties = await bus.InvokeAsync<PartySummaries>(new GetPartySummaries([clientId], new Viewer(0, e.OwnerUnitPath, [e.OwnerUnitPath])), ct);
+            var parties = await bus.InvokeAsync<PartySummaries>(new GetPartySummaries([clientId], Viewer.System(e.OwnerUnitPath)), ct);
             compliance = parties.Parties.SingleOrDefault()?.Compliance;
         }
 

@@ -6,8 +6,8 @@ using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Domain.Events;
 using LeaseCore.Contracts.Payments;
 using LeaseCore.Contracts.Revisions;
-using LeaseCore.Infrastructure.Authorization;
 using LeaseCore.Infrastructure.Auditing;
+using LeaseCore.Infrastructure.Authorization;
 using LeaseCore.Infrastructure.EventSourcing;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
@@ -148,7 +148,7 @@ public static class ContractEndpoints
 
     // CTR-1, CTR-2: what the conclusion dialog shows: the number pattern and what stops the conclusion.
     [WolverineGet("/api/contracts/conclusion-preview")]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.ContractPrepare)]
     public static async Task<ConclusionPreview> PreviewConclusion(
         long applicationId, DateOnly? signedOn, ContractConclusion conclusion, TimeProvider clock, CancellationToken ct)
     {
@@ -158,7 +158,7 @@ public static class ContractEndpoints
 
     // CTR-1: the contract, its first revision and the messages to the application, the deal and Billing commit together.
     [WolverinePost("/api/contracts")]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.ContractConclude)]
     public static async Task<(Created<ContractDto>, OutgoingMessages)> Conclude(
         ConcludeContractRequest request, IDocumentSession session, ContractConclusion conclusion, TimeProvider clock, ClaimsPrincipal user,
         HttpResponse response, CancellationToken ct)
@@ -172,7 +172,7 @@ public static class ContractEndpoints
 
     [WolverinePost("/api/contracts/{id:long}/activate")]
     [OptionalBody<ContractActionRequest>]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.ContractConclude)]
     public static Task<(Results<Ok<ContractDto>, NotFound>, OutgoingMessages)> Activate(
         long id, HttpRequest http, IDocumentSession session, UnitScope scope, TimeProvider clock, ILogger<Contract> logger, CancellationToken ct) =>
         ChangeStatusAsync(id, http, session, scope, clock, logger, (contract, request, actor, now, today) =>
@@ -180,7 +180,7 @@ public static class ContractEndpoints
 
     [WolverinePost("/api/contracts/{id:long}/complete")]
     [OptionalBody<ContractActionRequest>]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.ContractTerminate)]
     public static Task<(Results<Ok<ContractDto>, NotFound>, OutgoingMessages)> Complete(
         long id, HttpRequest http, IDocumentSession session, UnitScope scope, TimeProvider clock, ILogger<Contract> logger, CancellationToken ct) =>
         ChangeStatusAsync(id, http, session, scope, clock, logger, (contract, request, actor, now, today) =>
@@ -188,7 +188,7 @@ public static class ContractEndpoints
 
     [WolverinePost("/api/contracts/{id:long}/buyout")]
     [OptionalBody<ContractActionRequest>]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.ContractTerminate)]
     public static Task<(Results<Ok<ContractDto>, NotFound>, OutgoingMessages)> BuyOut(
         long id, HttpRequest http, IDocumentSession session, UnitScope scope, TimeProvider clock, ILogger<Contract> logger, CancellationToken ct) =>
         ChangeStatusAsync(id, http, session, scope, clock, logger, (contract, request, actor, now, today) =>
@@ -196,7 +196,7 @@ public static class ContractEndpoints
 
     [WolverinePost("/api/contracts/{id:long}/terminate")]
     [OptionalBody<ContractActionRequest>]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.ContractTerminate)]
     public static Task<(Results<Ok<ContractDto>, NotFound>, OutgoingMessages)> Terminate(
         long id, HttpRequest http, IDocumentSession session, UnitScope scope, TimeProvider clock, ILogger<Contract> logger, CancellationToken ct) =>
         ChangeStatusAsync(id, http, session, scope, clock, logger, (contract, request, actor, now, today) =>
@@ -247,24 +247,27 @@ public static class ContractEndpoints
         var revision = Pending(session, contract.Id, current.Id)
             ?? await session.LoadAsync<Revision>(current.Id, ct)
             ?? throw new InvalidOperationException($"Revision {current.Id} of contract {contract.Id} is missing.");
-        var dto = ContractDto.From(contract, revision).For(SensitiveDataMasking.CanReadSensitive(http), IsPartner(http));
+        var dto = ContractDto.From(contract, revision).For(SensitiveDataMasking.CanReadSensitive(http, contract.OwnerUnitPath), IsPartner(http));
         return dto with { Actions = ActionsOf(contract, http) };
     }
 
     /// <summary>ORG-8: the caller is a partner, as OpenFGA says (ORG-17).</summary>
-    internal static bool IsPartner(HttpContext http) => CallerAccess.Of(http).Has(AccessModel.CompanyRelations.Partner);
+    internal static bool IsPartner(HttpContext http) =>
+        CallerAccess.Of(http) is var access && access.Has(AccessModel.AccountRelations.Partner) && !access.Has(AccessModel.AccountRelations.Staff);
 
     /// <summary>ORG-20: the steps the endpoints of the contract would accept from the caller now.</summary>
     private static IReadOnlyList<ContractAction> ActionsOf(Contract contract, HttpContext http)
     {
-        var managing = RecordActions.May(http, Policies.DealManager, contract.OwnerUnitPath);
+        var concluding = RecordActions.May(http, Policies.ContractConclude, contract.OwnerUnitPath);
+        var terminating = RecordActions.May(http, Policies.ContractTerminate, contract.OwnerUnitPath);
+        var revising = RecordActions.May(http, Policies.ContractRevise, contract.OwnerUnitPath);
         var status = contract.Status;
         return RecordActions.Of(
-            (ContractAction.Activate, managing && status == ContractStatus.Signed),
-            (ContractAction.Complete, managing && status == ContractStatus.Active),
-            (ContractAction.BuyOut, managing && status == ContractStatus.Active),
-            (ContractAction.Terminate, managing && status is ContractStatus.Signed or ContractStatus.Active),
-            (ContractAction.Revise, managing && !contract.IsClosed));
+            (ContractAction.Activate, concluding && status == ContractStatus.Signed),
+            (ContractAction.Complete, terminating && status == ContractStatus.Active),
+            (ContractAction.BuyOut, terminating && status == ContractStatus.Active),
+            (ContractAction.Terminate, terminating && status is ContractStatus.Signed or ContractStatus.Active),
+            (ContractAction.Revise, revising && !contract.IsClosed));
     }
 
     /// <summary>

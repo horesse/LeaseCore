@@ -47,7 +47,7 @@ public static class ProductPaymentEndpoints
     }
 
     [WolverinePut("/api/products/{id:long}/payment")]
-    [Authorize(Policy = Policies.ProductOwner)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<Results<Ok<ProductPaymentRules>, NotFound>> Save(
         long id, SaveProductPaymentRequest request, ProductsDbContext db, ILogger<ProductPaymentSettings> logger, CancellationToken ct)
     {

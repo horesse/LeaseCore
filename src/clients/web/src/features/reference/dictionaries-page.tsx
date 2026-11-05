@@ -25,7 +25,7 @@ import { Breadcrumbs } from "@/components/common/page";
 import { Pagination, paginate } from "@/components/common/pagination";
 import { SearchInput } from "@/components/common/search-input";
 import { EMPTY, formatDate, formatNumber, today } from "@/lib/format";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { isActiveOn, useDictionaryMutations, useEntries, useEntryMutations } from "./api";
 
@@ -97,7 +97,7 @@ function DictionaryList({ dictionaries, loading, selected, q }: { dictionaries?:
         <aside className="flex w-[280px] shrink-0 flex-col gap-3 border-r p-4">
             <div className="flex items-center justify-between">
                 <h2 className="text-[15px] font-semibold">Справочники</h2>
-                {has(Roles.ReferenceAdmin) && (
+                {has(Permissions.ReferenceWrite) && (
                     <Button variant="outline" size="sm" onClick={() => setCreating(true)}>
                         Создать
                     </Button>
@@ -209,7 +209,7 @@ function CreateDictionarySheet({ open, onOpenChange }: { open: boolean; onOpenCh
 function DictionaryEntries({ dictionary, search }: { dictionary: Dictionary; search: DictionarySearch }) {
     const navigate = useNavigate();
     const { has } = useSession();
-    const canEdit = has(Roles.ReferenceAdmin);
+    const canEdit = has(Permissions.ReferenceWrite);
     const entries = useEntries(dictionary.code);
     const [editing, setEditing] = React.useState<DictionaryEntry | "new" | null>(null);
     const [closing, setClosing] = React.useState<DictionaryEntry | null>(null);

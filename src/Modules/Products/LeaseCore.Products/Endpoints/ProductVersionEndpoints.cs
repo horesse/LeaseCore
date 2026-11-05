@@ -70,7 +70,7 @@ public static class ProductVersionEndpoints
     }
 
     [WolverinePost("/api/product-versions/{versionId:long}/sandbox")]
-    [Authorize(Policy = Policies.ProductOwner)]
+    [Authorize(Policy = Policies.ProductWrite)]
     public static async Task<SandboxResult> RunSandbox(
         long versionId, SandboxRequest request, ProductsDbContext db, ProductReferencesLoader loader, TimeProvider clock,
         CancellationToken ct)

@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EMPTY, formatDate, formatMoment, formatMoney, today } from "@/lib/format";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { statusLabels as applicationStatusLabels } from "@/features/applications/api";
 import { contractStatusLabels } from "@/features/contracts/api";
 import { complianceLabel, useCompliance } from "./compliance";
@@ -149,7 +149,7 @@ export function OverviewTab({
                             ))}
                         </section>
                     )}
-                    {!has(Roles.PiiRead) && party.kind === "Organization" && <MaskNote />}
+                    {!has(Permissions.PartyPii) && party.kind === "Organization" && <MaskNote />}
                 </aside>
             </div>
         </div>
@@ -297,7 +297,7 @@ function PersonPanels({ party }: { party: Party }) {
                         ["Телефон", phone?.value],
                     ]}
                 />
-                {!has(Roles.PiiRead) && (
+                {!has(Permissions.PartyPii) && (
                     <div className="flex items-center gap-2 rounded-md bg-zinc-100 px-2.5 py-2 text-xs text-zinc-700">
                         <Lock className="size-3.5 shrink-0" aria-hidden />
                         Скрыто: нет права pii.read. Маскирует сервер, полные данные в браузер не приходят.

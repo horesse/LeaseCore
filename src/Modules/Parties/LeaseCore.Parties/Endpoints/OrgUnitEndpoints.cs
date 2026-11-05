@@ -7,6 +7,7 @@ using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
+using LeaseCore.SharedKernel.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -16,7 +17,6 @@ using Wolverine;
 using Wolverine.Attributes;
 using Wolverine.EntityFrameworkCore;
 using Wolverine.Http;
-using LeaseCore.SharedKernel.Tenancy;
 
 namespace LeaseCore.Parties.Endpoints;
 
@@ -80,7 +80,7 @@ public static class OrgUnitEndpoints
 
     [WolverinePost("/api/org-units")]
     [RequiresFeature(Features.OrgStructure)]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.StructureWrite)]
     public static async Task<(Created<OrgUnitDto>, OutgoingMessages)> Create(
         CreateOrgUnitRequest request, PartiesDbContext db, TimeProvider clock, CancellationToken ct)
     {
@@ -115,7 +115,7 @@ public static class OrgUnitEndpoints
 
     // Вне ТЗ: rename and set the period; a unit closes after its children and once nobody works in it.
     [WolverinePut("/api/org-units/{id:long}")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.StructureWrite)]
     public static async Task<Results<Ok<OrgUnitDto>, NotFound>> Update(
         long id, UpdateOrgUnitRequest request, PartiesDbContext db, TimeProvider clock, ILogger<OrgUnit> logger, CancellationToken ct)
     {
@@ -157,7 +157,7 @@ public static class OrgUnitEndpoints
     // ORG-11: the tree moves in this request; the records of every module follow in a background job (UnitMoved).
     [WolverinePost("/api/org-units/{id:long}/move")]
     [RequiresFeature(Features.OrgStructure)]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.StructureWrite)]
     public static async Task<(Results<Accepted<UnitMoveDto>, NotFound>, OutgoingMessages)> Move(
         long id, MoveOrgUnitRequest request, PartiesDbContext db, ClaimsPrincipal user, TimeProvider clock, CancellationToken ct)
     {

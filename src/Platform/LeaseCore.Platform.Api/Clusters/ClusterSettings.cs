@@ -59,12 +59,21 @@ public static partial class ClusterSettings
 
     private static readonly Dictionary<string, double> Memory = new(StringComparer.Ordinal)
     {
-        ["B"] = 1, ["kB"] = 1024, ["MB"] = 1024d * 1024, ["GB"] = 1024d * 1024 * 1024, ["TB"] = 1024d * 1024 * 1024 * 1024,
+        ["B"] = 1,
+        ["kB"] = 1024,
+        ["MB"] = 1024d * 1024,
+        ["GB"] = 1024d * 1024 * 1024,
+        ["TB"] = 1024d * 1024 * 1024 * 1024,
     };
 
     private static readonly Dictionary<string, double> Time = new(StringComparer.Ordinal)
     {
-        ["us"] = 0.001, ["ms"] = 1, ["s"] = 1000, ["min"] = 60_000, ["h"] = 3_600_000, ["d"] = 86_400_000,
+        ["us"] = 0.001,
+        ["ms"] = 1,
+        ["s"] = 1000,
+        ["min"] = 60_000,
+        ["h"] = 3_600_000,
+        ["d"] = 86_400_000,
     };
 
     /// <summary>

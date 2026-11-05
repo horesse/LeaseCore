@@ -2,13 +2,13 @@ import * as React from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { BookOpen, Briefcase, ChevronRight, Mail, Network, Package, ShieldCheck, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Features, Roles, useSession, type Feature } from "@/lib/session";
+import { Features, Permissions, useSession, type Feature, type Permission } from "@/lib/session";
 
 interface NavItem {
     label: string;
     to: string;
     /** Shown only to this role (the page needs it). */
-    needs?: string;
+    needs?: Permission;
     /** ORG-8, ORG-10: the few sections a partner works in. */
     partner?: boolean;
     /** Active only on this very address, not on the pages under it. */
@@ -59,7 +59,7 @@ const navigation: NavGroup[] = [
         items: [
             { label: "Продукты", to: "/catalog/products" },
             { label: "Имущество", to: "/catalog/asset-types", also: ["/catalog/characteristics"] },
-            { label: "Шаблоны документов", to: "/catalog/templates", needs: Roles.ProductOwner },
+            { label: "Шаблоны документов", to: "/catalog/templates", needs: Permissions.ProductWrite },
         ],
     },
     {
@@ -95,12 +95,9 @@ const navigation: NavGroup[] = [
         id: "admin",
         title: "Администрирование",
         Icon: ShieldCheck,
-        items: [
-            { label: "Учётные записи", to: "/admin/accounts", needs: Roles.ReferenceAdmin },
-            { label: "Доступ к подразделениям", to: "/admin/access-requests" },
-            { label: "Журнал изменений", to: "/admin/audit" },
-            { label: "Тариф и лимиты", to: "/admin/plan", needs: Roles.ReferenceAdmin },
-        ],
+        // Design AdmSide: the section has its own panel of pages, so the menu holds one item.
+        single: true,
+        items: [{ label: "Администрирование", to: "/admin" }],
     },
 ];
 

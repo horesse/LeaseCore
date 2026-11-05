@@ -5,6 +5,7 @@ using LeaseCore.Api.Endpoints;
 using LeaseCore.Api.IntegrationTests.E2E;
 using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Parties.Endpoints;
+using LeaseCore.SharedKernel.Security;
 using LeaseCore.SharedKernel.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -88,7 +89,7 @@ public sealed partial class TenantStatusTests(ApiFixture api, Browser browser)
         var me = await admin.GetJson<CurrentUser>("/api/me");
 
         Assert.False(me.ReadOnly);
-        Assert.Contains("reference-admin", me.Roles);
+        Assert.Contains(Permissions.ReferenceWrite, me.Permissions);
     }
 
     [Fact]

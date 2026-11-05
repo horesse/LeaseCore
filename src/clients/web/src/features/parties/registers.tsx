@@ -13,7 +13,7 @@ import { PageBody, PageHeader, UnderlineTabs } from "@/components/common/page-he
 import { Pagination } from "@/components/common/pagination";
 import { SortHead } from "@/components/common/sort-head";
 import { EMPTY, formatDate, formatMoney } from "@/lib/format";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { depthOf, useOrgUnits } from "@/features/admin/api";
 import { ClientDirectory } from "./client-directory";
@@ -120,7 +120,7 @@ function PartyRegister({ register }: { register: Register }) {
     };
     const reset = () => setSearch({ q: undefined, compliance: undefined, unit: undefined, city: undefined, overdue: undefined, partnerKind: undefined });
 
-    const canCreate = has(Roles.DealManager) || (register === "all" && isPartner);
+    const canCreate = has(Permissions.PartyWrite) || (register === "all" && isPartner);
     const create =
         register === "all" ? { to: "/parties/new", label: "Новое лицо" } : register === "clients" ? { to: "/clients/new", label: "Новый клиент" } : { to: "/partners/new", label: "Новый партнёр" };
 

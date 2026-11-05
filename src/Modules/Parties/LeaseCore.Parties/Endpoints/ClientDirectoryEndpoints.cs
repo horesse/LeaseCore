@@ -65,7 +65,7 @@ public static class ClientDirectoryEndpoints
 
     private static ClientCardDto ToDto(Directory.ClientDirectoryRow row, IReadOnlyDictionary<long, string> units, UnitScope scope) => new(
         row.Id, row.Kind, row.Name, row.Unp, row.ChecksPassed, row.ViaPartner, row.UnitId, units.GetValueOrDefault(row.UnitId, string.Empty),
-        scope.Sees(row.UnitPath));
+        scope.Sees(Permissions.PartyRead, row.UnitPath));
 
     private static async Task<IReadOnlyDictionary<long, string>> UnitNamesAsync(PartiesDbContext db, IEnumerable<long> ids, CancellationToken ct)
     {

@@ -8,19 +8,19 @@ using LeaseCore.Informing.Persistence;
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
+using LeaseCore.SharedKernel.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Wolverine.Attributes;
 using Wolverine.Http;
-using LeaseCore.SharedKernel.Tenancy;
 
 namespace LeaseCore.Informing.Endpoints;
 
 /// <summary>
 /// The journal of letters: every letter queued, what went to the client and why one did not. Staff read, the unit filter
-/// applies (ORG-4); the address is masked without <c>pii.read</c> (ORG-9). <see cref="Policies.Informing"/> resends and
+/// applies (ORG-4); the address is masked without <c>party.pii</c> (ORG-9). <see cref="Policies.InformingWrite"/> resends and
 /// releases the batch; the settings live here too.
 /// </summary>
 [Tags("Informing")]
@@ -111,7 +111,7 @@ public static partial class LetterEndpoints
     }
 
     [WolverinePost("/api/informing/letters/{id:long}/resend")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static async Task<(NoContent, SendDueLetters)> Resend(
         long id, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
     {
@@ -121,7 +121,7 @@ public static partial class LetterEndpoints
     }
 
     [WolverinePost("/api/informing/queue/send")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static async Task<(SendQueueDto, SendDueLetters)> SendQueue(InformingDbContext db, TimeProvider clock, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
@@ -143,7 +143,7 @@ public static partial class LetterEndpoints
         ToDto(await LetterReader.SettingsAsync(db, clock, ct), mail);
 
     [WolverinePut("/api/informing/settings")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static async Task<SettingsDto> SaveSettings(
         SettingsRequest request, InformingDbContext db, IMailSender mail, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
     {
@@ -167,7 +167,7 @@ public static partial class LetterEndpoints
     }
 
     [WolverinePost("/api/informing/settings/smtp-check")]
-    [Authorize(Policy = Policies.Informing)]
+    [Authorize(Policy = Policies.InformingWrite)]
     public static async Task<SmtpCheckDto> CheckSmtp(IMailSender mail, CancellationToken ct)
     {
         try

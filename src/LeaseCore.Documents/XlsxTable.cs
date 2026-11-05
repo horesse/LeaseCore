@@ -75,7 +75,10 @@ public static class XlsxTable
             sheet.Worksheet = new Worksheet(
                 new SheetViews(new SheetView(new Pane
                 {
-                    VerticalSplit = 1D, TopLeftCell = "A2", ActivePane = PaneValues.BottomLeft, State = PaneStateValues.Frozen,
+                    VerticalSplit = 1D,
+                    TopLeftCell = "A2",
+                    ActivePane = PaneValues.BottomLeft,
+                    State = PaneStateValues.Frozen,
                 })
                 { WorkbookViewId = 0U }),
                 new Columns(columns.Select((c, i) => new Column { Min = (uint)i + 1, Max = (uint)i + 1, Width = c.Width, CustomWidth = true })),
@@ -85,7 +88,9 @@ public static class XlsxTable
             workbook.Workbook.Append(new Sheets(new Sheet { Id = workbook.GetIdOfPart(sheet), SheetId = 1U, Name = SheetName(sheetName) }));
             workbook.Workbook.Append(new DefinedNames(new DefinedName($"'{SheetName(sheetName)}'!$A$1:${ColumnName(columns.Count)}${Math.Max(index, 1U)}")
             {
-                Name = "_xlnm._FilterDatabase", LocalSheetId = 0U, Hidden = true,
+                Name = "_xlnm._FilterDatabase",
+                LocalSheetId = 0U,
+                Hidden = true,
             }));
             workbook.Workbook.Save();
         }

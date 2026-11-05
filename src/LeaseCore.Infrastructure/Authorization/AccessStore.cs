@@ -41,8 +41,8 @@ public sealed record AccessSettings(Uri ApiUrl, string? ApiToken, string StoreNa
 
 /// <summary>
 /// The API's door to OpenFGA: the store and the model (<see cref="EnsureReadyAsync"/>, at start), the tuples
-/// (<see cref="ReadAsync"/>, <see cref="ApplyAsync"/>) and the questions (<see cref="CompanyRelationsAsync"/>,
-/// <see cref="VisibleUnitsAsync"/>). Every question is asked of the model this API wrote, so a newer API that changed
+/// (<see cref="ReadAsync"/>, <see cref="ApplyAsync"/>) and the questions (<see cref="CallerRelationsAsync"/>,
+/// <see cref="UnitsAsync"/>). Every question is asked of the model this API wrote, so a newer API that changed
 /// the model does not change the answers of an older one running next to it. Every tenant has a store of its own
 /// (docs/multitenancy.md): the same user and unit ids mean other people and units in another tenant, and a store's
 /// reconciliation never touches another's tuples. Each call works in the store of the current tenant.
@@ -193,40 +193,48 @@ public sealed partial class AccessStore(AccessSettings settings, CurrentTenant t
     }
 
     /// <summary>
-    /// The company relations <paramref name="subject"/> has (<see cref="AccessModel.CallerRelations"/>), with the realm
-    /// roles of their token as contextual tuples: one batch check for all of them.
+    /// What <paramref name="subject"/> holds at <paramref name="now"/>: the relations of their account
+    /// (<see cref="AccessModel.CallerRelations"/>), with the realm roles of their token and their account's company as
+    /// contextual tuples (an account is never stored: it is whoever signs in), and the unit
+    /// permissions they hold in the whole company. One batch check for all of them.
     /// </summary>
-    public async Task<IReadOnlyList<string>> CompanyRelationsAsync(string subject, IEnumerable<string> roles, CancellationToken ct)
+    public async Task<CallerRelations> CallerRelationsAsync(string subject, IEnumerable<string> roles, DateTimeOffset now, CancellationToken ct)
     {
         var client = await ClientAsync(ct);
         var user = AccessModel.User(subject);
         var contextual = roles.Where(AccessModel.RoleRelations.ContainsKey).Distinct()
             .Select(r => new TupleKey(user, "assignee", AccessModel.Role(r)))
+            .Append(new TupleKey(AccessModel.Company, AccessModel.AccountRelations.Company, AccessModel.Account(subject)))
             .ToList();
-        var checks = AccessModel.CallerRelations.Select(relation => new ClientBatchCheckItem
-        {
-            User = user,
-            Relation = relation,
-            Object = AccessModel.Company,
-            CorrelationId = relation.Replace('_', '-'),
-            ContextualTuples = new ContextualTupleKeys(contextual),
-        }).ToList();
+        var context = new Dictionary<string, object> { ["current_time"] = Timestamp(now) };
+        var checks = AccessModel.CallerRelations
+            .Select(relation => (Object: AccessModel.Account(subject), Relation: relation, Id: "a-" + relation.Replace('_', '-')))
+            .Concat(AccessModel.UnitPermissions.Select(p => (Object: AccessModel.Company, Relation: AccessModel.RelationOf(p), Id: "c-" + p.Replace('.', '-'))))
+            .Select(c => new ClientBatchCheckItem
+            {
+                User = user,
+                Relation = c.Relation,
+                Object = c.Object,
+                CorrelationId = c.Id,
+                Context = context,
+                ContextualTuples = new ContextualTupleKeys(contextual),
+            })
+            .ToList();
         var response = await metrics.TimeAsync("check", () => client.BatchCheck(new ClientBatchCheckRequest { Checks = checks }, cancellationToken: ct));
         if (response.Result.FirstOrDefault(r => r.Error is not null) is { } failed)
         {
             throw new InvalidOperationException($"OpenFGA could not check {failed.Request.Relation}: {failed.Error!.Message}");
         }
 
-        return response.Result.Where(r => r.Allowed).Select(r => r.Request.Relation).Order(StringComparer.Ordinal).ToArray();
+        var allowed = response.Result.Where(r => r.Allowed).ToList();
+        return new CallerRelations(
+            [.. allowed.Where(r => r.Request.Object.StartsWith(AccessModel.AccountType + ":", StringComparison.Ordinal)).Select(r => r.Request.Relation).Order(StringComparer.Ordinal)],
+            [.. allowed.Where(r => r.Request.Object == AccessModel.Company).Select(r => r.Request.Relation).Order(StringComparer.Ordinal)]);
     }
 
-    /// <summary>The org units <paramref name="subject"/> is a viewer of at <paramref name="now"/> (ORG-4, ORG-18): their ids.</summary>
-    public Task<IReadOnlyList<long>> VisibleUnitsAsync(string subject, DateTimeOffset now, CancellationToken ct) =>
-        UnitsAsync(subject, AccessModel.UnitRelations.Viewer, now, ct);
-
     /// <summary>
-    /// The org units where <paramref name="subject"/> has <paramref name="relation"/> at <paramref name="now"/>: their ids.
-    /// No token roles are passed, so a relation of a unit role (ORG-19) lists the units where the role was given.
+    /// The org units where <paramref name="subject"/> has <paramref name="relation"/> (a unit permission) at
+    /// <paramref name="now"/>: their ids.
     /// </summary>
     public async Task<IReadOnlyList<long>> UnitsAsync(string subject, string relation, DateTimeOffset now, CancellationToken ct)
     {
@@ -303,22 +311,30 @@ public sealed partial class AccessStore(AccessSettings settings, CurrentTenant t
         User = tuple.User,
         Relation = tuple.Relation,
         Object = tuple.Object,
-        Condition = tuple.ExpiresAt is { } at
-            ? new RelationshipCondition { Name = AccessModel.GrantCondition, Context = new Dictionary<string, object> { ["expires_at"] = Timestamp(at) } }
+        Condition = tuple.Period is { } period
+            ? new RelationshipCondition
+            {
+                Name = AccessModel.PeriodCondition,
+                Context = new Dictionary<string, object> { ["starts_at"] = Timestamp(period.StartsAt), ["ends_at"] = Timestamp(period.EndsAt) },
+            }
             : null,
     };
 
     private static AccessTuple FromKey(TupleKey key)
     {
-        DateTimeOffset? expires = null;
-        if (key.Condition is { Name: AccessModel.GrantCondition, Context: { } context }
-            && JsonSerializer.SerializeToNode(context)?["expires_at"]?.GetValue<string>() is { } value)
+        AccessPeriod? period = null;
+        if (key.Condition is { Name: AccessModel.PeriodCondition, Context: { } context }
+            && JsonSerializer.SerializeToNode(context) is { } values
+            && values["starts_at"]?.GetValue<string>() is { } starts
+            && values["ends_at"]?.GetValue<string>() is { } ends)
         {
-            expires = DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
+            period = new AccessPeriod(Parse(starts), Parse(ends));
         }
 
-        return new AccessTuple(key.User, key.Relation, key.Object, expires);
+        return new AccessTuple(key.User, key.Relation, key.Object, period);
     }
+
+    private static DateTimeOffset Parse(string value) => DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
 
     private static string Timestamp(DateTimeOffset at) => at.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
@@ -333,6 +349,12 @@ public sealed partial class AccessStore(AccessSettings settings, CurrentTenant t
     [LoggerMessage(Level = LogLevel.Information, Message = "Authorization model written to OpenFGA store {StoreId}: {ModelId}")]
     private static partial void ModelWritten(ILogger logger, string storeId, string modelId);
 }
+
+/// <summary>
+/// What OpenFGA said about a caller: the relations of their account (the policies and the permissions held anywhere) and
+/// the unit permissions held in the whole company, by relation name.
+/// </summary>
+public sealed record CallerRelations(IReadOnlyList<string> Account, IReadOnlyList<string> CompanyWide);
 
 /// <summary>The company's OpenFGA store as a place of its data: it goes with the company.</summary>
 internal sealed class AccessStoreTenants(AccessStore store) : ITenantResource

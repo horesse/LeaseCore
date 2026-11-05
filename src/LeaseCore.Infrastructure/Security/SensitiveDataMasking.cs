@@ -4,27 +4,67 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using LeaseCore.Infrastructure.Authorization;
+using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.SharedKernel.Masking;
+using LeaseCore.SharedKernel.Scoping;
+using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LeaseCore.Infrastructure.Security;
 
 /// <summary>
-/// ORG-9: masks <see cref="SensitiveAttribute"/> fields in API answers for a caller OpenFGA does not give
-/// <c>pii_reader</c> (the <c>pii.read</c> role of an employee, docs/authorization.md). A
+/// ORG-9: masks <see cref="SensitiveAttribute"/> fields in API answers for a caller who does not hold <c>party.pii</c>
+/// where the record is (docs/authorization.md). An object of a unit (<see cref="IUnitOwned"/>) is unmasked when the
+/// caller holds the permission in its unit; anything else only when they hold it wherever they see parties. A
 /// System.Text.Json contract modifier on the HTTP serializer options: a string (or JSON) field is replaced by its
 /// mask, any other type (a date, a status) is written as «***». Only answers are masked; requests read as usual, and
 /// what modules store or send each other is serialized with options of their own.
 /// </summary>
 public sealed class SensitiveDataMasking(IHttpContextAccessor accessor)
 {
-    /// <summary>Whether the current caller reads sensitive data unmasked. Outside a request nothing is shown.</summary>
-    public bool CanRead => CallerAccess.Of(accessor.HttpContext).Has(AccessModel.CompanyRelations.PiiReader);
+    private const string OwnersKey = "masking:owners";
 
+    /// <summary>
+    /// Whether the current caller reads sensitive data unmasked: of the unit object being written, if any, otherwise
+    /// wherever they see parties. Outside a request nothing is shown.
+    /// </summary>
+    public bool CanRead => accessor.HttpContext is { } http
+        && (http.Items[OwnersKey] is Stack<string> { Count: > 0 } owners ? CanReadSensitive(http, owners.Peek()) : CanReadSensitive(http));
+
+    /// <summary>The current caller reads sensitive data of a record of <paramref name="ownerUnitPath"/> (or of no unit) unmasked.</summary>
+    public bool CanReadAt(string? ownerUnitPath) =>
+        accessor.HttpContext is { } http && (ownerUnitPath is null ? CanReadSensitive(http) : CanReadSensitive(http, ownerUnitPath));
+
+    /// <summary>The caller reads sensitive data of a record of <paramref name="ownerUnitPath"/> unmasked.</summary>
+    public static bool CanReadSensitive(HttpContext http, string ownerUnitPath)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        return CallerAccess.Of(http).HoldsEverywhere(Permissions.PartyPii)
+            || (http.RequestServices.GetService<UnitScope>() is { } scope && scope.Holds(Permissions.PartyPii, ownerUnitPath));
+    }
+
+    /// <summary>
+    /// The caller reads sensitive data unmasked wherever they see parties: they hold <c>party.pii</c> in every unit where
+    /// they hold <c>party.read</c>. For answers about no single unit.
+    /// </summary>
     public static bool CanReadSensitive(HttpContext http)
     {
         ArgumentNullException.ThrowIfNull(http);
-        return CallerAccess.Of(http).Has(AccessModel.CompanyRelations.PiiReader);
+        var access = CallerAccess.Of(http);
+        if (access.HoldsEverywhere(Permissions.PartyPii))
+        {
+            return true;
+        }
+
+        if (!access.Holds(Permissions.PartyPii) || http.RequestServices.GetService<UnitScope>() is not { } scope)
+        {
+            return false;
+        }
+
+        var pii = scope.UnitsOf(Permissions.PartyPii);
+        var read = scope.UnitsOf(Permissions.PartyRead);
+        return read.Roots.All(r => pii.Roots.Any(p => UnitSet.IsWithin(r, p))) && read.Exact.All(e => pii.Contains(e.Path));
     }
 
     public void Modify(JsonTypeInfo typeInfo)
@@ -33,6 +73,13 @@ public sealed class SensitiveDataMasking(IHttpContextAccessor accessor)
         if (typeInfo.Kind != JsonTypeInfoKind.Object)
         {
             return;
+        }
+
+        // An object of a unit decides for the sensitive fields within it, nested ones included.
+        if (typeof(IUnitOwned).IsAssignableFrom(typeInfo.Type))
+        {
+            typeInfo.OnSerializing = owner => Owners()?.Push(((IUnitOwned)owner).OwnerUnitPath);
+            typeInfo.OnSerialized = _ => Owners()?.TryPop(out string? _);
         }
 
         foreach (var property in typeInfo.Properties)
@@ -63,6 +110,22 @@ public sealed class SensitiveDataMasking(IHttpContextAccessor accessor)
                 property.CustomConverter = (JsonConverter)Activator.CreateInstance(converterType, this)!;
             }
         }
+    }
+
+    private Stack<string>? Owners()
+    {
+        if (accessor.HttpContext is not { } http)
+        {
+            return null;
+        }
+
+        if (http.Items[OwnersKey] is not Stack<string> owners)
+        {
+            owners = new Stack<string>();
+            http.Items[OwnersKey] = owners;
+        }
+
+        return owners;
     }
 
     private static Func<object, bool> Condition(Type type, string? when)

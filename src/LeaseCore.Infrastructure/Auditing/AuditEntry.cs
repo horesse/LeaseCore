@@ -32,6 +32,12 @@ public sealed class AuditEntry
     /// <summary>The trace id: a request and the messages it caused share it.</summary>
     public string? CorrelationId { get; private set; }
 
+    /// <summary>Where the request came from (design A10); <c>null</c> for jobs and messages.</summary>
+    public string? IpAddress { get; private set; }
+
+    /// <summary>The Keycloak account the entry is about (<c>sub</c>): a sign-in, an action on the account (design A2).</summary>
+    public string? Account { get; private set; }
+
     /// <summary>Module schema and entity, e.g. <c>contracts.Contract</c>.</summary>
     public string Entity { get; private set; } = null!;
 

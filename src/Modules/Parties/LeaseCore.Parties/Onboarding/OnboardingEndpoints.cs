@@ -39,7 +39,7 @@ public sealed class CompleteOnboardingRequestValidator : AbstractValidator<Compl
 /// <summary>
 /// The first sign-in of a company's first administrator (docs/platform.md): they are not an employee yet, so no policy
 /// but <see cref="Policies.Authenticated"/> lets them in, and only to their own pending card. Completing it hires them in
-/// the head office; their realm role <c>reference-admin</c> counts from then on (ORG-17).
+/// the head office with the roles «Администратор доступа» and «Администратор НСИ» of the whole company (ORG-17).
 /// </summary>
 [Tags("Onboarding")]
 [SystemHandler("The administrator is not an employee yet: no unit of theirs filters the head office.")]
@@ -91,10 +91,13 @@ public static class OnboardingEndpoints
         db.Employees.Add(employee);
         db.PendingAdministrators.Remove(pending);
         await db.SaveChangesAsync(ct);
+        var roles = await AccessRoleTemplates.EnsureAsync(db, clock.GetUtcNow(), ct);
+        PartiesSeeder.Administer(db, employee, roles, clock.GetUtcNow(), today, "Первый администратор компании");
+        await db.SaveChangesAsync(ct);
         await directory.InvalidateAsync(pending.AccountSubject, ct);
         PartiesLog.AdministratorOnboarded(logger, pending.AccountSubject, employee.Id);
 
-        // ORG-17: the account becomes an employee of the head office in OpenFGA; its realm role counts from now on.
+        // ORG-17: the account becomes an employee of the head office in OpenFGA with the roles of an administrator.
         return (
             TypedResults.Ok(new OnboardingDto(pending.Email, person.LastName, person.FirstName, person.MiddleName, pending.PersonnelNumber, office.Name)),
             [new SyncAccountAccess(pending.AccountSubject)]);

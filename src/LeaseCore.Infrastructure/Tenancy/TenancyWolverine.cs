@@ -3,9 +3,9 @@ using JasperFx.MultiTenancy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Wolverine;
-using Wolverine.Runtime;
 using Wolverine.Http.Runtime.MultiTenancy;
 using Wolverine.Postgresql;
+using Wolverine.Runtime;
 
 namespace LeaseCore.Infrastructure.Tenancy;
 

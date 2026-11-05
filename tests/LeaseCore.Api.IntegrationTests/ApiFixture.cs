@@ -1,18 +1,16 @@
 extern alias platform;
-
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using LeaseCore.Api.IntegrationTests;
-using LeaseCore.Infrastructure.Tenancy;
-using LeaseCore.Parties.Egr;
-using platform::LeaseCore.Platform.Api.Persistence;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
+using LeaseCore.Api.IntegrationTests;
+using LeaseCore.Infrastructure.Tenancy;
+using LeaseCore.Parties.Egr;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -20,6 +18,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using platform::LeaseCore.Platform.Api.Persistence;
 using Testcontainers.Keycloak;
 using Testcontainers.PostgreSql;
 

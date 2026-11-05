@@ -36,10 +36,10 @@ internal sealed class EventStoreAudit(IHttpContextAccessor httpContextAccessor, 
 
     private const string Sql = """
         insert into audit.entries
-            (occurred_at, user_id, user_name, correlation_id, entity, entity_id, action, root_entity, root_id, owner_unit_path, changes)
-        select occurred_at, user_id, user_name, correlation_id, entity, entity_id, action, root_entity, root_id, owner_unit_path::ltree, changes
+            (occurred_at, user_id, user_name, correlation_id, ip_address, entity, entity_id, action, root_entity, root_id, owner_unit_path, changes)
+        select occurred_at, user_id, user_name, correlation_id, ip_address, entity, entity_id, action, root_entity, root_id, owner_unit_path::ltree, changes
         from jsonb_to_recordset(?::jsonb) as r(
-            occurred_at timestamptz, user_id text, user_name text, correlation_id text, entity text, entity_id bigint, action text,
+            occurred_at timestamptz, user_id text, user_name text, correlation_id text, ip_address text, entity text, entity_id bigint, action text,
             root_entity text, root_id bigint, owner_unit_path text, changes jsonb)
         """;
 
@@ -64,6 +64,7 @@ internal sealed class EventStoreAudit(IHttpContextAccessor httpContextAccessor, 
         var userId = user?.FindFirst("sub")?.Value ?? AuditInterceptor.SystemUser;
         var userName = user?.FindFirst("name")?.Value ?? user?.FindFirst("preferred_username")?.Value;
         var correlation = Correlation.Current(http);
+        var ip = http?.Connection.RemoteIpAddress?.ToString();
         var now = clock.GetUtcNow();
 
         var rows = streams
@@ -78,6 +79,7 @@ internal sealed class EventStoreAudit(IHttpContextAccessor httpContextAccessor, 
                     user_id = userId,
                     user_name = userName,
                     correlation_id = correlation,
+                    ip_address = ip,
                     entity = root,
                     entity_id = id,
                     action = nameof(AuditAction.Recorded),

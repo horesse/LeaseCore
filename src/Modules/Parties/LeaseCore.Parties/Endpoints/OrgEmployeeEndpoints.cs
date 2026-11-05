@@ -103,8 +103,8 @@ public static class OrgEmployeeEndpoints
 
     // ORG-9: like the party itself, the people of an organization are edited by a deal manager who reads personal data.
     [WolverinePost("/api/parties/{id:long}/employees")]
-    [Authorize(Policy = Policies.DealManager)]
-    [Authorize(Policy = Policies.PiiRead)]
+    [Authorize(Policy = Policies.PartyWrite)]
+    [Authorize(Policy = Policies.PartyPii)]
     public static async Task<Results<Created<OrgEmployeeDto>, NotFound>> Create(
         long id, SaveOrgEmployeeRequest request, PartiesDbContext db, DuplicateCheck duplicates, UnitScope scope, TimeProvider clock,
         CancellationToken ct)
@@ -155,8 +155,8 @@ public static class OrgEmployeeEndpoints
     }
 
     [WolverinePut("/api/parties/{id:long}/employees/{employeeId:long}")]
-    [Authorize(Policy = Policies.DealManager)]
-    [Authorize(Policy = Policies.PiiRead)]
+    [Authorize(Policy = Policies.PartyWrite)]
+    [Authorize(Policy = Policies.PartyPii)]
     public static async Task<Results<Ok<OrgEmployeeDto>, NotFound>> Update(
         long id, long employeeId, SaveOrgEmployeeRequest request, PartiesDbContext db, UnitScope scope, TimeProvider clock, CancellationToken ct)
     {

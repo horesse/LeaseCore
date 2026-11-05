@@ -30,7 +30,7 @@ import { PartyPicker, type PartyFit } from "@/components/common/party-picker";
 import { SchemaForm, type FormValue, type SchemaFormExtensions } from "@/components/schema-form/schema-form";
 import { EMPTY, formatDate, formatMoment, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Roles, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { useFormSchema } from "@/features/products/api";
 import { StatusBadge } from "./applications-page";
 import { DealStrip } from "@/features/deals/deal-strip";
@@ -83,7 +83,7 @@ function ApplicationEditor({ application }: { application: Application }) {
     const { has, isPartner } = useSession();
     // ORG-20: the server says which steps the caller may take; the page shows only those buttons.
     const can = (action: ApplicationAction) => application.actions.includes(action);
-    const isCompliance = has(Roles.Compliance);
+    const isCompliance = has(Permissions.PartyCheck);
     const clientId = application.document.client?.partyId ?? undefined;
     const compliance = useCompliance(clientId, application.status !== "Draft");
     const [complianceOpen, setComplianceOpen] = React.useState(false);

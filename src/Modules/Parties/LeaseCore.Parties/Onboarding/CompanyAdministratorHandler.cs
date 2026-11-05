@@ -3,15 +3,14 @@ using LeaseCore.Parties.Contracts;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.SharedKernel.Scoping;
-using LeaseCore.SharedKernel.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace LeaseCore.Parties.Onboarding;
 
 /// <summary>
-/// The first administrator of a company the platform prepares (docs/platform.md): a Keycloak account with the realm role
-/// <c>reference-admin</c> in the company's organization, Keycloak's letter to set a password, and a pending card the
+/// The first administrator of a company the platform prepares (docs/platform.md): a Keycloak account in the company's
+/// organization, Keycloak's letter to set a password, and a pending card the
 /// administrator completes at the first sign-in (<see cref="OnboardingEndpoints"/>). An account that exists already (the
 /// same person administers another company) is only added to the organization. Doing it again changes nothing.
 /// </summary>
@@ -36,7 +35,7 @@ public static class CompanyAdministratorHandler
 
         if (account is null)
         {
-            var created = await accounts.CreateAsync(new NewAccount(email, email, command.FirstName, command.LastName, [Roles.ReferenceAdmin]), ct);
+            var created = await accounts.CreateAsync(new NewAccount(email, email, command.FirstName, command.LastName), ct);
             account = created.Account;
             await accounts.InviteAsync(account.Subject, InvitationLifespan, ct);
         }

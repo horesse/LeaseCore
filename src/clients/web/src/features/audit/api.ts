@@ -1,7 +1,7 @@
 import { keepPreviousData } from "@tanstack/react-query";
 import { useAuditSearch } from "@/api/generated/audit/audit";
 import { useContractGetAudit } from "@/api/generated/contracts/contracts";
-import type { AuditAction, AuditEntryDto } from "@/api/generated/model";
+import type { AuditAction, AuditEntryDto, AuditSection } from "@/api/generated/model";
 import { PAGE_SIZE } from "@/components/common/pagination";
 
 /** CMN-3: a page of the journal, as the admin pages read it. */
@@ -14,8 +14,29 @@ export interface AuditSearch {
     correlation?: string;
     from?: string;
     to?: string;
+    section?: AuditSection;
+    action?: AuditAction;
+    /** Design A10: «Номер договора, лицо, логин». */
+    q?: string;
     page?: number;
 }
+
+/** Design A10, «Раздел»: the part of the product an entry belongs to, as the menu names it. */
+export const sectionLabels: Record<AuditSection, string> = {
+    SignIn: "Вход",
+    Accounts: "Учётные записи",
+    Roles: "Роли",
+    Access: "Доступ",
+    Structure: "Структура",
+    Parties: "Лица",
+    Applications: "Заявления",
+    Contracts: "Договоры",
+    Payments: "Платежи",
+    Products: "Продукты",
+    Reference: "НСИ",
+    Informing: "Информирование",
+    Other: "Прочее",
+};
 
 export const actionLabels: Record<AuditAction, string> = { Added: "Создание", Modified: "Изменение", Deleted: "Удаление", Recorded: "Событие" };
 
@@ -70,7 +91,23 @@ export function useAuditJournal(search: AuditSearch) {
             correlationId: search.correlation || undefined,
             from: search.from || undefined,
             to: search.to || undefined,
+            section: search.section,
+            action: search.action,
+            search: search.q || undefined,
         },
         { query: { placeholderData: keepPreviousData } },
     );
 }
+
+/** The filters of the journal as the export reads them: the same rows as on screen, without the page. */
+export const exportParams = (search: AuditSearch) => ({
+    entity: search.entity || undefined,
+    entityId: search.id || undefined,
+    user: search.user || undefined,
+    correlationId: search.correlation || undefined,
+    from: search.from || undefined,
+    to: search.to || undefined,
+    section: search.section,
+    action: search.action,
+    search: search.q || undefined,
+});

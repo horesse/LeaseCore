@@ -86,7 +86,7 @@ public static class DictionaryEndpoints
         (await db.Dictionaries.AsNoTracking().OrderBy(d => d.Name).ToListAsync(ct)).Select(DictionaryDto.From);
 
     [WolverinePost("/api/dictionaries")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ReferenceWrite)]
     public static async Task<Created<DictionaryDto>> Create(
         CreateDictionaryRequest request, ReferenceDbContext db, CancellationToken ct)
     {
@@ -111,7 +111,7 @@ public static class DictionaryEndpoints
 
     // The code is what characteristics and formulas refer to, so only the name and the description change.
     [WolverinePut("/api/dictionaries/{code}")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ReferenceWrite)]
     public static async Task<Results<Ok<DictionaryDto>, NotFound>> Update(
         string code, UpdateDictionaryRequest request, ReferenceDbContext db, CancellationToken ct)
     {
@@ -138,18 +138,18 @@ public static class DictionaryEndpoints
 
     // A used dictionary is withdrawn from new characteristics instead of being deleted, like a characteristic (CHR-5).
     [WolverinePost("/api/dictionaries/{code}/archive")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ReferenceWrite)]
     public static Task<Results<Ok<DictionaryDto>, NotFound>> Archive(string code, ReferenceDbContext db, CancellationToken ct) =>
         SetArchived(code, true, db, ct);
 
     [WolverinePost("/api/dictionaries/{code}/restore")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ReferenceWrite)]
     public static Task<Results<Ok<DictionaryDto>, NotFound>> Restore(string code, ReferenceDbContext db, CancellationToken ct) =>
         SetArchived(code, false, db, ct);
 
     // Only while nothing refers to the code: characteristics (and through them documents) and lookup() in formulas.
     [WolverineDelete("/api/dictionaries/{code}")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ReferenceWrite)]
     public static async Task<Results<NoContent, NotFound>> Delete(
         string code, ReferenceDbContext db, IMessageBus bus, CancellationToken ct)
     {
@@ -203,7 +203,7 @@ public static class DictionaryEndpoints
     }
 
     [WolverinePost("/api/dictionaries/{code}/entries")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ReferenceWrite)]
     public static async Task<Results<Created<EntryDto>, NotFound>> CreateEntry(
         string code, CreateEntryRequest request, ReferenceDbContext db, CancellationToken ct)
     {
@@ -227,7 +227,7 @@ public static class DictionaryEndpoints
     }
 
     [WolverinePut("/api/dictionaries/{code}/entries/{id:long}")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ReferenceWrite)]
     public static async Task<Results<Ok<EntryDto>, NotFound>> UpdateEntry(
         string code, long id, UpdateEntryRequest request, ReferenceDbContext db, CancellationToken ct)
     {
@@ -243,7 +243,7 @@ public static class DictionaryEndpoints
     }
 
     [WolverinePost("/api/dictionaries/{code}/entries/{id:long}/close")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ReferenceWrite)]
     public static async Task<Results<Ok<EntryDto>, NotFound>> CloseEntry(
         string code, long id, CloseEntryRequest request, ReferenceDbContext db, CancellationToken ct)
     {

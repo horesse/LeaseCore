@@ -49,7 +49,7 @@ public static class RateIndexEndpoints
     }
 
     [WolverinePost("/api/rate-indexes")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ReferenceWrite)]
     public static async Task<Created<RateIndexDto>> Create(
         CreateRateIndexRequest request, ReferenceDbContext db, CancellationToken ct)
     {
@@ -78,7 +78,7 @@ public static class RateIndexEndpoints
     }
 
     [WolverinePut("/api/rate-indexes/{code}/values")]
-    [Authorize(Policy = Policies.ReferenceAdmin)]
+    [Authorize(Policy = Policies.ReferenceWrite)]
     public static async Task<(RateIndexValueDto, RateIndexValueSet)> SetValue(
         string code, SetRateIndexValueRequest request, ReferenceDbContext db, CancellationToken ct)
     {

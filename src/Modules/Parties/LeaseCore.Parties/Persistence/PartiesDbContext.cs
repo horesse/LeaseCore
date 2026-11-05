@@ -32,6 +32,18 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
 
     public DbSet<UnitAccessRequest> UnitAccessRequests => Set<UnitAccessRequest>();
 
+    /// <summary>Design A5, A6: the roles of the constructor.</summary>
+    public DbSet<AccessRole> AccessRoles => Set<AccessRole>();
+
+    /// <summary>Design A7, A8: the roles of employees, where and for how long; OpenFGA holds them as tuples with a period.</summary>
+    public DbSet<AccessAssignment> AccessAssignments => Set<AccessAssignment>();
+
+    /// <summary>Design A9: units that take requests of access otherwise than by default.</summary>
+    public DbSet<UnitAccessSettings> UnitAccessSettings => Set<UnitAccessSettings>();
+
+    /// <summary>ORG-8, design A3: the accounts of partners and the party each is linked to.</summary>
+    public DbSet<PartnerAccount> PartnerAccounts => Set<PartnerAccount>();
+
     /// <summary>ORG-13: the clients as every employee sees them (a view, read only).</summary>
     public DbSet<ClientDirectoryRow> ClientDirectory => Set<ClientDirectoryRow>();
 
@@ -268,6 +280,61 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
             b.HasOne<Employee>().WithMany().HasForeignKey(r => r.EmployeeId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<OrgUnit>().WithMany().HasForeignKey(r => r.UnitId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<UnitAccessGrant>().WithMany().HasForeignKey(r => r.GrantId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<AccessRole>().WithMany().HasForeignKey(r => r.RoleId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<AccessRole>(b =>
+        {
+            b.ToTable("access_roles");
+            b.Property(r => r.Id).UseIdentityByDefaultColumn();
+            b.Property(r => r.Code).HasMaxLength(40);
+            b.Property(r => r.Name).HasMaxLength(100);
+            b.Property(r => r.Description).HasMaxLength(500);
+            b.Property(r => r.ChangedBy).HasMaxLength(64);
+            b.Property(r => r.ChangedByName).HasMaxLength(200);
+            b.HasIndex(r => r.Code).IsUnique().HasFilter("code IS NOT NULL");
+            b.HasIndex(r => r.Name).IsUnique().HasFilter("deleted_at IS NULL");
+            b.Ignore(r => r.IsSystem);
+            b.Ignore(r => r.CompanyOnly);
+        });
+
+        modelBuilder.Entity<AccessAssignment>(b =>
+        {
+            b.ToTable("access_assignments");
+            b.Property(a => a.Id).UseIdentityByDefaultColumn();
+            b.Property(a => a.Basis).HasMaxLength(500);
+            b.Property(a => a.AssignedBy).HasMaxLength(64);
+            b.Property(a => a.AssignedByName).HasMaxLength(200);
+            b.Property(a => a.ClosedBy).HasMaxLength(64);
+            b.Property(a => a.ClosedByName).HasMaxLength(200);
+            b.HasIndex(a => a.EmployeeId);
+            b.HasIndex(a => a.RoleId);
+            b.HasIndex(a => a.EndsOn).HasFilter("closed_at IS NULL");
+            b.HasOne<Employee>().WithMany().HasForeignKey(a => a.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<AccessRole>().WithMany().HasForeignKey(a => a.RoleId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<OrgUnit>().WithMany().HasForeignKey(a => a.UnitId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<UnitAccessRequest>().WithMany().HasForeignKey(a => a.RequestId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<UnitAccessSettings>(b =>
+        {
+            b.ToTable("unit_access_settings");
+            b.HasKey(s => s.UnitId);
+            b.Property(s => s.UnitId).ValueGeneratedNever();
+            b.Property(s => s.ChangedBy).HasMaxLength(64);
+            b.HasOne<OrgUnit>().WithOne().HasForeignKey<UnitAccessSettings>(s => s.UnitId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PartnerAccount>(b =>
+        {
+            b.ToTable("partner_accounts");
+            b.HasKey(a => a.Subject);
+            b.Property(a => a.Subject).HasMaxLength(64);
+            b.Property(a => a.LinkedBy).HasMaxLength(64);
+            b.Property(a => a.LinkedByName).HasMaxLength(200);
+            b.HasIndex(a => a.PartyId);
+            b.HasOne<Party>().WithMany().HasForeignKey(a => a.PartyId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<OrgEmployee>().WithMany().HasForeignKey(a => a.OrgEmployeeId).OnDelete(DeleteBehavior.Restrict);
         });
 
         // ORG-13: created by the migration ClientDirectory; EF only reads it.

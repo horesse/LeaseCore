@@ -43,7 +43,7 @@ public static class PartyFileEndpoints
 
     // CMN-2: an upload is a request of its own; a power of attorney or an agreement links the file by its id.
     [WolverinePost("/api/parties/{id:long}/files")]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.PartyWrite)]
     public static async Task<Results<Created<PartyFileDto>, NotFound>> Upload(
         long id, HttpRequest http, PartiesDbContext db, IFileStorage storage, UnitScope scope, TimeProvider clock, CancellationToken ct)
     {
@@ -104,7 +104,7 @@ public static class PartyFileEndpoints
     }
 
     [WolverineDelete("/api/parties/{id:long}/files/{fileId:long}")]
-    [Authorize(Policy = Policies.DealManager)]
+    [Authorize(Policy = Policies.PartyWrite)]
     public static async Task<(Results<NoContent, NotFound>, OutgoingMessages)> Delete(
         long id, long fileId, PartiesDbContext db, UnitScope scope, CancellationToken ct)
     {
