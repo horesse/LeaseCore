@@ -199,6 +199,13 @@ else
 // The public addresses of the chart (docs/kubernetes.md, «Ingress»): every company's back office on its own host under one
 // wildcard, the platform's admin and Keycloak on theirs. Parameters, so a cluster sets them in its values.
 var authHost = kubernetes ? builder.AddParameter("auth-host", "auth.leasecore.by") : null;
+
+// Keycloak as the browser reaches it on a stand: the issuer of the tokens and the authority the SPAs get from their
+// /config.json (Web:Authority of the API and the platform). Under `dotnet run` the browser and the processes share
+// http://localhost:8080, so Auth:Authority serves both.
+var browserKeycloak = authHost is null
+    ? ReferenceExpression.Create($"http://localhost:8080")
+    : ReferenceExpression.Create($"https://{authHost}");
 if (builder.ExecutionContext.IsPublishMode)
 {
     // Compose and the chart run Keycloak with `start` (production mode): plain HTTP has to be allowed (TLS ends at the
@@ -210,7 +217,7 @@ if (builder.ExecutionContext.IsPublishMode)
         .WithEnvironment("KC_HOSTNAME_BACKCHANNEL_DYNAMIC", "true");
     if (authHost is null)
     {
-        keycloak.WithEnvironment("KC_HOSTNAME", "http://localhost:8080");
+        keycloak.WithEnvironment("KC_HOSTNAME", browserKeycloak);
     }
     else
     {
@@ -372,6 +379,9 @@ var api = Backend("api", builder.ExecutionContext.IsPublishMode ? "api" : "all")
     .WithUrlForEndpoint("http", _ => new ResourceUrlAnnotation { Url = "/scalar", DisplayText = "Scalar" });
 if (builder.ExecutionContext.IsPublishMode)
 {
+    api.WithEnvironment("Web__Authority", ReferenceExpression.Create($"{browserKeycloak}/realms/leasecore"));
+    platform.WithEnvironment("Web__Authority", ReferenceExpression.Create($"{browserKeycloak}/realms/platform"));
+
     // The canary is the demo company: a broken migration stops on it, before the companies of the clients.
     var migrator = Backend("migrator", "migrator")
         .WithEnvironment("Migrator__Canary", tenants[0].Id)
@@ -419,7 +429,8 @@ var web = builder.AddViteApp("web", "../clients/web")
     .WaitFor(api)
     // Compose: the built SPA in a YARP container that also forwards /api to the API.
     .WithExternalHttpEndpoints()
-    .PublishAsStaticWebsite("/api", api);
+    .PublishAsStaticWebsite("/api", api)
+    .WithConfigRoute();
 
 // The platform's admin SPA (src/clients/platform, docs/platform.md) the same way on port 5174, the only one the realm
 // `platform` allows. One pnpm workspace: the web's installer installs it, two installs at once would race.
@@ -434,7 +445,8 @@ var platformWeb = builder.AddViteApp("platform-web", "../clients/platform")
     .WithReference(platform)
     .WaitFor(platform)
     .WithExternalHttpEndpoints()
-    .PublishAsStaticWebsite("/api", platform);
+    .PublishAsStaticWebsite("/api", platform)
+    .WithConfigRoute();
 if (web.Resource.Annotations.OfType<JavaScriptPackageInstallerAnnotation>().SingleOrDefault() is { } installer)
 {
     platformWeb.WaitForCompletion(builder.CreateResourceBuilder(installer.Resource));
@@ -473,3 +485,18 @@ internal partial class Program
 
 /// <summary>A company seeded into the platform's catalog: its code (the host's first label and the Keycloak organization), name, database, plan and, when it keeps an existing one, file bucket.</summary>
 internal sealed record Tenant(string Id, string Name, string Database, string Plan, string? Bucket = null);
+
+internal static class StaticWebsiteExtensions
+{
+    /// <summary>
+    /// The SPA's build carries no /config.json (docs/kubernetes.md): the YARP container of a published SPA forwards it to
+    /// the backend next to /api, and the backend answers it with the Keycloak of the stand (WebApp). A second YARP route
+    /// on the cluster <c>api</c> that PublishAsStaticWebsite declares; YARP reads its routes from these variables.
+    /// </summary>
+    public static IResourceBuilder<ViteAppResource> WithConfigRoute(this IResourceBuilder<ViteAppResource> web) =>
+        web.ApplicationBuilder.ExecutionContext.IsPublishMode
+            ? web
+                .WithEnvironment("REVERSEPROXY__ROUTES__config__CLUSTERID", "api")
+                .WithEnvironment("REVERSEPROXY__ROUTES__config__MATCH__PATH", "/config.json")
+            : web;
+}

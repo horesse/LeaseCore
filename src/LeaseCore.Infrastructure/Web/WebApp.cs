@@ -6,10 +6,11 @@ using Microsoft.Extensions.FileProviders;
 namespace LeaseCore.Infrastructure.Web;
 
 /// <summary>
-/// Serves a built SPA (src/clients/web/dist for the API, src/clients/platform/dist for the platform) from
-/// <c>Web:Root</c> when it is configured: the e2e tests and a single-host deployment. In development Vite serves it
-/// instead and proxies <c>/api</c> here. These are middlewares, not endpoints: the HTML shell and its assets are public,
-/// the API behind them is not.
+/// The SPA's runtime settings and, when <c>Web:Root</c> is configured (the e2e tests, a single-host deployment), the
+/// built SPA itself (src/clients/web/dist for the API, src/clients/platform/dist for the platform). <c>/config.json</c>
+/// is always answered here: the SPA's build carries no address of Keycloak, Vite in development and the YARP container
+/// of a stand proxy the file to this process, so one image works on any stand. These are middlewares, not endpoints:
+/// the HTML shell, its assets and its settings are public, the API behind them is not.
 /// </summary>
 public static class WebApp
 {
@@ -23,6 +24,19 @@ public static class WebApp
     public static WebApplication UseWebApp(this WebApplication app, string clientId)
     {
         ArgumentNullException.ThrowIfNull(app);
+
+        // Runtime settings of the frontend: the same build runs against any Keycloak. Web:Authority is the address the
+        // browser reaches Keycloak at, when it differs from the one this process fetches the keys from (Auth:Authority):
+        // https://auth.leasecore.by in the chart, http://localhost:8080 on the compose stand.
+        var authority = app.Configuration["Web:Authority"] ?? app.Configuration["Auth:Authority"];
+        app.MapWhen(
+            http => HttpMethods.IsGet(http.Request.Method) && http.Request.Path == "/config.json",
+            config => config.Run(http =>
+            {
+                http.Response.Headers.CacheControl = "no-store";
+                return http.Response.WriteAsJsonAsync(new { authority, clientId });
+            }));
+
         var root = app.Configuration["Web:Root"];
         if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
         {
@@ -30,12 +44,6 @@ public static class WebApp
         }
 
         var files = new PhysicalFileProvider(Path.GetFullPath(root));
-
-        // Runtime settings of the frontend: the same build runs against any Keycloak.
-        var authority = app.Configuration["Web:Authority"] ?? app.Configuration["Auth:Authority"];
-        app.MapWhen(
-            http => HttpMethods.IsGet(http.Request.Method) && http.Request.Path == "/config.json",
-            config => config.Run(http => http.Response.WriteAsJsonAsync(new { authority, clientId })));
 
         // Client-side routes (/catalog/asset-types/5) get the HTML shell; /api and real files pass through.
         app.Use((http, next) =>

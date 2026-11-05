@@ -14,7 +14,11 @@ export default defineConfig({
         port: 5173,
         strictPort: true,
         // xfwd: the API finds the company by the browser's host (neman.localhost:5173), passed in X-Forwarded-Host.
-        proxy: { "/api": { target: api, changeOrigin: true, xfwd: true } }
+        // /config.json too: the API answers it with the Keycloak of the environment, the build carries none.
+        proxy: {
+            "/api": { target: api, changeOrigin: true, xfwd: true },
+            "/config.json": { target: api, changeOrigin: true },
+        },
     },
     // One bundle for an internal desktop back-office; code splitting buys nothing yet.
     build: { chunkSizeWarningLimit: 1500 }
