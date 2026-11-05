@@ -31,6 +31,8 @@
     --border: #e7e5e0;
     --input: #d6d3cc;
     --ring: #ea580c;
+    /* The border of a chosen card, option or tab: ink in the light theme, the accent in the dark one. */
+    --selected: #1c1d21;
     --attention: #ea580c;
     --success: #15803d;
     --sidebar: #17181c;
@@ -64,6 +66,7 @@
     --border: #2a2c32;
     --input: #3a3c43;
     --ring: #f97316;
+    --selected: #f97316;
     --attention: #f97316;
     --success: #4ade80;
     --sidebar: #0c0d10;
@@ -166,6 +169,33 @@
     --color-rose-800: oklch(81% 0.117 11.638);
     --color-rose-900: oklch(89.2% 0.058 10.001);
     --color-rose-950: oklch(94.1% 0.03 12.58);
+    --color-indigo-50: color-mix(in oklab, oklch(58.5% 0.233 277.117) 12%, #1a1b1f);
+    --color-indigo-100: color-mix(in oklab, oklch(58.5% 0.233 277.117) 20%, #1a1b1f);
+    --color-indigo-200: color-mix(in oklab, oklch(58.5% 0.233 277.117) 36%, #1a1b1f);
+    --color-indigo-300: color-mix(in oklab, oklch(58.5% 0.233 277.117) 52%, #1a1b1f);
+    --color-indigo-600: oklch(58.5% 0.233 277.117);
+    --color-indigo-700: oklch(67.3% 0.182 276.935);
+    --color-indigo-800: oklch(78.5% 0.115 274.713);
+    --color-indigo-900: oklch(87% 0.065 274.039);
+    --color-indigo-950: oklch(93% 0.034 272.788);
+    --color-violet-50: color-mix(in oklab, oklch(60.6% 0.25 292.717) 12%, #1a1b1f);
+    --color-violet-100: color-mix(in oklab, oklch(60.6% 0.25 292.717) 20%, #1a1b1f);
+    --color-violet-200: color-mix(in oklab, oklch(60.6% 0.25 292.717) 36%, #1a1b1f);
+    --color-violet-300: color-mix(in oklab, oklch(60.6% 0.25 292.717) 52%, #1a1b1f);
+    --color-violet-600: oklch(60.6% 0.25 292.717);
+    --color-violet-700: oklch(70.2% 0.183 293.541);
+    --color-violet-800: oklch(81.1% 0.111 293.571);
+    --color-violet-900: oklch(89.4% 0.057 293.283);
+    --color-violet-950: oklch(94.3% 0.029 294.588);
+    --color-purple-50: color-mix(in oklab, oklch(62.7% 0.265 303.9) 12%, #1a1b1f);
+    --color-purple-100: color-mix(in oklab, oklch(62.7% 0.265 303.9) 20%, #1a1b1f);
+    --color-purple-200: color-mix(in oklab, oklch(62.7% 0.265 303.9) 36%, #1a1b1f);
+    --color-purple-300: color-mix(in oklab, oklch(62.7% 0.265 303.9) 52%, #1a1b1f);
+    --color-purple-600: oklch(62.7% 0.265 303.9);
+    --color-purple-700: oklch(71.4% 0.203 305.504);
+    --color-purple-800: oklch(82.7% 0.119 306.383);
+    --color-purple-900: oklch(90.2% 0.063 306.703);
+    --color-purple-950: oklch(94.6% 0.033 307.174);
 }
 
 @theme {
@@ -207,6 +237,7 @@
     --color-border: var(--border);
     --color-input: var(--input);
     --color-ring: var(--ring);
+    --color-selected: var(--selected);
     --color-attention: var(--attention);
     --color-success: var(--success);
     --color-sidebar: var(--sidebar);

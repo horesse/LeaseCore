@@ -104,7 +104,7 @@ export function CompliancePanel({
                                 key={o.status}
                                 className={cn(
                                     "flex cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-3",
-                                    status === o.status ? "border-zinc-900 ring-1 ring-zinc-900" : "border-zinc-200",
+                                    status === o.status ? "border-selected ring-1 ring-selected" : "border-zinc-200",
                                 )}
                             >
                                 <input type="radio" name="compliance" className="size-4 accent-zinc-900" checked={status === o.status} onChange={() => setStatus(o.status)} />

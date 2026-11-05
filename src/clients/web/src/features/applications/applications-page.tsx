@@ -198,7 +198,7 @@ function StageCards({ counts, stage, onStage }: { counts?: { status: string; cou
                         onClick={() => onStage(card.stage)}
                         className={cn(
                             "flex flex-col items-start gap-1 rounded-[10px] border bg-background px-3.5 py-3 text-left transition-colors hover:border-zinc-400",
-                            selected && "border-zinc-900 shadow-sm ring-[0.5px] ring-zinc-900",
+                            selected && "border-selected shadow-sm ring-[0.5px] ring-selected",
                         )}
                     >
                         <span className="flex items-center gap-1.5 text-xs text-zinc-600">

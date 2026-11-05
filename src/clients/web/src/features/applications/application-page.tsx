@@ -482,7 +482,7 @@ function Stepper({ application }: { application: Application }) {
                                 className={cn(
                                     "flex size-[26px] items-center justify-center rounded-full border-[1.5px] border-zinc-200 bg-background text-xs font-semibold text-zinc-400",
                                     i < current && "border-zinc-900 text-zinc-900",
-                                    i === current && "border-zinc-900 bg-zinc-900 text-zinc-50",
+                                    i === current && "border-selected bg-selected text-white",
                                 )}
                             >
                                 {i < current ? <Check className="size-3.5" strokeWidth={3} /> : i + 1}

@@ -118,7 +118,7 @@ export function ChoiceCard({
         <label
             className={cn(
                 "flex cursor-pointer items-start gap-3 rounded-[10px] border bg-card px-3.5 py-3 text-[13px] leading-[1.4]",
-                checked && "border-foreground ring-1 ring-foreground",
+                checked && "border-selected ring-1 ring-selected",
                 className,
             )}
         >

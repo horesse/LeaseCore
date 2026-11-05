@@ -296,7 +296,7 @@ function Option({ checked, onSelect, label, hint, aside, disabled }: { checked: 
             onClick={onSelect}
             className={cn(
                 "flex items-start gap-2.5 rounded-[10px] border bg-card px-3 py-2.5 text-left text-[13px] disabled:cursor-default disabled:opacity-60",
-                checked && "border-foreground shadow-[0_0_0_1px_var(--foreground)]",
+                checked && "border-selected shadow-[0_0_0_1px_var(--selected)]",
             )}
         >
             <span aria-hidden className={cn("mt-0.5 size-4 shrink-0 rounded-full border-[1.5px]", checked ? "border-[5px] border-orange-600" : "border-zinc-300")} />
