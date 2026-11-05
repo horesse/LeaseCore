@@ -213,7 +213,12 @@ public sealed class TenantMoveTests(ApiFixture api)
         Assert.Equal("es-2.internal:9200", row.Search);
         Assert.DoesNotContain("AccessKey", row.Storage, StringComparison.Ordinal);
         Assert.StartsWith("v1:", (string)(await ScalarAsync(api.PlatformDatabase, $"select sealed_search from catalog.leasecore_clusters where id = '{id}'"))!, StringComparison.Ordinal);
-        Assert.Equal(("http://elastic:secret@es-2.internal:9200", api.SecondStorage), (DataSites.Of(api.Factory.Services.GetRequiredService<IConfiguration>(), id).Search, DataSites.Of(api.Factory.Services.GetRequiredService<IConfiguration>(), id).Storage));
+        var registry = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:platform"] = api.PlatformDatabase,
+            ["Clusters:Key"] = ApiFixture.ClustersKey,
+        }).Build();
+        Assert.Equal((api.SecondStorage, "http://elastic:secret@es-2.internal:9200"), DataSites.Of(registry, id));
 
         // A cluster with companies keeps its places: their files would stay behind.
         var shared = await platform.PutJson("/api/clusters/shared/sites", new ClusterSitesRequest(null, null));

@@ -39,5 +39,11 @@ public sealed class LeaseCoreTenant : ITenantInfo
     /// </summary>
     public bool Demo { get; init; }
 
+    /// <summary>The same company with its index on another Elasticsearch: the target of a move, built from the source's data.</summary>
+    public LeaseCoreTenant WithSearch(string? search) => new()
+    {
+        Id = Id, Identifier = Identifier, Name = Name, ConnectionString = ConnectionString, Bucket = Bucket, Storage = Storage, Search = search, Demo = Demo,
+    };
+
     public override string ToString() => Id;
 }

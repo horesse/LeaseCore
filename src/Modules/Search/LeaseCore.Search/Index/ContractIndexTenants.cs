@@ -30,17 +30,7 @@ internal sealed partial class ContractIndexTenants(ElasticsearchClient elasticse
             return 0;
         }
 
-        var there = new LeaseCoreTenant
-        {
-            Id = source.Id,
-            Identifier = source.Identifier,
-            Name = source.Name,
-            ConnectionString = source.ConnectionString,
-            Bucket = source.Bucket,
-            Storage = source.Storage,
-            Search = target.Search,
-            Demo = source.Demo,
-        };
+        var there = source.WithSearch(target.Search);
         using (tenants.Use(there))
         {
             await using var scope = scopes.CreateAsyncScope();
