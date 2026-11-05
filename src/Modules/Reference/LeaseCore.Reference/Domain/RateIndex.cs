@@ -19,7 +19,10 @@ public sealed partial class RateIndex
 
     public string Name { get; private set; } = null!;
 
-    public static RateIndex Create(string code, string name)
+    /// <summary>Design R2: the currency of the contracts that follow the index (EUR for EURIBOR); none when any.</summary>
+    public string? Currency { get; private set; }
+
+    public static RateIndex Create(string code, string name, string? currency = null)
     {
         var normalized = code.Trim().ToLowerInvariant();
         if (!CodePattern().IsMatch(normalized))
@@ -32,7 +35,13 @@ public sealed partial class RateIndex
             throw new DomainValidationException("Индекс не создан.", new Dictionary<string, string[]> { ["name"] = ["Укажите название, до 200 символов."] });
         }
 
-        return new RateIndex { Code = normalized, Name = name.Trim() };
+        var iso = string.IsNullOrWhiteSpace(currency) ? null : currency.Trim().ToUpperInvariant();
+        if (iso is not null && (iso.Length != 3 || !iso.All(char.IsAsciiLetterUpper)))
+        {
+            throw new DomainValidationException("Индекс не создан.", new Dictionary<string, string[]> { ["currency"] = ["Валюта: код ISO 4217 из трёх букв."] });
+        }
+
+        return new RateIndex { Code = normalized, Name = name.Trim(), Currency = iso };
     }
 
     [GeneratedRegex("^[a-z][a-z0-9-]{0,31}$")]
@@ -54,20 +63,29 @@ public sealed class RateIndexValue
 
     public decimal Value { get; private set; }
 
-    public static RateIndexValue Create(long indexId, DateOnly date, decimal value)
+    /// <summary>Design R2: the act the value comes from (a resolution of the NBRB board); optional.</summary>
+    public string? Basis { get; private set; }
+
+    public static RateIndexValue Create(long indexId, DateOnly date, decimal value, string? basis = null)
     {
         var row = new RateIndexValue { IndexId = indexId, Date = date };
-        row.Set(value);
+        row.Set(value, basis);
         return row;
     }
 
-    public void Set(decimal value)
+    public void Set(decimal value, string? basis = null)
     {
         if (value is < -10 or > 100)
         {
             throw new DomainValidationException("Значение не сохранено.", new Dictionary<string, string[]> { ["value"] = ["Значение индекса: от −10 до 100 % годовых."] });
         }
 
+        if (basis?.Trim().Length > 500)
+        {
+            throw new DomainValidationException("Значение не сохранено.", new Dictionary<string, string[]> { ["basis"] = ["Основание: до 500 символов."] });
+        }
+
         Value = value;
+        Basis = string.IsNullOrWhiteSpace(basis) ? null : basis.Trim();
     }
 }

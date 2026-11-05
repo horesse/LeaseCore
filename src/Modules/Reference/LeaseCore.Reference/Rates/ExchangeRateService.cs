@@ -30,18 +30,19 @@ public sealed class ExchangeRateService(ReferenceDbContext db)
     }
 
     /// <summary>Sets the rate for a date, replacing the one already stored for it.</summary>
-    public async Task<ExchangeRate> SetAsync(string currencyCode, DateOnly date, decimal rate, int scale, RateSource source, CancellationToken ct)
+    public async Task<ExchangeRate> SetAsync(
+        string currencyCode, DateOnly date, decimal rate, int scale, RateSource source, CancellationToken ct, string? note = null, string? enteredBy = null)
     {
         var code = ExchangeRate.ValidateCurrency(currencyCode);
         var existing = await db.ExchangeRates.SingleOrDefaultAsync(r => r.CurrencyCode == code && r.Date == date, ct);
         if (existing is null)
         {
-            existing = ExchangeRate.Create(code, date, rate, scale, source);
+            existing = ExchangeRate.Create(code, date, rate, scale, source, note, enteredBy);
             db.ExchangeRates.Add(existing);
         }
         else
         {
-            existing.Set(rate, scale, source);
+            existing.Set(rate, scale, source, note, enteredBy);
         }
 
         return existing;

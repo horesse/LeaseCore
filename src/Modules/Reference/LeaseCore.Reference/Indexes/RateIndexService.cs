@@ -33,11 +33,11 @@ public static class GetRateIndexValuesHandler
 /// <summary>REF-4: the indexes a floating rate usually follows. Values are entered by the reference data administrator.</summary>
 internal sealed class RateIndexSeeder : IModuleSeeder
 {
-    public static readonly (string Code, string Name)[] Indexes =
+    public static readonly (string Code, string Name, string Currency)[] Indexes =
     [
-        ("refinancing", "Ставка рефинансирования НБ РБ"),
-        ("euribor-3m", "EURIBOR 3 месяца"),
-        ("euribor-6m", "EURIBOR 6 месяцев"),
+        ("refinancing", "Ставка рефинансирования НБ РБ", "BYN"),
+        ("euribor-3m", "EURIBOR 3 месяца", "EUR"),
+        ("euribor-6m", "EURIBOR 6 месяцев", "EUR"),
     ];
 
     public int Order => 0;
@@ -46,9 +46,9 @@ internal sealed class RateIndexSeeder : IModuleSeeder
     {
         var db = services.GetRequiredService<ReferenceDbContext>();
         var existing = (await db.RateIndexes.Select(i => i.Code).ToListAsync(ct)).ToHashSet();
-        foreach (var (code, name) in Indexes.Where(i => !existing.Contains(i.Code)))
+        foreach (var (code, name, currency) in Indexes.Where(i => !existing.Contains(i.Code)))
         {
-            db.RateIndexes.Add(RateIndex.Create(code, name));
+            db.RateIndexes.Add(RateIndex.Create(code, name, currency));
         }
 
         await db.SaveChangesAsync(ct);

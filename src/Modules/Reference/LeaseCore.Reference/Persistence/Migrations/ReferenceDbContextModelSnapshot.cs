@@ -18,7 +18,7 @@ namespace LeaseCore.Reference.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("reference")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -67,6 +67,13 @@ namespace LeaseCore.Reference.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("Attributes")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("attributes")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -90,6 +97,11 @@ namespace LeaseCore.Reference.Persistence.Migrations
                     b.Property<int>("SortOrder")
                         .HasColumnType("integer")
                         .HasColumnName("sort_order");
+
+                    b.Property<string>("Synonyms")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("synonyms");
 
                     b.Property<DateOnly>("ValidFrom")
                         .HasColumnType("date")
@@ -131,6 +143,10 @@ namespace LeaseCore.Reference.Persistence.Migrations
                         .HasColumnName("history_id");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("history_id"));
+
+                    b.Property<string>("attributes")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("attributes");
 
                     b.Property<string>("changed_by")
                         .HasColumnType("text")
@@ -181,6 +197,11 @@ namespace LeaseCore.Reference.Persistence.Migrations
                     b.Property<int?>("sort_order")
                         .HasColumnType("integer")
                         .HasColumnName("sort_order");
+
+                    b.Property<string>("synonyms")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("synonyms");
 
                     b.Property<DateTime>("sys_from")
                         .HasColumnType("timestamp with time zone")
@@ -236,6 +257,16 @@ namespace LeaseCore.Reference.Persistence.Migrations
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date")
                         .HasColumnName("date");
+
+                    b.Property<string>("EnteredBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("entered_by");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
 
                     b.Property<decimal>("Rate")
                         .HasPrecision(18, 6)
@@ -298,6 +329,11 @@ namespace LeaseCore.Reference.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("date");
 
+                    b.Property<string>("entered_by")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("entered_by");
+
                     b.Property<string>("extra")
                         .HasColumnType("jsonb")
                         .HasColumnName("extra");
@@ -305,6 +341,11 @@ namespace LeaseCore.Reference.Persistence.Migrations
                     b.Property<long?>("id")
                         .HasColumnType("bigint")
                         .HasColumnName("id");
+
+                    b.Property<string>("note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
 
                     b.Property<short>("operation")
                         .HasColumnType("smallint")
@@ -365,6 +406,12 @@ namespace LeaseCore.Reference.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("code");
 
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -389,6 +436,11 @@ namespace LeaseCore.Reference.Persistence.Migrations
                         .HasColumnName("id");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Basis")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("basis");
 
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date")
@@ -427,6 +479,11 @@ namespace LeaseCore.Reference.Persistence.Migrations
                         .HasColumnName("history_id");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("history_id"));
+
+                    b.Property<string>("basis")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("basis");
 
                     b.Property<string>("changed_by")
                         .HasColumnType("text")
@@ -510,6 +567,13 @@ namespace LeaseCore.Reference.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("description");
+
+                    b.Property<string>("Fields")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("fields")
+                        .HasDefaultValueSql("'[]'::jsonb");
 
                     b.Property<bool>("IsArchived")
                         .HasColumnType("boolean")

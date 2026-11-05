@@ -184,40 +184,84 @@ public sealed partial class DemoSeeder(Func<string, Task<HttpClient>> login, Dat
         await SendAsync(owner.PostAsync($"/api/document-templates?name={Uri.EscapeDataString(name)}&documentType=Contract&productId={productId}&validFrom={Opened:yyyy-MM-dd}", template, ct), ct);
     }
 
-    /// <summary>REF-4: demo values of the seeded indexes, so a product rate «index + margin» has something to follow.</summary>
+    /// <summary>
+    /// REF-4, design R2: demo history of the seeded indexes from the start of the previous year, so the chart on the page
+    /// has steps and a product rate «index + margin» has something to follow.
+    /// </summary>
     private async Task SeedIndexesAsync(HttpClient admin, CancellationToken ct)
     {
-        log.WriteLine("Индексы ставок: демо-значения ставки рефинансирования и EURIBOR с начала года.");
-        var from = new DateOnly(today.Year, 1, 1);
-        foreach (var (code, value) in new[] { ("refinancing", 9.5m), ("euribor-3m", 2.1m), ("euribor-6m", 2.2m) })
+        log.WriteLine("Индексы ставок: история ставки рефинансирования и EURIBOR с начала прошлого года.");
+        var year = today.Year - 1;
+        var history = new (string Code, (DateOnly From, decimal Value, string? Basis)[] Values)[]
         {
-            var values = await admin.GetFromJsonAsync<List<RateIndexValueDto>>($"/api/rate-indexes/{code}/values", Json, ct) ?? [];
-            if (values.Count == 0)
-            {
-                await SendAsync(admin.PutAsJsonAsync($"/api/rate-indexes/{code}/values", new SetRateIndexValueRequest(from, value), Json, ct), ct);
-            }
-        }
-    }
-
-    private async Task SeedRatesAsync(HttpClient admin, CancellationToken ct)
-    {
-        // Working days only, and never over a rate already set (an import or a hand-entered one): on days off the
-        // last established rate applies (REF-3).
-        log.WriteLine("Курсы НБ РБ: евро и доллар на рабочие дни последних двух недель.");
-        var from = today.AddDays(-13);
-        var set = await admin.GetFromJsonAsync<List<ExchangeRateRow>>($"/api/exchange-rates?from={from:yyyy-MM-dd}&to={today:yyyy-MM-dd}", Json, ct) ?? [];
-        for (var day = from; day <= today; day = day.AddDays(1))
+            ("refinancing",
+            [
+                (new(year, 1, 1), 9.75m, "Постановление Правления НБ РБ"), (new(year, 6, 11), 9.5m, "Постановление Правления НБ РБ"),
+                (new(year + 1, 2, 11), 9.25m, "Постановление Правления НБ РБ"), (new(year + 1, 7, 15), 9m, "Постановление Правления НБ РБ"),
+            ]),
+            ("euribor-3m", [(new(year, 1, 1), 2.71m, null), (new(year, 4, 1), 2.33m, null), (new(year, 7, 1), 2.08m, null), (new(year + 1, 1, 2), 2.03m, null), (new(year + 1, 4, 1), 2.1m, null)]),
+            ("euribor-6m", [(new(year, 1, 1), 2.62m, null), (new(year, 4, 1), 2.38m, null), (new(year, 7, 1), 2.15m, null), (new(year + 1, 1, 2), 2.06m, null), (new(year + 1, 4, 1), 2.17m, null)]),
+        };
+        foreach (var (code, values) in history)
         {
-            if (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+            var known = await admin.GetFromJsonAsync<List<RateIndexValueDto>>($"/api/rate-indexes/{code}/values", Json, ct) ?? [];
+            if (known.Count > 0)
             {
                 continue;
             }
 
-            foreach (var (currency, rate) in new[] { ("EUR", EurRate), ("USD", UsdRate) })
+            foreach (var (from, value, basis) in values.Where(v => v.From <= today))
             {
+                await SendAsync(admin.PutAsJsonAsync($"/api/rate-indexes/{code}/values", new SetRateIndexValueRequest(from, value, basis), Json, ct), ct);
+            }
+        }
+    }
+
+    /// <summary>Currencies of the demo with the rate today and the units it is for (design R1).</summary>
+    private static readonly (string Code, int Scale, decimal Rate)[] DemoCurrencies =
+    [
+        ("EUR", 1, EurRate), ("USD", 1, UsdRate), ("RUB", 100, 3.6420m), ("CNY", 10, 4.1050m), ("PLN", 10, 8.0210m), ("GBP", 1, 3.9530m),
+        ("CHF", 1, 3.6702m), ("JPY", 100, 1.9918m), ("KZT", 1000, 5.8301m), ("UAH", 100, 7.1240m), ("TRY", 10, 0.8612m), ("AED", 10, 8.0631m),
+        ("CZK", 100, 13.6250m), ("SEK", 10, 3.1044m),
+    ];
+
+    private async Task SeedRatesAsync(HttpClient admin, CancellationToken ct)
+    {
+        // Working days only, and never over a rate already set (an import or a hand-entered one): on days off the
+        // last established rate applies (REF-3). Euro and dollar stay flat, the payments of the demo are counted at
+        // them; the others move a little from day to day, as in design R1.
+        log.WriteLine("Курсы: 14 валют на рабочие дни последних трёх недель (демо, источник «Вручную»).");
+        var from = today.AddDays(-20);
+        var set = new List<ExchangeRateRow>();
+        for (var page = 1; ; page++)
+        {
+            var rows = await admin.GetFromJsonAsync<ExchangeRatesPage>($"/api/exchange-rates?from={from:yyyy-MM-dd}&to={today:yyyy-MM-dd}&page={page}", Json, ct);
+            set.AddRange(rows?.Items ?? []);
+            if (rows is null || rows.Items.Count == 0 || set.Count >= rows.Total)
+            {
+                break;
+            }
+        }
+
+        var random = new Random(7);
+        foreach (var (currency, scale, last) in DemoCurrencies)
+        {
+            var rate = last;
+            for (var day = today; day >= from; day = day.AddDays(-1))
+            {
+                if (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+                {
+                    continue;
+                }
+
                 if (!set.Exists(r => r.CurrencyCode == currency && r.Date == day))
                 {
-                    await SendAsync(admin.PutAsJsonAsync("/api/exchange-rates", new SetExchangeRateRequest(currency, day, rate, 1), Json, ct), ct);
+                    await SendAsync(admin.PutAsJsonAsync("/api/exchange-rates", new SetExchangeRateRequest(currency, day, rate, scale, "Демо-курс"), Json, ct), ct);
+                }
+
+                if (currency is not ("EUR" or "USD"))
+                {
+                    rate = Math.Round(rate * (1 + (((decimal)random.NextDouble()) - 0.5m) * 0.006m), 4, MidpointRounding.AwayFromZero);
                 }
             }
         }

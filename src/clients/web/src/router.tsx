@@ -2,7 +2,8 @@ import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/
 import { AppShell, Home, NotFound } from "@/components/layout/app-shell";
 import { FeaturePage } from "@/features/tenant/feature-off";
 import { Features, type Feature } from "@/lib/session";
-import { DictionariesPage } from "@/features/reference/dictionaries-page";
+import { DictionariesIndex, DictionaryPage } from "@/features/reference/dictionaries-page";
+import { NsiHome } from "@/features/reference/nsi-layout";
 import { ExchangeRatesPage } from "@/features/reference/exchange-rates-page";
 import { CalendarPage } from "@/features/reference/calendar-page";
 import { RateIndexesPage } from "@/features/reference/rate-indexes-page";
@@ -76,36 +77,42 @@ const indexRoute = createRoute({
     component: Home,
 });
 
+const nsiRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/reference",
+    component: NsiHome,
+});
+
 const dictionariesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/reference/dictionaries",
-    validateSearch: (s: Record<string, unknown>): { q?: string } => ({ q: text(s.q) }),
-    component: () => <DictionariesPage />,
+    component: DictionariesIndex,
 });
 
 const dictionaryRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/reference/dictionaries/$code",
-    validateSearch: (s: Record<string, unknown>): { q?: string; find?: string; on?: string; all?: boolean; page?: number } => ({
-        q: text(s.q),
+    validateSearch: (s: Record<string, unknown>): { find?: string; state?: "active" | "upcoming" | "archived"; page?: number } => ({
         find: text(s.find),
-        on: text(s.on),
-        all: s.all === true || s.all === "true" ? true : undefined,
+        state: oneOf(["active", "upcoming", "archived"] as const, s.state),
         page: page(s.page),
     }),
     component: function DictionaryRoute() {
         const { code } = dictionaryRoute.useParams();
-        return <DictionariesPage code={code} />;
+        return <DictionaryPage code={code} />;
     },
 });
 
 const ratesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/reference/rates",
-    validateSearch: (s: Record<string, unknown>): { currency?: string; from?: string; to?: string; page?: number } => ({
-        currency: text(s.currency),
+    validateSearch: (s: Record<string, unknown>): { view?: "history"; date?: string; from?: string; to?: string; q?: string; source?: "Nbrb" | "Manual"; page?: number } => ({
+        view: oneOf(["history"] as const, s.view),
+        date: text(s.date),
         from: text(s.from),
         to: text(s.to),
+        q: text(s.q),
+        source: oneOf(["Nbrb", "Manual"] as const, s.source),
         page: page(s.page),
     }),
     component: ExchangeRatesPage,
@@ -121,6 +128,7 @@ const calendarRoute = createRoute({
 const rateIndexesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/reference/indexes",
+    validateSearch: (s: Record<string, unknown>): { index?: string } => ({ index: text(s.index) }),
     component: RateIndexesPage,
 });
 
@@ -632,6 +640,7 @@ const informingSettingsRoute = createRoute({ getParentRoute: () => rootRoute, pa
 
 const routeTree = rootRoute.addChildren([
     indexRoute,
+    nsiRoute,
     dictionariesRoute,
     dictionaryRoute,
     ratesRoute,

@@ -66,12 +66,9 @@ const navigation: NavGroup[] = [
         id: "reference",
         title: "НСИ",
         Icon: BookOpen,
-        items: [
-            { label: "Справочники", to: "/reference/dictionaries" },
-            { label: "Курсы валют", to: "/reference/rates" },
-            { label: "Индексы ставок", to: "/reference/indexes" },
-            { label: "Производственный календарь", to: "/reference/calendar" },
-        ],
+        // Design NsiSide: the section has its own panel of pages, so the menu holds one item.
+        single: true,
+        items: [{ label: "НСИ", to: "/reference" }],
     },
     {
         id: "structure",

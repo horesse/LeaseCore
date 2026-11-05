@@ -31,17 +31,23 @@ public sealed class ExchangeRate
 
     public RateSource Source { get; private set; }
 
+    /// <summary>Design R1: why a rate was entered by hand (a bank's letter, the rate of a contract); none for NBRB.</summary>
+    public string? Note { get; private set; }
+
+    /// <summary>Who entered a manual rate, as the journal names them; none for NBRB.</summary>
+    public string? EnteredBy { get; private set; }
+
     /// <summary>BYN per one unit of the currency.</summary>
     public decimal PerUnit => Rate / Scale;
 
-    public static ExchangeRate Create(string currencyCode, DateOnly date, decimal rate, int scale, RateSource source)
+    public static ExchangeRate Create(string currencyCode, DateOnly date, decimal rate, int scale, RateSource source, string? note = null, string? enteredBy = null)
     {
         var rateRecord = new ExchangeRate { CurrencyCode = ValidateCurrency(currencyCode), Date = date };
-        rateRecord.Set(rate, scale, source);
+        rateRecord.Set(rate, scale, source, note, enteredBy);
         return rateRecord;
     }
 
-    public void Set(decimal rate, int scale, RateSource source)
+    public void Set(decimal rate, int scale, RateSource source, string? note = null, string? enteredBy = null)
     {
         if (rate <= 0)
         {
@@ -53,9 +59,16 @@ public sealed class ExchangeRate
             throw new DomainException("Масштаб курса: 1, 10, 100, 1000, 10000 или 100000 единиц.");
         }
 
+        if (note?.Trim().Length > 500)
+        {
+            throw new DomainException("Основание: до 500 символов.");
+        }
+
         Rate = rate;
         Scale = scale;
         Source = source;
+        Note = source == RateSource.Manual && !string.IsNullOrWhiteSpace(note) ? note.Trim() : null;
+        EnteredBy = source == RateSource.Manual ? enteredBy : null;
     }
 
     public static string ValidateCurrency(string code)

@@ -28,6 +28,7 @@ public sealed class RateIndexTests(ApiFixture api)
         await setup.ApproveClientAsync(api);
         var application = await setup.ApproveApplicationAsync(api);
         var contract = await manager.PostJson("/api/contracts", new ConcludeContractRequest(application.Id, null)).Read<ContractDto>();
+        Assert.Equal(1, (await admin.GetJson<List<RateIndexDto>>("/api/rate-indexes")).Single(i => i.Code == code).Contracts);
         var signed = await manager.GetJson<ContractAsOfDto>($"/api/contracts/{contract.Id}/as-of?on={Iso(contract.SignedOn)}");
         Assert.All(signed.Snapshot!.Items, i => Assert.Equal((12m, $"[index.{code}] + 3"), (i.Rate.Value!.Value, i.Rate.Expression)));
         await Eventually.Async(() => accountant.GetAsync($"/api/billing/contracts/{contract.Id}", TestContext.Current.CancellationToken), r => r.IsSuccessStatusCode);

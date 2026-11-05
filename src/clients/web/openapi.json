@@ -3907,6 +3907,138 @@
         ]
       }
     },
+    "/api/dictionaries/{code}/entries/{id}/reopen": {
+      "post": {
+        "tags": [
+          "Reference data"
+        ],
+        "operationId": "dictionaryReopenEntry",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/dictionaries/{code}/entries/{id}/usage": {
+      "get": {
+        "tags": [
+          "Reference data"
+        ],
+        "operationId": "dictionaryEntryUsage",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryUsageDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/dictionaries/{code}/import": {
+      "post": {
+        "tags": [
+          "Reference data"
+        ],
+        "operationId": "dictionaryImport",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryImportResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/dictionaries/{code}/entries/{id}/close": {
       "post": {
         "tags": [
@@ -4009,6 +4141,61 @@
         ]
       }
     },
+    "/api/exchange-rates/on": {
+      "get": {
+        "tags": [
+          "Exchange rates"
+        ],
+        "operationId": "exchangeRateOnDate",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/RateSource"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExchangeRateRow"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/exchange-rates": {
       "get": {
         "tags": [
@@ -4021,6 +4208,20 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/RateSource"
             }
           },
           {
@@ -4038,6 +4239,14 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         ],
         "responses": {
@@ -4046,10 +4255,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ExchangeRateRow"
-                  }
+                  "$ref": "#/components/schemas/ExchangeRatesPage"
                 }
               }
             }
@@ -4111,6 +4317,67 @@
         ]
       }
     },
+    "/api/exchange-rates/export": {
+      "get": {
+        "tags": [
+          "Exchange rates"
+        ],
+        "operationId": "exchangeRateExportRates",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/RateSource"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/exchange-rates/import": {
       "post": {
         "tags": [
@@ -4134,6 +4401,34 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ImportRatesResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/reference/summary": {
+      "get": {
+        "tags": [
+          "Reference data"
+        ],
+        "operationId": "nsiSummary",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NsiSummaryDto"
                 }
               }
             }
@@ -14809,6 +15104,15 @@
           },
           "isHierarchical": {
             "type": "boolean"
+          },
+          "fields": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DictionaryFieldInput"
+            }
           }
         }
       },
@@ -14855,6 +15159,21 @@
               "number"
             ],
             "format": "double"
+          },
+          "attributes": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "synonyms": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -14919,6 +15238,26 @@
           },
           "name": {
             "type": "string"
+          },
+          "currency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "firstFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "firstValue": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -15373,7 +15712,8 @@
           "description",
           "isSystem",
           "isHierarchical",
-          "isArchived"
+          "isArchived",
+          "fields"
         ],
         "type": "object",
         "properties": {
@@ -15401,8 +15741,83 @@
           },
           "isArchived": {
             "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DictionaryField"
+            }
           }
         }
+      },
+      "DictionaryField": {
+        "required": [
+          "key",
+          "name",
+          "type",
+          "dictionaryCode",
+          "required"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/DictionaryFieldType"
+          },
+          "dictionaryCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DictionaryFieldInput": {
+        "required": [
+          "name",
+          "type",
+          "required"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/DictionaryFieldType"
+          },
+          "dictionaryCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DictionaryFieldType": {
+        "enum": [
+          "Text",
+          "Number",
+          "Date",
+          "Dictionary"
+        ]
       },
       "DictionaryLookupUse": {
         "required": [
@@ -16332,7 +16747,9 @@
           "parentId",
           "validFrom",
           "validTo",
-          "value"
+          "value",
+          "attributes",
+          "synonyms"
         ],
         "type": "object",
         "properties": {
@@ -16374,6 +16791,70 @@
               "number"
             ],
             "format": "double"
+          },
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "synonyms": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "EntryImportError": {
+        "required": [
+          "row",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "EntryImportResult": {
+        "required": [
+          "added",
+          "updated",
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntryImportError"
+            }
+          }
+        }
+      },
+      "EntryUsageDto": {
+        "required": [
+          "contracts"
+        ],
+        "type": "object",
+        "properties": {
+          "contracts": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -16504,14 +16985,21 @@
       "ExchangeRateRow": {
         "required": [
           "currencyCode",
+          "currencyName",
           "date",
           "rate",
           "scale",
-          "source"
+          "change",
+          "source",
+          "enteredBy",
+          "note"
         ],
         "type": "object",
         "properties": {
           "currencyCode": {
+            "type": "string"
+          },
+          "currencyName": {
             "type": "string"
           },
           "date": {
@@ -16526,8 +17014,46 @@
             "type": "integer",
             "format": "int32"
           },
+          "change": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
           "source": {
             "$ref": "#/components/schemas/RateSource"
+          },
+          "enteredBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ExchangeRatesPage": {
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExchangeRateRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -18077,6 +18603,54 @@
           },
           "read": {
             "type": "boolean"
+          }
+        }
+      },
+      "NsiDictionaryDto": {
+        "required": [
+          "code",
+          "name",
+          "entries",
+          "isArchived"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isArchived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NsiSummaryDto": {
+        "required": [
+          "currencies",
+          "indexes",
+          "dictionaries"
+        ],
+        "type": "object",
+        "properties": {
+          "currencies": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "indexes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dictionaries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NsiDictionaryDto"
+            }
           }
         }
       },
@@ -20779,7 +21353,10 @@
           "code",
           "name",
           "current",
-          "currentFrom"
+          "currentFrom",
+          "previous",
+          "currency",
+          "contracts"
         ],
         "type": "object",
         "properties": {
@@ -20806,13 +21383,31 @@
               "string"
             ],
             "format": "date"
+          },
+          "previous": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "currency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "contracts": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
       "RateIndexValueDto": {
         "required": [
           "date",
-          "value"
+          "value",
+          "basis"
         ],
         "type": "object",
         "properties": {
@@ -20823,6 +21418,12 @@
           "value": {
             "type": "number",
             "format": "double"
+          },
+          "basis": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -22175,6 +22776,12 @@
           "scale": {
             "type": "integer",
             "format": "int32"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -22192,6 +22799,12 @@
           "value": {
             "type": "number",
             "format": "double"
+          },
+          "basis": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -23577,6 +24190,15 @@
               "null",
               "string"
             ]
+          },
+          "fields": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DictionaryFieldInput"
+            }
           }
         }
       },
@@ -23670,6 +24292,28 @@
               "number"
             ],
             "format": "double"
+          },
+          "attributes": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "synonyms": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },

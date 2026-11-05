@@ -24,7 +24,8 @@ public sealed class DictionaryLifecycleTests(ApiFixture api)
         var read = await manager.GetJson<DictionaryDto>($"/api/dictionaries/{code}");
 
         Assert.Equal((code, "Цель приобретения", "Для чего берут технику"), (renamed.Code, renamed.Name, renamed.Description));
-        Assert.Equal(renamed, read);
+        Assert.Equal(renamed with { Fields = read.Fields }, read);
+        Assert.Equal(renamed.Fields, read.Fields);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, system.StatusCode);
     }

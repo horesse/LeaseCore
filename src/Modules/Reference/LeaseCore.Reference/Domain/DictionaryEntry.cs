@@ -32,6 +32,42 @@ public sealed class DictionaryEntry
     /// <summary>FRM-10: the coefficient of this row when the dictionary serves as a table for <c>lookup()</c>.</summary>
     public decimal? Value { get; private set; }
 
+    /// <summary>Design R4: the values of the dictionary's <see cref="ReferenceDictionary.Fields"/> by field key, as jsonb.</summary>
+    public string Attributes { get; private set; } = "{}";
+
+    /// <summary>Design R4: other names the entry is found by (Шакман for Shacman), comma-separated.</summary>
+    public string? Synonyms { get; private set; }
+
+    public IReadOnlyDictionary<string, string> AttributeValues =>
+        System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(Attributes) ?? [];
+
+    public void SetDetails(IReadOnlyDictionary<string, string> attributes, string? synonyms)
+    {
+        var text = synonyms?.Trim();
+        if (text?.Length > 500)
+        {
+            throw new DomainValidationException("Запись не сохранена.", new Dictionary<string, string[]> { ["synonyms"] = ["Синонимы: до 500 символов."] });
+        }
+
+        Attributes = System.Text.Json.JsonSerializer.Serialize(attributes);
+        Synonyms = string.IsNullOrEmpty(text) ? null : text;
+    }
+
+    /// <summary>Moves the start of the period; the code must not overlap another period of itself.</summary>
+    public void MoveStart(DateOnly validFrom, IEnumerable<DictionaryEntry> sameCode)
+    {
+        EnsurePeriod(validFrom, ValidTo);
+        ValidFrom = validFrom;
+        EnsureNoOverlap(sameCode);
+    }
+
+    /// <summary>Back from the archive: the period is open again, unless the code is in force in another period by then.</summary>
+    public void Reopen(IEnumerable<DictionaryEntry> sameCode)
+    {
+        ValidTo = null;
+        EnsureNoOverlap(sameCode);
+    }
+
     public static DictionaryEntry Create(
         ReferenceDictionary dictionary,
         string code,
@@ -98,7 +134,12 @@ public sealed class DictionaryEntry
     /// <summary>Ends the period: the entry stays for history and old documents but is not offered from <paramref name="validTo"/>.</summary>
     public void Close(DateOnly validTo)
     {
-        EnsurePeriod(ValidFrom, validTo);
+        // An entry archived the day its period starts was never in force: the period is empty, not reversed.
+        if (validTo < ValidFrom)
+        {
+            throw new DomainException("Дата окончания не может быть раньше даты начала.");
+        }
+
         ValidTo = validTo;
     }
 
