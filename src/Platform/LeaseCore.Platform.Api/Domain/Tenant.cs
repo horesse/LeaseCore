@@ -109,6 +109,12 @@ public sealed class Tenant
 
     public string Bucket { get; private set; } = null!;
 
+    /// <summary>
+    /// Its own PostgreSQL role, the owner of its database (docs/multitenancy.md, «Роль на компанию»); the password is in
+    /// OpenBao. <see langword="null"/> until the platform gives it one: LeaseCore logs in with the cluster's credentials.
+    /// </summary>
+    public string? Role { get; private set; }
+
     /// <summary>The platform works on its database (a move): LeaseCore keeps it read-only and shows the words to its staff.</summary>
     public string? Maintenance { get; private set; }
 
@@ -299,6 +305,13 @@ public sealed class Tenant
     public void EndMaintenance() => Maintenance = null;
 
     /// <summary>Its database is now <paramref name="database"/> on <paramref name="cluster"/>.</summary>
+    /// <summary>The company's database belongs to its own role from now on.</summary>
+    public void UseRole(string role)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(role);
+        Role = role;
+    }
+
     public void Relocate(string cluster, string database)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cluster);
@@ -485,7 +498,7 @@ public sealed class Tenant
     /// <summary>The record LeaseCore reads.</summary>
     public TenantRecord ToRecord() => new(
         Id, Name, Status.ToString(), Reason, StatusSince, DataKeptUntil, Features, Cluster, Database, Bucket, Demo, PlanName, Quotas,
-        Status is TenantStatus.Grace or TenantStatus.Suspended or TenantStatus.Disabled ? Hold : null, Maintenance);
+        Status is TenantStatus.Grace or TenantStatus.Suspended or TenantStatus.Disabled ? Hold : null, Maintenance, Role);
 
     public TenantAdministrator Administrator() => new(AdminEmail, AdminLastName, AdminFirstName, AdminMiddleName, AdminPersonnelNumber);
 }

@@ -40,6 +40,7 @@ builder.Services.AddHostedService<PlatformDatabase>();
 builder.AddBusinessTime();
 builder.Services.AddSingleton<ClusterConnections>();
 builder.Services.AddSingleton<ClusterDatabases>();
+builder.Services.AddSingleton<TenantRoles>();
 builder.Services.AddSingleton<ClusterProbe>();
 builder.Services.AddSingleton<LogicalReplication>();
 builder.Services.AddSingleton<ClusterTuning>();
@@ -127,7 +128,7 @@ builder.UseWolverine(opts =>
     opts.PublishMessage<RetryTenantProvisioning>().ToLocalQueue("provisioning");
 
     // The steps of a move between clusters (docs/operations.md): one queue, the checks of the copy wait in it as scheduled messages.
-    foreach (var step in new[] { typeof(StartTenantMove), typeof(CreateMoveDatabase), typeof(CheckMoveCopy), typeof(FreezeMoveSource), typeof(CheckMoveSwitch), typeof(RetryTenantMove), typeof(CancelTenantMove) })
+    foreach (var step in new[] { typeof(AssignTenantRoles), typeof(StartTenantMove), typeof(CreateMoveDatabase), typeof(CheckMoveCopy), typeof(FreezeMoveSource), typeof(CheckMoveSwitch), typeof(RetryTenantMove), typeof(CancelTenantMove) })
     {
         opts.PublishMessage(step).ToLocalQueue("moves");
     }
@@ -145,6 +146,9 @@ builder.UseWolverine(opts =>
     }
 
     opts.Schedules.ScheduleRecurring("platform-closed-tenants", new CronSchedule("0 4 * * *", BusinessTime.Zone(builder.Configuration)), _ => new PurgeClosedTenants());
+
+    // The companies from before the roles get their own (docs/multitenancy.md, «Роль на компанию»), in the queue of the moves.
+    opts.Schedules.ScheduleRecurring("platform-tenant-roles", new CronSchedule("*/10 * * * *", BusinessTime.Zone(builder.Configuration)), _ => new AssignTenantRoles());
 
     // What the moves and restores left past their keeping is dropped once a day.
     opts.Schedules.ScheduleRecurring("platform-leftovers", new CronSchedule("30 3 * * *", BusinessTime.Zone(builder.Configuration)), _ => new PurgeLeftovers());

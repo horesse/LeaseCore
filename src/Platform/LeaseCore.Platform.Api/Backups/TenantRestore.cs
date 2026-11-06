@@ -165,8 +165,8 @@ public sealed class TenantRestore : Saga
     }
 
     public async Task<OutgoingMessages> Handle(
-        CheckTenantRestore command, PlatformDbContext db, IClusterBackups backups, LogicalReplication replication, IOptions<BackupOptions> options,
-        TimeProvider clock, CancellationToken ct)
+        CheckTenantRestore command, PlatformDbContext db, IClusterBackups backups, LogicalReplication replication, TenantRoles roles,
+        IOptions<BackupOptions> options, TimeProvider clock, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
         if (Step != RestoreStep.Recover || Error is not null)
@@ -191,6 +191,21 @@ public sealed class TenantRestore : Saga
 
         // The copy is on the company's cluster; what raised it is not needed any more.
         await backups.CleanupAsync(Request, ct);
+
+        // The copy came without owners: it is the company's role's, as its database is.
+        if (await db.Tenants.Where(t => t.Id == TenantId).Select(t => t.Role).SingleAsync(ct) is not null)
+        {
+            try
+            {
+                await roles.EnsureAsync(TenantId, Cluster, CopyDatabase, ct);
+            }
+            catch (Exception e) when (e is NpgsqlException or InvalidOperationException or HttpRequestException)
+            {
+                Fail(db, e.Message, clock);
+                return [];
+            }
+        }
+
         if (Mode == RestoreMode.Beside)
         {
             try

@@ -76,6 +76,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             b.Property(t => t.Cluster).HasMaxLength(60);
             b.Property(t => t.Database).HasMaxLength(63);
             b.Property(t => t.Bucket).HasMaxLength(63);
+            b.Property(t => t.Role).HasMaxLength(63);
             b.Property(t => t.AdminEmail).HasMaxLength(200);
             b.Property(t => t.AdminLastName).HasMaxLength(100);
             b.Property(t => t.AdminFirstName).HasMaxLength(100);

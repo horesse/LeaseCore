@@ -97,6 +97,24 @@ var openfga = builder.AddContainer("openfga", "openfga/openfga", OpenFgaTag)
     .WithHttpHealthCheck("/healthz", endpointName: "http")
     .WaitForCompletion(openfgaMigrate);
 
+// OpenBao keeps the passwords of the companies' own database roles (docs/operations.md, «Секреты»): the platform writes
+// them, LeaseCore reads them, each with an AppRole of its own. The configuration is deploy/openbao/openbao.hcl, passed in
+// the environment (no bind mounts on a stand); it unseals with the static key and initialises itself on the first start.
+var openbaoUnsealKey = builder.AddParameter("openbao-unseal-key", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
+var openbaoPlatformSecret = builder.AddParameter("openbao-platform-secret", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
+var openbaoLeaseCoreSecret = builder.AddParameter("openbao-leasecore-secret", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
+var openbao = builder.AddContainer("openbao", "openbao/openbao", "2.5.0")
+    .WithArgs("server")
+    .WithHttpEndpoint(targetPort: 8200, name: "http")
+    .WithEnvironment("BAO_LOCAL_CONFIG", File.ReadAllText(Path.Combine(builder.AppHostDirectory, "..", "..", "deploy", "openbao", "openbao.hcl")))
+    .WithEnvironment("BAO_UNSEAL_KEY", openbaoUnsealKey)
+    .WithEnvironment("BAO_PLATFORM_SECRET", openbaoPlatformSecret)
+    .WithEnvironment("BAO_LEASECORE_SECRET", openbaoLeaseCoreSecret)
+    .WithVolume("leasecore-openbao", "/openbao/file")
+    .WithHttpHealthCheck("/v1/sys/health", endpointName: "http");
+ReferenceExpression OpenBao(string role, IResourceBuilder<ParameterResource> secret) =>
+    ReferenceExpression.Create($"Endpoint={openbao.GetEndpoint("http")};RoleId={role};SecretId={secret}");
+
 // Kafka carries the integration events between modules: a 3-broker cluster; the API creates the topics the modules declare
 // at start, so it waits until all three brokers are in the cluster (see KafkaCluster.cs and docs/kafka.md).
 var kafkaBrokers = builder.AddKafkaCluster();
@@ -246,6 +264,8 @@ var platform = builder.AddProject<Projects.LeaseCore_Platform_Api>("platform")
     // The platform shows the pool in the registry; it goes to the server itself.
     .WithEnvironment("ConnectionStrings__cluster-shared-pooler", poolerConnection)
     .WithEnvironment("Clusters__Key", clustersKey)
+    .WithEnvironment("ConnectionStrings__openbao", OpenBao("platform", openbaoPlatformSecret))
+    .WaitFor(openbao)
     // The target of a move connects to the source inside the containers' network, by the resource's name.
     .WithEnvironment("ConnectionStrings__cluster-shared-replication", ReferenceExpression.Create(
         $"Host={(kubernetes ? $"{postgres.Resource.Name}-service" : postgres.Resource.Name)};Port=5432;Username=postgres;Password={postgres.Resource.PasswordParameter}"))
@@ -311,6 +331,7 @@ IResourceBuilder<ProjectResource> Backend(string name, string role)
         .WithEnvironment("ConnectionStrings__cluster-shared-pooler", poolerConnection)
         .WaitFor(pooler)
         .WithEnvironment("Clusters__Key", clustersKey)
+        .WithEnvironment("ConnectionStrings__openbao", OpenBao("leasecore", openbaoLeaseCoreSecret))
         .WaitFor(platform)
         // The SPA's proxy (Vite, the YARP container, an ingress) passes the browser's host in X-Forwarded-Host.
         .WithEnvironment("Tenancy__TrustForwardedHost", "true")

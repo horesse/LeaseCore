@@ -73,21 +73,28 @@ public sealed class TenantProvisioning : Saga
     }
 
     public async Task<CreateTenantOrganization?> Handle(
-        CreateTenantDatabase command, PlatformDbContext db, ClusterDatabases clusters, TimeProvider clock, CancellationToken ct)
+        CreateTenantDatabase command, PlatformDbContext db, ClusterDatabases clusters, TenantRoles roles, TimeProvider clock, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
         var tenant = await db.Tenants.SingleAsync(t => t.Id == Id, ct);
         try
         {
             await clusters.CreateAsync(tenant.Cluster, tenant.Database, ct);
+            if (roles.IsConfigured)
+            {
+                tenant.UseRole(await roles.EnsureAsync(tenant.Id, tenant.Cluster, tenant.Database, ct));
+            }
         }
-        catch (Exception e) when (e is NpgsqlException or InvalidOperationException)
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException or HttpRequestException)
         {
             Fail(db, e.Message, clock);
             return null;
         }
 
-        Advance(db, ProvisioningStep.Organization, $"База {tenant.Database} создана на кластере {tenant.Cluster}", clock);
+        Advance(
+            db, ProvisioningStep.Organization,
+            tenant.Role is { } role ? $"База {tenant.Database} создана на кластере {tenant.Cluster}, владелец {role}" : $"База {tenant.Database} создана на кластере {tenant.Cluster}",
+            clock);
         return new CreateTenantOrganization(Id);
     }
 

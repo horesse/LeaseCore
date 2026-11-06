@@ -134,7 +134,7 @@ public sealed class TenantMove : Saga
     }
 
     public async Task<TenantMoveSchemaRequested?> Handle(
-        CreateMoveDatabase command, PlatformDbContext db, ClusterDatabases clusters, LogicalReplication replication, TimeProvider clock,
+        CreateMoveDatabase command, PlatformDbContext db, ClusterDatabases clusters, TenantRoles roles, LogicalReplication replication, TimeProvider clock,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -147,8 +147,14 @@ public sealed class TenantMove : Saga
             }
 
             await clusters.CreateAsync(ToCluster, Database, ct);
+
+            // The company's role owns the target too: LeaseCore builds the schema there as the role.
+            if (await db.Tenants.Where(t => t.Id == TenantId).Select(t => t.Role).SingleAsync(ct) is not null)
+            {
+                await roles.EnsureAsync(TenantId, ToCluster, Database, ct);
+            }
         }
-        catch (Exception e) when (e is NpgsqlException or InvalidOperationException)
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException or HttpRequestException)
         {
             Fail(db, e.Message, clock);
             return null;

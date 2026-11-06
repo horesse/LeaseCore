@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using LeaseCore.Infrastructure.Secrets;
 using LeaseCore.Platform.Contracts;
 using LeaseCore.SharedKernel.Tenancy;
 using Microsoft.Extensions.Configuration;
@@ -195,7 +196,8 @@ public sealed partial class TenantCatalog
     /// <summary>
     /// A company of the platform's catalog: its database is <see cref="TenantRecord.Database"/> on the cluster
     /// <see cref="TenantRecord.Cluster"/>, reached with the connection entered in the platform's registry
-    /// (<see cref="PlatformCatalog.ClusterConnection"/>) or this API's own credentials of the cluster (<c>ConnectionStrings:cluster-&lt;cluster&gt;</c>);
+    /// (<see cref="PlatformCatalog.ClusterConnection"/>) or this API's own credentials of the cluster (<c>ConnectionStrings:cluster-&lt;cluster&gt;</c>),
+    /// logged in as the company's own role when it has one (<see cref="TenantRecord.Role"/>, the password from OpenBao);
     /// its files and index are at the cluster's places of data (<see cref="DataSites"/>).
     /// </summary>
     public static LeaseCoreTenant TenantOf(TenantRecord record, IConfiguration configuration)
@@ -212,12 +214,20 @@ public sealed partial class TenantCatalog
             ?? throw new InvalidOperationException(
                 $"Tenant {record.Id} lives on the cluster {record.Cluster}: enter its connection string in the platform's registry or set '{ClusterConnectionName(record.Cluster)}'.");
         var (storage, search) = DataSites.Of(configuration, record.Cluster);
+        var database = new NpgsqlConnectionStringBuilder(cluster) { Database = record.Database };
+        if (record.Role is { Length: > 0 } role)
+        {
+            // The company's own role (docs/multitenancy.md, «Роль на компанию»): it opens this database and no other.
+            database.Username = role;
+            database.Password = TenantSecrets.Password(configuration, record.Id);
+        }
+
         return new LeaseCoreTenant
         {
             Id = record.Id,
             Identifier = record.Id,
             Name = record.Name,
-            ConnectionString = Pooled(new NpgsqlConnectionStringBuilder(cluster) { Database = record.Database }, record.Cluster, configuration),
+            ConnectionString = Pooled(database, record.Cluster, configuration),
             Bucket = record.Bucket,
             Storage = storage,
             Search = search,

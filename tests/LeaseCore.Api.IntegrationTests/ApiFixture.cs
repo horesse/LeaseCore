@@ -101,6 +101,17 @@ public sealed class ApiFixture : IAsyncLifetime
     // reach the server directly.
     private readonly IContainer _pooler;
 
+    // OpenBao keeps the passwords of the companies' roles (docs/operations.md, «Секреты»), configured as on the stand.
+    private readonly IContainer _openbao = new ContainerBuilder("openbao/openbao:2.5.0")
+        .WithPortBinding(8200, true)
+        .WithEnvironment("BAO_LOCAL_CONFIG", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "openbao", "openbao.hcl")))
+        .WithEnvironment("BAO_UNSEAL_KEY", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)))
+        .WithEnvironment("BAO_PLATFORM_SECRET", OpenBaoPlatformSecret)
+        .WithEnvironment("BAO_LEASECORE_SECRET", OpenBaoLeaseCoreSecret)
+        .WithCommand("server")
+        .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8200).ForPath("/v1/sys/health")))
+        .Build();
+
     // DOC-4: the PDF converter. LibreOffice starts with the container and is never restarted: a cold start inside a request
     // under the load of the parallel tests outlasts the API's 10 s attempt timeout.
     private readonly IContainer _gotenberg = new ContainerBuilder("gotenberg/gotenberg:8")
@@ -214,7 +225,7 @@ public sealed class ApiFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _network.CreateAsync();
-        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), _kafka.StartAsync(), _mailpit.StartAsync(), _openfga.StartAsync(), _second.StartAsync(), _secondRustfs.StartAsync(), _secondElasticsearch.StartAsync());
+        await Task.WhenAll(_postgres.StartAsync(), _keycloak.StartAsync(), _rustfs.StartAsync(), _elasticsearch.StartAsync(), _gotenberg.StartAsync(), _kafka.StartAsync(), _mailpit.StartAsync(), _openfga.StartAsync(), _second.StartAsync(), _secondRustfs.StartAsync(), _secondElasticsearch.StartAsync(), _openbao.StartAsync());
         await _pooler.StartAsync();
 
         // Three companies (docs/multitenancy.md): the tests work in demo, the default tenant of a host without a company in
@@ -264,6 +275,7 @@ public sealed class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable($"ConnectionStrings__{DataSites.SearchConnectionName(SecondCluster)}", SecondSearch);
         Environment.SetEnvironmentVariable("Tenancy__RestartOnMove", "false");
         Environment.SetEnvironmentVariable("Clusters__Key", ClustersKey);
+        Environment.SetEnvironmentVariable("ConnectionStrings__openbao", OpenBao("leasecore", OpenBaoLeaseCoreSecret));
 
         _factory = new LeaseCoreFactory(Clock, SecurityLog);
         _factory.UseKestrel(_webPort);
@@ -273,6 +285,7 @@ public sealed class ApiFixture : IAsyncLifetime
         // lida); the platform's catalog starts empty, and PlatformTests add companies through it. Its realm and catalog are
         // its own, so the variables that differ are set for its build only.
         Environment.SetEnvironmentVariable("ConnectionStrings__platform", Database("leasecore_platform"));
+        Environment.SetEnvironmentVariable("ConnectionStrings__openbao", OpenBao("platform", OpenBaoPlatformSecret));
         Environment.SetEnvironmentVariable("Auth__Authority", PlatformAuthority);
         Environment.SetEnvironmentVariable("Platform__Keycloak__Authority", Authority);
         Environment.SetEnvironmentVariable("Platform__Keycloak__ClientSecret", PlatformClientSecret);
@@ -289,10 +302,21 @@ public sealed class ApiFixture : IAsyncLifetime
         finally
         {
             Environment.SetEnvironmentVariable("ConnectionStrings__platform", null);
+            Environment.SetEnvironmentVariable("ConnectionStrings__openbao", OpenBao("leasecore", OpenBaoLeaseCoreSecret));
             Environment.SetEnvironmentVariable("Auth__Authority", Authority);
             Environment.SetEnvironmentVariable("Web__Root", WebRoot());
         }
     }
+
+    private const string OpenBaoPlatformSecret = "test-openbao-platform-secret";
+    private const string OpenBaoLeaseCoreSecret = "test-openbao-leasecore-secret";
+
+    /// <summary>The OpenBao of a process: its address and AppRole (<c>platform</c> writes, <c>leasecore</c> reads).</summary>
+    public string OpenBao(string role, string secret) =>
+        $"Endpoint=http://{_openbao.Hostname}:{_openbao.GetMappedPublicPort(8200)};RoleId={role};SecretId={secret}";
+
+    /// <summary>The platform's OpenBao, for a test that reads a company's secret.</summary>
+    public string PlatformOpenBao => OpenBao("platform", OpenBaoPlatformSecret);
 
     /// <summary>The key the registry seals the entered connection strings under, the platform's and the API's.</summary>
     public const string ClustersKey = "test-clusters-key-of-at-least-thirty-two-chars";
@@ -492,6 +516,7 @@ public sealed class ApiFixture : IAsyncLifetime
         await _postgres.DisposeAsync();
         await _second.DisposeAsync();
         await _pooler.DisposeAsync();
+        await _openbao.DisposeAsync();
         await _network.DisposeAsync();
     }
 

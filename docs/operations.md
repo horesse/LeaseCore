@@ -137,6 +137,17 @@ CloudNativePG восстанавливает кластер целиком, а �
 
 `.github/workflows/kubernetes.yml` на каждом PR запускает `deploy/kind/backups.sh`: поднимает kind, ставит cert-manager, CloudNativePG и плагин Barman Cloud, кладёт в кластер PostgreSQL, RustFS и роль платформы из чарта, который выгрузил Aspire, и гоняет `tests/LeaseCore.Kubernetes.Tests` с токеном сервисного аккаунта платформы: копия и WAL доходят до RustFS, строки, записанные до момента, возвращаются в копии, записанные после него нет. Локально скрипт работает так же (нужны docker, kind, kubectl, helm и yq), с `KEEP_CLUSTER=1` кластер остаётся для разбора.
 
+## Секреты
+
+Пароли ролей компаний (docs/multitenancy.md, «Роль на компанию») лежат в OpenBao 2.5, хранилище KV v2 `leasecore`. Настройка сервера в `deploy/openbao/openbao.hcl`, AppHost передаёт её контейнеру в `BAO_LOCAL_CONFIG`, данные лежат в томе `/openbao/file`:
+
+- распечатывание статическим ключом из `BAO_UNSEAL_KEY` (параметр AppHost `openbao-unseal-key`, 32 символа): сервер после рестарта открывается сам, руками unseal не делаем;
+- самоинициализация при первом старте на пустом томе: хранилище `leasecore`, политики и два AppRole;
+- AppRole `platform` (политика `leasecore-platform`: пишет, читает и удаляет `tenants/*`) с секретом `BAO_PLATFORM_SECRET` (параметр `openbao-platform-secret`);
+- AppRole `leasecore` (политика `leasecore-api`: только читает) с секретом `BAO_LEASECORE_SECRET` (параметр `openbao-leasecore-secret`).
+
+Процесс получает адрес и свой AppRole строкой `ConnectionStrings:openbao` = `Endpoint=http://openbao:8200;RoleId=…;SecretId=…` (`OpenBaoConnection`), токен держит до минуты до конца аренды и на 403 входит заново один раз. Самоинициализация идёт только на пустом томе: смена секрета AppRole после первого старта делается в самом OpenBao (`bao write auth/approle/role/<role>/custom-secret-id`), а не параметром. Без `ConnectionStrings:openbao` платформа ролей не создаёт и компании работают с учётными данными кластера.
+
 ## Настройка
 
 ```
@@ -150,6 +161,7 @@ Tenancy:RestartOnMove              остановить процесс, когд
 ConnectionStrings:cluster-<id>     учётные данные кластера, если строку не ввели в реестре
 Clusters:Key                       ключ строк подключения реестра, от 32 символов, один у платформы и LeaseCore (AppHost генерирует параметр clusters-key)
 ConnectionStrings:cluster-<id>-replication   адрес кластера для подписки другого сервера
+ConnectionStrings:openbao          OpenBao процесса: Endpoint=…;RoleId=…;SecretId=… (platform у платформы, leasecore у LeaseCore)
 Backups:Provider                   CloudNativePG в Kubernetes; пусто, копий нет
 Backups:Namespace                  пространство кластеров (по умолчанию своё)
 Backups:Clusters:<id>:Name         кластер CloudNativePG кластера реестра

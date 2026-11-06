@@ -134,7 +134,7 @@ public sealed class TenantDeletion : Saga
     }
 
     public async Task<OutgoingMessages> Handle(
-        DropTenantDatabases command, PlatformDbContext db, ClusterDatabases clusters, TimeProvider clock, CancellationToken ct)
+        DropTenantDatabases command, PlatformDbContext db, ClusterDatabases clusters, TenantRoles roles, TimeProvider clock, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
         if (Step != DeletionStep.Database)
@@ -179,6 +179,17 @@ public sealed class TenantDeletion : Saga
             }
 
             Dropped(restore.Cluster, restore.Leftover);
+        }
+
+        // Its role went with its last database on each cluster (ClusterDatabases.DropAsync); its password goes too.
+        try
+        {
+            await roles.ForgetAsync(Id, ct);
+        }
+        catch (HttpRequestException e)
+        {
+            Fail(db, e.Message, clock);
+            return [];
         }
 
         Advance(db, DeletionStep.Organization, $"Удалены базы: {string.Join(", ", Databases)}", clock);

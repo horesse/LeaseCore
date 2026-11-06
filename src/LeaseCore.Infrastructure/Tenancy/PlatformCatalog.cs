@@ -46,10 +46,10 @@ public static class PlatformCatalog
             {
                 return Read(configuration);
             }
-            catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InvalidSchemaName
+            catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InvalidSchemaName or PostgresErrorCodes.UndefinedColumn
                 && DateTimeOffset.UtcNow < deadline)
             {
-                // The platform has not migrated its catalog yet.
+                // The platform has not migrated its catalog yet, or not to this release's view.
                 Thread.Sleep(TimeSpan.FromSeconds(2));
             }
         }
@@ -62,7 +62,7 @@ public static class PlatformCatalog
         {
             connection.Open();
             using var command = new NpgsqlCommand(
-                $"select id, name, status, reason, since, data_kept_until, features, cluster, database, bucket, demo, plan, quotas::text, unpaid_invoice::text, maintenance from {View} order by id",
+                $"select id, name, status, reason, since, data_kept_until, features, cluster, database, bucket, demo, plan, quotas::text, unpaid_invoice::text, maintenance, role from {View} order by id",
                 connection);
             using var reader = command.ExecuteReader();
             while (reader.Read())
@@ -82,7 +82,8 @@ public static class PlatformCatalog
                     reader.IsDBNull(11) ? null : reader.GetString(11),
                     reader.IsDBNull(12) ? null : JsonSerializer.Deserialize<TenantQuota[]>(reader.GetString(12), Json),
                     reader.IsDBNull(13) ? null : JsonSerializer.Deserialize<UnpaidInvoice>(reader.GetString(13), Json),
-                    reader.IsDBNull(14) ? null : reader.GetString(14)));
+                    reader.IsDBNull(14) ? null : reader.GetString(14),
+                    reader.IsDBNull(15) ? null : reader.GetString(15)));
             }
         }
 

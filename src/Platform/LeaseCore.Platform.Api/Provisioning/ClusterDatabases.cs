@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using LeaseCore.Infrastructure.Secrets;
 using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Platform.Api.Clusters;
 using Npgsql;
@@ -8,8 +9,7 @@ namespace LeaseCore.Platform.Api.Provisioning;
 /// <summary>
 /// The database clusters of the companies (docs/platform.md): the platform creates a company's database with the
 /// cluster's administrative connection (<see cref="ClusterConnections"/>: the registry's or
-/// <c>ConnectionStrings:cluster-&lt;cluster&gt;</c>). A role per company and the secrets store come with the operations of
-/// the platform (CloudNativePG, OpenBao).
+/// <c>ConnectionStrings:cluster-&lt;cluster&gt;</c>); <see cref="TenantRoles"/> hands it to the company's own role.
 /// </summary>
 public sealed partial class ClusterDatabases(IConfiguration configuration, ClusterConnections connections)
 {
@@ -80,8 +80,33 @@ public sealed partial class ClusterDatabases(IConfiguration configuration, Clust
 
         await using var connection = new NpgsqlConnection(ConnectionString(cluster));
         await connection.OpenAsync(ct);
-        await using var drop = new NpgsqlCommand($"drop database if exists \"{database}\" with (force)", connection);
-        await drop.ExecuteNonQueryAsync(ct);
+        string? owner;
+        await using (var find = new NpgsqlCommand("select pg_get_userbyid(datdba) from pg_database where datname = @name", connection))
+        {
+            find.Parameters.AddWithValue("name", database);
+            owner = await find.ExecuteScalarAsync(ct) as string;
+        }
+
+        await using (var drop = new NpgsqlCommand($"drop database if exists \"{database}\" with (force)", connection))
+        {
+            await drop.ExecuteNonQueryAsync(ct);
+        }
+
+        // The company's own role goes with its last database on the cluster (TenantRoles).
+        if (owner is not null && owner.StartsWith(TenantSecrets.RolePrefix, StringComparison.Ordinal))
+        {
+            await using var statement = new NpgsqlCommand(
+                """
+                select format('drop role if exists %I', @owner::text)
+                where not exists (select 1 from pg_database d join pg_roles r on r.oid = d.datdba where r.rolname = @owner)
+                """, connection);
+            statement.Parameters.AddWithValue("owner", owner);
+            if (await statement.ExecuteScalarAsync(ct) is string dropRole)
+            {
+                await using var drop = new NpgsqlCommand(dropRole, connection);
+                await drop.ExecuteNonQueryAsync(ct);
+            }
+        }
     }
 
     [GeneratedRegex("^[a-z][a-z0-9_]{1,62}$")]

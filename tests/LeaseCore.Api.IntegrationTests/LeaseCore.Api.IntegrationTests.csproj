@@ -15,6 +15,7 @@
   <ItemGroup>
     <None Include="..\..\deploy\keycloak\leasecore-realm.json" Link="keycloak\leasecore-realm.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\deploy\keycloak\platform-realm.json" Link="keycloak\platform-realm.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\deploy\openbao\openbao.hcl" Link="openbao\openbao.hcl" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\deploy\keycloak\providers\leasecore-keycloak-theme.jar" Link="keycloak\leasecore-keycloak-theme.jar" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

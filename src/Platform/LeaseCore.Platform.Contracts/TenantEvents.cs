@@ -41,6 +41,10 @@ public static class PlatformTopics
 /// <param name="Maintenance">
 /// The platform works on its database (a move to another cluster): reads work, writes and jobs wait. The words are for its staff.
 /// </param>
+/// <param name="Role">
+/// The company's own PostgreSQL role that owns its database (docs/multitenancy.md, «Роль на компанию»), its password in
+/// OpenBao; <see langword="null"/>: the cluster's credentials, a company from before the roles.
+/// </param>
 public sealed record TenantRecord(
     string Id,
     string Name,
@@ -56,7 +60,8 @@ public sealed record TenantRecord(
     string? Plan = null,
     IReadOnlyList<TenantQuota>? Quotas = null,
     UnpaidInvoice? UnpaidInvoice = null,
-    string? Maintenance = null);
+    string? Maintenance = null,
+    string? Role = null);
 
 /// <summary>
 /// The company's first administrator: LeaseCore creates their account with Keycloak's invitation, and they complete their
