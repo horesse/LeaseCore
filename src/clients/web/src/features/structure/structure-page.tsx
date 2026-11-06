@@ -65,7 +65,7 @@ export function StructurePage() {
     const open = (id: number) => setSearch({ unit: id, page: undefined });
 
     return (
-        <div className="flex min-h-[calc(100vh-56px)] flex-col">
+        <div className="flex shrink-0 grow flex-col">
             <div className="border-b px-8 pt-6 pb-[18px]">
                 <PageHeader
                     crumbs={[{ label: "Структура" }]}

@@ -107,7 +107,7 @@ export function SubscriptionsPage() {
                                 onClick={() => setGroup(chip.label === "Все" ? null : chip.label)}
                                 className={cn(
                                     "h-[30px] rounded-full border px-3 text-[13px]",
-                                    active ? "border-zinc-900 bg-zinc-900 text-zinc-50" : "bg-background hover:bg-accent",
+                                    active ? "border-selected bg-selected text-white" : "bg-background hover:bg-accent",
                                 )}
                             >
                                 {chip.label} <span className={active ? "text-zinc-400" : "text-muted-foreground"}>{chip.count}</span>

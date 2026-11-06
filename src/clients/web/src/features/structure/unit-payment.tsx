@@ -81,7 +81,7 @@ export function UnitPayment({ unit, canEdit, onOpenUnit }: { unit: OrgUnit; canE
                                 onClick={() => setOwn(m.value)}
                                 className={cn(
                                     "inline-flex h-[26px] items-center rounded-full border px-3 text-xs font-medium disabled:cursor-default",
-                                    on ? "border-foreground bg-foreground text-background" : "bg-card text-zinc-700",
+                                    on ? "border-selected bg-selected text-white" : "bg-card text-zinc-700",
                                     !m.value && isRoot && "opacity-50",
                                 )}
                             >
