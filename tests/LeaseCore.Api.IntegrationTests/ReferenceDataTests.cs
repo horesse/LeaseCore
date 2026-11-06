@@ -117,7 +117,7 @@ public sealed class ReferenceDataTests(ApiFixture api)
 
         using var admin = await api.CreateClientAsync("hq.admin");
         var rub = await admin.GetJson<ExchangeRateDto>("/api/exchange-rates/effective?currency=RUB&date=2026-08-04");
-        var rows = await admin.GetJson<List<ExchangeRateRow>>("/api/exchange-rates?from=2026-08-03&to=2026-08-03");
+        var rows = (await admin.GetJson<ExchangeRatesPage>("/api/exchange-rates?from=2026-08-03&to=2026-08-03")).Items;
 
         Assert.Equal(100, rub.Scale);
         Assert.Equal(0.036120m, rub.PerUnit);

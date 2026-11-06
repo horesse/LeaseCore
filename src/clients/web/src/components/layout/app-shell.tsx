@@ -1,4 +1,5 @@
-import { Link, Navigate, Outlet } from "@tanstack/react-router";
+import { HomePage } from "@/features/home/home-page";
+import { Link, Navigate, Outlet, useRouterState } from "@tanstack/react-router";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { useSession } from "@/lib/session";
 import { QuotaBanner, QuotaExceededToast, ReadOnlyDialog, TenantBanner } from "@/features/tenant/tenant-banner";
@@ -6,8 +7,22 @@ import { OnboardingForm, usePendingOnboarding } from "@/features/tenant/onboardi
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 
+/** Design I4: full-width editors open without the menu and the header; they carry their own bar with the way back. */
+const fullWidth = [/^\/informing\/templates\/(new|\d+)$/];
+
 export function AppShell() {
     const { isStaff, isPartner, isLoading, error } = useSession();
+    const path = useRouterState({ select: (s) => s.location.pathname });
+    if (fullWidth.some((p) => p.test(path)) && !error && !isLoading && (isStaff || isPartner)) {
+        return (
+            <div className="flex h-full flex-col">
+                <main className="flex min-h-0 grow flex-col overflow-auto">
+                    <Outlet />
+                </main>
+                <ReadOnlyDialog />
+            </div>
+        );
+    }
 
     return (
         <div className="flex h-full">
@@ -68,9 +83,9 @@ export function NotFound() {
 }
 
 
-/** The start page: partners work with applications, staff start from the catalog. */
+/** The start page: partners work with applications, staff start from their day (design H1). */
 export function Home() {
     const { isPartner, isLoading } = useSession();
     if (isLoading) return null;
-    return <Navigate to={isPartner ? "/applications" : "/catalog/asset-types"} replace />;
+    return isPartner ? <Navigate to="/applications" replace /> : <HomePage />;
 }

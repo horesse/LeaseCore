@@ -211,6 +211,66 @@ public sealed class InformingTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.UnprocessableEntity, resend.StatusCode);
     }
 
+    [Fact]
+    public async Task The_overview_journal_and_export_count_a_letter_and_a_template_previews_on_the_contract_with_the_signature()
+    {
+        var email = $"client{TestJson.Unique(8)}@example.by";
+        var setup = await ApplicationCatalog.ArrangeAsync(api, clientEmail: email);
+        using var admin = await api.CreateClientAsync("hq.admin");
+        var template = await admin.PostJson("/api/informing/templates", new TemplateRequest(
+            $"Обзор {TestJson.Unique(6)}", "Договор {{contract.number}} заключён", "Договор {{contract.number}} заключён.")).Read<TemplateDto>();
+        var subscription = await admin.PostJson("/api/informing/subscriptions", Subscription(
+            "Обзор", InformingEvent.ContractConcluded, template.Id, setup.ProductId)).Read<SubscriptionDto>();
+        var contract = await ConcludeAsync(setup);
+        await Eventually.Async(
+            () => admin.GetJson<LetterPage>($"/api/informing/letters?contractId={contract.Id}"),
+            p => p.Items.Any(l => l.Status == LetterStatus.Sent));
+
+        // I0: the letter is in the period and under its subscription.
+        var overview = await admin.GetJson<OverviewDto>("/api/informing/overview?days=7");
+        Assert.Equal(7, overview.Days);
+        Assert.Equal(7, overview.ByDay.Count);
+        Assert.True(overview.Delivered >= 1);
+        Assert.Equal(1, Assert.Single(overview.Subscriptions, s => s.Id == subscription.Id).Delivered);
+
+        // I1: the row counts the last 30 days; the switch turns the subscription off.
+        var row = (await admin.GetJson<List<SubscriptionRow>>("/api/informing/subscriptions")).Single(s => s.Id == subscription.Id);
+        Assert.Equal(1, row.SentLast30Days);
+        (await admin.PostJson($"/api/informing/subscriptions/{subscription.Id}/enabled", new SubscriptionEnabledRequest(false))).EnsureSuccessStatusCode();
+        Assert.False((await admin.GetJson<SubscriptionDto>($"/api/informing/subscriptions/{subscription.Id}")).Enabled);
+
+        // I5: the period filter and the export.
+        var today = api.Clock.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Single((await admin.GetJson<LetterPage>($"/api/informing/letters?contractId={contract.Id}&from={today}&to={today}")).Items);
+        Assert.Empty((await admin.GetJson<LetterPage>($"/api/informing/letters?contractId={contract.Id}&to=2000-01-01")).Items);
+        var export = await admin.GetAsync($"/api/informing/letters/export?subscriptionId={subscription.Id}", TestContext.Current.CancellationToken);
+        export.EnsureSuccessStatusCode();
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", export.Content.Headers.ContentType?.MediaType);
+
+        // I7 and I4: the signature goes under the text; the preview fills the tags from the contract.
+        var settings = await admin.GetJson<SettingsDto>("/api/informing/settings");
+        var request = new SettingsRequest(
+            settings.BatchTimes, settings.TimeZone, settings.SkipDaysOff, settings.SenderName, settings.SenderAddress, settings.ReplyTo, settings.MaxAttempts,
+            settings.RetryMinutes, settings.MaxAttachmentsMb, settings.RetentionMonths, settings.AwaitEmailDays, settings.Signature, settings.QuietFrom, settings.QuietTo);
+        var wrong = await admin.PutJson("/api/informing/settings", request with { QuietFrom = "25:00", QuietTo = "08:00" });
+        Assert.Contains("quietFrom", await Errors(wrong), StringComparison.Ordinal);
+        (await admin.PutJson("/api/informing/settings", request with { Signature = "ООО «Тест Лизинг»" })).EnsureSuccessStatusCode();
+        try
+        {
+            var preview = await admin.PostJson("/api/informing/templates/preview", new TemplatePreviewRequest(
+                "Договор {{contract.number}}", "Здравствуйте, {{client.name}}! {{nope}}", InformingEvent.ContractConcluded, contract.Number)).Read<TemplatePreviewDto>();
+            Assert.Equal($"Договор {contract.Number}", preview.Subject);
+            Assert.StartsWith($"Здравствуйте, {setup.Client.DisplayName}!", preview.Body, StringComparison.Ordinal);
+            Assert.EndsWith("ООО «Тест Лизинг»", preview.Body, StringComparison.Ordinal);
+            Assert.Equal(["nope"], preview.Unknown);
+            Assert.Equal(email, preview.Recipient);
+        }
+        finally
+        {
+            (await admin.PutJson("/api/informing/settings", request)).EnsureSuccessStatusCode();
+        }
+    }
+
     private static SubscriptionRequest Subscription(
         string name, InformingEvent @event, long templateId, long? productId, int offsetDays = 0, DeliveryMode mode = DeliveryMode.Urgent,
         IReadOnlyList<ConditionRow>? conditions = null, IReadOnlyList<AttachmentSpec>? attachments = null, bool enabled = true) =>

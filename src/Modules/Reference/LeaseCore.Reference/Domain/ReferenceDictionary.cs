@@ -31,6 +31,12 @@ public sealed partial class ReferenceDictionary
     /// <summary>Not offered for new characteristics; entries keep working for documents that hold them.</summary>
     public bool IsArchived { get; private set; }
 
+    /// <summary>Design R4: the fields of the entries beyond code, name and period.</summary>
+    public IReadOnlyList<DictionaryField> Fields { get; private set; } = [];
+
+    /// <summary>Replaces the fields: one that is kept by its key keeps its values, a removed one stops being shown.</summary>
+    public void SetFields(IReadOnlyList<DictionaryFieldInput> fields) => Fields = DictionaryFields.Build(Fields, fields, Code);
+
     public static ReferenceDictionary Create(string code, string name, bool isHierarchical, bool isSystem = false) => new()
     {
         Code = ValidateCode(code),

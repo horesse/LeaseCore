@@ -206,6 +206,7 @@ public sealed partial class LetterDispatcher(IServiceScopeFactory scopes, IMailS
         }
 
         message.Subject = subject;
+        body = WithSignature(body, settings.Signature);
         var builder = new BodyBuilder { TextBody = body, HtmlBody = TemplateText.Html(body) };
         foreach (var file in files)
         {
@@ -215,6 +216,10 @@ public sealed partial class LetterDispatcher(IServiceScopeFactory scopes, IMailS
         message.Body = builder.ToMessageBody();
         return message;
     }
+
+    /// <summary>Design I7: the signature of the settings as the last paragraph of the letter.</summary>
+    public static string WithSignature(string body, string? signature) =>
+        string.IsNullOrWhiteSpace(signature) ? body : $"{body.TrimEnd()}\n\n{signature.Trim()}";
 
     private static async Task<IReadOnlyList<AttachmentContent>> LoadAsync(IFileStorage storage, IReadOnlyList<LetterFile> files, CancellationToken ct)
     {

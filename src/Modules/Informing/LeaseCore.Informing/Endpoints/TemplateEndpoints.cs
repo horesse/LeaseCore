@@ -1,8 +1,10 @@
 using System.Security.Claims;
 using LeaseCore.Informing.Domain;
 using LeaseCore.Informing.Letters;
+using LeaseCore.Informing.Mail;
 using LeaseCore.Informing.Persistence;
 using LeaseCore.Infrastructure.Files;
+using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
 using LeaseCore.SharedKernel.Tenancy;
@@ -10,6 +12,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using Wolverine;
 using Wolverine.Attributes;
 using Wolverine.Http;
 
@@ -27,7 +30,10 @@ public static class TemplateEndpoints
     {
         var usage = await UsageAsync(db, ct);
         return (await db.Templates.AsNoTracking().OrderBy(t => t.Name).ToListAsync(ct))
-            .Select(t => new TemplateRow(t.Id, t.Name, t.Subject, Tags(t), usage[t.Id].Count(), t.UpdatedAt, t.UpdatedByName))
+            .Select(t => new TemplateRow(
+                t.Id, t.Name, t.Subject, Tags(t), usage[t.Id].Count(), t.UpdatedAt, t.UpdatedByName,
+                [.. usage[t.Id].Select(s => s.Name)],
+                [.. usage[t.Id].SelectMany(s => s.Attachments).Select(a => LetterAttachments.Describe(a.Kind)).Distinct(StringComparer.Ordinal)]))
             .ToList();
     }
 
@@ -46,6 +52,50 @@ public static class TemplateEndpoints
         new TemplateCheckDto(
             [.. TemplateText.Tags(request.Subject).Concat(TemplateText.Tags(request.Body)).Distinct(StringComparer.Ordinal)],
             TemplateText.Unknown(request.Subject ?? string.Empty, request.Body ?? string.Empty, EventCatalog.AllTags));
+
+    /// <summary>
+    /// Design I4, «Как увидит клиент»: the subject and text as they stand in the editor, with the data of a real contract
+    /// for <see cref="TemplatePreviewRequest.Event"/>, and the signature of the settings. A read by POST.
+    /// </summary>
+    [WolverinePost("/api/informing/templates/preview")]
+    [Authorize(Policy = Policies.InformingWrite)]
+    public static async Task<TemplatePreviewDto> Preview(
+        TemplatePreviewRequest request, InformingDbContext db, IMessageBus bus, UnitScope scope, TimeProvider clock, CancellationToken ct)
+    {
+        var (preview, _) = await PreviewAsync(request, db, bus, scope, clock, ct);
+        return preview;
+    }
+
+    /// <summary>Design I4, «Отправить себе»: the previewed letter to the caller's own address, marked as a test.</summary>
+    [WolverinePost("/api/informing/templates/test")]
+    [Authorize(Policy = Policies.InformingWrite)]
+    public static async Task<NoContent> SendToSelf(
+        TemplatePreviewRequest request, InformingDbContext db, IMessageBus bus, UnitScope scope, TimeProvider clock, ClaimsPrincipal user, IMailSender mail,
+        CancellationToken ct)
+    {
+        var email = user.FindFirst("email")?.Value;
+        if (email is null || !MimeKit.MailboxAddress.TryParse(email, out _))
+        {
+            throw new DomainException("У вашей учётной записи нет адреса электронной почты.");
+        }
+
+        var (preview, settings) = await PreviewAsync(request, db, bus, scope, clock, ct);
+        if (preview.Subject is null || preview.Body is null)
+        {
+            throw new DomainException(preview.Problem ?? "Письмо по этому договору не собрать.");
+        }
+
+        try
+        {
+            await mail.SendAsync(LetterDispatcher.Message(settings, email, $"[Тест] {preview.Subject}", preview.Body, []), ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            throw new DomainException($"Почтовый сервер не принял письмо: {e.Message}");
+        }
+
+        return TypedResults.NoContent();
+    }
 
     [WolverinePost("/api/informing/templates")]
     [Authorize(Policy = Policies.InformingWrite)]
@@ -163,6 +213,36 @@ public static class TemplateEndpoints
 
     private static TemplateDto ToDto(Template t, IEnumerable<Subscription> usedBy) =>
         new(t.Id, t.Name, t.Subject, t.Body, Tags(t), [.. usedBy.Select(s => new UsageDto(s.Id, s.Name, s.Event))], t.UpdatedAt, t.UpdatedByName);
+
+    private static async Task<(TemplatePreviewDto Preview, InformingSettings Settings)> PreviewAsync(
+        TemplatePreviewRequest request, InformingDbContext db, IMessageBus bus, UnitScope scope, TimeProvider clock, CancellationToken ct)
+    {
+        var definition = EventCatalog.Events.FirstOrDefault(e => e.Event == request.Event) ?? throw new DomainException("Выберите событие.");
+        var settings = await LetterReader.SettingsAsync(db, clock, ct);
+        var facts = await SubscriptionEndpoints.FactsAsync(db, bus, scope, clock, request.Event, request.Contract, ct);
+        var subject = request.Subject ?? string.Empty;
+        var body = request.Body ?? string.Empty;
+        var known = definition.Fields.Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
+        var unknown = TemplateText.Unknown(subject, body, known);
+        var sender = $"{settings.SenderName} <{settings.SenderAddress}>";
+        if (facts.Tags is not { } tags)
+        {
+            return (new TemplatePreviewDto(facts.Contract.Number, facts.Contract.ClientName, sender, facts.Recipient, null, null, [], unknown, facts.Problem), settings);
+        }
+
+        var used = TemplateText.Tags(subject).Concat(TemplateText.Tags(body)).Distinct(StringComparer.Ordinal).ToList();
+        var empty = used.Where(t => known.Contains(t) && string.IsNullOrWhiteSpace(tags.GetValueOrDefault(t))).ToList();
+        return (new TemplatePreviewDto(
+            facts.Contract.Number,
+            facts.Contract.ClientName,
+            sender,
+            facts.Recipient,
+            TemplateText.Render(subject, tags),
+            LetterDispatcher.WithSignature(TemplateText.Render(body, tags), settings.Signature),
+            empty,
+            unknown,
+            facts.Recipient is null ? "У клиента нет адреса электронной почты: письмо не уйдёт." : null), settings);
+    }
 
     private static async Task<ILookup<long, Subscription>> UsageAsync(InformingDbContext db, CancellationToken ct) =>
         (await db.Subscriptions.AsNoTracking().OrderBy(s => s.Name).ToListAsync(ct)).ToLookup(s => s.TemplateId);

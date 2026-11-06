@@ -57,7 +57,8 @@ public sealed record SubscriptionRow(
     int Sent,
     DateTimeOffset? LastSentAt,
     DateTimeOffset UpdatedAt,
-    string? UpdatedByName);
+    string? UpdatedByName,
+    int SentLast30Days = 0);
 
 public sealed record SubscriptionDto(
     long Id,
@@ -113,9 +114,32 @@ public sealed record ProductSubscriptionDto(
 
 public sealed record ProductSubscriptionRequest(bool Enabled);
 
+public sealed record SubscriptionEnabledRequest(bool Enabled);
+
 public sealed record TemplateRequest(string Name, string Subject, string Body);
 
-public sealed record TemplateRow(long Id, string Name, string Subject, IReadOnlyList<string> Tags, int UsedBy, DateTimeOffset UpdatedAt, string? UpdatedByName);
+/// <param name="Subscriptions">Design I3: the names of the subscriptions that send it.</param>
+/// <param name="Attachments">Design I3: what those subscriptions attach to it.</param>
+public sealed record TemplateRow(
+    long Id, string Name, string Subject, IReadOnlyList<string> Tags, int UsedBy, DateTimeOffset UpdatedAt, string? UpdatedByName,
+    IReadOnlyList<string>? Subscriptions = null, IReadOnlyList<string>? Attachments = null);
+
+/// <param name="Event">The event whose fields fill the tags.</param>
+/// <param name="Contract">The number of the contract whose data go in.</param>
+public sealed record TemplatePreviewRequest(string Subject, string Body, InformingEvent Event, string Contract);
+
+/// <param name="Empty">Tags of the text that the contract has no value for.</param>
+/// <param name="Unknown">Tags the event does not have.</param>
+public sealed record TemplatePreviewDto(
+    string ContractNumber,
+    string ClientName,
+    string Sender,
+    [property: Sensitive] string? Recipient,
+    string? Subject,
+    string? Body,
+    IReadOnlyList<string> Empty,
+    IReadOnlyList<string> Unknown,
+    string? Problem);
 
 public sealed record TemplateDto(long Id, string Name, string Subject, string Body, IReadOnlyList<string> Tags, IReadOnlyList<UsageDto> UsedBy, DateTimeOffset UpdatedAt, string? UpdatedByName);
 
@@ -196,7 +220,11 @@ public sealed record SettingsDto(
     int AwaitEmailDays,
     string? SmtpServer,
     DateTimeOffset UpdatedAt,
-    string? UpdatedByName);
+    string? UpdatedByName,
+    string? Signature = null,
+    string? QuietFrom = null,
+    string? QuietTo = null,
+    DateTimeOffset? LastSentAt = null);
 
 public sealed record SettingsRequest(
     IReadOnlyList<string> BatchTimes,
@@ -209,6 +237,39 @@ public sealed record SettingsRequest(
     int RetryMinutes,
     int MaxAttachmentsMb,
     int RetentionMonths,
-    int AwaitEmailDays = 7);
+    int AwaitEmailDays = 7,
+    string? Signature = null,
+    string? QuietFrom = null,
+    string? QuietTo = null);
 
 public sealed record SmtpCheckDto(bool Ok, string? Server, string Message);
+
+/// <summary>Design I0, «Обзор».</summary>
+/// <param name="Letters">Sent and failed in the period: what was handed to the mail server.</param>
+/// <param name="PreviousLetters">The same for the period before, for «на 8 % больше».</param>
+/// <param name="Delivered">Accepted by the mail server.</param>
+/// <param name="Skipped">Not sent because the condition did not hold or the client had no address.</param>
+/// <param name="Failing">Letters that failed and wait for someone, whatever their date.</param>
+public sealed record OverviewDto(
+    int Days,
+    int Letters,
+    int PreviousLetters,
+    int Delivered,
+    int Skipped,
+    int Queued,
+    DateTimeOffset? NextBatchAt,
+    int Failing,
+    IReadOnlyList<OverviewDay> ByDay,
+    IReadOnlyList<OverviewBatch> Upcoming,
+    IReadOnlyList<LetterRow> Failed,
+    IReadOnlyList<OverviewSubscription> Subscriptions,
+    int SubscriptionCount,
+    int EnabledCount);
+
+public sealed record OverviewDay(DateOnly Date, int Delivered, int Failed);
+
+/// <param name="Batch">All of them wait for a batch, not for a retry or an urgent send.</param>
+public sealed record OverviewBatch(DateTimeOffset At, int Letters, bool Batch);
+
+/// <param name="Delivered">Of <paramref name="Letters"/>, accepted by the mail server.</param>
+public sealed record OverviewSubscription(long Id, string Name, int Letters, int Delivered);

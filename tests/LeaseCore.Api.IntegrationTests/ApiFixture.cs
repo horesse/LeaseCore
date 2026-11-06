@@ -171,7 +171,7 @@ public sealed class ApiFixture : IAsyncLifetime
             .WithPortBinding(8025, true)
             .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8025).ForPath("/livez")))
             .Build();
-        _keycloak = new KeycloakBuilder("keycloak/keycloak:26.8")
+        _keycloak = new KeycloakBuilder("keycloak/keycloak:26.8.0")
             .WithNetwork(_network)
             .WithEnvironment("LEASECORE_SMTP_HOST", "mailpit")
             .WithEnvironment("LEASECORE_SMTP_PORT", "1025")
@@ -466,11 +466,27 @@ public sealed class ApiFixture : IAsyncLifetime
         await _network.DisposeAsync();
     }
 
+    /// <summary>
+    /// A free port below the kernel's ephemeral range (32768–60999 on Linux). Port 0 would hand out one from that range,
+    /// and Docker maps the containers started after the pick to the same range: one of them took the API's port in CI.
+    /// </summary>
     private static int FreePort()
     {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
+        for (var attempt = 0; attempt < 200; attempt++)
+        {
+            var port = Random.Shared.Next(20_000, 32_000);
+            try
+            {
+                using var listener = new TcpListener(IPAddress.Loopback, port);
+                listener.Start();
+                return port;
+            }
+            catch (SocketException)
+            {
+            }
+        }
+
+        throw new InvalidOperationException("No free port between 20000 and 32000.");
     }
 
     /// <summary>The repository realm plus this run's SPA origin among the web client's redirect URIs.</summary>

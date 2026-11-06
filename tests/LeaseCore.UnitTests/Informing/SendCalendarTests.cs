@@ -124,4 +124,19 @@ public sealed class SendCalendarTests
             }
         });
     }
+
+    [Fact]
+    public void Quiet_hours_across_midnight_hold_an_urgent_letter_until_the_morning_and_let_a_day_letter_go()
+    {
+        var from = new TimeOnly(21, 0);
+        var to = new TimeOnly(8, 0);
+        DateTimeOffset At(int day, int hour, int minute = 0) => new(2026, 11, day, hour, minute, 0, TimeSpan.FromHours(3));
+
+        Assert.Equal(At(6, 8), SendCalendar.AfterQuietHours(At(5, 22, 30), from, to, Minsk));
+        Assert.Equal(At(6, 8), SendCalendar.AfterQuietHours(At(6, 3), from, to, Minsk));
+        Assert.Equal(At(6, 8), SendCalendar.AfterQuietHours(At(6, 8), from, to, Minsk));
+        Assert.Equal(At(6, 14), SendCalendar.AfterQuietHours(At(6, 14), from, to, Minsk));
+        Assert.Equal(At(6, 13), SendCalendar.AfterQuietHours(At(6, 12, 15), new TimeOnly(12, 0), new TimeOnly(13, 0), Minsk));
+        Assert.Equal(At(6, 3), SendCalendar.AfterQuietHours(At(6, 3), to, to, Minsk));
+    }
 }

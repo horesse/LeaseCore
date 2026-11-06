@@ -1,6 +1,7 @@
 import {
     dictionaryArchive,
     dictionaryRestore,
+    useDictionaryReopenEntry,
     useDictionaryCloseEntry,
     useDictionaryCreate,
     useDictionaryCreateEntry,
@@ -8,11 +9,13 @@ import {
     useDictionaryEntries,
     useDictionaryUpdate,
     useDictionaryUpdateEntry,
+    getDictionaryImportUrl,
 } from "@/api/generated/reference-data/reference-data";
+import { upload } from "@/api/client";
 import { useExchangeRateImport, useExchangeRateSet } from "@/api/generated/exchange-rates/exchange-rates";
 import { useCalendarDelete, useCalendarSet } from "@/api/generated/production-calendar/production-calendar";
 import { useRateIndexCreate, useRateIndexSetValue } from "@/api/generated/rate-indexes/rate-indexes";
-import type { EntryDto } from "@/api/generated/model";
+import type { EntryDto, EntryImportResult } from "@/api/generated/model";
 import { apiKey, useInvalidate } from "@/api/query";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
@@ -25,7 +28,7 @@ export function useEntries(code: string | undefined, onDate?: string) {
 export function useDictionaryMutations() {
     const client = useQueryClient();
     const invalidate = useInvalidate();
-    const mutation = { onSuccess: () => invalidate("/api/dictionaries") };
+    const mutation = { onSuccess: () => invalidate("/api/dictionaries", "/api/reference/summary") };
     return {
         create: useDictionaryCreate({ mutation }),
         update: useDictionaryUpdate({ mutation }),
@@ -38,6 +41,7 @@ export function useDictionaryMutations() {
             mutation: {
                 onSuccess: (_, { code }) => {
                     client.removeQueries({ queryKey: apiKey`/api/dictionaries/${code}` });
+                    void client.invalidateQueries({ queryKey: apiKey("/api/reference/summary") });
                     return client.invalidateQueries({ queryKey: apiKey("/api/dictionaries"), exact: true });
                 },
             },
@@ -47,17 +51,23 @@ export function useDictionaryMutations() {
 
 export function useEntryMutations() {
     const invalidate = useInvalidate();
-    const mutation = { onSuccess: () => invalidate("/api/dictionaries") };
+    const mutation = { onSuccess: () => invalidate("/api/dictionaries", "/api/reference/summary") };
     return {
         create: useDictionaryCreateEntry({ mutation }),
         update: useDictionaryUpdateEntry({ mutation }),
         close: useDictionaryCloseEntry({ mutation }),
+        reopen: useDictionaryReopenEntry({ mutation }),
+        /** Design R4, «Загрузить из Excel»: a file of its own, multipart. */
+        importExcel: useMutation({
+            mutationFn: ({ code, file }: { code: string; file: File }) => upload<EntryImportResult>(getDictionaryImportUrl(code), file),
+            ...mutation,
+        }),
     };
 }
 
 export function useRateMutations() {
     const invalidate = useInvalidate();
-    const mutation = { onSuccess: () => invalidate("/api/exchange-rates") };
+    const mutation = { onSuccess: () => invalidate("/api/exchange-rates", "/api/reference/summary") };
     return { set: useExchangeRateSet({ mutation }), importNbrb: useExchangeRateImport({ mutation }) };
 }
 
@@ -76,6 +86,16 @@ export function useCalendarMutations() {
 /** REF-4: indexes for floating rates with the value in force today. */
 export function useRateIndexMutations() {
     const invalidate = useInvalidate();
-    const mutation = { onSuccess: () => invalidate("/api/rate-indexes") };
+    const mutation = { onSuccess: () => invalidate("/api/rate-indexes", "/api/reference/summary") };
     return { create: useRateIndexCreate({ mutation }), setValue: useRateIndexSetValue({ mutation }) };
 }
+
+/** Russian plural: 1 запись, 2 записи, 5 записей. */
+export const plural = (n: number, one: string, few: string, many: string) => {
+    const m10 = n % 10;
+    const m100 = n % 100;
+    return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
+};
+
+/** A rate as the National Bank writes it: four decimals. */
+export const rate4 = (v: number) => v.toLocaleString("ru-RU", { minimumFractionDigits: 4, maximumFractionDigits: 4 });

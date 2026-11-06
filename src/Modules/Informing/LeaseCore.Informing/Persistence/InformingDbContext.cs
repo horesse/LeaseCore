@@ -90,6 +90,9 @@ public sealed class InformingDbContext(DbContextOptions<InformingDbContext> opti
             b.Property(s => s.SenderName).HasMaxLength(200);
             b.Property(s => s.SenderAddress).HasMaxLength(320);
             b.Property(s => s.ReplyTo).HasMaxLength(320);
+            b.Property(s => s.Signature).HasMaxLength(InformingSettings.SignatureMaxLength);
+            b.Property(s => s.QuietFrom).HasMaxLength(5);
+            b.Property(s => s.QuietTo).HasMaxLength(5);
             b.Property(s => s.UpdatedByName).HasMaxLength(200);
         });
     }

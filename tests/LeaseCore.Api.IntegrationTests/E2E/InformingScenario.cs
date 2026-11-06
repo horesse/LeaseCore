@@ -7,9 +7,9 @@ using static Microsoft.Playwright.Assertions;
 namespace LeaseCore.Api.IntegrationTests.E2E;
 
 /// <summary>
-/// Informing in the browser (design I2Subscription, I3Template, I4Log, I5Message): the administrator writes a template
-/// with tags, subscribes the product's clients to «Договор заключён», checks the subscription on a contract, and finds
-/// the letter that went in the journal, on its page and on the contract's «Письма» tab.
+/// Informing in the browser (design I2 subscription, I4 template, I5 journal, I6 letter): the administrator writes a
+/// template with tags, subscribes the product's clients to «Договор заключён», checks the subscription on a contract, and
+/// finds the letter that went in the journal, in its modal and on the contract's «Письма» tab.
 /// </summary>
 public sealed class InformingScenario(ApiFixture api, Browser browser)
 {
@@ -37,12 +37,15 @@ public sealed class InformingScenario(ApiFixture api, Browser browser)
         await page.Locator("#name").FillAsync($"Договор заключён {suffix}");
         await page.Locator("#event").SelectOptionAsync("ContractConcluded");
         await page.Locator("#template").SelectOptionAsync(new SelectOptionValue { Label = $"Договор заключён {suffix}" });
-        await page.GetByRole(AriaRole.Radio, new() { Name = "Срочно" }).ClickAsync();
+        await page.Locator("#mode").SelectOptionAsync("Urgent");
         var readout = page.GetByTestId("readout");
         await Expect(readout).ToContainTextAsync($"Сразу при событии, по договорам продуктов «{setup.ProductName}»");
         await Expect(readout).ToContainTextAsync($"сразу отправить письмо клиенту «Договор заключён {suffix}»");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
-        await page.WaitForURLAsync(url => System.Text.RegularExpressions.Regex.IsMatch(url, @"/informing/subscriptions/\d+$"));
+        var dialog = page.GetByRole(AriaRole.Dialog);
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
+        await Expect(dialog).ToBeHiddenAsync();
+        var subscription = page.GetByTestId("subscription-row").Filter(new() { HasText = $"Договор заключён {suffix}" });
+        await Expect(subscription).ToContainTextAsync("Срочно");
 
         // A contract of the product: the letter goes at once.
         await setup.ApproveClientAsync(api);
@@ -50,9 +53,11 @@ public sealed class InformingScenario(ApiFixture api, Browser browser)
         using var manager = await api.CreateClientAsync("minsk1.manager");
         var contract = await manager.PostJson("/api/contracts", new ConcludeContractRequest(application.Id, null)).Read<ContractDto>();
 
-        // «Проверка на договоре»: the letter as it would go now.
-        await page.GetByRole(AriaRole.Textbox, new() { Name = "Номер договора" }).FillAsync(contract.Number);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Проверить" }).ClickAsync();
+        // «Проверить на договоре»: the letter as it would go now.
+        await subscription.GetByRole(AriaRole.Link, new() { Name = $"Договор заключён {suffix}" }).ClickAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Проверить на договоре" }).ClickAsync();
+        await dialog.GetByRole(AriaRole.Textbox, new() { Name = "Номер договора" }).FillAsync(contract.Number);
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Проверить", Exact = true }).ClickAsync();
         var preview = page.GetByTestId("preview");
         await Expect(preview).ToContainTextAsync("Условие выполняется: письмо уйдёт.");
         await Expect(preview).ToContainTextAsync($"Договор {contract.Number} заключён");
@@ -66,12 +71,13 @@ public sealed class InformingScenario(ApiFixture api, Browser browser)
         await page.GotoAsync($"/informing/letters?q={contract.Number}");
         var row = page.GetByTestId("letter-row");
         await Expect(row).ToHaveCountAsync(1);
-        await Expect(row).ToContainTextAsync("Отправлено");
-        await row.GetByRole(AriaRole.Link, new() { Name = $"Договор {contract.Number} заключён" }).ClickAsync();
+        await Expect(row).ToContainTextAsync("Доставлено");
+        await Expect(row).ToContainTextAsync($"Договор {contract.Number} заключён");
+        await row.ClickAsync();
         await Expect(page.GetByRole(AriaRole.Article, new() { Name = "Письмо" })).ToContainTextAsync($"Здравствуйте, {setup.Client.DisplayName}!");
         await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Ход письма" })).ToContainTextAsync("Принято почтовым сервером");
 
         await page.GotoAsync($"/contracts/{contract.Id}?tab=letters");
-        await Expect(page.GetByTestId("letter-row")).ToContainTextAsync("Отправлено");
+        await Expect(page.GetByTestId("letter-row")).ToContainTextAsync("Доставлено");
     }
 }

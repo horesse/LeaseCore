@@ -31,7 +31,8 @@ public sealed record NbrbImport(int Added, int Updated, int Unchanged);
 
 /// <summary>
 /// REF-3: official daily rates from the National Bank of the Republic of Belarus
-/// (<c>GET exrates/rates?ondate=yyyy-MM-dd&amp;periodicity=0</c>). Official rates replace manual ones.
+/// (<c>GET exrates/rates?ondate=yyyy-MM-dd&amp;periodicity=0</c>). A rate entered by hand for the date stays (design R1:
+/// it replaces the official one in calculations); the official one is in the history of the row.
 /// </summary>
 public sealed class NbrbRateImporter(
     HttpClient http, ExchangeRateService rates, ReferenceDbContext db, IOptions<NbrbOptions> options, ILogger<NbrbRateImporter> logger)
@@ -49,7 +50,7 @@ public sealed class NbrbRateImporter(
             {
                 added++;
             }
-            else if (stored.Source == RateSource.Nbrb && stored.Rate == rate.OfficialRate && stored.Scale == rate.Scale)
+            else if (stored.Source == RateSource.Manual || (stored.Rate == rate.OfficialRate && stored.Scale == rate.Scale))
             {
                 unchanged++;
                 continue;

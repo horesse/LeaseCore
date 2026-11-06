@@ -7,7 +7,7 @@ using static Microsoft.Playwright.Assertions;
 namespace LeaseCore.Api.IntegrationTests.E2E;
 
 /// <summary>
-/// The ⋯ menu of a user dictionary in the browser (вне ТЗ): rename keeps the code, an unused dictionary is deleted after
+/// Design R4: «Переименовать» and the ⋯ menu of a user dictionary in the browser: rename keeps the code, an unused dictionary is deleted after
 /// its code is typed, a used one cannot be deleted and once archived is not offered for a new characteristic.
 /// </summary>
 public sealed class DictionaryActionsScenario(ApiFixture api, Browser browser)
@@ -28,8 +28,7 @@ public sealed class DictionaryActionsScenario(ApiFixture api, Browser browser)
 
         // Переименование: код остаётся прежним.
         await page.GotoAsync($"/reference/dictionaries/{unused}");
-        await menu.ClickAsync();
-        await page.GetByRole(AriaRole.Menuitem, new() { Name = "Переименовать" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Переименовать" }).ClickAsync();
         await page.Locator("#dict-rename").FillAsync($"Цель приобретения {suffix}");
         await Expect(page.GetByText("Было: «Цель»")).ToBeVisibleAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
@@ -51,10 +50,10 @@ public sealed class DictionaryActionsScenario(ApiFixture api, Browser browser)
         await Expect(page.GetByRole(AriaRole.Menuitem, new() { Name = "Удалить" })).ToBeDisabledAsync();
         await page.GetByRole(AriaRole.Menuitem, new() { Name = "Где используется" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Link, new() { Name = "Характеристика «Окраска»" })).ToBeVisibleAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "В архив" }).ClickAsync();
-        await Expect(page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Вернуть" })).ToBeVisibleAsync();
         await page.Keyboard.PressAsync("Escape");
-        await Expect(page.GetByText("В архиве", new() { Exact = true })).ToBeVisibleAsync();
+        await menu.ClickAsync();
+        await page.GetByRole(AriaRole.Menuitem, new() { Name = "Перенести в архив" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 }).GetByText("В архиве", new() { Exact = true })).ToBeVisibleAsync();
 
         await page.GotoAsync("/catalog/characteristics");
         await page.GetByRole(AriaRole.Button, new() { Name = "Новая характеристика" }).ClickAsync();

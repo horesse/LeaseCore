@@ -9,6 +9,7 @@ using LeaseCore.Parties.Domain;
 using LeaseCore.Products.Contracts;
 using LeaseCore.Products.Domain;
 using LeaseCore.Products.Endpoints;
+using LeaseCore.Reference.Domain;
 using LeaseCore.Reference.Endpoints;
 
 namespace LeaseCore.DemoSeed;
@@ -82,6 +83,7 @@ public sealed partial class DemoSeeder
             [new("navigation", "Навигация"), new("panoramic_roof", "Панорамная крыша"), new("heated_seats", "Подогрев сидений"), new("towbar", "Фаркоп")], ct);
         await DictionaryAsync(admin, "truck_brands", "Марки грузовой техники", false,
             [new("maz", "МАЗ"), new("volvo", "Volvo"), new("man", "MAN"), new("scania", "Scania")], ct);
+        await BrandCountriesAsync(admin, ct);
         await DictionaryAsync(admin, "equipment_class", "Класс оборудования", false,
         [
             new("metalworking", "Металлообработка"), new("woodworking", "Деревообработка"), new("medical", "Медицинское"),
@@ -499,6 +501,52 @@ public sealed partial class DemoSeeder
             var created = await ReadAsync<EntryDto>(await admin.PostAsJsonAsync($"/api/dictionaries/{code}/entries",
                 new CreateEntryRequest(entry.Code, entry.Name, order++, Opened, null, parentId, entry.Value), Json, ct), ct);
             ids[entry.Code] = created.Id;
+        }
+    }
+
+    /// <summary>
+    /// Design R4: the brands of trucks carry their country, a field that takes its value from «Страны», and some more
+    /// brands with synonyms to find them by. Added once: a dictionary that already has fields is left as it is.
+    /// </summary>
+    private async Task BrandCountriesAsync(HttpClient admin, CancellationToken ct)
+    {
+        var brands = await GetAsync<DictionaryDto>(admin, "/api/dictionaries/truck_brands", ct);
+        if (brands.Fields.Count > 0)
+        {
+            return;
+        }
+
+        var field = new DictionaryFieldInput(null, "Страна", DictionaryFieldType.Dictionary, "countries", false);
+        var saved = await ReadAsync<DictionaryDto>(
+            await admin.PutAsJsonAsync("/api/dictionaries/truck_brands", new UpdateDictionaryRequest(brands.Name, brands.Description, [field]), Json, ct), ct);
+        var key = saved.Fields[0].Key;
+        var entries = await GetAsync<List<EntryDto>>(admin, "/api/dictionaries/truck_brands/entries", ct);
+        (string Code, string Name, string Country, string? Synonyms)[] wanted =
+        [
+            ("maz", "МАЗ", "BY", "MAZ"), ("volvo", "Volvo", "SE", null), ("man", "MAN", "DE", null), ("scania", "Scania", "SE", null),
+            ("belaz", "БЕЛАЗ", "BY", "BelAZ"), ("amkodor", "Амкодор", "BY", "Amkodor"), ("shacman", "Shacman", "CN", "Шакман, Shaanxi"),
+            ("kamaz", "КАМАЗ", "RU", "KAMAZ"),
+        ];
+        var order = entries.Select(e => e.SortOrder).DefaultIfEmpty(0).Max();
+        foreach (var (code, name, country, synonyms) in wanted)
+        {
+            var attributes = new Dictionary<string, string?> { [key] = country };
+            if (entries.FirstOrDefault(e => e.Code == code) is { } entry)
+            {
+                await SendAsync(admin.PutAsJsonAsync($"/api/dictionaries/truck_brands/entries/{entry.Id}",
+                    new UpdateEntryRequest(entry.Name, entry.SortOrder, entry.Value, attributes, synonyms), Json, ct), ct);
+            }
+            else
+            {
+                await SendAsync(admin.PostAsJsonAsync("/api/dictionaries/truck_brands/entries",
+                    new CreateEntryRequest(code, name, ++order, Opened, null, null, null, attributes, synonyms), Json, ct), ct);
+            }
+        }
+
+        // A brand that is no longer offered stays for the contracts that hold it.
+        if ((await GetAsync<List<EntryDto>>(admin, "/api/dictionaries/truck_brands/entries", ct)).FirstOrDefault(e => e.Code == "kamaz") is { ValidTo: null } kamaz)
+        {
+            await SendAsync(admin.PostAsJsonAsync($"/api/dictionaries/truck_brands/entries/{kamaz.Id}/close", new CloseEntryRequest(today), Json, ct), ct);
         }
     }
 

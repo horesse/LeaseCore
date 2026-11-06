@@ -17,16 +17,17 @@ public sealed class E1NewAssetTypeScenario(ApiFixture api, Browser browser)
 
         // Справочник «Цвет» со значением.
         await page.GotoAsync("/reference/dictionaries");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Создать", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Новый справочник" }).ClickAsync();
         var sheet = page.GetByRole(AriaRole.Dialog);
         await page.Locator("#dict-name").FillAsync("Цвет");
         await page.Locator("#dict-code").FillAsync($"color-{suffix}");
-        await sheet.GetByRole(AriaRole.Button, new() { Name = "Создать", Exact = true }).ClickAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Добавить значение" }).ClickAsync();
+        await sheet.GetByRole(AriaRole.Button, new() { Name = "Создать справочник" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Цвет", Level = 1 })).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Добавить запись" }).ClickAsync();
         await page.Locator("#entry-code").FillAsync("yellow");
         await page.Locator("#entry-name").FillAsync("Жёлтый");
         await sheet.GetByRole(AriaRole.Button, new() { Name = "Добавить", Exact = true }).ClickAsync();
-        await Expect(page.GetByRole(AriaRole.Cell, new() { Name = "Жёлтый" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Cell, new() { Name = "Жёлтый", Exact = true })).ToBeVisibleAsync();
 
         // Характеристики «Цвет» (справочник), «Возраст» (число), «В собственности» (галочка).
         await page.GotoAsync("/catalog/characteristics");
