@@ -287,7 +287,7 @@ function WhenCard({ checked, disabled, onSelect, children }: { checked: boolean;
         <label
             className={cn(
                 "flex h-10 cursor-pointer items-center gap-3 rounded-[10px] border bg-card px-3.5 text-[13px]",
-                checked && "border-foreground ring-1 ring-foreground",
+                checked && "border-selected ring-1 ring-selected",
                 disabled && "cursor-default opacity-50",
             )}
         >

@@ -103,8 +103,9 @@ function SideGroup({ title, children }: { title: string; children: React.ReactNo
 
 /** A page of Администрирование: the panel on the left, the page on the right. */
 export function AdminLayout({ active, children }: { active: AdminPage; children: React.ReactNode }) {
+    // Fills the page and never shrinks: squeezed to the window height, the column clipped the table and hid the pager.
     return (
-        <div className="flex min-h-[calc(100vh-56px)]">
+        <div className="flex shrink-0 grow">
             <AdminSide active={active} />
             <div className="flex min-w-0 grow flex-col gap-4 px-8 pt-6 pb-8">{children}</div>
         </div>
