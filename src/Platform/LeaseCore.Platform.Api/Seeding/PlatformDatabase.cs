@@ -64,7 +64,8 @@ internal sealed partial class PlatformDatabase(IServiceScopeFactory scopes, ICon
         const string prefix = "cluster-";
         var configured = configuration.GetSection("ConnectionStrings").GetChildren()
             .Select(c => c.Key)
-            .Where(k => k.StartsWith(prefix, StringComparison.Ordinal) && !k.EndsWith("-replication", StringComparison.Ordinal))
+            .Where(k => k.StartsWith(prefix, StringComparison.Ordinal) && !k.EndsWith("-replication", StringComparison.Ordinal)
+                && !k.EndsWith("-storage", StringComparison.Ordinal) && !k.EndsWith("-search", StringComparison.Ordinal))
             .Select(k => k[prefix.Length..]);
         var known = await db.Clusters.Select(c => c.Id).ToListAsync(ct);
         foreach (var id in configured.Append(Tenant.SharedCluster).Distinct().Except(known))

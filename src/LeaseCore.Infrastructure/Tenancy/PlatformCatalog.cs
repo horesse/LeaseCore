@@ -123,7 +123,28 @@ public static class PlatformCatalog
         return TenantCatalog.PoolerAddress(Registered(configuration, cluster)?.Pooler);
     }
 
-    private static (string? SealedConnection, string? Pooler)? Registered(IConfiguration configuration, string cluster)
+    /// <summary>
+    /// The places of a company's files and search on <paramref name="cluster"/> entered in the platform's registry
+    /// (docs/operations.md, «Места данных»), opened with <c>Clusters:Key</c>; a <see langword="null"/> one is not entered.
+    /// </summary>
+    public static (string? Storage, string? Search) ClusterSites(IConfiguration configuration, string cluster)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (Registered(configuration, cluster) is not { } registered || (registered.SealedStorage, registered.SealedSearch) is (null, null))
+        {
+            return (null, null);
+        }
+
+        var key = ClusterSecrets.KeyOf(configuration[ClusterSecrets.KeySetting])
+            ?? throw new InvalidOperationException($"The cluster {cluster} has its places of data in the platform's registry: set {ClusterSecrets.KeySetting}, the platform's key.");
+        return (
+            registered.SealedStorage is { } storage ? ClusterSecrets.Open(storage, key) : null,
+            registered.SealedSearch is { } search ? ClusterSecrets.Open(search, key) : null);
+    }
+
+    private sealed record RegisteredCluster(string? SealedConnection, string? Pooler, string? SealedStorage, string? SealedSearch);
+
+    private static RegisteredCluster? Registered(IConfiguration configuration, string cluster)
     {
         if (!IsConfigured(configuration))
         {
@@ -134,16 +155,18 @@ public static class PlatformCatalog
         {
             using var connection = new NpgsqlConnection(configuration.GetConnectionString(ConnectionName));
             connection.Open();
-            using var command = new NpgsqlCommand($"select sealed_connection, pooler from {ClustersView} where id = @id", connection);
+            using var command = new NpgsqlCommand($"select sealed_connection, pooler, sealed_storage, sealed_search from {ClustersView} where id = @id", connection);
             command.Parameters.AddWithValue("id", cluster);
             using var reader = command.ExecuteReader();
-            return reader.Read() ? (reader.IsDBNull(0) ? null : reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1)) : null;
+            return reader.Read() ? new(Text(reader, 0), Text(reader, 1), Text(reader, 2), Text(reader, 3)) : null;
         }
         catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InvalidSchemaName or PostgresErrorCodes.UndefinedColumn)
         {
-            // A platform from before the registry's connections or pools.
+            // A platform from before the registry's connections, pools or places of data.
             return null;
         }
+
+        static string? Text(NpgsqlDataReader reader, int column) => reader.IsDBNull(column) ? null : reader.GetString(column);
     }
 
     /// <summary>
@@ -159,7 +182,9 @@ public static class PlatformCatalog
                 .Event<TenantProvisioningRequested>(e => e.Tenant.Id)
                 .Event<TenantMoveSchemaRequested>(e => e.Tenant.Id)
                 .Event<TenantRestoreSchemaRequested>(e => e.Tenant.Id)
-                .Event<TenantDeletionRequested>(e => e.Tenant.Id))
+                .Event<TenantDeletionRequested>(e => e.Tenant.Id)
+                .Event<TenantMoveDataRequested>(e => e.Tenant.Id)
+                .Event<TenantSiteCleanupRequested>(e => e.TenantId))
             .AddOutgoingIntegrationTopic(PlatformTopics.Tenancy, PlatformTopics.Partitions, t => t
                 .Event<TenantPrepared>(e => e.TenantId)
                 .Event<TenantPreparationFailed>(e => e.TenantId)
@@ -169,6 +194,8 @@ public static class PlatformCatalog
                 .Event<TenantRestoreSchemaFailed>(e => e.TenantId)
                 .Event<TenantDataDeleted>(e => e.TenantId)
                 .Event<TenantDataDeletionFailed>(e => e.TenantId)
+                .Event<TenantMoveDataCopied>(e => e.TenantId)
+                .Event<TenantMoveDataFailed>(e => e.TenantId)
                 .Event<TenantUsageReported>(e => e.TenantId));
     }
 }

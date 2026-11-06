@@ -16,7 +16,7 @@ import { actorName } from "@/lib/labels";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { ClusterBackups } from "./cluster-backups";
-import { ClusterDialog, ConnectionDialog, DeleteClusterDialog } from "./cluster-dialog";
+import { ClusterDialog, ConnectionDialog, DeleteClusterDialog, SitesDialog } from "./cluster-dialog";
 import { ClusterSettings } from "./cluster-settings";
 import { Bar, ClusterStateBadge, FillBox, MoveStepBadge, Pill, TierBadge, percentOf } from "./cluster-parts";
 
@@ -107,7 +107,7 @@ export function ClusterPage() {
     const { tab = "overview" } = useSearch({ from: "/clusters/$id" });
     const { manageClusters } = useSession();
     const card = useClusterGet(id, { query: { refetchInterval: (q) => (q.state.data?.moves.some((m) => m.active) ? 5000 : false) } });
-    const [dialog, setDialog] = React.useState<"edit" | "connection" | "delete" | null>(null);
+    const [dialog, setDialog] = React.useState<"edit" | "connection" | "sites" | "delete" | null>(null);
     const close = (open: boolean) => !open && setDialog(null);
     const data = card.data;
 
@@ -164,6 +164,9 @@ export function ClusterPage() {
                             "нет, компании подключаются к серверу напрямую"
                         )}
                     </p>
+                    <p className="text-[13px] text-muted-foreground">
+                        Файлы: <Site value={c.storage} registered={c.storageRegistered} /> · Поиск: <Site value={c.search} registered={c.searchRegistered} />
+                    </p>
                     {c.note && <p className="text-[13px]">{c.note}</p>}
                 </div>
                 {manageClusters && (
@@ -179,6 +182,7 @@ export function ClusterPage() {
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-56">
                                 <DropdownMenuItem onSelect={() => setDialog("connection")}>Подключение и пул</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => setDialog("sites")}>Места файлов и поиска</DropdownMenuItem>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onSelect={() => setDialog("delete")} className="text-destructive">
                                     Удалить кластер
@@ -325,7 +329,19 @@ export function ClusterPage() {
             </div>
             {dialog === "edit" && <ClusterDialog cluster={c} open onOpenChange={close} />}
             {dialog === "connection" && <ConnectionDialog cluster={c} open onOpenChange={close} />}
+            {dialog === "sites" && <SitesDialog cluster={c} open onOpenChange={close} />}
             {dialog === "delete" && <DeleteClusterDialog cluster={c} open onOpenChange={close} />}
         </div>
+    );
+}
+
+/** Where the companies' files or search on the cluster are: its own place, the configuration's, or the shared one. */
+function Site({ value, registered }: { value?: string | null; registered: boolean }) {
+    if (!value) return <>общие стенда</>;
+    return (
+        <>
+            <span className="font-mono text-foreground">{value}</span>
+            {!registered && " (из конфигурации)"}
+        </>
     );
 }

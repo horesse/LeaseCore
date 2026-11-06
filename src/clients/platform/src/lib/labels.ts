@@ -153,12 +153,13 @@ export const moveSteps: { title: string; step: MoveStep }[] = [
     { title: "База на новом кластере", step: "Database" },
     { title: "Схема от LeaseCore", step: "Schema" },
     { title: "Копирование логической репликацией", step: "Copy" },
-    { title: "Короткое окно только для чтения, догнать изменения", step: "Switch" },
+    { title: "Файлы и индекс на местах данных нового кластера", step: "Files" },
+    { title: "Короткое окно только для чтения, догнать изменения и файлы", step: "Switch" },
     { title: "Переключить каталог, процессы LeaseCore перезапускаются", step: "Switch" },
     { title: "Старая база остаётся только для чтения", step: "Done" },
 ];
 
-const moveOrder: MoveStep[] = ["Database", "Schema", "Copy", "Switch", "Done"];
+const moveOrder: MoveStep[] = ["Database", "Schema", "Copy", "Files", "Switch", "Done"];
 
 /** Where a step of {@link moveSteps} is while the move is at <c>current</c>. */
 export function moveStepState(step: MoveStep, current: MoveStep): "done" | "current" | "waiting" {

@@ -133,13 +133,13 @@ public sealed class TenantDeletion : Saga
         }
     }
 
-    public async Task<DeleteTenantOrganization?> Handle(
+    public async Task<OutgoingMessages> Handle(
         DropTenantDatabases command, PlatformDbContext db, ClusterDatabases clusters, TimeProvider clock, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
         if (Step != DeletionStep.Database)
         {
-            return null;
+            return [];
         }
 
         var tenant = await db.Tenants.SingleAsync(t => t.Id == Id, ct);
@@ -151,19 +151,20 @@ public sealed class TenantDeletion : Saga
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException)
         {
             Fail(db, e.Message, clock);
-            return null;
+            return [];
         }
 
         Dropped(tenant.Cluster, tenant.Database);
 
         // What its moves and restores left behind goes with it, whatever its keeping.
         var used = await Leftovers.UsedAsync(db, ct);
+        var cleanups = new OutgoingMessages();
         foreach (var move in await db.Moves.Where(m => m.TenantId == Id && m.Step == MoveStep.Done && m.PurgedAt == null).ToListAsync(ct))
         {
-            if (!await Leftovers.DropMoveSourceAsync(db, clusters, move, used, "platform", "компания удалена", now, ct))
+            if (!await Leftovers.DropMoveSourceAsync(db, clusters, move, used, "platform", "компания удалена", now, cleanups, ct))
             {
                 Fail(db, $"Кластер {move.FromCluster} не ответил: старая база {move.Database} осталась.", clock);
-                return null;
+                return [];
             }
 
             Dropped(move.FromCluster, move.Database);
@@ -174,14 +175,15 @@ public sealed class TenantDeletion : Saga
             if (!await Leftovers.DropRestoreLeftoverAsync(db, clusters, restore, used, "platform", "компания удалена", now, ct))
             {
                 Fail(db, $"Кластер {restore.Cluster} не ответил: база {restore.Leftover} осталась.", clock);
-                return null;
+                return [];
             }
 
             Dropped(restore.Cluster, restore.Leftover);
         }
 
         Advance(db, DeletionStep.Organization, $"Удалены базы: {string.Join(", ", Databases)}", clock);
-        return new DeleteTenantOrganization(Id);
+        cleanups.Add(new DeleteTenantOrganization(Id));
+        return cleanups;
     }
 
     public async Task Handle(DeleteTenantOrganization command, PlatformDbContext db, KeycloakOrganizations organizations, TimeProvider clock, CancellationToken ct)

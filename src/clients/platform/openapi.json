@@ -405,6 +405,56 @@
         }
       }
     },
+    "/api/clusters/{id}/sites": {
+      "put": {
+        "tags": [
+          "Clusters"
+        ],
+        "operationId": "clusterUseSites",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterSitesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterRowDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenants/{id}/move": {
       "post": {
         "tags": [
@@ -2367,7 +2417,11 @@
           "health",
           "connection",
           "pooler",
-          "poolerRegistered"
+          "poolerRegistered",
+          "storage",
+          "storageRegistered",
+          "search",
+          "searchRegistered"
         ],
         "type": "object",
         "properties": {
@@ -2429,6 +2483,24 @@
             ]
           },
           "poolerRegistered": {
+            "type": "boolean"
+          },
+          "storage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "storageRegistered": {
+            "type": "boolean"
+          },
+          "search": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "searchRegistered": {
             "type": "boolean"
           }
         }
@@ -2506,6 +2578,23 @@
             "type": "boolean"
           },
           "setFromRegistry": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ClusterSitesRequest": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "search": {
             "type": [
               "null",
               "string"
@@ -3189,6 +3278,7 @@
           "finishedAt",
           "keepUntil",
           "purgedAt",
+          "files",
           "active"
         ],
         "type": "object",
@@ -3264,6 +3354,10 @@
             ],
             "format": "date-time"
           },
+          "files": {
+            "type": "integer",
+            "format": "int32"
+          },
           "active": {
             "type": "boolean"
           }
@@ -3274,6 +3368,7 @@
           "Database",
           "Schema",
           "Copy",
+          "Files",
           "Switch",
           "Done",
           "Cancelled"

@@ -107,8 +107,12 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             b.Property(c => c.Location).HasMaxLength(100);
             b.Property(c => c.Note).HasMaxLength(500);
             b.Property(c => c.SealedConnection).HasMaxLength(2000);
+            b.Property(c => c.SealedStorage).HasMaxLength(2000);
+            b.Property(c => c.SealedSearch).HasMaxLength(2000);
             b.Property(c => c.ConnectionDisplay).HasMaxLength(300);
             b.Property(c => c.Pooler).HasMaxLength(260);
+            b.Property(c => c.StorageDisplay).HasMaxLength(260);
+            b.Property(c => c.SearchDisplay).HasMaxLength(260);
             b.Property(c => c.Settings).HasJsonbObjectConversion();
             b.Property(c => c.CreatedBy).HasMaxLength(100);
         });

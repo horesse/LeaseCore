@@ -19,7 +19,7 @@ namespace LeaseCore.Platform.Api.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("catalog")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -158,6 +158,10 @@ namespace LeaseCore.Platform.Api.Persistence.Migrations
                         .HasColumnType("character varying(4000)")
                         .HasColumnName("error");
 
+                    b.Property<int>("Files")
+                        .HasColumnType("integer")
+                        .HasColumnName("files");
+
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("finished_at");
@@ -180,6 +184,10 @@ namespace LeaseCore.Platform.Api.Persistence.Migrations
                     b.Property<DateTimeOffset?>("PurgedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("purged_at");
+
+                    b.Property<bool>("Replicated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("replicated");
 
                     b.Property<int>("Retries")
                         .HasColumnType("integer")
@@ -350,10 +358,30 @@ namespace LeaseCore.Platform.Api.Persistence.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("sealed_connection");
 
+                    b.Property<string>("SealedSearch")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("sealed_search");
+
+                    b.Property<string>("SealedStorage")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("sealed_storage");
+
+                    b.Property<string>("SearchDisplay")
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)")
+                        .HasColumnName("search_display");
+
                     b.Property<string>("Settings")
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("settings");
+
+                    b.Property<string>("StorageDisplay")
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)")
+                        .HasColumnName("storage_display");
 
                     b.Property<string>("Tier")
                         .IsRequired()

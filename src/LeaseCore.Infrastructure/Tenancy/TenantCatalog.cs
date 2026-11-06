@@ -195,7 +195,8 @@ public sealed partial class TenantCatalog
     /// <summary>
     /// A company of the platform's catalog: its database is <see cref="TenantRecord.Database"/> on the cluster
     /// <see cref="TenantRecord.Cluster"/>, reached with the connection entered in the platform's registry
-    /// (<see cref="PlatformCatalog.ClusterConnection"/>) or this API's own credentials of the cluster (<c>ConnectionStrings:cluster-&lt;cluster&gt;</c>).
+    /// (<see cref="PlatformCatalog.ClusterConnection"/>) or this API's own credentials of the cluster (<c>ConnectionStrings:cluster-&lt;cluster&gt;</c>);
+    /// its files and index are at the cluster's places of data (<see cref="DataSites"/>).
     /// </summary>
     public static LeaseCoreTenant TenantOf(TenantRecord record, IConfiguration configuration)
     {
@@ -210,6 +211,7 @@ public sealed partial class TenantCatalog
             ?? configuration.GetConnectionString(ClusterConnectionName(record.Cluster))
             ?? throw new InvalidOperationException(
                 $"Tenant {record.Id} lives on the cluster {record.Cluster}: enter its connection string in the platform's registry or set '{ClusterConnectionName(record.Cluster)}'.");
+        var (storage, search) = DataSites.Of(configuration, record.Cluster);
         return new LeaseCoreTenant
         {
             Id = record.Id,
@@ -217,6 +219,8 @@ public sealed partial class TenantCatalog
             Name = record.Name,
             ConnectionString = Pooled(new NpgsqlConnectionStringBuilder(cluster) { Database = record.Database }, record.Cluster, configuration),
             Bucket = record.Bucket,
+            Storage = storage,
+            Search = search,
             Demo = record.Demo,
         };
     }

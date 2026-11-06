@@ -26,9 +26,14 @@ public sealed record ClusterHealthDto(
 /// <param name="Connection">Where the connection entered in the registry goes, without the password; <see langword="null"/> when it is the configuration's.</param>
 /// <param name="Pooler">The pool of connections the companies' traffic goes through (<c>host:port</c>); <see langword="null"/>: straight to the server.</param>
 /// <param name="PoolerRegistered">The pool's address is the registry's, not the configuration's.</param>
+/// <param name="Storage">Where the companies' files on it are kept, without keys; <see langword="null"/>: the deployment's shared storage.</param>
+/// <param name="StorageRegistered">The storage is the registry's, not the configuration's.</param>
+/// <param name="Search">Where the companies' index on it is, without the password; <see langword="null"/>: the deployment's shared Elasticsearch.</param>
+/// <param name="SearchRegistered">The Elasticsearch is the registry's, not the configuration's.</param>
 public sealed record ClusterRowDto(
     string Id, string Name, ClusterTier Tier, string? Location, int? DiskGb, int MaxDatabases, bool AcceptsTenants, string? Note,
-    int Databases, bool NextForNewTenants, ClusterHealthDto Health, string? Connection, string? Pooler, bool PoolerRegistered);
+    int Databases, bool NextForNewTenants, ClusterHealthDto Health, string? Connection, string? Pooler, bool PoolerRegistered,
+    string? Storage, bool StorageRegistered, string? Search, bool SearchRegistered);
 
 /// <summary>A company's database on a cluster (C2).</summary>
 /// <param name="SizeBytes">Its size; <see langword="null"/> when the cluster did not answer or the database is not there yet.</param>
@@ -40,14 +45,15 @@ public sealed record ClusterDatabaseDto(
 /// <param name="Copied">Tables copied and following, of <paramref name="Tables"/>.</param>
 /// <param name="KeepUntil">The source database, read-only after the switch, is dropped after it.</param>
 /// <param name="PurgedAt">When the source database was dropped.</param>
+/// <param name="Files">Files copied to the target's storage (docs/operations.md, «Места данных»); none where the clusters share it.</param>
 public sealed record MoveDto(
     string Id, string TenantId, string FromCluster, string ToCluster, string Database, MoveStep Step, string StepTitle, string? Error,
     int Retries, int Copied, int Tables, DateTimeOffset StartedAt, string StartedBy, DateTimeOffset UpdatedAt, DateTimeOffset? FinishedAt,
-    DateTimeOffset? KeepUntil, DateTimeOffset? PurgedAt)
+    DateTimeOffset? KeepUntil, DateTimeOffset? PurgedAt, int Files)
 {
     internal static MoveDto From(TenantMove m) => new(
         m.Id, m.TenantId, m.FromCluster, m.ToCluster, m.Database, m.Step, TenantMove.Title(m.Step), m.Error, m.Retries, m.Copied, m.Tables,
-        m.StartedAt, m.StartedBy, m.UpdatedAt, m.FinishedAt, m.KeepUntil, m.PurgedAt);
+        m.StartedAt, m.StartedBy, m.UpdatedAt, m.FinishedAt, m.KeepUntil, m.PurgedAt, m.Files);
 
     /// <summary>The move still runs or waits for a retry.</summary>
     public bool Active => Step is not (MoveStep.Done or MoveStep.Cancelled);
@@ -72,6 +78,22 @@ public sealed record UpdateClusterRequest(string Name, ClusterTier Tier, string?
 /// <see langword="null"/> goes back to the configuration's.
 /// </summary>
 public sealed record ConnectClusterRequest(string? ConnectionString, string? Pooler = null);
+
+/// <summary>
+/// The places of the companies' files and search on a cluster: <paramref name="Storage"/> is
+/// <c>Endpoint=http://host:9000;AccessKey=…;SecretKey=…</c>, <paramref name="Search"/> an Elasticsearch address; empty goes
+/// back to the configuration's.
+/// </summary>
+public sealed record ClusterSitesRequest(string? Storage, string? Search);
+
+public sealed class ClusterSitesRequestValidator : AbstractValidator<ClusterSitesRequest>
+{
+    public ClusterSitesRequestValidator()
+    {
+        RuleFor(r => r.Storage).MaximumLength(1000);
+        RuleFor(r => r.Search).MaximumLength(1000);
+    }
+}
 
 /// <summary>Moves the company's database to <paramref name="Cluster"/>.</summary>
 public sealed record MoveTenantRequest(string Cluster);

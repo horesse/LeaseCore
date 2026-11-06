@@ -154,7 +154,7 @@ LeaseCore проверяет лимит в момент записи (`TenantUsa
 | `Provisioning` | `platform-owner`, `tenant-manager`, `support-engineer` | `POST /api/tenants/{id}/provisioning/retry` |
 | `Subscriptions` | `platform-owner`, `tenant-manager`, `finance` | `POST /api/tenants/{id}/plan`, `POST` и `DELETE /api/tenants/{id}/features`, `PUT` и `DELETE /api/tenants/{id}/quotas/{resource}`, `PUT /api/tenants/{id}/payer`, `POST` и `DELETE /api/tenants/{id}/charges`, `POST /api/invoices/{номер}/payment` и `/cancel` |
 | `ManagePlans` | `platform-owner`, `finance` | `POST /api/plans`, `PUT` и `DELETE /api/plans/{code}`, `POST /api/plans/{code}/archive` |
-| `ManageClusters` | `platform-owner`, `support-engineer` | `POST /api/clusters`, `PUT` и `DELETE /api/clusters/{id}`, `PUT /api/clusters/{id}/connection`, `PUT /api/clusters/{id}/settings/{name}`, `POST /api/tenants/{id}/move`, `/move/retry` и `/move/cancel`, `DELETE /api/tenants/{id}/moves/{moveId}/source` |
+| `ManageClusters` | `platform-owner`, `support-engineer` | `POST /api/clusters`, `PUT` и `DELETE /api/clusters/{id}`, `PUT /api/clusters/{id}/connection` и `/sites`, `PUT /api/clusters/{id}/settings/{name}`, `POST /api/tenants/{id}/move`, `/move/retry` и `/move/cancel`, `DELETE /api/tenants/{id}/moves/{moveId}/source` |
 | `DeleteTenants` | `platform-owner` | `POST /api/tenants/{id}/deletion`, `/deletion/retry` |
 
 Realm `platform` требует второй фактор (TOTP) у новых пользователей. Учётные записи стенда `platform.owner`, `tenants.manager`, `support.engineer`, `finance.officer` с паролем `dev` импортируются без него.
