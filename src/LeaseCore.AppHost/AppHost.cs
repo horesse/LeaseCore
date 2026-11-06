@@ -167,7 +167,7 @@ if (builder.ExecutionContext.IsPublishMode)
 // the browser reports as a CORS error.
 #pragma warning disable ASPIRECERTIFICATES001 // Experimental, but the only way to opt one container out of the dev certificate.
 var keycloak = builder.AddKeycloak("keycloak", 8080)
-    .WithImageTag("26.8")
+    .WithImageTag("26.8.0")
     .WithoutHttpsCertificate()
 #pragma warning restore ASPIRECERTIFICATES001
     // «Забыли пароль?» mails a reset link: the realm's smtpServer reads these placeholders on import (deploy/keycloak).

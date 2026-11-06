@@ -189,7 +189,7 @@ public sealed class ApiFixture : IAsyncLifetime
             .WithPortBinding(8025, true)
             .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8025).ForPath("/livez")))
             .Build();
-        _keycloak = new KeycloakBuilder("keycloak/keycloak:26.8")
+        _keycloak = new KeycloakBuilder("keycloak/keycloak:26.8.0")
             .WithNetwork(_network)
             .WithEnvironment("LEASECORE_SMTP_HOST", "mailpit")
             .WithEnvironment("LEASECORE_SMTP_PORT", "1025")
