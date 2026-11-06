@@ -70,13 +70,14 @@ public static class SubscriptionEndpoints
     [NonTransactional]
     [WolverineGet("/api/informing/subscriptions")]
     [Authorize(Policy = Policies.Staff)]
-    public static async Task<List<SubscriptionRow>> List(InformingDbContext db, CancellationToken ct)
+    public static async Task<List<SubscriptionRow>> List(InformingDbContext db, TimeProvider clock, CancellationToken ct)
     {
+        var since = clock.GetUtcNow().AddDays(-30);
         var subscriptions = await db.Subscriptions.AsNoTracking().OrderBy(s => s.Event).ThenBy(s => s.Name).ToListAsync(ct);
         var templates = await db.Templates.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, ct);
         var sent = await db.Letters.Where(l => l.Status == LetterStatus.Sent)
             .GroupBy(l => l.SubscriptionId)
-            .Select(g => new { g.Key, Count = g.Count(), Last = g.Max(l => l.SentAt) })
+            .Select(g => new { g.Key, Count = g.Count(), Recent = g.Count(l => l.SentAt >= since), Last = g.Max(l => l.SentAt) })
             .ToDictionaryAsync(x => x.Key, ct);
         return subscriptions.Select(s =>
         {
@@ -85,7 +86,7 @@ public static class SubscriptionEndpoints
             return new SubscriptionRow(
                 s.Id, s.Name, s.Event, definition.Name, s.Enabled, s.OffsetDays, s.WorkingDaysOnly, s.Mode, s.ProductIds, s.ExcludedProductIds,
                 ConditionFormula.Describe(s.Conditions, s.Formula, definition), s.TemplateId, templates.GetValueOrDefault(s.TemplateId),
-                s.Attachments.Count, s.RepeatEveryDays, s.RepeatTimes, stats?.Count ?? 0, stats?.Last, s.UpdatedAt, s.UpdatedByName);
+                s.Attachments.Count, s.RepeatEveryDays, s.RepeatTimes, stats?.Count ?? 0, stats?.Last, s.UpdatedAt, s.UpdatedByName, stats?.Recent ?? 0);
         }).ToList();
     }
 
@@ -116,6 +117,17 @@ public static class SubscriptionEndpoints
         subscription.EnsureVersion(request.Version);
         await CheckAsync(db, request, ct);
         subscription.Update(request.Draft(), Author(user), clock.GetUtcNow());
+        await SaveAsync(db, subscription, ct);
+        return ToDto(subscription);
+    }
+
+    [WolverinePost("/api/informing/subscriptions/{id:long}/enabled")]
+    [Authorize(Policy = Policies.InformingWrite)]
+    public static async Task<SubscriptionDto> SetEnabled(
+        long id, SubscriptionEnabledRequest request, InformingDbContext db, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var subscription = await FindAsync(db, id, ct);
+        subscription.SetEnabled(request.Enabled, Author(user), clock.GetUtcNow());
         await SaveAsync(db, subscription, ct);
         return ToDto(subscription);
     }
@@ -360,13 +372,52 @@ public static class SubscriptionEndpoints
         InformingDbContext db, IMessageBus bus, UnitScope scope, TimeProvider clock, SubscriptionRequest request, string number, CancellationToken ct)
     {
         await CheckAsync(db, request, ct, preview: true);
+        var definition = EventCatalog.For(request.Event);
+        var facts = await FactsAsync(db, bus, scope, clock, request.Event, number, ct);
+        var contract = facts.Contract;
+        if (facts.Values is not { } values || facts.Tags is not { } tags)
+        {
+            return (Empty(contract, definition, request, facts.Problem), contract);
+        }
+
+        var formula = ConditionFormula.Of(request.Conditions ?? [], request.Formula, definition);
+        var (holds, error) = LetterFacts.Holds(formula, values);
+        var template = await db.Templates.AsNoTracking().SingleAsync(t => t.Id == request.TemplateId, ct);
+        var draft = request.Draft();
+        var covers = draft.ProductIds.Count == 0 || draft.ProductIds.Contains(contract.ProductId);
+        return (new PreviewDto(
+            contract.Id,
+            contract.Number,
+            contract.ClientName,
+            covers,
+            facts.Occurrence,
+            ConditionFormula.Describe(request.Conditions ?? [], request.Formula, definition),
+            formula,
+            error is null ? holds : null,
+            error,
+            facts.Recipient,
+            TemplateText.Render(template.Subject, tags),
+            TemplateText.Render(template.Body, tags),
+            [.. (request.Attachments ?? []).Select(a => LetterAttachments.Describe(a.Kind))],
+            [.. definition.Fields.Select(f => new PreviewValue(f.Name, f.Label, tags[f.Name]))],
+            facts.Recipient is null ? "У клиента нет адреса электронной почты: письмо не уйдёт." : null), contract);
+    }
+
+    /// <summary>
+    /// What an event would carry about a contract now, for «Проверка на договоре» and the template preview (design I4). A
+    /// dated event takes the next charge of the schedule (the last one for the end of the contract). The contract must be
+    /// visible to the user.
+    /// </summary>
+    internal static async Task<ContractFacts> FactsAsync(
+        InformingDbContext db, IMessageBus bus, UnitScope scope, TimeProvider clock, InformingEvent @event, string number, CancellationToken ct)
+    {
         var contract = (await bus.InvokeAsync<InformingContracts>(new GetInformingContracts([], [number?.Trim() ?? string.Empty]), ct)).Contracts.SingleOrDefault();
         if (contract is null || !scope.Sees(Permissions.ContractRead, contract.OwnerUnitPath))
         {
             throw new NotFoundException($"Договор «{number}» не найден.");
         }
 
-        var definition = EventCatalog.For(request.Event);
+        var definition = EventCatalog.For(@event);
         var settings = await LetterReader.SettingsAsync(db, clock, ct);
         var today = LetterReader.Today(clock.GetUtcNow(), SendCalendar.Zone(settings.TimeZone));
         var data = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -375,12 +426,12 @@ public static class SubscriptionEndpoints
         {
             var charges = (await bus.InvokeAsync<ScheduledCharges>(
                 new GetScheduledCharges(DateOnly.MinValue, DateOnly.MaxValue, contract.Id), ct)).Charges;
-            var charge = request.Event == InformingEvent.ContractEnds
+            var charge = @event == InformingEvent.ContractEnds
                 ? charges.FirstOrDefault(c => c.IsLast)
                 : charges.FirstOrDefault(c => c.Due >= today) ?? charges.LastOrDefault();
             if (charge is null)
             {
-                return (Empty(contract, definition, request, "У договора нет графика платежей: проверить событие с датой не на чем."), contract);
+                return new ContractFacts(contract, null, null, null, null, "У договора нет графика платежей: проверить событие с датой не на чем.");
             }
 
             data[OccurrenceData.ChargeId] = charge.ChargeId.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -389,7 +440,7 @@ public static class SubscriptionEndpoints
         else
         {
             data[OccurrenceData.On] = OccurrenceData.Date(today);
-            if (request.Event == InformingEvent.PaymentReceived)
+            if (@event == InformingEvent.PaymentReceived)
             {
                 data[OccurrenceData.Amount] = OccurrenceData.Number(1000m);
                 data[OccurrenceData.Currency] = contract.Currency;
@@ -400,36 +451,25 @@ public static class SubscriptionEndpoints
         var read = await LetterReader.ReadAsync(bus, contract.Id, data, today, ct);
         if (read.Source is null)
         {
-            return (Empty(contract, definition, request, read.Problem), contract);
+            return new ContractFacts(contract, null, null, occurrence, null, read.Problem);
         }
 
         var values = LetterFacts.Values(definition, read.Source);
-        var tags = LetterFacts.Tags(definition, values);
-        var formula = ConditionFormula.Of(request.Conditions ?? [], request.Formula, definition);
-        var (holds, error) = LetterFacts.Holds(formula, values);
-        var template = await db.Templates.AsNoTracking().SingleAsync(t => t.Id == request.TemplateId, ct);
         var recipient = read.Emails.FirstOrDefault(e => MailboxAddress.TryParse(e, out _));
-        var draft = request.Draft();
-        var covers = draft.ProductIds.Count == 0 || draft.ProductIds.Contains(contract.ProductId);
-        return (new PreviewDto(
-            contract.Id,
-            contract.Number,
-            contract.ClientName,
-            covers,
-            occurrence,
-            ConditionFormula.Describe(request.Conditions ?? [], request.Formula, definition),
-            formula,
-            error is null ? holds : null,
-            error,
-            recipient,
-            TemplateText.Render(template.Subject, tags),
-            TemplateText.Render(template.Body, tags),
-            [.. (request.Attachments ?? []).Select(a => LetterAttachments.Describe(a.Kind))],
-            [.. definition.Fields.Select(f => new PreviewValue(f.Name, f.Label, tags[f.Name]))],
-            recipient is null ? "У клиента нет адреса электронной почты: письмо не уйдёт." : null), contract);
+        return new ContractFacts(contract, values, LetterFacts.Tags(definition, values), occurrence, recipient, null);
     }
 
     private static PreviewDto Empty(InformingContract contract, EventDefinition definition, SubscriptionRequest request, string? problem) => new(
         contract.Id, contract.Number, contract.ClientName, true, null, ConditionFormula.Describe(request.Conditions ?? [], request.Formula, definition),
         null, null, null, null, null, null, [], [], problem);
 }
+
+/// <param name="Values">The facts for a condition; none with <paramref name="Problem"/>.</param>
+/// <param name="Tags">The same as text for a template.</param>
+internal sealed record ContractFacts(
+    InformingContract Contract,
+    IReadOnlyDictionary<string, object?>? Values,
+    IReadOnlyDictionary<string, string>? Tags,
+    string? Occurrence,
+    string? Recipient,
+    string? Problem);

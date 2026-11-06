@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { cn } from "@/lib/utils";
 
-const widths = { confirm: "w-[440px]", short: "w-[560px]", card: "w-[720px]" } as const;
+const widths = { confirm: "w-[440px]", short: "w-[560px]", card: "w-[720px]", wide: "w-[880px]" } as const;
 
 /**
  * Design canvas «LeaseCore · новая навигация»: a modal for a short action in one of three widths (440 confirm, 560 short,

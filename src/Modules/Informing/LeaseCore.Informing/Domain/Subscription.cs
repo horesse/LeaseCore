@@ -133,6 +133,20 @@ public sealed class Subscription
         Version++;
     }
 
+    /// <summary>Design I1: the switch in the row of the list, without opening the subscription.</summary>
+    public void SetEnabled(bool enabled, string? by, DateTimeOffset now)
+    {
+        if (Enabled == enabled)
+        {
+            return;
+        }
+
+        Enabled = enabled;
+        UpdatedAt = now;
+        UpdatedByName = by;
+        Version++;
+    }
+
     public void EnsureVersion(int expected)
     {
         if (expected != Version)

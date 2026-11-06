@@ -263,4 +263,32 @@ public static class SendCalendar
 
     public static IReadOnlyList<TimeOnly> Times(IEnumerable<string> batchTimes) =>
         batchTimes.Select(t => TimeOnly.ParseExact(t, "HH:mm", CultureInfo.InvariantCulture)).Order().ToList();
+
+    /// <summary>
+    /// Design I7, «Тихие часы»: <paramref name="at"/> when it falls outside [<paramref name="from"/>, <paramref name="to"/>)
+    /// in <paramref name="zone"/>, else the end of that window. The window crosses midnight when <paramref name="from"/> is
+    /// later than <paramref name="to"/> (21:00–08:00); an empty window (equal times) changes nothing.
+    /// </summary>
+    public static DateTimeOffset AfterQuietHours(DateTimeOffset at, TimeOnly from, TimeOnly to, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        if (from == to)
+        {
+            return at;
+        }
+
+        var local = TimeZoneInfo.ConvertTime(at, zone);
+        var day = DateOnly.FromDateTime(local.DateTime);
+        var time = TimeOnly.FromDateTime(local.DateTime);
+        DateOnly? endDay = from < to
+            ? (time >= from && time < to ? day : null)
+            : time >= from ? day.AddDays(1) : time < to ? day : null;
+        if (endDay is not { } end)
+        {
+            return at;
+        }
+
+        var wall = end.ToDateTime(to, DateTimeKind.Unspecified);
+        return new DateTimeOffset(wall, zone.GetUtcOffset(wall));
+    }
 }

@@ -9165,6 +9165,34 @@
         ]
       }
     },
+    "/api/billing/home": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "operationId": "homeSummary",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeBillingDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/billing/contracts/{contractId}/reconciliation": {
       "get": {
         "tags": [
@@ -9516,6 +9544,22 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
         ],
         "responses": {
@@ -9525,6 +9569,119 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LetterPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/informing/letters/export": {
+      "get": {
+        "tags": [
+          "Informing"
+        ],
+        "operationId": "letterExportLetters",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/LetterStatus"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InformingEvent"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "awaitingEmail",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/informing/overview": {
+      "get": {
+        "tags": [
+          "Informing"
+        ],
+        "operationId": "letterOverview",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewDto"
                 }
               }
             }
@@ -9776,6 +9933,24 @@
         ]
       }
     },
+    "/api/informing/settings/test": {
+      "post": {
+        "tags": [
+          "Informing"
+        ],
+        "operationId": "letterSendTest",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/informing/catalog": {
       "get": {
         "tags": [
@@ -10000,6 +10175,55 @@
         "responses": {
           "204": {
             "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/informing/subscriptions/{id}/enabled": {
+      "post": {
+        "tags": [
+          "Informing"
+        ],
+        "operationId": "subscriptionSetEnabled",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionEnabledRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [
@@ -10409,6 +10633,72 @@
           },
           "404": {
             "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/informing/templates/preview": {
+      "post": {
+        "tags": [
+          "Informing"
+        ],
+        "operationId": "templatePreview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplatePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplatePreviewDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/informing/templates/test": {
+      "post": {
+        "tags": [
+          "Informing"
+        ],
+        "operationId": "templateSendToSelf",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplatePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         },
         "security": [
@@ -15261,6 +15551,22 @@
           }
         }
       },
+      "CurrencyAmount": {
+        "required": [
+          "currency",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "CurrentEmployeeDto": {
         "required": [
           "personnelNumber",
@@ -17723,6 +18029,124 @@
           }
         }
       },
+      "HomeBillingDto": {
+        "required": [
+          "paymentsToday",
+          "paidToday",
+          "week",
+          "overdueAccounts",
+          "overdueAmounts",
+          "maxOverdueDays",
+          "overdue"
+        ],
+        "type": "object",
+        "properties": {
+          "paymentsToday": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "paidToday": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurrencyAmount"
+            }
+          },
+          "week": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeCharge"
+            }
+          },
+          "overdueAccounts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overdueAmounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurrencyAmount"
+            }
+          },
+          "maxOverdueDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overdue": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeOverdue"
+            }
+          }
+        }
+      },
+      "HomeCharge": {
+        "required": [
+          "contractId",
+          "contractNumber",
+          "clientName",
+          "dueDate",
+          "amount",
+          "currency"
+        ],
+        "type": "object",
+        "properties": {
+          "contractId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "contractNumber": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "HomeOverdue": {
+        "required": [
+          "contractId",
+          "contractNumber",
+          "clientName",
+          "amount",
+          "currency",
+          "days"
+        ],
+        "type": "object",
+        "properties": {
+          "contractId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "contractNumber": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "HttpValidationProblemDetails": {
         "required": [
           "type",
@@ -18944,6 +19368,163 @@
               "integer"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "OverviewBatch": {
+        "required": [
+          "at",
+          "letters",
+          "batch"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "letters": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "batch": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OverviewDay": {
+        "required": [
+          "date",
+          "delivered",
+          "failed"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "delivered": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "OverviewDto": {
+        "required": [
+          "days",
+          "letters",
+          "previousLetters",
+          "delivered",
+          "skipped",
+          "queued",
+          "nextBatchAt",
+          "failing",
+          "byDay",
+          "upcoming",
+          "failed",
+          "subscriptions",
+          "subscriptionCount",
+          "enabledCount"
+        ],
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "letters": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "previousLetters": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "delivered": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextBatchAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "failing": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "byDay": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewDay"
+            }
+          },
+          "upcoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewBatch"
+            }
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LetterRow"
+            }
+          },
+          "subscriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewSubscription"
+            }
+          },
+          "subscriptionCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enabledCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "OverviewSubscription": {
+        "required": [
+          "id",
+          "name",
+          "letters",
+          "delivered"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "letters": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "delivered": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -22823,7 +23404,11 @@
           "awaitEmailDays",
           "smtpServer",
           "updatedAt",
-          "updatedByName"
+          "updatedByName",
+          "signature",
+          "quietFrom",
+          "quietTo",
+          "lastSentAt"
         ],
         "type": "object",
         "properties": {
@@ -22886,6 +23471,31 @@
               "null",
               "string"
             ]
+          },
+          "signature": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quietFrom": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quietTo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastSentAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -22947,6 +23557,24 @@
             "type": "integer",
             "format": "int32",
             "default": 7
+          },
+          "signature": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quietFrom": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quietTo": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -23245,6 +23873,17 @@
           }
         }
       },
+      "SubscriptionEnabledRequest": {
+        "required": [
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "SubscriptionRequest": {
         "required": [
           "name",
@@ -23356,7 +23995,8 @@
           "sent",
           "lastSentAt",
           "updatedAt",
-          "updatedByName"
+          "updatedByName",
+          "sentLast30Days"
         ],
         "type": "object",
         "properties": {
@@ -23451,6 +24091,10 @@
               "null",
               "string"
             ]
+          },
+          "sentLast30Days": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -23595,6 +24239,90 @@
           }
         }
       },
+      "TemplatePreviewDto": {
+        "required": [
+          "contractNumber",
+          "clientName",
+          "sender",
+          "recipient",
+          "subject",
+          "body",
+          "empty",
+          "unknown",
+          "problem"
+        ],
+        "type": "object",
+        "properties": {
+          "contractNumber": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subject": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "body": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "empty": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unknown": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "TemplatePreviewRequest": {
+        "required": [
+          "subject",
+          "body",
+          "event",
+          "contract"
+        ],
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "event": {
+            "$ref": "#/components/schemas/InformingEvent"
+          },
+          "contract": {
+            "type": "string"
+          }
+        }
+      },
       "TemplateRequest": {
         "required": [
           "name",
@@ -23622,7 +24350,9 @@
           "tags",
           "usedBy",
           "updatedAt",
-          "updatedByName"
+          "updatedByName",
+          "subscriptions",
+          "attachments"
         ],
         "type": "object",
         "properties": {
@@ -23655,6 +24385,24 @@
               "null",
               "string"
             ]
+          },
+          "subscriptions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "attachments": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

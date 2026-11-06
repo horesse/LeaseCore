@@ -41,14 +41,14 @@ import type { CharacteristicFilter, ContractSearch, ContractSort } from "@/featu
 import { ContractPage, type ContractTab } from "@/features/contracts/contract-page";
 import { DraftPage } from "@/features/contracts/draft-page";
 import { PaymentsPage } from "@/features/billing/payments-page";
-import { SubscriptionsPage } from "@/features/informing/subscriptions-page";
-import { SubscriptionPage } from "@/features/informing/subscription-page";
-import { InformingTemplatesPage } from "@/features/informing/templates-page";
+import { SubscriptionsPage, type SubscriptionsSearch } from "@/features/informing/subscriptions-page";
+import { OverviewPage, type OverviewSearch } from "@/features/informing/overview-page";
+import { InformingTemplatesPage, type TemplatesSearch } from "@/features/informing/templates-page";
 import { TemplatePage } from "@/features/informing/template-page";
 import { LettersPage } from "@/features/informing/letters-page";
-import { LetterPage } from "@/features/informing/letter-page";
 import { InformingSettingsPage } from "@/features/informing/settings-page";
 import type { InformingEvent, LetterStatus, LettersSearch } from "@/features/informing/api";
+import type { DeliveryMode } from "@/api/generated/model";
 import type { PaymentSort, PaymentState, PaymentsSearch } from "@/features/billing/api";
 import type { AccountKind, AccountStatus, AssignmentTab, AuditAction, AuditSection, ComplianceStatus, ContractStatus, PartnerKind, PartyRoleKind } from "@/api/generated/model";
 import type { PartiesFilter, PartySort } from "@/features/parties/api";
@@ -576,28 +576,59 @@ const auditRoute = createRoute({
     component: AuditPage,
 });
 
-const informingRoute = createRoute({ getParentRoute: () => rootRoute, path: "/informing", component: paid(Features.Informing, SubscriptionsPage) });
+const letterStatuses: LetterStatus[] = ["Queued", "Sent", "Skipped", "Failed"];
+const informingEvents: InformingEvent[] = ["ContractConcluded", "RevisionSigned", "ContractStatusChanged", "PaymentReceived", "AccountWentOverdue", "PaymentDue", "ContractEnds"];
+const informingEvent = (v: unknown) => (informingEvents.includes(v as InformingEvent) ? (v as InformingEvent) : undefined);
 
+const informingRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/informing",
+    validateSearch: (s: Record<string, unknown>): OverviewSearch => ({ days: Number(s.days) === 7 ? 7 : Number(s.days) === 90 ? 90 : undefined }),
+    component: paid(Features.Informing, OverviewPage),
+});
+
+const subscriptionsSearch = (s: Record<string, unknown>): SubscriptionsSearch => ({
+    state: s.state === "on" || s.state === "off" ? s.state : undefined,
+    event: informingEvent(s.event),
+    mode: s.mode === "Urgent" || s.mode === "Batch" ? (s.mode as DeliveryMode) : undefined,
+    product: id(s.product),
+    q: text(s.q),
+});
+
+const subscriptionsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/informing/subscriptions",
+    validateSearch: subscriptionsSearch,
+    component: paid(Features.Informing, () => <SubscriptionsPage />),
+});
+
+/** Design I2: a new subscription opens over the list; from a product's tab it is bound to the product. */
 const newSubscriptionRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/informing/subscriptions/new",
-    validateSearch: (s: Record<string, unknown>): { product?: number } => ({ product: id(s.product) }),
+    validateSearch: subscriptionsSearch,
     component: paid(Features.Informing, function NewSubscriptionRoute() {
         const { product } = newSubscriptionRoute.useSearch();
-        return <SubscriptionPage productId={product} />;
+        return <SubscriptionsPage open={{ productId: product }} />;
     }),
 });
 
 const subscriptionRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/informing/subscriptions/$subscriptionId",
+    validateSearch: subscriptionsSearch,
     component: paid(Features.Informing, function SubscriptionRoute() {
         const { subscriptionId } = subscriptionRoute.useParams();
-        return <SubscriptionPage key={subscriptionId} subscriptionId={Number(subscriptionId)} />;
+        return <SubscriptionsPage key={subscriptionId} open={{ id: Number(subscriptionId) }} />;
     }),
 });
 
-const informingTemplatesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/informing/templates", component: paid(Features.Informing, InformingTemplatesPage) });
+const informingTemplatesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/informing/templates",
+    validateSearch: (s: Record<string, unknown>): TemplatesSearch => ({ q: text(s.q), used: s.used === true || s.used === "true" ? true : undefined }),
+    component: paid(Features.Informing, InformingTemplatesPage),
+});
 
 const newInformingTemplateRoute = createRoute({ getParentRoute: () => rootRoute, path: "/informing/templates/new", component: paid(Features.Informing, () => <TemplatePage />) });
 
@@ -610,9 +641,6 @@ const informingTemplateRoute = createRoute({
     }),
 });
 
-const letterStatuses: LetterStatus[] = ["Queued", "Sent", "Skipped", "Failed"];
-const informingEvents: InformingEvent[] = ["ContractConcluded", "RevisionSigned", "ContractStatusChanged", "PaymentReceived", "AccountWentOverdue", "PaymentDue", "ContractEnds"];
-
 const lettersRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/informing/letters",
@@ -620,20 +648,23 @@ const lettersRoute = createRoute({
         status: letterStatuses.includes(s.status as LetterStatus) ? (s.status as LetterStatus) : undefined,
         awaitingEmail: s.awaitingEmail === true || s.awaitingEmail === "true" ? true : undefined,
         subscription: id(s.subscription),
-        event: informingEvents.includes(s.event as InformingEvent) ? (s.event as InformingEvent) : undefined,
+        event: informingEvent(s.event),
         q: text(s.q),
         page: page(s.page),
+        from: isoDate(s.from),
+        to: isoDate(s.to),
+        letter: id(s.letter),
     }),
     component: paid(Features.Informing, LettersPage),
 });
 
+/** The old address of a letter: it opens in the journal's modal now (design I6). */
 const letterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/informing/letters/$letterId",
-    component: paid(Features.Informing, function LetterRoute() {
-        const { letterId } = letterRoute.useParams();
-        return <LetterPage key={letterId} letterId={Number(letterId)} />;
-    }),
+    beforeLoad: ({ params }) => {
+        throw redirect({ to: "/informing/letters", search: { letter: Number(params.letterId) } as never, replace: true });
+    },
 });
 
 const informingSettingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/informing/settings", component: paid(Features.Informing, InformingSettingsPage) });
@@ -686,6 +717,7 @@ const routeTree = rootRoute.addChildren([
     auditRoute,
     tenantPlanRoute,
     informingRoute,
+    subscriptionsRoute,
     newSubscriptionRoute,
     subscriptionRoute,
     informingTemplatesRoute,

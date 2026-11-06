@@ -65,7 +65,9 @@ internal static class LetterReader
     {
         if (mode == DeliveryMode.Urgent)
         {
-            return notBefore;
+            return settings.QuietFrom is { } from && settings.QuietTo is { } to
+                ? SendCalendar.AfterQuietHours(notBefore, SendCalendar.Times([from])[0], SendCalendar.Times([to])[0], SendCalendar.Zone(settings.TimeZone))
+                : notBefore;
         }
 
         var zone = SendCalendar.Zone(settings.TimeZone);

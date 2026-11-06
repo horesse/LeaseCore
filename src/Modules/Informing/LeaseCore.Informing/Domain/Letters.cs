@@ -334,6 +334,8 @@ public sealed class InformingSettings
 {
     public const long SingletonId = 1;
 
+    public const int SignatureMaxLength = 1000;
+
     private InformingSettings()
     {
     }
@@ -369,6 +371,17 @@ public sealed class InformingSettings
     /// </summary>
     public int AwaitEmailDays { get; private set; }
 
+    /// <summary>Design I7: the text under every letter (company, phone, site); none when empty.</summary>
+    public string? Signature { get; private set; }
+
+    /// <summary>
+    /// Design I7, «Тихие часы»: local <c>HH:mm</c> from which an urgent letter waits until <see cref="QuietTo"/>; the
+    /// window may cross midnight (21:00–08:00). None when not set.
+    /// </summary>
+    public string? QuietFrom { get; private set; }
+
+    public string? QuietTo { get; private set; }
+
     public DateTimeOffset UpdatedAt { get; private set; }
 
     public string? UpdatedByName { get; private set; }
@@ -403,6 +416,10 @@ public sealed class InformingSettings
         MaxAttachmentsMb = draft.MaxAttachmentsMb;
         RetentionMonths = draft.RetentionMonths;
         AwaitEmailDays = draft.AwaitEmailDays;
+        Signature = string.IsNullOrWhiteSpace(draft.Signature) ? null : draft.Signature.Trim();
+        (QuietFrom, QuietTo) = draft.QuietFrom is { } from && draft.QuietTo is { } to && !string.IsNullOrWhiteSpace(from) && !string.IsNullOrWhiteSpace(to)
+            ? (from.Trim(), to.Trim())
+            : (null, null);
         UpdatedAt = now;
         UpdatedByName = by;
     }
@@ -419,4 +436,7 @@ public sealed record InformingSettingsDraft(
     int RetryMinutes,
     int MaxAttachmentsMb,
     int RetentionMonths,
-    int AwaitEmailDays);
+    int AwaitEmailDays,
+    string? Signature = null,
+    string? QuietFrom = null,
+    string? QuietTo = null);

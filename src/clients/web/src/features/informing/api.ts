@@ -5,9 +5,12 @@ import {
     getTemplateUploadFileUrl,
     letterCheckSmtp,
     subscriptionPreview,
+    templatePreview,
     useLetterList,
+    useLetterOverview,
     useLetterResend,
     useLetterSaveSettings,
+    useLetterSendTest,
     useLetterSendQueue,
     useSubscriptionBindToProduct,
     useSubscriptionCatalog,
@@ -15,15 +18,28 @@ import {
     useSubscriptionDelete,
     useSubscriptionGet,
     useSubscriptionSendTest,
+    useSubscriptionSetEnabled,
     useSubscriptionUpdate,
     useSubscriptionUpdateForProduct,
     useTemplateCreate,
     useTemplateDelete,
     useTemplateDeleteFile,
     useTemplateGet,
+    useTemplateSendToSelf,
     useTemplateUpdate,
 } from "@/api/generated/informing/informing";
-import type { AttachmentKind, DeliveryMode, EventDto, FileDto, InformingEvent, LetterStatus, PreviewRequest, SubscriptionDto, SubscriptionRequest } from "@/api/generated/model";
+import type {
+    AttachmentKind,
+    DeliveryMode,
+    EventDto,
+    FileDto,
+    InformingEvent,
+    LetterStatus,
+    PreviewRequest,
+    SubscriptionDto,
+    SubscriptionRequest,
+    TemplatePreviewRequest,
+} from "@/api/generated/model";
 
 export type { InformingEvent, LetterStatus } from "@/api/generated/model";
 
@@ -35,9 +51,9 @@ export type SubscriptionForm = SubscriptionRequest & Pick<SubscriptionDto, "prod
 
 export const statusLabels: Record<LetterStatus, string> = {
     Queued: "В очереди",
-    Sent: "Отправлено",
-    Skipped: "Пропущено",
-    Failed: "Ошибка",
+    Sent: "Доставлено",
+    Skipped: "Отменено",
+    Failed: "Не доставлено",
 };
 
 export const modeLabels: Record<DeliveryMode, string> = { Urgent: "Срочно", Batch: "Пакетом" };
@@ -87,6 +103,8 @@ export function useSubscriptionMutations() {
         create: useSubscriptionCreate({ mutation }),
         update: useSubscriptionUpdate({ mutation }),
         remove: useSubscriptionDelete({ mutation }),
+        /** Design I1: the switch in the row. */
+        setEnabled: useSubscriptionSetEnabled({ mutation }),
         /** A read by POST: the subscription as it stands in the form, checked on a contract. */
         preview: useMutation({ mutationFn: (body: PreviewRequest) => subscriptionPreview(body) }),
         test: useSubscriptionSendTest(),
@@ -107,7 +125,23 @@ export function useTemplate(id: number | undefined) {
 export function useTemplateMutations() {
     const invalidate = useInvalidate();
     const mutation = { onSuccess: () => invalidate("/api/informing") };
-    return { create: useTemplateCreate({ mutation }), update: useTemplateUpdate({ mutation }), remove: useTemplateDelete({ mutation }) };
+    return {
+        create: useTemplateCreate({ mutation }),
+        update: useTemplateUpdate({ mutation }),
+        remove: useTemplateDelete({ mutation }),
+        /** Design I4, «Отправить себе». */
+        sendToSelf: useTemplateSendToSelf(),
+    };
+}
+
+/** Design I4: the letter as the client sees it, with a real contract's data; a read by POST, so a mutation. */
+export function useTemplatePreview() {
+    return useMutation({ mutationFn: (body: TemplatePreviewRequest) => templatePreview(body) });
+}
+
+/** Design I0. */
+export function useOverview(days: number) {
+    return useLetterOverview({ days }, { query: { refetchInterval: 30_000 } });
 }
 
 export function useFileMutations() {
@@ -126,6 +160,11 @@ export interface LettersSearch {
     event?: InformingEvent;
     q?: string;
     page?: number;
+    /** Design I5: the period, yyyy-MM-dd; the last 30 days when not set. */
+    from?: string;
+    to?: string;
+    /** Design I6: the letter open in the modal. */
+    letter?: number;
 }
 
 /** The journal of letters; refreshed every 10 seconds while some are queued. */
@@ -137,6 +176,8 @@ export function useLetters(search: LettersSearch & { contractId?: number }, size
         contractId: search.contractId || undefined,
         event: search.event || undefined,
         q: search.q || undefined,
+        from: search.from || undefined,
+        to: search.to || undefined,
         page: search.page ?? 1,
         size,
     };
@@ -155,5 +196,7 @@ export function useSettingsMutations() {
         save: useLetterSaveSettings({ mutation: { onSuccess: () => invalidate("/api/informing") } }),
         /** A read by POST: whether the SMTP server answers. */
         check: useMutation({ mutationFn: () => letterCheckSmtp() }),
+        /** Design I7 «Отправить тестовое письмо». */
+        test: useLetterSendTest(),
     };
 }

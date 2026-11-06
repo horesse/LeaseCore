@@ -107,6 +107,31 @@ public sealed class BillingTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.UnprocessableEntity, future.StatusCode);
     }
 
+    [Fact]
+    public async Task The_start_page_counts_the_payments_of_today_and_lists_the_unpaid_charges_of_the_week()
+    {
+        var (contract, _) = await ConcludeAsync();
+        using var accountant = await api.CreateClientAsync("accountant");
+        var account = await AccountAsync(accountant, contract.Id);
+        var before = await accountant.GetJson<HomeBillingDto>("/api/billing/home");
+
+        (await accountant.PostJson("/api/payments", new ManualPayment(null, api.Clock.Today, 12.34m, "BYN", "ООО Главная", null, "Оплата", null))).EnsureSuccessStatusCode();
+        var home = await accountant.GetJson<HomeBillingDto>("/api/billing/home");
+
+        Assert.True(home.PaymentsToday > before.PaymentsToday);
+        // Other tests enter payments at the same time: the sum only grows by at least this one.
+        Assert.True(home.PaidToday.Single(p => p.Currency == "BYN").Amount >= (before.PaidToday.SingleOrDefault(p => p.Currency == "BYN")?.Amount ?? 0m) + 12.34m);
+        var due = account.Charges.Where(c => c.Kind != ChargeKind.Penalty && c.DueDate >= api.Clock.Today && c.DueDate < api.Clock.Today.AddDays(7)).ToList();
+        Assert.All(home.Week, c => Assert.InRange(c.DueDate, api.Clock.Today, api.Clock.Today.AddDays(6)));
+        if (due.Count > 0 && home.Week.Count < 8)
+        {
+            Assert.Contains(home.Week, c => c.ContractId == contract.Id);
+        }
+
+        using var partner = await api.CreateClientAsync("agent.partner");
+        Assert.Equal(HttpStatusCode.Forbidden, (await partner.GetAsync("/api/billing/home", TestContext.Current.CancellationToken)).StatusCode);
+    }
+
     internal async Task<(ContractDto Contract, ApplicationCatalog Setup)> ConcludeAsync()
     {
         var setup = await ApplicationCatalog.ArrangeAsync(api);

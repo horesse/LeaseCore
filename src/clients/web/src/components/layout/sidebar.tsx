@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BookOpen, Briefcase, ChevronRight, Mail, Network, Package, ShieldCheck, Users } from "lucide-react";
+import { BookOpen, Briefcase, ChevronRight, House, Mail, Network, Package, ShieldCheck, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Features, Permissions, useSession, type Feature, type Permission } from "@/lib/session";
 
@@ -31,6 +31,7 @@ interface NavGroup {
 // Design canvas «LeaseCore · новая навигация»: groups fold so the menu does not scroll; the group of the current
 // page is always open. A section that is one page with its own panel (Структура) is a single item.
 const navigation: NavGroup[] = [
+    { id: "home", title: "Главная", Icon: House, single: true, items: [{ label: "Главная", to: "/", exact: true }] },
     {
         id: "work",
         title: "Работа",
@@ -82,7 +83,8 @@ const navigation: NavGroup[] = [
         title: "Информирование",
         Icon: Mail,
         items: [
-            { label: "Подписки", to: "/informing", exact: true, also: ["/informing/subscriptions"], feature: Features.Informing },
+            { label: "Обзор", to: "/informing", exact: true, feature: Features.Informing },
+            { label: "Подписки", to: "/informing/subscriptions", feature: Features.Informing },
             { label: "Шаблоны писем", to: "/informing/templates", feature: Features.Informing },
             { label: "Журнал писем", to: "/informing/letters", feature: Features.Informing },
             { label: "Настройки", to: "/informing/settings", feature: Features.Informing },
