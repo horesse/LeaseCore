@@ -139,7 +139,7 @@ CloudNativePG восстанавливает кластер целиком, а �
 
 ## Секреты
 
-Пароли ролей компаний (docs/multitenancy.md, «Роль на компанию») лежат в OpenBao 2.5, хранилище KV v2 `leasecore`. Настройка сервера в `deploy/openbao/openbao.hcl`, AppHost передаёт её контейнеру в `BAO_LOCAL_CONFIG`, данные лежат в томе `/openbao/file`:
+Пароли ролей компаний (docs/multitenancy.md, «Роль на компанию») лежат в OpenBao 2.5, хранилище KV v2 `leasecore`. Настройка сервера в `deploy/openbao/openbao.hcl`, AppHost передаёт её контейнеру в `BAO_CONFIG` в base64 (одна строка без кавычек годится и для чарта, и для compose), данные лежат в томе `/openbao/file`:
 
 - распечатывание статическим ключом из `BAO_UNSEAL_KEY` (параметр AppHost `openbao-unseal-key`, 32 символа): сервер после рестарта открывается сам, руками unseal не делаем;
 - самоинициализация при первом старте на пустом томе: хранилище `leasecore`, политики и два AppRole;

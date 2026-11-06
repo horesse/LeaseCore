@@ -104,9 +104,12 @@ var openbaoUnsealKey = builder.AddParameter("openbao-unseal-key", new GeneratePa
 var openbaoPlatformSecret = builder.AddParameter("openbao-platform-secret", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
 var openbaoLeaseCoreSecret = builder.AddParameter("openbao-leasecore-secret", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
 var openbao = builder.AddContainer("openbao", "openbao/openbao", "2.5.0")
-    .WithArgs("server")
+    // The configuration goes in base64: the chart's values and compose's environment keep it as one plain line (no quotes,
+    // no newlines, no $), and the image's entrypoint starts the server with every file of /openbao/config.
+    .WithEntrypoint("sh")
+    .WithArgs("-c", "printenv BAO_CONFIG | base64 -d > /openbao/config/leasecore.hcl && exec docker-entrypoint.sh server")
     .WithHttpEndpoint(targetPort: 8200, name: "http")
-    .WithEnvironment("BAO_LOCAL_CONFIG", File.ReadAllText(Path.Combine(builder.AppHostDirectory, "..", "..", "deploy", "openbao", "openbao.hcl")))
+    .WithEnvironment("BAO_CONFIG", Convert.ToBase64String(File.ReadAllBytes(Path.Combine(builder.AppHostDirectory, "..", "..", "deploy", "openbao", "openbao.hcl"))))
     .WithEnvironment("BAO_UNSEAL_KEY", openbaoUnsealKey)
     .WithEnvironment("BAO_PLATFORM_SECRET", openbaoPlatformSecret)
     .WithEnvironment("BAO_LEASECORE_SECRET", openbaoLeaseCoreSecret)
