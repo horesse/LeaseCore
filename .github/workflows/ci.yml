@@ -16,6 +16,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The images of the test containers (about 7 GB to pull, several times that unpacked) and the build filled the
+      # runner's disk: the runner then died in the middle of the tests without a log. What the job does not use goes first.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
+
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
@@ -79,7 +87,10 @@ jobs:
         # Integration tests start PostgreSQL and Keycloak through Testcontainers (Docker is preinstalled on the runner).
         # A hung test is named in the log after two minutes, and the run stops itself before the job's limit, so the
         # log survives instead of a cancelled job without one.
-        run: dotnet test --solution LeaseCore.slnx --no-build --configuration Release --long-running 120 --timeout 14m --report-xunit-trx --results-directory "$GITHUB_WORKSPACE/artifacts/tests"
+        # The disk and the memory every half a minute: what the runner had left when it dies.
+        run: |
+          (while true; do echo "::notice::disk $(df -h --output=avail / | tail -1), memory $(free -m | awk '/Mem:/{print $3}') MB"; sleep 30; done) &
+          dotnet test --solution LeaseCore.slnx --no-build --configuration Release --long-running 120 --timeout 14m --report-xunit-trx --results-directory "$GITHUB_WORKSPACE/artifacts/tests"
         env:
           # Kafka, Npgsql and the hosts' threads each got a glibc malloc arena of their own: the test process grew to 9 GB of
           # fragmented native memory and the runner ran out of it (PostgreSQL and Kafka stopped answering). Two arenas: 5 GB.
