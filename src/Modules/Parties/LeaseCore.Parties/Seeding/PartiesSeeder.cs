@@ -1,19 +1,18 @@
 using LeaseCore.Infrastructure.Persistence;
-using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Parties.Access;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.SharedKernel.Scoping;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LeaseCore.Parties.Seeding;
 
 /// <summary>
-/// The head office of every company. A demo company (<see cref="LeaseCoreTenant.Demo"/>: development and the tests) also
+/// The head office of every company. A demo company (Database:Demo: development and the tests) also
 /// gets the org tree from the spec (Головной офис → Минский регион → Минск-1 → Отделение №3, plus Гомель) and employees for
-/// the Keycloak dev users, whose subjects match the fixed user ids in deploy/keycloak. A company the platform prepares
-/// gets its first administrator from the platform (<c>PrepareCompanyAdministrator</c>). Every company gets the template
+/// the Keycloak dev users, whose subjects match the fixed user ids in deploy/keycloak. The application gets the template
 /// roles of the constructor (<see cref="AccessRoleTemplates"/>); the demo employees get their assignments and the partner's
 /// account its link (design A3). The roles in units and grants of a company made before the constructor become assignments.
 /// </summary>
@@ -68,7 +67,7 @@ public sealed class PartiesSeeder : IModuleSeeder
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
         var fresh = !await db.AccessRoles.AnyAsync(ct);
         var roles = await AccessRoleTemplates.EnsureAsync(db, now, ct);
-        if (!services.GetRequiredService<CurrentTenant>().Required.Demo)
+        if (!services.GetRequiredService<IConfiguration>().GetValue("Database:Demo", false))
         {
             if (!await db.OrgUnits.AnyAsync(ct))
             {

@@ -2,13 +2,11 @@ using System.Security.Claims;
 using System.Text.RegularExpressions;
 using FluentValidation;
 using LeaseCore.Infrastructure.Scoping;
-using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Parties.Access;
 using LeaseCore.Parties.Accounts;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
-using LeaseCore.Platform.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Authorization;
@@ -255,17 +253,11 @@ public static class EmployeeEndpoints
     [Authorize(Policy = Policies.StructureWrite)]
     public static async Task<(Created<HiredEmployeeDto>, OutgoingMessages)> Hire(
         HireEmployeeRequest request, PartiesDbContext db, DuplicateCheck duplicates, IUserUnitDirectory directory,
-        IAccountDirectory accounts, TenantUsage usage, ILogger<Employee> logger, CancellationToken ct)
+        IAccountDirectory accounts, ILogger<Employee> logger, CancellationToken ct)
     {
         var unit = await db.OrgUnits.FindAsync([request.UnitId], ct)
             ?? throw new NotFoundException($"Подразделение {request.UnitId} не найдено.");
         var subject = string.IsNullOrWhiteSpace(request.AccountSubject) ? null : request.AccountSubject.Trim();
-
-        // The plan's limit of users counts accounts: it is checked before an account is bound or made.
-        if (subject is not null || request.NewAccount is not null)
-        {
-            await usage.EnsureRoomAsync(QuotaResources.Users, 1, ct);
-        }
 
         if (subject is not null)
         {
@@ -395,7 +387,7 @@ public static class EmployeeEndpoints
     [WolverinePut("/api/employees/{id:long}/account")]
     [Authorize(Policy = Policies.AccessAdmin)]
     public static async Task<(Results<Ok<HiredEmployeeDto>, NotFound>, OutgoingMessages)> BindAccount(
-        long id, BindAccountRequest request, PartiesDbContext db, IUserUnitDirectory directory, IAccountDirectory accounts, TenantUsage usage,
+        long id, BindAccountRequest request, PartiesDbContext db, IUserUnitDirectory directory, IAccountDirectory accounts,
         ILogger<Employee> logger, CancellationToken ct)
     {
         var employee = await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct);
@@ -407,11 +399,6 @@ public static class EmployeeEndpoints
         var party = await db.Parties.SingleAsync(p => p.Id == employee.PartyId, ct);
         var previous = employee.AccountSubject;
         var subject = string.IsNullOrWhiteSpace(request.AccountSubject) ? null : request.AccountSubject.Trim();
-        if (previous is null && (subject is not null || request.NewAccount is not null))
-        {
-            await usage.EnsureRoomAsync(QuotaResources.Users, 1, ct);
-        }
-
         if (subject is not null && subject != previous)
         {
             await EnsureAccountAsync(subject, employee.Id, db, accounts, ct);
@@ -549,7 +536,6 @@ public static class EmployeeEndpoints
         }
 
         // An account of another company (or of none) becomes a member of this one, or its sign-in would be refused here.
-        await accounts.JoinCompanyAsync(subject, ct);
     }
 
     internal static async Task<CreatedAccount> CreateAccountAsync(

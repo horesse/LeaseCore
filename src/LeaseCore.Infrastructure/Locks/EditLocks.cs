@@ -1,5 +1,5 @@
-using System.Collections.Concurrent;
-using LeaseCore.Infrastructure.Tenancy;
+using LeaseCore.Infrastructure.Persistence;
+using Microsoft.Extensions.Configuration;
 using LeaseCore.SharedKernel.Errors;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -33,27 +33,19 @@ public sealed record EditLockState(string HolderName, DateTimeOffset AcquiredAt,
 /// transaction: a lock is not part of the record it guards, and an endpoint that changes a Marten stream or a DbContext
 /// keeps exactly one transaction of its own (docs/marten.md).
 /// </summary>
-public sealed class EditLocks(CurrentTenant tenant) : IAsyncDisposable
+public sealed class EditLocks(IConfiguration configuration) : IAsyncDisposable
 {
     /// <summary>How long a lock lives without a heartbeat. The web app extends it every minute while the form is open.</summary>
     public static readonly TimeSpan Ttl = TimeSpan.FromMinutes(5);
 
-    // The locks of each tenant are in the tenant's database.
-    private readonly ConcurrentDictionary<string, NpgsqlDataSource> _dataSources = new(StringComparer.Ordinal);
-
-    private NpgsqlDataSource DataSource
-    {
-        get
-        {
-            var current = tenant.Required;
-            return _dataSources.GetOrAdd(current.Id, _ => NpgsqlDataSource.Create(current.ConnectionString));
-        }
-    }
+    private readonly NpgsqlDataSource _dataSource = NpgsqlDataSource.Create(
+        configuration.GetConnectionString(ModuleDbContextRegistration.ApplicationConnectionName)
+        ?? throw new InvalidOperationException("ConnectionStrings:leasecore is required."));
 
     /// <summary>The lock in force, or <c>null</c> when nobody holds one.</summary>
     public async Task<EditLockState?> GetAsync(string resource, string? callerId, DateTimeOffset now, CancellationToken ct)
     {
-        await using var command = DataSource.CreateCommand(
+        await using var command = _dataSource.CreateCommand(
             "select holder_id, holder_name, acquired_at, expires_at from locks.edit_locks where resource = $1 and expires_at > $2");
         command.Parameters.Add(new NpgsqlParameter { Value = resource });
         command.Parameters.Add(new NpgsqlParameter { Value = now });
@@ -68,7 +60,7 @@ public sealed class EditLocks(CurrentTenant tenant) : IAsyncDisposable
     {
         // One statement, so two people opening the form at once cannot both get the lock. The row in force comes back
         // whoever holds it: the upsert's own when it took the lock, the other holder's when the WHERE refused it.
-        await using var command = DataSource.CreateCommand("""
+        await using var command = _dataSource.CreateCommand("""
             with taken as (
                 insert into locks.edit_locks (resource, holder_id, holder_name, acquired_at, expires_at)
                 values ($1, $2, $3, $4, $5)
@@ -97,7 +89,7 @@ public sealed class EditLocks(CurrentTenant tenant) : IAsyncDisposable
     /// <summary>Releases the caller's own lock; a lock of someone else stays.</summary>
     public async Task ReleaseAsync(string resource, string holderId, CancellationToken ct)
     {
-        await using var command = DataSource.CreateCommand("delete from locks.edit_locks where resource = $1 and holder_id = $2");
+        await using var command = _dataSource.CreateCommand("delete from locks.edit_locks where resource = $1 and holder_id = $2");
         command.Parameters.Add(new NpgsqlParameter { Value = resource });
         command.Parameters.Add(new NpgsqlParameter { Value = holderId });
         await command.ExecuteNonQueryAsync(ct);
@@ -113,13 +105,7 @@ public sealed class EditLocks(CurrentTenant tenant) : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        foreach (var dataSource in _dataSources.Values)
-        {
-            await dataSource.DisposeAsync();
-        }
-    }
+    public ValueTask DisposeAsync() => _dataSource.DisposeAsync();
 
     private static async Task<EditLockState?> ReadAsync(NpgsqlCommand command, string? callerId, CancellationToken ct)
     {

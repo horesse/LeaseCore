@@ -9,7 +9,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBanner } from "@/components/common/error-banner";
-import { Badge, Segmented } from "@/features/admin/ui";
+import { Badge, Segmented } from "@/components/common/detail-ui";
 import { useContracts } from "@/features/contracts/api";
 import { cn } from "@/lib/utils";
 import { useLetterGetSettings } from "@/api/generated/informing/informing";

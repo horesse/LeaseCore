@@ -17,19 +17,15 @@ namespace LeaseCore.Api.IntegrationTests;
 /// <summary>DEAL-1–DEAL-4: the deal saga follows an application to the first payment and keeps its time.</summary>
 public sealed class DealsTests(ApiFixture api)
 {
-    // In the second company too: the saga, its cascades and the Kafka events between the modules keep the tenant
-    // (docs/multitenancy.md), and what neman does stays in its database.
-    [Theory]
-    [InlineData(ApiFixture.DemoTenant)]
-    [InlineData(ApiFixture.NemanTenant)]
-    public async Task Deal_follows_the_application_to_the_contract_and_is_won_by_the_first_payment(string tenant)
+    [Fact]
+    public async Task Deal_follows_the_application_to_the_contract_and_is_won_by_the_first_payment()
     {
-        var setup = await ApplicationCatalog.ArrangeAsync(api, tenant: tenant);
-        await setup.ApproveClientAsync(api, tenant);
-        using var manager = await api.CreateClientAsync("minsk1.manager", tenant);
-        using var gomel = await api.CreateClientAsync("gomel1.manager", tenant);
-        using var accountant = await api.CreateClientAsync("accountant", tenant);
-        using var region = await api.CreateClientAsync("minsk.region.head", tenant);
+        var setup = await ApplicationCatalog.ArrangeAsync(api);
+        await setup.ApproveClientAsync(api);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        using var gomel = await api.CreateClientAsync("gomel1.manager");
+        using var accountant = await api.CreateClientAsync("accountant");
+        using var region = await api.CreateClientAsync("minsk.region.head");
         var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(setup.ProductId, setup.Document())).Read<ApplicationDto>();
 
         var draft = await DealAsync(manager, created.Id, d => d.Deal.Stage == DealStage.Draft && d.Deal.ClientName != null);
@@ -98,9 +94,8 @@ public sealed class DealsTests(ApiFixture api)
         using var manager = await api.CreateClientAsync("minsk1.manager");
         var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(setup.ProductId, setup.Document())).Read<ApplicationDto>();
         await DealAsync(manager, created.Id, d => d.Deal.ClientName != null);
-        using var tenant = api.InTenant();
         var store = api.Factory.Services.GetRequiredService<IDealsStore>();
-        await using var session = store.QuerySession(ApiFixture.DemoTenant);
+        await using var session = store.QuerySession();
         var generation = (await session.LoadAsync<Deal>(created.Id, TestContext.Current.CancellationToken))!.Generation;
 
         // The draft was saved again since: the timeout of the first save belongs to a generation that is gone.
@@ -124,9 +119,8 @@ public sealed class DealsTests(ApiFixture api)
     /// <summary>Fires the current generation's deadline of the deal right away.</summary>
     private async Task DeadlineAsync(long dealId, DeadlineKind kind)
     {
-        using var tenant = api.InTenant();
         var store = api.Factory.Services.GetRequiredService<IDealsStore>();
-        await using var session = store.QuerySession(ApiFixture.DemoTenant);
+        await using var session = store.QuerySession();
         var deal = await session.LoadAsync<Deal>(dealId, TestContext.Current.CancellationToken);
         using var scope = api.Factory.Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<IMessageBus>().InvokeAsync(

@@ -13,7 +13,7 @@ import { Field } from "@/components/common/field";
 import { FormSection } from "@/components/common/form-tabs";
 import { parseNumber } from "@/lib/format";
 import { useSession } from "@/lib/session";
-import { useOrgUnits } from "@/features/admin/api";
+import { useOrgUnits } from "@/features/structure/queries";
 import { useParties } from "./api";
 
 export const segmentLabels: Record<string, string> = {

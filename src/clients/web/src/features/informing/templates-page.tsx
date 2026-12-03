@@ -13,7 +13,7 @@ import { FilterChip, FilterOption } from "@/components/common/filter-chip";
 import { Modal } from "@/components/common/modal";
 import { Box, PageBody, PageHeader } from "@/components/common/page-header";
 import { SearchInput } from "@/components/common/search-input";
-import { Badge } from "@/features/admin/ui";
+import { Badge } from "@/components/common/detail-ui";
 import { EMPTY, formatMoment } from "@/lib/format";
 import { getTemplateDownloadFileUrl, useTemplateList, useTemplateListFiles } from "@/api/generated/informing/informing";
 import type { TemplateRow } from "@/api/generated/model";

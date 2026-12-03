@@ -32,7 +32,6 @@ public sealed class OrgUnitMoveTests(ApiFixture api)
             NewAccount = new NewAccountRequest("t" + TestJson.Unique(10), null),
         }).Read<EmployeeDto>();
         var subject = employee.AccountSubject!;
-        using var tenant = api.InTenant();
         await using var scope = api.Factory.Services.CreateAsyncScope();
         var directory = scope.ServiceProvider.GetRequiredService<IUserUnitDirectory>();
         var key = $"test:{code}";

@@ -17,7 +17,7 @@ import { Field } from "@/components/common/field";
 import { Input } from "@/components/ui/input";
 import { Breadcrumbs } from "@/components/common/page";
 import { formatDate, today } from "@/lib/format";
-import { Features, Permissions, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { draftOf, useProductMutations, useProductVersion, useProducts, useVersionDiff, type Draft } from "./api";
 import { ProductInformingTab } from "@/features/informing/product-informing-tab";
@@ -54,7 +54,7 @@ export interface EditorProps {
 export function ProductPage({ productId }: { productId: number }) {
     const search = useSearch({ from: "/catalog/products/$productId" }) as ProductSearch;
     const navigate = useNavigate();
-    const { has, hasFeature } = useSession();
+    const { has } = useSession();
     const canEdit = has(Permissions.ProductWrite);
     const products = useProducts();
     const versions = useProductVersions(productId);
@@ -128,7 +128,7 @@ export function ProductPage({ productId }: { productId: number }) {
         { id: "informing", label: "Информирование" },
         { id: "payment", label: "Оплата" },
     ];
-    const tabs = allTabs.filter((t) => t.id !== "informing" || hasFeature(Features.Informing));
+    const tabs = allTabs;
 
     return (
         <div className="flex min-h-full flex-col">

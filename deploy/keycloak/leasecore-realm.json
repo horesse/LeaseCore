@@ -88,9 +88,7 @@
       "directAccessGrantsEnabled": true,
       "implicitFlowEnabled": false,
       "redirectUris": [
-        "http://localhost:5173/*",
-        "http://demo.localhost:5173/*",
-        "http://neman.localhost:5173/*"
+        "http://localhost:5173/*"
       ],
       "webOrigins": [
         "+"
@@ -216,19 +214,6 @@
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",
       "secret": "leasecore-api-admin-dev-secret",
-      "serviceAccountsEnabled": true,
-      "standardFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "implicitFlowEnabled": false,
-      "protocol": "openid-connect"
-    },
-    {
-      "clientId": "leasecore-platform",
-      "name": "Платформа LeaseCore: организации компаний",
-      "enabled": true,
-      "publicClient": false,
-      "clientAuthenticatorType": "client-secret",
-      "secret": "leasecore-platform-dev-secret",
       "serviceAccountsEnabled": true,
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
@@ -411,20 +396,6 @@
           "manage-realm"
         ]
       }
-    },
-    {
-      "username": "service-account-leasecore-platform",
-      "enabled": true,
-      "serviceAccountClientId": "leasecore-platform",
-      "clientRoles": {
-        "realm-management": [
-          "view-realm",
-          "manage-realm",
-          "query-users",
-          "view-users",
-          "manage-users"
-        ]
-      }
     }
   ],
   "components": {
@@ -440,101 +411,7 @@
       }
     ]
   },
-  "organizationsEnabled": true,
-  "organizations": [
-    {
-      "name": "Демо Лизинг",
-      "alias": "demo",
-      "enabled": true,
-      "description": "Демонстрационная компания: все пользователи стенда",
-      "domains": [
-        {
-          "name": "demo.leasecore.by",
-          "verified": false
-        }
-      ],
-      "members": [
-        {
-          "username": "hq.admin",
-          "membershipType": "UNMANAGED"
-        },
-        {
-          "username": "product.owner",
-          "membershipType": "UNMANAGED"
-        },
-        {
-          "username": "minsk1.manager",
-          "membershipType": "UNMANAGED"
-        },
-        {
-          "username": "gomel1.manager",
-          "membershipType": "UNMANAGED"
-        },
-        {
-          "username": "minsk.region.head",
-          "membershipType": "UNMANAGED"
-        },
-        {
-          "username": "compliance",
-          "membershipType": "UNMANAGED"
-        },
-        {
-          "username": "accountant",
-          "membershipType": "UNMANAGED"
-        },
-        {
-          "username": "agent.partner",
-          "membershipType": "UNMANAGED"
-        }
-      ]
-    },
-    {
-      "name": "Неман Лизинг",
-      "alias": "neman",
-      "enabled": true,
-      "description": "Вторая компания стенда: те же пользователи, своя база и свои демо-данные",
-      "domains": [
-        {
-          "name": "neman.leasecore.by",
-          "verified": false
-        }
-      ],
-      "members": [
-        {
-          "username": "hq.admin",
-          "membershipType": "UNMANAGED"
-        },
-        {
-          "username": "minsk1.manager",
-          "membershipType": "UNMANAGED"
-        },
-        {
-          "username": "gomel1.manager",
-          "membershipType": "UNMANAGED"
-        },
-        {
-          "username": "minsk.region.head",
-          "membershipType": "UNMANAGED"
-        },
-        {
-          "username": "compliance",
-          "membershipType": "UNMANAGED"
-        },
-        {
-          "username": "accountant",
-          "membershipType": "UNMANAGED"
-        },
-        {
-          "username": "product.owner",
-          "membershipType": "UNMANAGED"
-        },
-        {
-          "username": "agent.partner",
-          "membershipType": "UNMANAGED"
-        }
-      ]
-    }
-  ],
+  "organizationsEnabled": false,
   "browserFlow": "browser",
   "authenticationFlows": [
     {

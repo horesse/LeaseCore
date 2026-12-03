@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using LeaseCore.Billing.Contracts;
 using LeaseCore.Contracts.Contracts;
-using LeaseCore.Infrastructure.Tenancy;
 using Wolverine;
 
 namespace LeaseCore.Search.Index;
@@ -12,15 +11,14 @@ public sealed record IndexedContract(ContractSearchDocument Contract, decimal Ov
 
 /// <summary>
 /// SRC-1: the contract projection in Elasticsearch; Contracts is the source of the contract and Billing of its overdue
-/// amount, both re-read through the mediator. Every tenant has an index of its own (<c>neman-contracts-v2</c>): the
-/// cluster is shared, the contracts are not (docs/multitenancy.md).
+/// amount, both re-read through the mediator.
 /// </summary>
-public sealed class ContractIndex(ElasticsearchClient elastic, IMessageBus bus, CurrentTenant tenant)
+public sealed class ContractIndex(ElasticsearchClient elastic, IMessageBus bus)
 {
     private const int RebuildPage = 500;
 
-    /// <summary>The index of the current tenant.</summary>
-    public string Name => $"{tenant.Required.Id}-{ContractIndexMapping.Name}";
+    /// <summary>The contract index.</summary>
+    public string Name => ContractIndexMapping.Name;
 
     public async Task EnsureCreatedAsync(CancellationToken ct)
     {

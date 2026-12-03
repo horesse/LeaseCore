@@ -6,7 +6,6 @@
     <PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="AWSSDK.S3" />
     <PackageReference Include="EFCore.NamingConventions" />
-    <PackageReference Include="Finbuckle.MultiTenant.AspNetCore" />
     <PackageReference Include="FluentValidation" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
     <PackageReference Include="Hindsight.EntityFrameworkCore.PostgreSQL" />
@@ -31,6 +30,5 @@
   <ItemGroup>
     <ProjectReference Include="..\LeaseCore.Documents\LeaseCore.Documents.csproj" />
     <ProjectReference Include="..\LeaseCore.SharedKernel\LeaseCore.SharedKernel.csproj" />
-    <ProjectReference Include="..\Platform\LeaseCore.Platform.Contracts\LeaseCore.Platform.Contracts.csproj" />
   </ItemGroup>
 </Project>

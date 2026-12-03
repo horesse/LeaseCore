@@ -68,7 +68,7 @@ public sealed class IntegrationEventTests
             Assert.False(string.IsNullOrEmpty(@event.Key(message)), @event.Type.FullName);
         }
 
-        // A record inside an event (the platform's TenantRecord) is built the same way: the key may be one of its fields.
+        // A record inside an event is built the same way: the key may be one of its fields.
         static object? Sample(Type type) =>
             type == typeof(string) ? "x"
             : type.IsEnum ? Enum.GetValues(type).GetValue(0)

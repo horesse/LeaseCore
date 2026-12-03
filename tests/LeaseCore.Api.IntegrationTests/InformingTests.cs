@@ -88,7 +88,6 @@ public sealed class InformingTests(ApiFixture api)
             conditions: [new ConditionRow("payment.paid", "eq", "false")],
             attachments: [new AttachmentSpec(AttachmentKind.ReconciliationAct, AttachmentFormat.Docx, null)])).Read<SubscriptionDto>();
 
-        using var tenant = api.InTenant();
         var job = api.Factory.Services.GetRequiredService<InformingJob>();
         await job.RunAsync(TestContext.Current.CancellationToken);
         await job.RunAsync(TestContext.Current.CancellationToken);

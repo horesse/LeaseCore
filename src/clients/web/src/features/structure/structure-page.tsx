@@ -12,9 +12,8 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { Box, PageHeader, UnderlineTabs } from "@/components/common/page-header";
 import { Pagination, paginate } from "@/components/common/pagination";
 import { EMPTY, formatDate, formatMoment } from "@/lib/format";
-import { Features, Permissions, useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { FeatureOffBanner } from "@/features/tenant/feature-off";
 import { Pill } from "@/features/parties/registers";
 import { ancestors, isClosed, isWorking, plural, useEmployees, useOrgUnits, useUnitMoves, within } from "./api";
 import { DismissDialog, TransferDialog } from "./employee-dialogs";
@@ -46,7 +45,7 @@ export interface StructureSearch {
 export function StructurePage() {
     const search = useSearch({ from: "/structure" }) as StructureSearch;
     const navigate = useNavigate();
-    const { has, hasFeature, isAdmin } = useSession();
+    const { has } = useSession();
     const canEdit = has(Permissions.StructureWrite);
     const units = useOrgUnits();
     const employees = useEmployees();
@@ -54,7 +53,6 @@ export function StructurePage() {
     const [dialog, setDialog] = React.useState<UnitDialogTarget | null>(null);
     const [transferring, setTransferring] = React.useState<Employee | null>(null);
     const [dismissing, setDismissing] = React.useState<Employee | null>(null);
-    const paid = hasFeature(Features.OrgStructure);
 
     const all = units.data ?? [];
     const staff = employees.data ?? [];
@@ -73,11 +71,9 @@ export function StructurePage() {
                     actions={
                         canEdit && (
                             <>
-                                {paid && (
-                                    <Button variant="outline" onClick={() => setDialog({ kind: "new", parent: unit ?? null })}>
-                                        Новое подразделение
-                                    </Button>
-                                )}
+                                <Button variant="outline" onClick={() => setDialog({ kind: "new", parent: unit ?? null })}>
+                                    Новое подразделение
+                                </Button>
                                 <Button asChild>
                                     <Link to="/structure/hire" search={{ unit: unit?.id } as never}>
                                         Принять сотрудника
@@ -88,7 +84,6 @@ export function StructurePage() {
                     }
                 />
             </div>
-            {!paid && isAdmin && <FeatureOffBanner feature={Features.OrgStructure} className="mx-8 mt-5" />}
             <ErrorBanner error={units.error ?? employees.error} />
             {units.isLoading ? (
                 <Skeleton className="m-8 h-60" />
@@ -121,7 +116,7 @@ export function StructurePage() {
                             units={all}
                             employees={staff}
                             canEdit={canEdit}
-                            canAdd={paid}
+                            canAdd={canEdit}
                             onEdit={() => setDialog({ kind: "edit", unit })}
                             onAdd={() => setDialog({ kind: "new", parent: unit })}
                         />

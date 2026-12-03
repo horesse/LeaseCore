@@ -16,7 +16,7 @@ import { PageHeader } from "@/components/common/page-header";
 import { formatDate, today } from "@/lib/format";
 import { Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { ChoiceCard, Note } from "@/features/admin/ui";
+import { ChoiceCard, Note } from "@/components/common/detail-ui";
 import { NsiLayout } from "./nsi-layout";
 import { useCalendarMutations } from "./api";
 

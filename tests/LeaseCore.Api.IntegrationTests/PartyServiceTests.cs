@@ -142,7 +142,6 @@ public sealed class PartyServiceTests(ApiFixture api)
             $"/api/parties/{organization.Id}/employees",
             Employee(null, PartyVisibilityTests.NewPerson(out _).Person, "Бухгалтер", SigningAuthority.PowerOfAttorney, poa)).Read<OrgEmployeeDto>();
 
-        using (api.InTenant())
         {
             await using var scope = api.Factory.Services.CreateAsyncScope();
             var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();

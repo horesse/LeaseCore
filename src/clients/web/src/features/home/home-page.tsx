@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageBody } from "@/components/common/page-header";
-import { Badge, Card } from "@/features/admin/ui";
+import { Badge, Card } from "@/components/common/detail-ui";
 import { stageLabels } from "@/features/deals/api";
 import { Permissions, useSession } from "@/lib/session";
 import { formatMoney, today } from "@/lib/format";

@@ -17,7 +17,7 @@ import { EMPTY, formatDate, today } from "@/lib/format";
 import { useDebounced } from "@/lib/use-debounced";
 import { Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { PrevNext, Segmented } from "@/features/admin/ui";
+import { PrevNext, Segmented } from "@/components/common/detail-ui";
 import { NsiLayout } from "./nsi-layout";
 import { RateModal } from "./rate-modal";
 import { rate4, useRateMutations } from "./api";

@@ -3,8 +3,6 @@ using LeaseCore.Informing.Domain;
 using LeaseCore.Informing.Mail;
 using LeaseCore.Informing.Persistence;
 using LeaseCore.Infrastructure.Files;
-using LeaseCore.Infrastructure.Tenancy;
-using LeaseCore.Platform.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Scoping;
 using Microsoft.EntityFrameworkCore;
@@ -65,13 +63,6 @@ public sealed partial class LetterDispatcher(IServiceScopeFactory scopes, IMailS
         if (!letter.IsComposed)
         {
             files = await ComposeAsync(scope.ServiceProvider, db, letter, settings, now, ct);
-        }
-
-        // A plan whose letters are limited, not billed over the limit (the trial), stops sending at the limit.
-        if (letter.Status == LetterStatus.Queued
-            && !await scope.ServiceProvider.GetRequiredService<TenantUsage>().HasRoomAsync(QuotaResources.Emails, 1, ct))
-        {
-            Skip(letter, "достигнут лимит писем в месяц по тарифу", now);
         }
 
         if (letter.Status == LetterStatus.Queued)

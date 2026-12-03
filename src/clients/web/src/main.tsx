@@ -10,7 +10,6 @@ import { ApiError } from "@/api/client";
 import { createUserManager, signIn } from "@/lib/auth";
 import { loadConfig } from "@/lib/config";
 import { createAppRouter } from "@/router";
-import { TenantGate } from "@/features/tenant/tenant-gate";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -91,9 +90,7 @@ function App({ userManager }: { userManager: UserManager }) {
         >
             <QueryClientProvider client={queryClient}>
                 {/* The company of the address first: a closed or unknown one has no login page to go to. */}
-                <TenantGate>
                     <AuthGate />
-                </TenantGate>
                 <Toaster />
             </QueryClientProvider>
         </AuthProvider>

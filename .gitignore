@@ -264,8 +264,6 @@ Generated_Code/
 # because we have git ;-)
 _UpgradeReport_Files/
 Backup*/
-# The platform's code of the database backups (docs/operations.md), not a Visual Studio backup.
-!src/Platform/LeaseCore.Platform.Api/Backups/
 UpgradeLog*.XML
 UpgradeLog*.htm
 ServiceFabricBackup/

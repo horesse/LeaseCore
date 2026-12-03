@@ -17,7 +17,7 @@ import { Field } from "@/components/common/field";
 import { Modal } from "@/components/common/modal";
 import { NumberInput } from "@/components/common/number-input";
 import { formatDate, today } from "@/lib/format";
-import { Note } from "@/features/admin/ui";
+import { Note } from "@/components/common/detail-ui";
 import { isActiveOn, plural, useDictionaryMutations, useEntries, useEntryMutations } from "./api";
 
 export const fieldTypeLabels: Record<DictionaryFieldType, string> = { Text: "Текст", Number: "Число", Date: "Дата", Dictionary: "Из справочника" };

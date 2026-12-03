@@ -15,7 +15,6 @@ using LeaseCore.Infrastructure.Notifications;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Infrastructure.Security;
-using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Infrastructure.Time;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Origination;
@@ -34,12 +33,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
 
-// One image, three processes on a stand (docs/operations.md): the migrator updates the companies' databases in waves and
+// One image, three processes on a stand (docs/operations.md): the migrator updates the application database and
 // exits, the API answers requests, the worker consumes Kafka and runs the jobs. `dotnet run` and the tests do all of it.
 var role = HostRoles.Of(builder.Configuration);
 
-// Every leasing company is a tenant with a database of its own (docs/multitenancy.md); a request finds its tenant by host.
-builder.AddTenancy();
 builder.AddBusinessTime();
 builder.AddLeaseCoreAuthentication();
 builder.Services.AddLeaseCoreWeb();
@@ -47,7 +44,6 @@ builder.Services.AddWolverineHttp();
 builder.AddAudit();
 builder.AddNotifications();
 builder.AddModules();
-builder.AddPlatformTopics();
 builder.AddApiReference();
 
 // Wolverine logs a failed handler as an error under the message type's name and rethrows the exception: to the caller
@@ -56,7 +52,6 @@ builder.AddApiReference();
 // lines only doubled it as an error. Message types live in the modules' Contracts and in Infrastructure; nothing else
 // logs under their names (docs/logging.md).
 foreach (var messages in Modules.Assemblies.Select(a => $"{a.GetName().Name}.Contracts.")
-    .Append(typeof(LeaseCore.Platform.Contracts.TenantChanged).Namespace + ".")
     .Append(typeof(Notify).FullName!).Append(typeof(UnitMoved).FullName!).Append(typeof(UnitMoveCompleted).FullName!))
 {
     builder.Logging.AddFilter(messages, LogLevel.None);
@@ -71,14 +66,11 @@ var jobs = builder.RecurringJobs();
 
 builder.UseWolverine(opts =>
 {
-    var connectionString = builder.Configuration.GetConnectionString(ModuleDbContextRegistration.SystemConnectionName)
-        ?? throw new InvalidOperationException($"Connection string '{ModuleDbContextRegistration.SystemConnectionName}' is not configured.");
+    var connectionString = builder.Configuration.GetConnectionString(ModuleDbContextRegistration.ApplicationConnectionName)
+        ?? throw new InvalidOperationException($"Connection string '{ModuleDbContextRegistration.ApplicationConnectionName}' is not configured.");
 
     // Durable inbox/outbox: an event leaves with the module's transaction and is saved on arrival before Kafka's offset moves on.
-    // Each tenant's messages are kept in the tenant's database; the system's database keeps the schedules and the nodes.
     var store = opts.PersistMessagesWithPostgresql(connectionString, "wolverine");
-    store.WithTenantDatabases(builder.Tenants());
-    opts.UseTenantPerMessage();
     opts.UseEntityFrameworkCoreTransactions();
     opts.Policies.AutoApplyTransactions();
     opts.Policies.UseDurableLocalQueues();
@@ -127,8 +119,6 @@ builder.UseWolverine(opts =>
     opts.Discovery.IncludeAssembly(typeof(AccountEndpoints).Assembly);
 });
 
-builder.Services.AddTenantMessageBus();
-
 var app = builder.Build();
 
 app.UseCorrelationId();
@@ -138,12 +128,9 @@ if (role.ServesHttp())
     app.UseWebApp(WebApp.LeaseCoreClientId);
 }
 
-app.UseTenancy();
 app.UseAuthentication();
-app.UseTenantMembership();
 app.UseCallerAccess();
 app.UseAuthorization();
-app.UseTenantFeatures();
 
 app.MapDefaultEndpoints();
 
@@ -151,9 +138,9 @@ if (role is HostRole.Migrator)
 {
     // The hosts start first: Marten's schema objects, Wolverine's message store and the Kafka topics are created on start.
     await app.StartAsync();
-    var report = await app.Services.GetRequiredService<MigrationWaves>().RunAsync(app.Lifetime.ApplicationStopping);
+    await app.Services.GetRequiredService<ApplicationDatabase>().InitializeAsync(app.Lifetime.ApplicationStopping);
     await app.StopAsync();
-    return report.ExitCode;
+    return 0;
 }
 
 // The worker answers only the health checks of its orchestrator.
@@ -170,11 +157,6 @@ app.MapWolverineEndpoints(http =>
     // Services come from the request's scope, where authentication and UnitScope already ran, as in Minimal API.
     http.ServiceProviderSource = ServiceProviderSource.FromHttpContextRequestServices;
 
-    // The endpoint's messages and Marten sessions belong to the request's tenant (UseTenancy found it by host).
-    http.TenantId.DetectWith(new FinbuckleTenantDetection());
-
-    // [RequiresFeature] of an endpoint class reaches the endpoint's metadata, where UseTenantFeatures reads it.
-    http.AddPolicy<RequiredFeaturePolicy>();
     http.UseFluentValidationProblemDetailMiddleware();
     http.AddParameterHandlingStrategy(new RegisteredServiceParameters(builder.Services));
 

@@ -15,7 +15,7 @@ import { SortHead } from "@/components/common/sort-head";
 import { EMPTY, formatDate, formatMoney } from "@/lib/format";
 import { Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { depthOf, useOrgUnits } from "@/features/admin/api";
+import { depthOf, useOrgUnits } from "@/features/structure/queries";
 import { ClientDirectory } from "./client-directory";
 import { complianceLabels } from "./compliance";
 import { exportParties, kindLabels, partnerKindLabels, useParties, type PartiesFilter, type PartySort } from "./api";

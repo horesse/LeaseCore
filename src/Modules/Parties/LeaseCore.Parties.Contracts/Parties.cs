@@ -104,10 +104,3 @@ public sealed record ClientContacts(IReadOnlyList<ClientContact> Clients);
 /// <param name="Emails">ORG-9: sensitive; in the order of the card, the first one is the main address.</param>
 /// <param name="ContactName">Whom the letter greets: the first and middle name of an individual, the head of an organization.</param>
 public sealed record ClientContact(long Id, PartyType Type, string DisplayName, [property: Sensitive] IReadOnlyList<string> Emails, string? ContactName);
-
-/// <summary>
-/// The platform prepares a company (docs/platform.md): its first administrator gets a Keycloak account with the realm role
-/// <c>reference-admin</c> in the company's organization and an invitation to set a password, and fills in their employee
-/// card at the first sign-in. A command of the host, invoked as the new company; doing it again changes nothing.
-/// </summary>
-public sealed record PrepareCompanyAdministrator(string Email, string LastName, string FirstName, string? MiddleName, string? PersonnelNumber);

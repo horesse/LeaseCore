@@ -7,7 +7,6 @@ using LeaseCore.Infrastructure.Files;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
-using LeaseCore.SharedKernel.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -20,7 +19,6 @@ namespace LeaseCore.Informing.Endpoints;
 
 /// <summary>Letter templates with tags, and the files letters attach as they are. Staff read; <see cref="Policies.InformingWrite"/> keeps them.</summary>
 [Tags("Informing")]
-[RequiresFeature(Features.Informing)]
 public static class TemplateEndpoints
 {
     [NonTransactional]

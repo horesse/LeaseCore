@@ -40,12 +40,10 @@ internal sealed record ApplicationCatalog(
     /// <param name="advance">The product's minimum advance from the age characteristic's code; a fixed 10% when omitted.</param>
     /// <param name="rate">The product's annual rate; a fixed 12% when omitted.</param>
     /// <param name="rateByColor">The product's rate from the color characteristic's code, when <paramref name="rate"/> is omitted.</param>
-    /// <param name="tenant">The company the catalog is made in (the X-Tenant header); the default one when omitted.</param>
     public static async Task<ApplicationCatalog> ArrangeAsync(
-        ApiFixture api, Func<string, Pricing>? advance = null, Pricing? rate = null, Func<string, Pricing>? rateByColor = null, string? clientEmail = null,
-        string? tenant = null)
+        ApiFixture api, Func<string, Pricing>? advance = null, Pricing? rate = null, Func<string, Pricing>? rateByColor = null, string? clientEmail = null)
     {
-        using var admin = await api.CreateClientAsync("hq.admin", tenant);
+        using var admin = await api.CreateClientAsync("hq.admin");
         var suffix = TestJson.Unique(6);
         var dictionary = $"color_{suffix}";
         (await admin.PostJson("/api/dictionaries", new CreateDictionaryRequest(dictionary, "Цвет", false))).EnsureSuccessStatusCode();
@@ -82,7 +80,7 @@ internal sealed record ApplicationCatalog(
         var form = await admin.GetJson<JsonObject>($"/api/product-versions/{version.Id}/form-schema");
         var schemaVersionId = (long)form["ui"]!["assetTypes"]![0]!["schemaVersionId"]!;
 
-        using var manager = await api.CreateClientAsync("minsk1.manager", tenant);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
         var client = await manager.PostJson("/api/parties", Company("Альфа Агро", [new PartyRole(PartyRoleKind.Client)], clientEmail)).Read<PartyDto>();
         var supplier = await manager.PostJson("/api/parties", Company("Сигма Техника", [new PartyRole(PartyRoleKind.Partner, PartnerKind.Supplier)])).Read<PartyDto>();
         var guarantor = await manager.PostJson("/api/parties", Company("Омега Холдинг", [new PartyRole(PartyRoleKind.Client)])).Read<PartyDto>();
@@ -104,19 +102,19 @@ internal sealed record ApplicationCatalog(
     /// An application with <see cref="Document"/>, submitted by the Minsk-1 manager and approved by the region's head
     /// (ORG-21: not by its author).
     /// </summary>
-    public async Task<ApplicationDto> ApproveApplicationAsync(ApiFixture api, string? tenant = null)
+    public async Task<ApplicationDto> ApproveApplicationAsync(ApiFixture api)
     {
-        using var manager = await api.CreateClientAsync("minsk1.manager", tenant);
-        using var region = await api.CreateClientAsync("minsk.region.head", tenant);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        using var region = await api.CreateClientAsync("minsk.region.head");
         var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(ProductId, Document())).Read<ApplicationDto>();
         await manager.PostJson($"/api/applications/{created.Id}/submit", new StatusActionRequest(null)).Read<ApplicationDto>();
         return await region.PostJson($"/api/applications/{created.Id}/approve", new StatusActionRequest(null)).Read<ApplicationDto>();
     }
 
     /// <summary>PER-6: the compliance officer approves the client.</summary>
-    public async Task ApproveClientAsync(ApiFixture api, string? tenant = null)
+    public async Task ApproveClientAsync(ApiFixture api)
     {
-        using var officer = await api.CreateClientAsync("compliance", tenant);
+        using var officer = await api.CreateClientAsync("compliance");
         (await officer.PostJson($"/api/parties/{ClientId}/compliance", new DecideComplianceRequest(ComplianceStatus.Approved, "Проверка по спискам пройдена")))
             .EnsureSuccessStatusCode();
     }

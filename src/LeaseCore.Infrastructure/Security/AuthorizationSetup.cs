@@ -1,5 +1,4 @@
 using LeaseCore.Infrastructure.Authorization;
-using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
@@ -37,7 +36,6 @@ public static class AuthorizationSetup
         builder.Services.AddMetrics();
         builder.Services.AddSingleton<AccessMetrics>();
         builder.Services.AddSingleton<AccessStore>();
-        builder.Services.AddSingleton<ITenantResource, AccessStoreTenants>();
         builder.Services.AddSingleton<AccessResolver>();
         builder.Services.AddSingleton<AccessReconciler>();
         builder.Services.AddScoped<CallerAccess>();
@@ -49,23 +47,17 @@ public static class AuthorizationSetup
 }
 
 /// <summary>
-/// Healthy when the store of every tenant is ready (the server answers and the model is written) and its answers of the
+/// Healthy when the application store is ready (the server answers and the model is written) and its answers of the
 /// last minutes were quick and sound; ORG-23: degraded when one failed or the 95th percentile is slow (<see cref="AccessSettings.SlowCall"/>).
 /// </summary>
-internal sealed class OpenFgaHealthCheck(AccessStore store, CurrentTenant tenants, AccessMetrics metrics, AccessSettings settings) : IHealthCheck
+internal sealed class OpenFgaHealthCheck(AccessStore store, AccessMetrics metrics, AccessSettings settings) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         try
         {
-            foreach (var tenant in tenants.All)
-            {
-                using (tenants.Use(tenant))
-                {
-                    await store.EnsureReadyAsync(cancellationToken);
-                    await store.ReadAsync(null, null, AccessModel.Company, cancellationToken);
-                }
-            }
+            await store.EnsureReadyAsync(cancellationToken);
+            await store.ReadAsync(null, null, AccessModel.Company, cancellationToken);
 
             var recent = metrics.Recent();
             var data = new Dictionary<string, object>

@@ -46,8 +46,7 @@ public static class ApiReference
                         {
                             AuthorizationUrl = new Uri($"{authority}/protocol/openid-connect/auth"),
                             TokenUrl = new Uri($"{authority}/protocol/openid-connect/token"),
-                            // organization:* puts the caller's Keycloak organizations, the tenants, in the token (docs/multitenancy.md).
-                            Scopes = new Dictionary<string, string> { ["openid"] = "OpenID Connect", ["organization:*"] = "Компании пользователя" },
+                            Scopes = new Dictionary<string, string> { ["openid"] = "OpenID Connect" },
                         },
                     },
                 };
@@ -92,7 +91,7 @@ public static class ApiReference
                 .WithClientId(ClientId)
                 .WithPkce(Pkce.Sha256)
                 .WithRedirectUri($"{http.Request.Scheme}://{http.Request.Host}{http.Request.PathBase}/scalar/")
-                .WithSelectedScopes(["openid", "organization:*"]))
+                .WithSelectedScopes(["openid"]))
             .EnablePersistentAuthentication())
             .AllowAnonymous();
 

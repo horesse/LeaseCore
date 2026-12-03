@@ -4,7 +4,6 @@ using LeaseCore.Infrastructure.Jobs;
 using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
-using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Parties.Access;
 using LeaseCore.Parties.Accounts;
 using LeaseCore.Parties.Contracts;
@@ -14,7 +13,6 @@ using LeaseCore.Parties.Files;
 using LeaseCore.Parties.Handlers;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.Parties.Seeding;
-using LeaseCore.Parties.Usage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -65,12 +63,6 @@ public static class PartiesModule
             builder.AddRecurringJob<ReconcileAccess>("parties-access", job["Cron"] ?? "17 * * * *");
         }
 
-        // What the company uses of its plan goes to the platform every hour (docs/platform.md, «Квоты»).
-        builder.Services.AddUsageMeter<UsersMeter>();
-        if (builder.Configuration.GetSection("Parties:UsageJob") is var usage && usage.GetValue("Enabled", true))
-        {
-            builder.AddRecurringJob<ReportUsage>("parties-usage", usage["Cron"] ?? "41 * * * *");
-        }
 
         if (builder.Configuration.GetSection("Parties:PowersOfAttorneyJob") is var poaJob && poaJob.GetValue("Enabled", true))
         {

@@ -10,7 +10,6 @@ using LeaseCore.Infrastructure.Files;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
-using LeaseCore.SharedKernel.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -27,7 +26,6 @@ namespace LeaseCore.Informing.Endpoints;
 /// releases the batch; the settings live here too.
 /// </summary>
 [Tags("Informing")]
-[RequiresFeature(Features.Informing)]
 public static partial class LetterEndpoints
 {
     public const int MaxPageSize = 200;

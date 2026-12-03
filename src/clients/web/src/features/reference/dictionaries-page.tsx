@@ -17,7 +17,7 @@ import { SearchInput } from "@/components/common/search-input";
 import { EMPTY, formatDate, formatNumber, today } from "@/lib/format";
 import { Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/features/admin/ui";
+import { Badge } from "@/components/common/detail-ui";
 import { NsiLayout } from "./nsi-layout";
 import { DeleteDictionaryModal, DictionaryUsageModal, EditDictionaryModal, EntryModal } from "./dictionary-dialogs";
 import { isActiveOn, plural, useDictionaryMutations, useEntries, useEntryMutations } from "./api";
