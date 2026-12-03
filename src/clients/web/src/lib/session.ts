@@ -52,6 +52,7 @@ export function useSession() {
         isLoading: me.isLoading,
         error: me.error,
         has: (permission: Permission) => permissions.includes(permission),
+        isAdmin: permissions.includes(Permissions.AccessAdmin),
         isStaff: me.data?.staff ?? false,
         /** ORG-8: an external partner (agent or supplier) with its own narrow set of sections. */
         isPartner: (me.data?.partner ?? false) && !(me.data?.staff ?? false),

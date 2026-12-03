@@ -178,6 +178,13 @@ function EmployeeCard({ employee, units, employees }: { employee: Employee; unit
                                 Карточка лица
                             </Link>
                         </SideNote>
+                        <p className="px-4 text-[13px] leading-[1.45] text-zinc-600">
+                            Здесь только кадровые данные. Учётная запись и доступ — в{" "}
+                            <Link to="/admin/accounts" className="text-foreground underline underline-offset-4">
+                                Администрировании
+                            </Link>
+                            .
+                        </p>
                     </>
                 }
             >

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BookOpen, Briefcase, ChevronRight, House, Mail, Network, Package, Users } from "lucide-react";
+import { BookOpen, Briefcase, ChevronRight, House, Mail, Network, Package, ShieldCheck, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Permissions, useSession, type Permission } from "@/lib/session";
 
@@ -87,6 +87,14 @@ const navigation: NavGroup[] = [
             { label: "Журнал писем", to: "/informing/letters" },
             { label: "Настройки", to: "/informing/settings" },
         ],
+    },
+    {
+        id: "admin",
+        title: "Администрирование",
+        Icon: ShieldCheck,
+        // Design AdmSide: the section has its own panel of pages, so the menu holds one item.
+        single: true,
+        items: [{ label: "Администрирование", to: "/admin" }],
     },
 ];
 

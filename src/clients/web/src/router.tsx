@@ -1,5 +1,14 @@
 import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 import { AppShell, Home, NotFound } from "@/components/layout/app-shell";
+import { AccountsPage, type AccountsSearch } from "@/features/admin/accounts-page";
+import { AccountPage } from "@/features/admin/account-page";
+import { AdminHome } from "@/features/admin/admin-layout";
+import { RolesPage } from "@/features/admin/roles-page";
+import { RolePage } from "@/features/admin/role-page";
+import { AssignmentsPage, type AssignmentsSearch } from "@/features/admin/assignments-page";
+import { RequestsPage, type RequestsSearch } from "@/features/admin/requests-page";
+import { AuditPage } from "@/features/audit/audit-page";
+import type { AuditSearch } from "@/features/audit/api";
 import { DictionariesIndex, DictionaryPage } from "@/features/reference/dictionaries-page";
 import { NsiHome } from "@/features/reference/nsi-layout";
 import { ExchangeRatesPage } from "@/features/reference/exchange-rates-page";
@@ -36,7 +45,7 @@ import { TemplatePage } from "@/features/informing/template-page";
 import { LettersPage } from "@/features/informing/letters-page";
 import { InformingSettingsPage } from "@/features/informing/settings-page";
 import type { InformingEvent, LetterStatus, LettersSearch } from "@/features/informing/api";
-import type { ComplianceStatus, ContractStatus, DeliveryMode, PartnerKind, PartyRoleKind } from "@/api/generated/model";
+import type { AccountKind, AccountStatus, AssignmentTab, AuditAction, AuditSection, ComplianceStatus, ContractStatus, DeliveryMode, PartnerKind, PartyRoleKind } from "@/api/generated/model";
 import type { PaymentSort, PaymentState, PaymentsSearch } from "@/features/billing/api";
 import type { PartiesFilter, PartySort } from "@/features/parties/api";
 import { applicationStages, type ApplicationSort, type ApplicationStage, type ApplicationsFilter } from "@/features/applications/api";
@@ -444,7 +453,7 @@ const employeeRoute = createRoute({
 // The old addresses of the two pages «Структура» replaced, kept for bookmarks.
 const orgUnitsRoute = createRoute({
     getParentRoute: () => rootRoute,
-    path: "/org-units",
+    path: "/admin/org-units",
     beforeLoad: ({ search }) => {
         throw redirect({ to: "/structure", search: { unit: id((search as Record<string, unknown>).unit) }, replace: true });
     },
@@ -452,13 +461,104 @@ const orgUnitsRoute = createRoute({
 
 const employeesRoute = createRoute({
     getParentRoute: () => rootRoute,
-    path: "/employees",
+    path: "/admin/employees",
     beforeLoad: () => {
         throw redirect({ to: "/structure", search: {}, replace: true });
     },
 });
 
 const oneOf = <T extends string>(values: readonly T[], value: unknown) => (values.includes(value as T) ? (value as T) : undefined);
+
+const yesNo = (value: unknown) => (value === true || value === "true" ? true : value === false || value === "false" ? false : undefined);
+
+const adminRoute = createRoute({ getParentRoute: () => rootRoute, path: "/admin", component: AdminHome });
+
+const accountsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin/accounts",
+    validateSearch: (s: Record<string, unknown>): AccountsSearch => ({
+        kind: oneOf<AccountKind>(["Employee", "Partner"], s.kind),
+        q: text(s.q),
+        status: oneOf<AccountStatus>(["Active", "Blocked", "New"], s.status),
+        linked: yesNo(s.linked),
+        unit: id(s.unit),
+        page: page(s.page),
+        create: s.create === true || s.create === "true" ? true : undefined,
+    }),
+    component: AccountsPage,
+});
+
+const accountRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin/accounts/$subject",
+    component: function AccountRoute() {
+        const { subject } = accountRoute.useParams();
+        return <AccountPage key={subject} />;
+    },
+});
+
+const rolesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/admin/roles", component: RolesPage });
+
+const newRoleRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin/roles/new",
+    validateSearch: (s: Record<string, unknown>): { from?: number } => ({ from: id(s.from) }),
+    component: function NewRoleRoute() {
+        const { from } = newRoleRoute.useSearch();
+        return <RolePage key={`new-${from ?? ""}`} />;
+    },
+});
+
+const roleRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin/roles/$roleId",
+    component: function RoleRoute() {
+        const { roleId } = roleRoute.useParams();
+        return <RolePage key={roleId} />;
+    },
+});
+
+const assignmentsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin/assignments",
+    validateSearch: (s: Record<string, unknown>): AssignmentsSearch => ({
+        tab: oneOf<AssignmentTab>(["Active", "Expiring", "Closed"], s.tab),
+        q: text(s.q),
+        role: id(s.role),
+        unit: id(s.unit),
+        basis: text(s.basis),
+        page: page(s.page),
+    }),
+    component: AssignmentsPage,
+});
+
+const accessRequestsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin/access-requests",
+    validateSearch: (s: Record<string, unknown>): RequestsSearch => ({ tab: oneOf(["Pending", "Decided", "Settings"] as const, s.tab) }),
+    component: RequestsPage,
+});
+
+const auditRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin/audit",
+    validateSearch: (s: Record<string, unknown>): AuditSearch => ({
+        entity: text(s.entity),
+        id: id(s.id),
+        user: text(s.user),
+        correlation: text(s.correlation),
+        from: isoDate(s.from),
+        to: isoDate(s.to),
+        section: oneOf<AuditSection>(
+            ["SignIn", "Accounts", "Roles", "Access", "Structure", "Parties", "Applications", "Contracts", "Payments", "Products", "Reference", "Informing", "Other"],
+            s.section,
+        ),
+        action: oneOf<AuditAction>(["Added", "Modified", "Deleted", "Recorded"], s.action),
+        q: text(s.q),
+        page: page(s.page),
+    }),
+    component: AuditPage,
+});
 
 const letterStatuses: LetterStatus[] = ["Queued", "Sent", "Skipped", "Failed"];
 const informingEvents: InformingEvent[] = ["ContractConcluded", "RevisionSigned", "ContractStatusChanged", "PaymentReceived", "AccountWentOverdue", "PaymentDue", "ContractEnds"];
@@ -590,6 +690,15 @@ const routeTree = rootRoute.addChildren([
     employeeRoute,
     orgUnitsRoute,
     employeesRoute,
+    adminRoute,
+    accountsRoute,
+    accountRoute,
+    rolesRoute,
+    newRoleRoute,
+    roleRoute,
+    assignmentsRoute,
+    accessRequestsRoute,
+    auditRoute,
     informingRoute,
     subscriptionsRoute,
     newSubscriptionRoute,
