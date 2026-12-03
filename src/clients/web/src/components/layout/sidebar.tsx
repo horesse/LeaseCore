@@ -1,8 +1,8 @@
 import * as React from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BookOpen, Briefcase, ChevronRight, House, Mail, Network, Package, ShieldCheck, Users } from "lucide-react";
+import { BookOpen, Briefcase, ChevronRight, House, Mail, Network, Package, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Features, Permissions, useSession, type Feature, type Permission } from "@/lib/session";
+import { Permissions, useSession, type Permission } from "@/lib/session";
 
 interface NavItem {
     label: string;
@@ -15,8 +15,6 @@ interface NavItem {
     exact?: boolean;
     /** Other pages the item stays highlighted on: one item for a section with tabs. */
     also?: string[];
-    /** A paid function: without it in the plan only the administrators see the item, which leads to its offer (X7). */
-    feature?: Feature;
 }
 
 interface NavGroup {
@@ -83,20 +81,12 @@ const navigation: NavGroup[] = [
         title: "Информирование",
         Icon: Mail,
         items: [
-            { label: "Обзор", to: "/informing", exact: true, feature: Features.Informing },
-            { label: "Подписки", to: "/informing/subscriptions", feature: Features.Informing },
-            { label: "Шаблоны писем", to: "/informing/templates", feature: Features.Informing },
-            { label: "Журнал писем", to: "/informing/letters", feature: Features.Informing },
-            { label: "Настройки", to: "/informing/settings", feature: Features.Informing },
+            { label: "Обзор", to: "/informing", exact: true },
+            { label: "Подписки", to: "/informing/subscriptions" },
+            { label: "Шаблоны писем", to: "/informing/templates" },
+            { label: "Журнал писем", to: "/informing/letters" },
+            { label: "Настройки", to: "/informing/settings" },
         ],
-    },
-    {
-        id: "admin",
-        title: "Администрирование",
-        Icon: ShieldCheck,
-        // Design AdmSide: the section has its own panel of pages, so the menu holds one item.
-        single: true,
-        items: [{ label: "Администрирование", to: "/admin" }],
     },
 ];
 
@@ -148,7 +138,7 @@ function Logo() {
 
 /** The dark sidebar: sections only; search, notifications and the user live in the header. */
 export function Sidebar() {
-    const { isStaff, isPartner, has, hasFeature, isAdmin } = useSession();
+    const { isStaff, isPartner, has } = useSession();
     const pathname = useRouterState({ select: (s) => s.location.pathname });
     const [open, toggle] = useOpenGroups();
 
@@ -156,7 +146,7 @@ export function Sidebar() {
         .map((group) => ({
             ...group,
             items: group.items.filter(
-                (i) => (isStaff || (isPartner && i.partner)) && (!i.needs || has(i.needs)) && (!i.feature || hasFeature(i.feature) || isAdmin),
+                (i) => (isStaff || (isPartner && i.partner)) && (!i.needs || has(i.needs)),
             ),
         }))
         .filter((group) => group.items.length > 0);

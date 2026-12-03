@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/session";
 import { EMPTY, formatDate, formatMoney, today } from "@/lib/format";
 import { useDebounced } from "@/lib/use-debounced";
-import { useOrgUnits } from "@/features/admin/api";
+import { useOrgUnits } from "@/features/structure/queries";
 import { useProducts } from "@/features/products/api";
 import { complianceLabels } from "@/features/parties/compliance";
 import { exportContracts, useContractSearch, useSearchableCharacteristics, type ContractSearch, type ContractSort } from "@/features/search/api";

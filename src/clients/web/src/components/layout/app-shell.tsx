@@ -2,8 +2,6 @@ import { HomePage } from "@/features/home/home-page";
 import { Link, Navigate, Outlet, useRouterState } from "@tanstack/react-router";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { useSession } from "@/lib/session";
-import { QuotaBanner, QuotaExceededToast, ReadOnlyDialog, TenantBanner } from "@/features/tenant/tenant-banner";
-import { OnboardingForm, usePendingOnboarding } from "@/features/tenant/onboarding";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 
@@ -19,7 +17,6 @@ export function AppShell() {
                 <main className="flex min-h-0 grow flex-col overflow-auto">
                     <Outlet />
                 </main>
-                <ReadOnlyDialog />
             </div>
         );
     }
@@ -29,8 +26,6 @@ export function AppShell() {
             <Sidebar />
             <div className="flex min-w-0 grow flex-col">
                 <Topbar />
-                <TenantBanner />
-                <QuotaBanner />
                 {/* The page scrolls under the header, so sticky table heads and action bars keep working. */}
                 <main className="flex min-h-0 grow flex-col overflow-auto">
                     {error ? (
@@ -40,21 +35,12 @@ export function AppShell() {
                     ) : isLoading ? null : isStaff || isPartner ? (
                         <Outlet />
                     ) : (
-                        <NoRole />
+                        <NoAccess />
                     )}
                 </main>
             </div>
-            <ReadOnlyDialog />
-            <QuotaExceededToast />
         </div>
     );
-}
-
-/** Neither staff nor partner: the first administrator of a new company completes their card, anyone else has no access. */
-function NoRole() {
-    const pending = usePendingOnboarding(true);
-    if (pending.isLoading) return null;
-    return pending.data ? <OnboardingForm pending={pending.data} /> : <NoAccess />;
 }
 
 function NoAccess() {

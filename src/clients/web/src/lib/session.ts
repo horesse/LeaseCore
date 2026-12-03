@@ -32,14 +32,6 @@ export const Permissions = {
 
 export type Permission = (typeof Permissions)[keyof typeof Permissions];
 
-/** The paid functions of a company's plan (LeaseCore.SharedKernel.Tenancy.Features); the core has no flag. */
-export const Features = {
-    OrgStructure: "org-structure",
-    Informing: "informing",
-} as const;
-
-export type Feature = (typeof Features)[keyof typeof Features];
-
 /**
  * Who is signed in: the permissions OpenFGA gives them (via /api/me; one held in some units only counts, the record's
  * own actions say where) and the employee card for «табельный – ФИО».
@@ -54,19 +46,12 @@ export function useSession() {
     });
 
     const permissions = me.data?.permissions ?? [];
-    const features = me.data?.features ?? [];
     return {
         me: me.data,
         employee: employee.data ?? null,
         isLoading: me.isLoading,
         error: me.error,
         has: (permission: Permission) => permissions.includes(permission),
-        /** The company's plan includes a paid function ({@link Features}). */
-        hasFeature: (feature: Feature) => features.includes(feature),
-        /** The company is suspended: reads work, writes answer 423 (X3 of the design). */
-        readOnly: me.data?.readOnly ?? false,
-        /** Sees the company's banners about its subscription and the pages of the functions it has not bought. */
-        isAdmin: permissions.includes(Permissions.AccessAdmin),
         isStaff: me.data?.staff ?? false,
         /** ORG-8: an external partner (agent or supplier) with its own narrow set of sections. */
         isPartner: (me.data?.partner ?? false) && !(me.data?.staff ?? false),

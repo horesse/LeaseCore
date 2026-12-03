@@ -19,7 +19,7 @@ import { PageHeader } from "@/components/common/page-header";
 import { EMPTY, formatDate, today } from "@/lib/format";
 import { Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { Note } from "@/features/admin/ui";
+import { Note } from "@/components/common/detail-ui";
 import { NsiLayout } from "./nsi-layout";
 import { plural, useEntries, useRateIndexMutations } from "./api";
 

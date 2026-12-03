@@ -1,4 +1,3 @@
-using LeaseCore.Infrastructure.Tenancy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -10,50 +9,33 @@ namespace LeaseCore.Infrastructure.Jobs;
 /// A background job: a Wolverine message sent on a cron schedule (<c>opts.Schedules</c>) and handled by a <c>*Handler</c>
 /// of the module. The schedule runs once per cluster (Wolverine's leader picks the node), every occurrence is a durable
 /// scheduled message in the PostgreSQL inbox, and CritterWatch shows the schedule, its next and last runs and the
-/// failures (docs/jobs.md). The schedule belongs to no tenant: it sends a <see cref="RecurringJobTick"/>, and the tick
-/// sends the job's message once for every working tenant, each with the tenant in its envelope (docs/multitenancy.md).
+/// failures (docs/jobs.md). Each tick sends a job message to its local queue.
 /// </summary>
 /// <param name="Name">Schedule name, unique: <c>&lt;module&gt;-&lt;job&gt;</c>. The CritterWatch screen and the local queue use it.</param>
 /// <param name="Message">The message the schedule sends; its handler does the work.</param>
 /// <param name="Cron">5 fields (minute hour day month weekday) or 6 with seconds first, in <see cref="RecurringJobRegistration.TimeZoneKey"/>.</param>
-/// <param name="Feature">The paid function the job belongs to: it runs only for the companies whose plan includes it.</param>
-public sealed record RecurringJob(string Name, Type Message, string Cron, string? Feature = null)
+public sealed record RecurringJob(string Name, Type Message, string Cron)
 {
     /// <summary>The local queue of the job's messages: one per job, so a slow job does not hold up another.</summary>
     public string Queue => $"job-{Name}";
 
     internal Action<WolverineOptions, TimeZoneInfo> Register { get; init; } = (_, _) => { };
 
-    /// <summary>
-    /// The companies an occurrence runs for: the working ones (<see cref="TenantState.Works"/>: not one that is being
-    /// prepared, suspended or closed) whose plan includes the job's <see cref="Feature"/>.
-    /// </summary>
-    public IEnumerable<LeaseCoreTenant> RunsFor(TenantCatalog tenants)
-    {
-        ArgumentNullException.ThrowIfNull(tenants);
-        return tenants.All.Where(t => tenants.StateOf(t) is { Works: true } state && (Feature is null || state.Has(Feature)));
-    }
-
     /// <summary>A new message of the job.</summary>
     internal Func<object> Create { get; init; } = () => throw new InvalidOperationException("The job has no message factory.");
 }
 
-/// <summary>An occurrence of a job's schedule: the job is run for every tenant by <see cref="RecurringJobTickHandler"/>.</summary>
+/// <summary>An occurrence of a job's schedule: the job is dispatched by <see cref="RecurringJobTickHandler"/>.</summary>
 /// <param name="Job">The job's <see cref="RecurringJob.Name"/>.</param>
 public sealed record RecurringJobTick(string Job);
 
-/// <summary>
-/// Sends the job's message once per tenant; each one waits in the job's queue and runs as its tenant. A company that is
-/// being prepared, suspended or closed gets none (<see cref="TenantState.Works"/>), nor one whose plan lacks the job's
-/// function.
-/// </summary>
+/// <summary>Dispatches the scheduled message to the job queue.</summary>
 public static class RecurringJobTickHandler
 {
-    public static async Task Handle(RecurringJobTick tick, RecurringJobRegistry registry, TenantCatalog tenants, IMessageContext bus)
+    public static async Task Handle(RecurringJobTick tick, RecurringJobRegistry registry, IMessageContext bus)
     {
         ArgumentNullException.ThrowIfNull(tick);
         ArgumentNullException.ThrowIfNull(registry);
-        ArgumentNullException.ThrowIfNull(tenants);
         ArgumentNullException.ThrowIfNull(bus);
 
         // A schedule of a job that is no longer declared (switched off in the configuration) has nothing to run.
@@ -62,10 +44,7 @@ public static class RecurringJobTickHandler
             return;
         }
 
-        foreach (var tenant in job.RunsFor(tenants))
-        {
-            await bus.PublishAsync(job.Create(), new DeliveryOptions { TenantId = tenant.Id });
-        }
+        await bus.PublishAsync(job.Create());
     }
 }
 
@@ -99,10 +78,9 @@ public static class RecurringJobRegistration
 
     /// <summary>
     /// A module declares a background job: the message <typeparamref name="T"/> goes to its handler on
-    /// <paramref name="cron"/>. A job that is switched off in the configuration is simply not declared; a job of a paid
-    /// function (<paramref name="feature"/>, one of <c>Features</c>) runs only for the companies whose plan includes it.
+    /// <paramref name="cron"/>. A job that is switched off in the configuration is omitted from registration.
     /// </summary>
-    public static IHostApplicationBuilder AddRecurringJob<T>(this IHostApplicationBuilder builder, string name, string cron, string? feature = null)
+    public static IHostApplicationBuilder AddRecurringJob<T>(this IHostApplicationBuilder builder, string name, string cron)
         where T : class, new()
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -119,7 +97,7 @@ public static class RecurringJobRegistration
             throw new InvalidOperationException($"Job {name}: {ex.Message}", ex);
         }
 
-        var job = new RecurringJob(name, typeof(T), cron, feature);
+        var job = new RecurringJob(name, typeof(T), cron);
         Registry(builder.Services).Add(job with
         {
             Register = (opts, zone) =>

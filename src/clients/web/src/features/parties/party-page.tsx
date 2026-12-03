@@ -11,7 +11,7 @@ import { PageBody, PageHeader, UnderlineTabs } from "@/components/common/page-he
 import type { Crumb } from "@/components/common/page";
 import { EMPTY, formatDate, formatMoment } from "@/lib/format";
 import { Permissions, useSession } from "@/lib/session";
-import { useOrgUnits } from "@/features/admin/api";
+import { useOrgUnits } from "@/features/structure/queries";
 import { ApiError } from "@/api/client";
 import { ClientCardPage } from "./client-directory";
 import { CompliancePanel } from "./compliance";

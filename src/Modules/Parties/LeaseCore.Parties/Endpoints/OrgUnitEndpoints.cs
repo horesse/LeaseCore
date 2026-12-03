@@ -7,7 +7,6 @@ using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
-using LeaseCore.SharedKernel.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -79,7 +78,6 @@ public static class OrgUnitEndpoints
     }
 
     [WolverinePost("/api/org-units")]
-    [RequiresFeature(Features.OrgStructure)]
     [Authorize(Policy = Policies.StructureWrite)]
     public static async Task<(Created<OrgUnitDto>, OutgoingMessages)> Create(
         CreateOrgUnitRequest request, PartiesDbContext db, TimeProvider clock, CancellationToken ct)
@@ -156,7 +154,6 @@ public static class OrgUnitEndpoints
 
     // ORG-11: the tree moves in this request; the records of every module follow in a background job (UnitMoved).
     [WolverinePost("/api/org-units/{id:long}/move")]
-    [RequiresFeature(Features.OrgStructure)]
     [Authorize(Policy = Policies.StructureWrite)]
     public static async Task<(Results<Accepted<UnitMoveDto>, NotFound>, OutgoingMessages)> Move(
         long id, MoveOrgUnitRequest request, PartiesDbContext db, ClaimsPrincipal user, TimeProvider clock, CancellationToken ct)

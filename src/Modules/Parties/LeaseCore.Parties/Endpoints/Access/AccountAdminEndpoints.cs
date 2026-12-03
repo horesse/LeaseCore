@@ -3,12 +3,10 @@ using FluentValidation;
 using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Infrastructure.Authorization;
 using LeaseCore.Infrastructure.Scoping;
-using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Parties.Access;
 using LeaseCore.Parties.Accounts;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
-using LeaseCore.Platform.Contracts;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Authorization;
@@ -268,7 +266,7 @@ public static class AccountAdminEndpoints
     [WolverinePost("/api/access/accounts")]
     [Authorize(Policy = Policies.AccessAdmin)]
     public static async Task<(Created<CreatedAccountDto>, OutgoingMessages)> Create(
-        CreateAccountRequest request, PartiesDbContext db, IAccountDirectory directory, IUserUnitDirectory units, TenantUsage usage, AccountJournal journal,
+        CreateAccountRequest request, PartiesDbContext db, IAccountDirectory directory, IUserUnitDirectory units, AccountJournal journal,
         HttpContext http, TimeProvider clock, ILogger<Employee> logger, CancellationToken ct)
     {
         Employee? employee = null;
@@ -283,7 +281,6 @@ public static class AccountAdminEndpoints
             }
 
             person = await AccessDirectory.Parties(db).SingleAsync(p => p.Id == employee.PartyId, ct);
-            await usage.EnsureRoomAsync(QuotaResources.Users, 1, ct);
         }
 
         var (partner, orgEmployee, signer) = request.Kind == AccountKind.Partner
@@ -326,7 +323,7 @@ public static class AccountAdminEndpoints
     [Authorize(Policy = Policies.AccessAdmin)]
     public static async Task<(Results<Ok<AccountCardDto>, NotFound>, OutgoingMessages)> Link(
         string subject, LinkAccountRequest request, PartiesDbContext db, IAccountDirectory directory, AuditDbContext audit, IUserUnitDirectory units,
-        TenantUsage usage, AccountJournal journal, HttpContext http, TimeProvider clock, CancellationToken ct)
+        AccountJournal journal, HttpContext http, TimeProvider clock, CancellationToken ct)
     {
         var account = await MemberAsync(directory, subject, ct);
         if (account is null)
@@ -352,11 +349,6 @@ public static class AccountAdminEndpoints
 
             var previous = await AccessDirectory.TrackedEmployees(db).SingleOrDefaultAsync(e => e.AccountSubject == subject && e.Id != employee.Id, ct);
             previous?.BindAccount(null);
-            if (employee.AccountSubject is null)
-            {
-                await usage.EnsureRoomAsync(QuotaResources.Users, 1, ct);
-            }
-
             employee.BindAccount(subject);
             linkedTo = (await AccessDirectory.NamesAsync(db, [employee.Id], ct))[employee.Id].FullName;
         }

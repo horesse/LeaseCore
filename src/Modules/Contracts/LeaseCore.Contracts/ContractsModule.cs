@@ -7,12 +7,10 @@ using LeaseCore.Contracts.Domain.Events;
 using LeaseCore.Contracts.Payments;
 using LeaseCore.Contracts.Printing;
 using LeaseCore.Contracts.Revisions;
-using LeaseCore.Contracts.Usage;
 using LeaseCore.Infrastructure.EventSourcing;
 using LeaseCore.Infrastructure.Locks;
 using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Pdf;
-using LeaseCore.Infrastructure.Tenancy;
 using Marten;
 using Marten.Events.Projections;
 using Microsoft.Extensions.DependencyInjection;
@@ -89,8 +87,6 @@ public static class ContractsModule
         builder.AddPdfConverter();
         builder.Services.AddScoped<RevisionDrafting>();
         builder.Services.AddScoped<ContractPaymentResolver>();
-        builder.Services.AddUsageMeter<ActiveContractsMeter>();
-        builder.Services.AddUsageMeter<PrintsMeter>();
         return builder;
     }
 }

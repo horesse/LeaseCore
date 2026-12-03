@@ -2,7 +2,6 @@ using LeaseCore.Billing.Contracts;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Deals.Contracts;
 using LeaseCore.Deals.Domain;
-using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Origination.Contracts;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.SharedKernel.Scoping;
@@ -80,39 +79,36 @@ public static class DealSignalsHandler
         return new(e.ApplicationId, e.ContractId, e.Number, e.Cost, e.Currency, e.FirstPaymentDue, e.FirstPaymentAmount, e.ByName, e.ConcludedAt);
     }
 
-    public static async Task<OutgoingMessages> Handle(PaymentReceived e, IDealsStore store, CurrentTenant tenant, TimeProvider clock, CancellationToken ct)
+    public static async Task<OutgoingMessages> Handle(PaymentReceived e, IDealsStore store, TimeProvider clock, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(e);
         ArgumentNullException.ThrowIfNull(store);
-        ArgumentNullException.ThrowIfNull(tenant);
         ArgumentNullException.ThrowIfNull(clock);
-        await using var session = store.QuerySession(tenant.Required.Id);
+        await using var session = store.QuerySession();
         var deal = await session.Query<Deal>().Where(d => d.ContractId == e.ContractId && d.Stage == DealStage.Contracted).Select(d => d.Id).ToListAsync(ct);
         return [.. deal.Select(id => new DealPaymentReceived(id, e.PaymentId, e.Amount, e.Currency, e.ValueDate, clock.GetUtcNow()))];
     }
 
-    public static async Task<OutgoingMessages> Handle(ContractStatusChanged e, IDealsStore store, CurrentTenant tenant, TimeProvider clock, CancellationToken ct)
+    public static async Task<OutgoingMessages> Handle(ContractStatusChanged e, IDealsStore store, TimeProvider clock, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(e);
         ArgumentNullException.ThrowIfNull(store);
-        ArgumentNullException.ThrowIfNull(tenant);
         ArgumentNullException.ThrowIfNull(clock);
         if (e.Status != "Terminated")
         {
             return [];
         }
 
-        await using var session = store.QuerySession(tenant.Required.Id);
+        await using var session = store.QuerySession();
         var deal = await session.Query<Deal>().Where(d => d.ContractId == e.ContractId && d.Stage == DealStage.Contracted).Select(d => d.Id).ToListAsync(ct);
         return [.. deal.Select(id => new DealContractTerminated(id, e.On, clock.GetUtcNow()))];
     }
 
-    public static async Task<OutgoingMessages> Handle(ClientComplianceChanged e, IDealsStore store, CurrentTenant tenant, CancellationToken ct)
+    public static async Task<OutgoingMessages> Handle(ClientComplianceChanged e, IDealsStore store, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(e);
         ArgumentNullException.ThrowIfNull(store);
-        ArgumentNullException.ThrowIfNull(tenant);
-        await using var session = store.QuerySession(tenant.Required.Id);
+        await using var session = store.QuerySession();
         var open = await session.Query<Deal>()
             .Where(d => d.ClientId == e.PartyId && d.Stage != DealStage.Won && d.Stage != DealStage.Lost)
             .Select(d => d.Id)

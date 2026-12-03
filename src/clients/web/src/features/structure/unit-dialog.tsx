@@ -10,7 +10,6 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
 import { Modal } from "@/components/common/modal";
 import { today } from "@/lib/format";
-import { Features, useSession } from "@/lib/session";
 import { depthOf, isClosed, isWorking, shortName, useOrgUnitMutations, within } from "./api";
 
 /** What the dialog opens for: a new unit under a parent, or an existing unit. */
@@ -42,14 +41,12 @@ export function UnitDialog({
     onClose: () => void;
     onSaved: (unit: OrgUnit) => void;
 }) {
-    const { hasFeature } = useSession();
     const { create, update, move } = useOrgUnitMutations();
     const unit = target?.kind === "edit" ? target.unit : null;
     const [form, setForm] = React.useState<UnitForm>({ code: "", name: "", parentId: "", headId: "", validFrom: today(), validTo: null });
     const set = (patch: Partial<UnitForm>) => setForm((f) => ({ ...f, ...patch }));
     const failed = create.error ?? update.error ?? move.error;
     const errors = failed instanceof ApiError ? failed.fieldErrors : {};
-    const canMove = hasFeature(Features.OrgStructure);
 
     React.useEffect(() => {
         if (!target) return;
@@ -132,9 +129,9 @@ export function UnitDialog({
                 <Field
                     label="Входит в"
                     htmlFor="unit-parent"
-                    hint={isRoot ? "Головная организация ни во что не входит" : canMove ? "Перенос сохранит историю и права сотрудников" : "Перенос доступен с оргструктурой в тарифе"}
+                    hint={isRoot ? "Головная организация ни во что не входит" : "Перенос сохранит историю и права сотрудников"}
                 >
-                    <NativeSelect id="unit-parent" value={form.parentId} disabled={isRoot || (!!unit && !canMove)} onChange={(e) => set({ parentId: e.target.value })}>
+                    <NativeSelect id="unit-parent" value={form.parentId} disabled={isRoot} onChange={(e) => set({ parentId: e.target.value })}>
                         {isRoot && <option value="">—</option>}
                         {parents.map((u) => (
                             <option key={u.id} value={u.id}>

@@ -1,71 +1,56 @@
 using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.JavaScript;
-using Aspire.Hosting.Kubernetes;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
-// `aspire publish` writes the whole stand from this same model: as Docker Compose (docker-compose.yaml and .env with the
-// parameters, docs/compose.md) or, with Deploy:Target=kubernetes, as a Helm chart (docs/kubernetes.md). CI publishes both
-// as artifacts. `dotnet run` ignores them.
-var kubernetes = builder.Configuration["Deploy:Target"] == "kubernetes";
-if (kubernetes)
-{
-    // The chart is LeaseCore's, not "leasecore-apphost"; its version is Deploy:ChartVersion at publish.
-    builder.AddKubernetesEnvironment("k8s")
-        .WithHelm(helm => helm
-            .WithChartName("leasecore")
-            .WithChartVersion(builder.Configuration["Deploy:ChartVersion"] ?? "0.1.0"));
-}
-else
-{
-    builder.AddDockerComposeEnvironment("compose");
-}
+builder.AddDockerComposeEnvironment("compose");
 
-// PostgreSQL 17: a database per tenant with one schema per module in it (ltree for org-unit paths), and the system's
-// database for what belongs to no tenant.
+// PostgreSQL 17 with one schema per module.
 var postgres = builder.AddPostgres("postgres")
     .WithImageTag("17")
     .WithDataVolume("leasecore-postgres")
-    // A company moves to another cluster by logical replication (docs/operations.md): the source writes the logical WAL.
-    .WithArgs("-c", "wal_level=logical")
     // A browser over the database in the dashboard: Marten's event streams (origination.mt_events, contracts.mt_events),
     // the deal sagas (deals.mt_doc_deal) and Wolverine's outbox next to the EF tables of the modules.
     .WithPgWeb();
 
-// The system's database (docs/multitenancy.md): Wolverine's cron schedules and nodes, the console's queues.
-var systemDatabase = postgres.AddDatabase("system", "leasecore_system");
-
-// The tenants, leasing companies with a database each (docs/multitenancy.md). The platform keeps their catalog
-// (docs/platform.md); these two are seeded into it as working companies. demo keeps the database and the file bucket the
-// stand had before tenancy, so local data survives the upgrade; neman is the second company, on the plan «Старт» without the
-// org structure (its administrator sees the offer instead, X7). Every user of the realm is a member of both
-// (deploy/keycloak). The companies created in the platform's admin get their databases from the platform.
-Tenant[] tenants =
-[
-    new("demo", "Демо Лизинг", "leasecore", "corporate", Bucket: "leasecore"),
-    new("neman", "Неман Лизинг", "leasecore_neman", "start"),
-];
-var tenantDatabases = tenants.Select(t => postgres.AddDatabase($"tenant-{t.Id}", t.Database)).ToList();
+var database = postgres.AddDatabase("leasecore", "leasecore");
+IResourceBuilder<ContainerResource>? createDatabases = null;
 if (builder.ExecutionContext.IsPublishMode)
 {
-    // WithPgWeb is a dashboard-only resource; the compose stand gets the same browser as a container of its own, over
-    // the first tenant's database.
-    var database = tenantDatabases[0];
+    // Compose does not execute Aspire's run-mode PostgreSQL database creation.
+    createDatabases = builder.AddContainer("postgres-init", "postgres", "17")
+        .WithEnvironment("PGHOST", postgres.Resource.Name)
+        .WithEnvironment("PGUSER", "postgres")
+        .WithEnvironment("PGPASSWORD", postgres.Resource.PasswordParameter)
+        .WithEntrypoint("sh")
+        .WithArgs("-ec", """
+            until pg_isready -d postgres; do sleep 1; done
+            for database in leasecore openfga; do
+                exists=$(psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$database'")
+                if [ "$exists" != "1" ]; then
+                    createdb "$database"
+                fi
+            done
+            """.ReplaceLineEndings("\n"))
+        .WaitFor(postgres);
+}
+if (builder.ExecutionContext.IsPublishMode)
+{
     builder.AddContainer("postgres-ui", "sosedoff/pgweb", "0.17.0")
         .WithHttpEndpoint(port: 8081, targetPort: 8081, name: "http")
         .WithExternalHttpEndpoints()
         .WithArgs("--bind=0.0.0.0", "--listen=8081")
         .WithEnvironment("PGWEB_DATABASE_URL", ReferenceExpression.Create($"{database.Resource.UriExpression}?sslmode=disable"))
-        .WaitFor(database);
+        .WaitForCompletion(createDatabases!);
 }
 
 // CritterWatch, the console of Wolverine (docs/jobs.md): jobs, queues, dead letters. It talks to the API through two
-// PostgreSQL queues, and Wolverine keeps those in the main database of the API's message store, the system's, so the
+// PostgreSQL queues, and Wolverine keeps those in the application database, so the
 // console works there too, in schemas of its own (critterwatch, critterwatch_wolverine). The JasperFx license is optional;
 // without it the console only watches (the AppHost passes JasperFx:LicenseKey from its user secrets when set).
 var critterWatch = builder.AddDotnetProject("critterwatch", "../LeaseCore.CritterWatch/LeaseCore.CritterWatch.csproj")
-    .WithReference(systemDatabase, "critterwatch")
-    .WaitFor(systemDatabase);
+    .WithReference(database, "critterwatch")
+    .WaitFor(database);
 var jasperFxLicense = builder.Configuration["JasperFx:LicenseKey"];
 
 var redis = builder.AddRedis("redis");
@@ -79,8 +64,12 @@ var openfgaMigrate = builder.AddContainer("openfga-migrate", "openfga/openfga", 
     .WithArgs("migrate")
     .WithEnvironment("OPENFGA_DATASTORE_ENGINE", "postgres")
     .WithEnvironment("OPENFGA_DATASTORE_URI", openfgaDatabase.Resource.UriExpression)
-    .WaitFor(openfgaDatabase)
-    .PublishAsKubernetesJob(weight: -1);
+    .WaitFor(openfgaDatabase);
+if (createDatabases is not null)
+{
+    openfgaMigrate.WaitForCompletion(createDatabases);
+    critterWatch.WaitForCompletion(createDatabases);
+}
 var openfga = builder.AddContainer("openfga", "openfga/openfga", OpenFgaTag)
     .WithArgs("run")
     .WithHttpEndpoint(targetPort: 8080, name: "http")
@@ -109,18 +98,7 @@ var elasticsearch = builder.AddElasticsearch("elasticsearch")
     .WithDataVolume("leasecore-elasticsearch")
     .WithEnvironment("cluster.routing.allocation.disk.watermark.low", "2gb")
     .WithEnvironment("cluster.routing.allocation.disk.watermark.high", "1gb")
-    .WithEnvironment("cluster.routing.allocation.disk.watermark.flood_stage", "512mb")
-    // Helm reads a dotted name as a path into values.yaml and the chart fails to render, so every setting goes
-    // as ES_SETTING_<NAME> (the image maps "_" to "." and "__" to "_").
-    .WithEnvironment(context =>
-    {
-        foreach (var name in context.EnvironmentVariables.Keys.Where(name => name.Contains('.')).ToList())
-        {
-            var value = context.EnvironmentVariables[name];
-            context.EnvironmentVariables.Remove(name);
-            context.EnvironmentVariables["ES_SETTING_" + name.Replace("_", "__").Replace('.', '_').ToUpperInvariant()] = value;
-        }
-    });
+    .WithEnvironment("cluster.routing.allocation.disk.watermark.flood_stage", "512mb");
 
 // RustFS: S3-compatible file storage (CMN-2), the Community Toolkit integration: the S3 API on "http" with a health check
 // (the API waits until it answers, not only until the container runs) and RustFS's own console on "console", a browser
@@ -138,13 +116,17 @@ var rustfs = builder.AddRustFs("rustfs", rustfsAccessKey, rustfsSecretKey)
     .WithEnvironment("RUSTFS_CONSOLE_ADDRESS", ":9001")
     .WithDataVolume("leasecore-rustfs");
 
-// In the Helm chart PostgreSQL is a CloudNativePG cluster that archives the WAL and takes nightly copies into RustFS
-// (CloudNativePg.cs, docs/operations.md «Резервные копии»).
-postgres.PublishAsCloudNativePg(rustfs);
-
-// The companies' traffic goes through PgBouncer by transaction (docs/operations.md, «Пул подключений»): every process
-// keeps pools per company and module, the server sees a few sessions per database. CloudNativePG's Pooler in the chart.
-var pooler = postgres.AddPooler();
+// PgBouncer pools the application connections by transaction.
+var pooler = builder.AddContainer("postgres-pooler", "edoburu/pgbouncer", "v1.26.1-p0")
+    .WithEndpoint(targetPort: 5432, name: "tcp", scheme: "tcp")
+    .WithEnvironment("DB_HOST", postgres.Resource.Name)
+    .WithEnvironment("DB_USER", "postgres")
+    .WithEnvironment("DB_PASSWORD", postgres.Resource.PasswordParameter)
+    .WithEnvironment("AUTH_TYPE", "scram-sha-256")
+    .WithEnvironment("POOL_MODE", "transaction")
+    .WithEnvironment("MAX_PREPARED_STATEMENTS", "200")
+    .WithEnvironment("IGNORE_STARTUP_PARAMETERS", "extra_float_digits")
+    .WaitFor(postgres);
 var poolerConnection = ReferenceExpression.Create(
     $"Host={pooler.GetEndpoint("tcp").Property(EndpointProperty.Host)};Port={pooler.GetEndpoint("tcp").Property(EndpointProperty.Port)};Username=postgres;Password={postgres.Resource.PasswordParameter}");
 
@@ -194,41 +176,22 @@ if (builder.ExecutionContext.IsRunMode)
 }
 else
 {
-    // A published stand builds an image with the realm and the theme in it (deploy/keycloak/Dockerfile): Kubernetes has
-    // no bind mounts, and the compose stand no longer needs paths into the checkout either.
+    // The published image includes the realm and theme (deploy/keycloak/Dockerfile).
     // Aspire starts Keycloak with --import-realm itself, the image only has to carry the file.
     keycloak.WithDockerfile("../../deploy/keycloak");
 }
 
-// The public addresses of the chart (docs/kubernetes.md, «Ingress»): every company's back office on its own host under one
-// wildcard, the platform's admin and Keycloak on theirs. Parameters, so a cluster sets them in its values.
-var authHost = kubernetes ? builder.AddParameter("auth-host", "auth.leasecore.by") : null;
-
-// Keycloak as the browser reaches it on a stand: the issuer of the tokens and the authority the SPAs get from their
-// /config.json (Web:Authority of the API and the platform). Under `dotnet run` the browser and the processes share
-// http://localhost:8080, so Auth:Authority serves both.
-var browserKeycloak = authHost is null
-    ? ReferenceExpression.Create($"http://localhost:8080")
-    : ReferenceExpression.Create($"https://{authHost}");
+var browserKeycloak = ReferenceExpression.Create($"http://localhost:8080");
 if (builder.ExecutionContext.IsPublishMode)
 {
-    // Compose and the chart run Keycloak with `start` (production mode): plain HTTP has to be allowed (TLS ends at the
+    // Compose runs Keycloak with `start` (production mode): plain HTTP has to be allowed (TLS ends at the
     // ingress), and the issuer is the address the browser uses, while the API keeps fetching keys over the network of the
     // containers (http://keycloak:8080).
     keycloak
         .WithExternalHttpEndpoints()
         .WithEnvironment("KC_HTTP_ENABLED", "true")
         .WithEnvironment("KC_HOSTNAME_BACKCHANNEL_DYNAMIC", "true");
-    if (authHost is null)
-    {
-        keycloak.WithEnvironment("KC_HOSTNAME", browserKeycloak);
-    }
-    else
-    {
-        keycloak
-            .WithEnvironment("KC_HOSTNAME", ReferenceExpression.Create($"https://{authHost}"))
-            .WithEnvironment("KC_PROXY_HEADERS", "xforwarded");
-    }
+    keycloak.WithEnvironment("KC_HOSTNAME", browserKeycloak);
 }
 
 // DOC-4: docx → PDF with LibreOffice behind Gotenberg's HTTP API; stateless, no volume.
@@ -236,88 +199,15 @@ var gotenberg = builder.AddContainer("gotenberg", "gotenberg/gotenberg", "8")
     .WithHttpEndpoint(targetPort: 3000, name: "http")
     .WithHttpHealthCheck("/health", endpointName: "http");
 
-// The platform (docs/platform.md): the catalog of the companies, their plans and paid functions, the preparation of a new
-// company. Its administrators sign in to the realm `platform` (deploy/keycloak). It creates the databases of new companies
-// on the cluster `shared` (this PostgreSQL server) and their organizations in the realm `leasecore`; LeaseCore reads the
-// catalog's view at start and follows its changes through Kafka.
-var platformDatabase = postgres.AddDatabase("platform-db", "leasecore_platform");
-// The connection strings the engineer enters in the registry of clusters are sealed under this key (ClusterSecrets): the
-// platform seals them, the platform and LeaseCore open them.
-var clustersKey = builder.AddParameter("clusters-key", new GenerateParameterDefault { MinLength = 40, Special = false }, secret: true, persist: true);
-var platform = builder.AddDotnetProject("platform", "../Platform/LeaseCore.Platform.Api/LeaseCore.Platform.Api.csproj")
-    .WithReference(platformDatabase, "platform")
-    .WithReference(postgres, "cluster-shared")
-    // The platform shows the pool in the registry; it goes to the server itself.
-    .WithEnvironment("ConnectionStrings__cluster-shared-pooler", poolerConnection)
-    .WithEnvironment("Clusters__Key", clustersKey)
-    // The target of a move connects to the source inside the containers' network, by the resource's name.
-    .WithEnvironment("ConnectionStrings__cluster-shared-replication", ReferenceExpression.Create(
-        $"Host={(kubernetes ? $"{postgres.Resource.Name}-service" : postgres.Resource.Name)};Port=5432;Username=postgres;Password={postgres.Resource.PasswordParameter}"))
-    .WaitFor(platformDatabase)
-    .WithClusterBackups(postgres, "shared")
-    .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/platform"))
-    .WithEnvironment("Platform__Keycloak__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
-    .WithEnvironment("Platform__Keycloak__ClientSecret", "leasecore-platform-dev-secret")
-    .WithEnvironment("ConnectionStrings__kafka", builder.ExecutionContext.IsPublishMode ? KafkaCluster.NetworkBootstrapServers : KafkaCluster.HostBootstrapServers)
-    .WithEnvironment("Kafka__ReplicationFactor", KafkaCluster.ReplicationFactor.ToString(System.Globalization.CultureInfo.InvariantCulture))
-    .WithEnvironment("OpenApi__Enabled", "true")
-    .WithUrlForEndpoint("http", _ => new ResourceUrlAnnotation { Url = "/scalar", DisplayText = "Scalar" })
-    // Healthy once it answers, and it answers after its start has migrated the catalog and seeded the companies
-    // (PlatformDatabase): the API reads the catalog's view at its own start and waits for this, not for the process.
-    .WithHttpHealthCheck("/health")
-    .WaitFor(keycloak);
-foreach (var broker in kafkaBrokers)
-{
-    platform.WaitFor(broker);
-}
-
-// A second cluster of `dotnet run`, to try a move between clusters (C2, docs/operations.md); it joins the registry as a
-// dedicated one. A stand gets its clusters from the operator (CloudNativePG, docs/kubernetes.md).
-var dedicated = builder.ExecutionContext.IsPublishMode
-    ? null
-    : builder.AddPostgres("postgres-dedicated").WithImageTag("17").WithDataVolume("leasecore-postgres-dedicated");
-if (dedicated is not null)
-{
-    platform.WithReference(dedicated, "cluster-dedicated").WaitFor(dedicated);
-}
-
-for (var i = 0; i < tenants.Length; i++)
-{
-    platform
-        .WithEnvironment($"Platform__Seed__Tenants__{i}__Id", tenants[i].Id)
-        .WithEnvironment($"Platform__Seed__Tenants__{i}__Name", tenants[i].Name)
-        .WithEnvironment($"Platform__Seed__Tenants__{i}__Database", tenants[i].Database)
-        .WithEnvironment($"Platform__Seed__Tenants__{i}__Plan", tenants[i].Plan)
-        .WithEnvironment($"Platform__Seed__Tenants__{i}__Demo", "true");
-    if (tenants[i].Bucket is { } bucket)
-    {
-        platform.WithEnvironment($"Platform__Seed__Tenants__{i}__Bucket", bucket);
-    }
-}
-
-// Without a company in the host (localhost, the compose stand) the API serves this tenant; a production cluster sets it
-// empty, and every company works on its own address (neman.leasecore.by).
-var defaultTenant = builder.AddParameter("default-tenant", tenants[0].Id);
-
-// One image of the API, three processes on a stand (docs/operations.md): the migrator updates the companies' databases in
-// waves and exits, then the API answers requests and the worker consumes Kafka and runs the jobs. `dotnet run` keeps one
-// process that does all of it, as the tests do.
+// Compose runs the API, worker and migrator from the same image.
 IResourceBuilder<DotnetProjectResource> Backend(string name, string role)
 {
     var backend = builder.AddDotnetProject(name, "../LeaseCore.Api/LeaseCore.Api.csproj")
         .WithEnvironment("Host__Role", role)
-        .WithReference(systemDatabase)
-        .WaitFor(systemDatabase)
-        .WithEnvironment("Tenancy__DefaultTenant", defaultTenant)
-        // The catalog of the companies is the platform's (PlatformCatalog), their databases are on the cluster `shared`.
-        .WithReference(platformDatabase, "platform")
-        .WithReference(postgres, "cluster-shared")
-        .WithEnvironment("ConnectionStrings__cluster-shared-pooler", poolerConnection)
+        .WithEnvironment("Database__Demo", "true")
+        .WithEnvironment("ConnectionStrings__leasecore", ReferenceExpression.Create($"{poolerConnection};Database=leasecore;No Reset On Close=true"))
+        .WaitFor(database)
         .WaitFor(pooler)
-        .WithEnvironment("Clusters__Key", clustersKey)
-        .WaitFor(platform)
-        // The SPA's proxy (Vite, the YARP container, an ingress) passes the browser's host in X-Forwarded-Host.
-        .WithEnvironment("Tenancy__TrustForwardedHost", "true")
         .WithReference(redis)
         .WithReference(elasticsearch)
         .WithEnvironment("CritterWatch__Enabled", "true")
@@ -348,23 +238,7 @@ IResourceBuilder<DotnetProjectResource> Backend(string name, string role)
         backend.WaitFor(broker);
     }
 
-    foreach (var database in tenantDatabases)
-    {
-        // The seeded companies' databases exist before they are migrated.
-        backend.WaitFor(database);
-    }
-
-    if (dedicated is not null)
-    {
-        backend.WithReference(dedicated, "cluster-dedicated");
-    }
-
-    if (!kubernetes)
-    {
-        // A company moved to another cluster restarts the processes (docs/operations.md): the compose stand starts them
-        // again, as Kubernetes does with its pods.
-        backend.PublishAsDockerComposeService((_, service) => service.Restart = role == "migrator" ? "no" : "unless-stopped");
-    }
+    backend.PublishAsDockerComposeService((_, service) => service.Restart = role == "migrator" ? "no" : "unless-stopped");
 
     if (!string.IsNullOrWhiteSpace(jasperFxLicense))
     {
@@ -376,7 +250,7 @@ IResourceBuilder<DotnetProjectResource> Backend(string name, string role)
 }
 
 var api = Backend("api", builder.ExecutionContext.IsPublishMode ? "api" : "all")
-    // Healthy once it answers, after its start has migrated the companies' databases: the SPA and the demo seed wait for it.
+    // Healthy once it answers, after its start has prepared the application database: the SPA and the demo seed wait for it.
     .WithHttpHealthCheck("/health")
     .WithExternalHttpEndpoints()
     .WithEnvironment("OpenApi__Enabled", "true")
@@ -384,22 +258,12 @@ var api = Backend("api", builder.ExecutionContext.IsPublishMode ? "api" : "all")
 if (builder.ExecutionContext.IsPublishMode)
 {
     api.WithEnvironment("Web__Authority", ReferenceExpression.Create($"{browserKeycloak}/realms/leasecore"));
-    platform.WithEnvironment("Web__Authority", ReferenceExpression.Create($"{browserKeycloak}/realms/platform"));
 
-    // The canary is the demo company: a broken migration stops on it, before the companies of the clients.
-    var migrator = Backend("migrator", "migrator")
-        .WithEnvironment("Migrator__Canary", tenants[0].Id)
-        .PublishAsKubernetesJob();
+    var migrator = Backend("migrator", "migrator");
     var worker = Backend("worker", "worker");
     api.WaitForCompletion(migrator);
     worker.WaitForCompletion(migrator);
 }
-else
-{
-    // Locally a company can also be picked with the X-Tenant header (Scalar, curl); the token's organization is checked anyway.
-    api.WithEnvironment("Tenancy__TenantHeader", "true");
-}
-
 if (!string.IsNullOrWhiteSpace(jasperFxLicense))
 {
     critterWatch.WithEnvironment("JasperFx__LicenseKey", jasperFxLicense);
@@ -413,7 +277,6 @@ if (builder.ExecutionContext.IsRunMode)
     builder.AddDotnetProject("demo-seed", "../LeaseCore.DemoSeed/LeaseCore.DemoSeed.csproj")
         .WithReference(api)
         .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
-        .WithEnvironment("DemoSeed__Tenants", string.Join(',', tenants.Select(t => t.Id)))
         .WaitFor(api)
         .WithExplicitStart();
 }
@@ -435,48 +298,6 @@ var web = builder.AddViteApp("web", "../clients/web")
     .PublishAsStaticWebsite("/api", api)
     .WithConfigRoute();
 
-// The platform's admin SPA (src/clients/platform, docs/platform.md) the same way on port 5174, the only one the realm
-// `platform` allows. One pnpm workspace: the web's installer installs it, two installs at once would race.
-var platformWeb = builder.AddViteApp("platform-web", "../clients/platform")
-    .WithPnpm(install: false)
-    .WithEndpoint("http", endpoint =>
-    {
-        endpoint.Port = 5174;
-        endpoint.TargetPort = 5174;
-        endpoint.IsProxied = false;
-    })
-    .WithReference(platform)
-    .WaitFor(platform)
-    .WithExternalHttpEndpoints()
-    .PublishAsStaticWebsite("/api", platform)
-    .WithConfigRoute();
-if (web.Resource.Annotations.OfType<JavaScriptPackageInstallerAnnotation>().SingleOrDefault() is { } installer)
-{
-    platformWeb.WaitForCompletion(builder.CreateResourceBuilder(installer.Resource));
-}
-
-if (kubernetes)
-{
-    // Ingresses of the chart instead of hand-written ones: the controller passes the browser's host on, the SPA's YARP
-    // forwards it to the API as X-Forwarded-Host, and the API picks the company by it (docs/multitenancy.md). TLS ends at
-    // the ingress with the certificates cert-manager issues for the hosts (the issuer is a parameter).
-    var environment = builder.Resources.OfType<KubernetesEnvironmentResource>().Single();
-    var k8s = builder.CreateResourceBuilder(environment);
-    var ingressClass = builder.AddParameter("ingress-class", "nginx");
-    var tlsIssuer = builder.AddParameter("tls-issuer", "letsencrypt");
-    void Ingress(string name, IResourceBuilder<ParameterResource> host, EndpointReference endpoint) =>
-        k8s.AddIngress(name)
-            .WithIngressClass(ingressClass)
-            .WithHostname(host)
-            .WithPath("/", endpoint)
-            .WithIngressAnnotation("cert-manager.io/cluster-issuer", tlsIssuer)
-            .WithTls();
-
-    Ingress("web-ingress", builder.AddParameter("web-host", "*.leasecore.by"), web.GetEndpoint("http"));
-    Ingress("platform-ingress", builder.AddParameter("platform-host", "admin.leasecore.by"), platformWeb.GetEndpoint("http"));
-    Ingress("auth-ingress", authHost!, keycloak.GetEndpoint("http"));
-}
-
 builder.Build().Run();
 
 internal partial class Program
@@ -485,13 +306,11 @@ internal partial class Program
     private const string OpenFgaTag = "v1.22.0";
 }
 
-/// <summary>A company seeded into the platform's catalog: its code (the host's first label and the Keycloak organization), name, database, plan and, when it keeps an existing one, file bucket.</summary>
-internal sealed record Tenant(string Id, string Name, string Database, string Plan, string? Bucket = null);
 
 internal static class StaticWebsiteExtensions
 {
     /// <summary>
-    /// The SPA's build carries no /config.json (docs/kubernetes.md): the YARP container of a published SPA forwards it to
+    /// The SPA's build carries no /config.json (docs/compose.md): the YARP container of a published SPA forwards it to
     /// the backend next to /api, and the backend answers it with the Keycloak of the stand (WebApp). A second YARP route
     /// on the cluster <c>api</c> that PublishAsStaticWebsite declares; YARP reads its routes from these variables.
     /// </summary>

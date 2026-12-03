@@ -27,14 +27,13 @@ dotnet run --project src/LeaseCore.AppHost
 
 Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трёх брокеров (интеграционные события, [docs/kafka.md](docs/kafka.md)), Elasticsearch 8, RustFS, Keycloak, OpenFGA (авторизация, [docs/authorization.md](docs/authorization.md)), Gotenberg (docx в PDF), API и веб-приложение, а затем открывает дашборд со ссылками на все ресурсы.
 
-Тот же стенд Aspire выгружает в Docker Compose: `dotnet dnx --yes aspire.cli@17.0.1 -- publish --non-interactive --output-path "$PWD/artifacts/compose"`, CI делает это на каждом прогоне ([docs/compose.md](docs/compose.md)). С `Deploy__Target=kubernetes` та же команда выгружает Helm-чарт для Kubernetes ([docs/kubernetes.md](docs/kubernetes.md)). Компании (арендаторы) и их базы описаны в [docs/multitenancy.md](docs/multitenancy.md).
+Тот же стенд Aspire выгружает в Docker Compose: `dotnet dnx --yes aspire.cli@17.0.1 -- publish --non-interactive --output-path "$PWD/artifacts/compose"`, CI делает это на каждом прогоне ([docs/compose.md](docs/compose.md)). Данные приложения и очереди Wolverine хранятся в одной базе PostgreSQL, настроенной через `ConnectionStrings:leasecore`.
 
 Пустой стенд заполняет ресурс `demo-seed`: запустите его кнопкой ▶ в дашборде. Он через API, от имени пользователей сценариев, создаёт вид «Спецтехника», продукт «Спецтехника для агро» с шаблоном договора, клиентов, заявления и договоры в «Минск-1» и «Гомель-1» и платежи, а также (вне ТЗ) витрину формул: продукты «Автолизинг», «Грузовой транспорт» и «Оборудование для бизнеса» с формулами, таблицами коэффициентов, условными характеристиками и своими договорами (`docs/demo-script.md`). Повторный запуск добавляет только недостающие продукты. Без Aspire: `dotnet run --project src/LeaseCore.DemoSeed -- http://localhost:5080 http://localhost:8080/realms/leasecore`.
 
 | Ресурс | Адрес |
 |--------|-------|
 | Веб-приложение | http://localhost:5173 |
-| Админка платформы | http://localhost:5174, realm `platform` (`platform.owner` / `dev`, [docs/platform.md](docs/platform.md)) |
 | Дашборд Aspire | http://localhost:15080 |
 | API | http://localhost:5080 (`/health`, `/api/me`) |
 | Keycloak | http://localhost:8080, realm `leasecore` |
@@ -71,7 +70,7 @@ Realm импортируется из [`deploy/keycloak/leasecore-realm.json`](d
 | `accountant` | accountant | Головной офис |
 | `agent.partner` | partner, `party_id` = 1001 | — |
 
-Дерево подразделений, работники и партнёр 1001 создаются сидом при старте API. Пользователь видит данные своего подразделения и всех нижестоящих: клиента филиала «Минск-1» видят `minsk1.manager`, `minsk.region.head` и `hq.admin`, но не `gomel1.manager`. Администратор НСИ может открыть сотруднику другое подразделение на срок (ORG-18) или дать роль только в подразделении, например бухгалтера одного филиала (ORG-19), в его карточке. Визитки клиентов всех подразделений видны любому сотруднику: «Лица → Вся компания» (ORG-13). Сотрудник может сам запросить доступ к подразделению, а одобряет руководитель подразделения или администратор НСИ («Администрирование → Доступ к подразделениям», ORG-22). Своё заявление менеджер не одобряет, свой платёж бухгалтер не сторнирует (ORG-21): в демо одобряет `hq.admin` или `minsk.region.head`. Права и видимость решает OpenFGA: роли из токена действуют, только пока человек работает в компании ([docs/authorization.md](docs/authorization.md)).
+Дерево подразделений, работники и партнёр 1001 создаются сидом при старте API. Пользователь видит данные своего подразделения и всех нижестоящих: клиента филиала «Минск-1» видят `minsk1.manager`, `minsk.region.head` и `hq.admin`, но не `gomel1.manager`. Администратор НСИ может открыть сотруднику другое подразделение на срок (ORG-18) или дать роль только в подразделении, например бухгалтера одного филиала (ORG-19), в его карточке. Визитки клиентов всех подразделений видны любому сотруднику: «Лица → Вся компания» (ORG-13). Сотрудник может сам запросить доступ к подразделению, а одобряет руководитель подразделения или администратор НСИ (ORG-22). Своё заявление менеджер не одобряет, свой платёж бухгалтер не сторнирует (ORG-21): в демо одобряет `hq.admin` или `minsk.region.head`. Права и видимость решает OpenFGA: роли из токена действуют, только пока человек работает в компании ([docs/authorization.md](docs/authorization.md)).
 
 Роли `deal-manager`, `compliance-officer` и `accountant` включают право `pii.read`. Без него (`product.owner`, партнёр) сервер отдаёт чувствительные поля маской: `MP *****67` или `***` (ORG-9). Подразделение пользователя хранится в БД (ORG-2), а не в токене.
 
@@ -110,7 +109,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:5080/api/me
 ## Тесты
 
 ```bash
-pnpm --dir src/clients install && pnpm --dir src/clients build   # SPA для e2e-сценариев (dist в src/clients/web и src/clients/platform)
+pnpm --dir src/clients install && pnpm --dir src/clients build   # SPA для e2e-сценариев (dist в src/clients/web)
 dotnet test --solution LeaseCore.slnx
 ```
 
@@ -148,7 +147,7 @@ src/
   LeaseCore.Documents/      шаблоны docx: поиск и проверка тегов, заполнение, таблицы и QR
   LeaseCore.DemoSeed/       демо-данные сценариев E1–E7 и витрина формул через API (ресурс Aspire demo-seed)
   Modules/<Module>/         Parties, Reference, Catalog, Products, Origination, Contracts, Billing, Search
-  clients/                  фронтенды, workspace pnpm: web/ (React, Vite), platform/ (админка платформы) и keycloak-theme/ (Keycloakify)
+  clients/                  фронтенды, workspace pnpm: web/ (React, Vite), keycloak-theme/ (Keycloakify)
 deploy/keycloak/            realm и собранная тема входа (providers/) для разработки и тестов
 docs/                       ТЗ, чеклист требований, лог метрик, итоговый отчёт, демо-скрипт
 ```

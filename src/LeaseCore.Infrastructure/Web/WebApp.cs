@@ -7,7 +7,7 @@ namespace LeaseCore.Infrastructure.Web;
 
 /// <summary>
 /// The SPA's runtime settings and, when <c>Web:Root</c> is configured (the e2e tests, a single-host deployment), the
-/// built SPA itself (src/clients/web/dist for the API, src/clients/platform/dist for the platform). <c>/config.json</c>
+/// built SPA itself (src/clients/web/dist). <c>/config.json</c>
 /// is always answered here: the SPA's build carries no address of Keycloak, Vite in development and the YARP container
 /// of a stand proxy the file to this process, so one image works on any stand. These are middlewares, not endpoints:
 /// the HTML shell, its assets and its settings are public, the API behind them is not.
@@ -17,8 +17,6 @@ public static class WebApp
     /// <summary>OIDC client of the back-office SPA in the realm <c>leasecore</c> (deploy/keycloak).</summary>
     public const string LeaseCoreClientId = "leasecore-web";
 
-    /// <summary>OIDC client of the platform's admin SPA in the realm <c>platform</c> (deploy/keycloak).</summary>
-    public const string PlatformClientId = "platform-web";
 
     /// <param name="clientId">The SPA's OIDC client, which its <c>/config.json</c> names.</param>
     public static WebApplication UseWebApp(this WebApplication app, string clientId)

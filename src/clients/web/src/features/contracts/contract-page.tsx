@@ -17,7 +17,7 @@ import { ErrorBanner } from "@/components/common/error-banner";
 import { Breadcrumbs } from "@/components/common/page";
 import { EMPTY, formatDate, formatMoment, formatMoney, formatNumber, today } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Features, useSession } from "@/lib/session";
+import { useSession } from "@/lib/session";
 import { ScheduleLines } from "@/features/applications/schedule-preview";
 import { allocationLabels, scheduleTypeLabels } from "@/features/products/api";
 import { ComplianceBadge } from "@/features/parties/compliance";
@@ -72,9 +72,9 @@ export function ContractPage({ contractId }: { contractId: number }) {
 function ContractView({ contract }: { contract: Contract }) {
     const search = useSearch({ from: "/contracts/$contractId" }) as { tab?: ContractTab };
     const navigate = useNavigate();
-    const { isStaff, isPartner, hasFeature } = useSession();
+    const { isStaff, isPartner } = useSession();
     const visibleTabs = tabs.filter(
-        (t) => ((t.key !== "payments" && t.key !== "letters") || (isStaff && !isPartner)) && (t.key !== "letters" || hasFeature(Features.Informing)),
+        (t) => ((t.key !== "payments" && t.key !== "letters") || (isStaff && !isPartner)),
     );
     const tab = visibleTabs.some((t) => t.key === search.tab) ? search.tab! : "overview";
     const { snapshot } = contract;
@@ -659,9 +659,6 @@ function HistoryTab({ contract }: { contract: Contract }) {
                 <section className="flex flex-col gap-2">
                     <div className="flex items-baseline justify-between">
                         <h2 className="text-sm font-medium">Журнал изменений</h2>
-                        <Link to="/admin/audit" search={{ entity: "contracts.Contract", id: contract.id }} className="text-[13px] text-muted-foreground hover:text-foreground hover:underline">
-                            Открыть в журнале
-                        </Link>
                     </div>
                     <ErrorBanner error={audit.error} />
                     {audit.isLoading ? <Skeleton className="h-24" /> : audit.data && <AuditTable entries={audit.data} showObject={false} />}

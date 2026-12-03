@@ -2,7 +2,7 @@ import * as React from "react";
 import type { PartyDto as Party } from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
 import { EMPTY, formatDate } from "@/lib/format";
-import { useOrgUnits } from "@/features/admin/api";
+import { useOrgUnits } from "@/features/structure/queries";
 import { useEntries } from "@/features/reference/api";
 import { addressKindLabels, contactKindLabels, roleLabel } from "./api";
 import { commissionBaseLabels, commissionPayoutLabels, segmentLabels, sourceLabels } from "./role-fields";

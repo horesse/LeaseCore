@@ -5,10 +5,8 @@ using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Infrastructure.EventSourcing;
 using LeaseCore.Infrastructure.Scoping;
-using LeaseCore.Infrastructure.Tenancy;
 using LeaseCore.Origination.Contracts;
 using LeaseCore.Parties.Contracts;
-using LeaseCore.Platform.Contracts;
 using LeaseCore.Products.Contracts;
 using LeaseCore.Reference.Contracts;
 using LeaseCore.SharedKernel.Errors;
@@ -31,7 +29,7 @@ public sealed record ConclusionPreview(string NumberPattern, string? ClientName,
 /// the caller cascades the messages: <see cref="ContractConcluded"/> marks the application «договор заключён» and
 /// moves the deal on, <see cref="RevisionSigned"/> opens the contract account in Billing (PAY-1).
 /// </summary>
-public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, TenantUsage usage, ILogger<ContractConclusion> logger)
+public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, ILogger<ContractConclusion> logger)
 {
     public async Task<ConclusionPreview> PreviewAsync(long applicationId, DateOnly signedOn, DateOnly today, CancellationToken ct)
     {
@@ -53,7 +51,6 @@ public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, TenantU
         }
 
         // A soft limit of the plan: 10% over the active contracts, then a new one waits for a bigger plan.
-        await usage.EnsureRoomAsync(QuotaResources.ActiveContracts, 1, ct);
         var viewer = scope.RequireViewer();
         var product = await bus.InvokeAsync<ProductVersionSummary>(new GetProductVersionSummary(application.ProductVersionId), ct);
         var parties = (await bus.InvokeAsync<PartySnapshots>(

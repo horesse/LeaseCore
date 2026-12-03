@@ -5,80 +5,6 @@
     "version": "1.0.0"
   },
   "paths": {
-    "/api/onboarding": {
-      "get": {
-        "tags": [
-          "Onboarding"
-        ],
-        "operationId": "onboardingGet",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OnboardingDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found"
-          }
-        },
-        "security": [
-          {
-            "Keycloak": [ ]
-          }
-        ]
-      },
-      "post": {
-        "tags": [
-          "Onboarding"
-        ],
-        "operationId": "onboardingComplete",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CompleteOnboardingRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OnboardingDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Keycloak": [ ]
-          }
-        ]
-      }
-    },
     "/api/parties/directory": {
       "get": {
         "tags": [
@@ -11167,51 +11093,6 @@
           }
         ]
       }
-    },
-    "/api/tenant": {
-      "get": {
-        "tags": [
-          "Account"
-        ],
-        "operationId": "tenantGetTenant",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TenantInfo"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/tenant/subscription": {
-      "get": {
-        "tags": [
-          "Account"
-        ],
-        "operationId": "tenantGetSubscription",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TenantSubscription"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Keycloak": [ ]
-          }
-        ]
-      }
     }
   },
   "components": {
@@ -14315,36 +14196,6 @@
         ],
         "type": "string"
       },
-      "CompleteOnboardingRequest": {
-        "required": [
-          "birthDate",
-          "documentType",
-          "documentNumber",
-          "position"
-        ],
-        "type": "object",
-        "properties": {
-          "middleName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "birthDate": {
-            "type": "string",
-            "format": "date"
-          },
-          "documentType": {
-            "type": "string"
-          },
-          "documentNumber": {
-            "type": "string"
-          },
-          "position": {
-            "type": "string"
-          }
-        }
-      },
       "ComplianceDecisionDto": {
         "required": [
           "id",
@@ -15592,9 +15443,7 @@
           "partyId",
           "staff",
           "partner",
-          "permissions",
-          "features",
-          "readOnly"
+          "permissions"
         ],
         "type": "object",
         "properties": {
@@ -15628,15 +15477,6 @@
             "items": {
               "type": "string"
             }
-          },
-          "features": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "readOnly": {
-            "type": "boolean"
           }
         }
       },
@@ -19019,40 +18859,6 @@
           "max": {
             "type": "number",
             "format": "double"
-          }
-        }
-      },
-      "OnboardingDto": {
-        "required": [
-          "email",
-          "lastName",
-          "firstName",
-          "middleName",
-          "personnelNumber",
-          "unitName"
-        ],
-        "type": "object",
-        "properties": {
-          "email": {
-            "type": "string"
-          },
-          "lastName": {
-            "type": "string"
-          },
-          "firstName": {
-            "type": "string"
-          },
-          "middleName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "personnelNumber": {
-            "type": "string"
-          },
-          "unitName": {
-            "type": "string"
           }
         }
       },
@@ -24317,157 +24123,6 @@
           }
         }
       },
-      "TenantInfo": {
-        "required": [
-          "id",
-          "name",
-          "status",
-          "readOnly",
-          "reason",
-          "since",
-          "dataKeptUntil",
-          "features",
-          "maintenance"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/TenantStatus"
-          },
-          "readOnly": {
-            "type": "boolean"
-          },
-          "reason": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "since": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "dataKeptUntil": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date"
-          },
-          "features": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "maintenance": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "TenantQuotaUse": {
-        "required": [
-          "resource",
-          "name",
-          "limit",
-          "kind",
-          "used",
-          "percent"
-        ],
-        "type": "object",
-        "properties": {
-          "resource": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "limit": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "used": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int64"
-          },
-          "percent": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          }
-        }
-      },
-      "TenantStatus": {
-        "enum": [
-          "Provisioning",
-          "Trial",
-          "Active",
-          "Grace",
-          "Suspended",
-          "Disabled"
-        ]
-      },
-      "TenantSubscription": {
-        "required": [
-          "plan",
-          "status",
-          "quotas",
-          "unpaidInvoice",
-          "measuredAt"
-        ],
-        "type": "object",
-        "properties": {
-          "plan": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "status": {
-            "$ref": "#/components/schemas/TenantStatus"
-          },
-          "quotas": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TenantQuotaUse"
-            }
-          },
-          "unpaidInvoice": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/UnpaidInvoice"
-              }
-            ]
-          },
-          "measuredAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
       "TermsSnapshot": {
         "required": [
           "currency",
@@ -24785,27 +24440,6 @@
             "items": {
               "$ref": "#/components/schemas/PaymentMethod"
             }
-          }
-        }
-      },
-      "UnpaidInvoice": {
-        "required": [
-          "number",
-          "total",
-          "dueOn"
-        ],
-        "type": "object",
-        "properties": {
-          "number": {
-            "type": "string"
-          },
-          "total": {
-            "type": "number",
-            "format": "double"
-          },
-          "dueOn": {
-            "type": "string",
-            "format": "date"
           }
         }
       },
@@ -25138,8 +24772,7 @@
             "authorizationUrl": "http://localhost:8080/realms/leasecore/protocol/openid-connect/auth",
             "tokenUrl": "http://localhost:8080/realms/leasecore/protocol/openid-connect/token",
             "scopes": {
-              "openid": "OpenID Connect",
-              "organization:*": "Компании пользователя"
+              "openid": "OpenID Connect"
             }
           }
         }
@@ -25182,9 +24815,6 @@
     },
     {
       "name": "Notifications"
-    },
-    {
-      "name": "Onboarding"
     },
     {
       "name": "Org units"

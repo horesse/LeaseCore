@@ -76,21 +76,4 @@ public sealed class DemoSeedTests(ApiFixture api)
         Assert.Contains("Транзит Логистик", Assert.Single(trucks.Items).ClientName, StringComparison.Ordinal);
         Assert.Contains("Медтехника Гомель", Assert.Single(equipment.Items).ClientName, StringComparison.Ordinal);
     }
-
-    /// <summary>The stand has two companies, and the seed gives the second one the same world in its own database.</summary>
-    [Fact]
-    public async Task Demo_seed_fills_the_second_company_in_its_own_database()
-    {
-        var seeder = new DemoSeeder(user => api.CreateClientAsync(user, ApiFixture.NemanTenant), api.Clock.Today, TextWriter.Null);
-
-        Assert.True(await seeder.RunAsync(TestContext.Current.CancellationToken));
-
-        using var minsk = await api.CreateClientAsync("minsk1.manager", ApiFixture.NemanTenant);
-        using var owner = await api.CreateClientAsync("product.owner", ApiFixture.NemanTenant);
-        var contracts = await minsk.GetJson<ContractPage>("/api/contracts?number=AGRO-");
-        var products = await owner.GetJson<List<ProductDto>>("/api/products");
-
-        Assert.Contains("Альфа Агро", Assert.Single(contracts.Items).ClientName, StringComparison.Ordinal);
-        Assert.All(DemoSeeder.ProductCodes, code => Assert.Contains(products, p => p.Code == code));
-    }
 }

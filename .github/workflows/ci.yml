@@ -49,7 +49,7 @@ jobs:
       - name: Publish Docker Compose
         run: |
           dotnet dnx --yes aspire.cli@17.0.1 -- publish --non-interactive --output-path "$GITHUB_WORKSPACE/artifacts/compose"
-          API_IMAGE=api MIGRATOR_IMAGE=api WORKER_IMAGE=api CRITTERWATCH_IMAGE=critterwatch PLATFORM_IMAGE=platform PLATFORM_WEB_IMAGE=platform-web WEB_IMAGE=web KEYCLOAK_IMAGE=keycloak API_PORT=8080 MIGRATOR_PORT=8080 WORKER_PORT=8080 CRITTERWATCH_PORT=8080 PLATFORM_PORT=8080 \
+          API_IMAGE=api MIGRATOR_IMAGE=api WORKER_IMAGE=api CRITTERWATCH_IMAGE=critterwatch WEB_IMAGE=web KEYCLOAK_IMAGE=keycloak API_PORT=8080 MIGRATOR_PORT=8080 WORKER_PORT=8080 CRITTERWATCH_PORT=8080 \
             docker compose --file artifacts/compose/docker-compose.yaml config --quiet
 
       - uses: actions/upload-artifact@v7
@@ -57,19 +57,6 @@ jobs:
           name: docker-compose
           path: artifacts/compose
           include-hidden-files: true
-
-      # The same stand as a Helm chart for Kubernetes (docs/kubernetes.md): Deploy__Target switches the AppHost's compute
-      # environment. helm is preinstalled on the runner; lint and template prove the chart renders.
-      - name: Publish Helm chart
-        run: |
-          Deploy__Target=kubernetes dotnet dnx --yes aspire.cli@17.0.1 -- publish --non-interactive --output-path "$GITHUB_WORKSPACE/artifacts/helm"
-          helm lint artifacts/helm
-          helm template leasecore artifacts/helm > /dev/null
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: helm-chart
-          path: artifacts/helm
 
       # Chromium for the Playwright acceptance scenarios (tests/LeaseCore.Api.IntegrationTests/E2E).
       - name: Install Playwright Chromium

@@ -4,7 +4,7 @@ import { today } from "@/lib/format";
 import { plural } from "@/features/informing/api";
 
 export { plural };
-export { useOrgUnits, useOrgUnitMutations, useEmployeeMutations, useAssignments, useAccount, useEmployeeAccess, useUnitMoves, depthOf } from "@/features/admin/api";
+export { useOrgUnits, useOrgUnitMutations, useEmployeeMutations, useAssignments, useAccount, useEmployeeAccess, useUnitMoves, depthOf } from "./queries";
 
 export const contractLabels: Record<EmploymentContract, string> = {
     Labor: "Трудовой договор",

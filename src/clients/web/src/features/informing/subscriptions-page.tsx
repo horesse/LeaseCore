@@ -10,7 +10,7 @@ import { FilterChip, FilterOption } from "@/components/common/filter-chip";
 import { Box, PageBody, PageHeader, UnderlineTabs } from "@/components/common/page-header";
 import { SearchInput } from "@/components/common/search-input";
 import { useProducts } from "@/features/products/api";
-import { Badge } from "@/features/admin/ui";
+import { Badge } from "@/components/common/detail-ui";
 import { Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { useSubscriptionList } from "@/api/generated/informing/informing";

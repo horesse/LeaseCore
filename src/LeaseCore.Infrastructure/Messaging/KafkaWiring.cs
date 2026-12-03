@@ -63,7 +63,7 @@ public static class KafkaWiring
 
         foreach (var topic in registry.Topics)
         {
-            var listens = topic.Listen && (topic.Broadcast ? role is not HostRole.Migrator : role.ConsumesEvents());
+            var listens = role.ConsumesEvents();
             var settingsForTopic = topic.SettingsFor(settings.ReplicationFactor);
             void Specify(Confluent.Kafka.Admin.TopicSpecification spec)
             {
@@ -72,43 +72,32 @@ public static class KafkaWiring
                 spec.Configs = settingsForTopic.Config.ToDictionary();
             }
 
-            if (topic.Publish)
+            var keys = new PartitionKeyRule(topic);
+            opts.Publish(rule =>
             {
-                var keys = new PartitionKeyRule(topic);
-                opts.Publish(rule =>
+                foreach (var @event in topic.Events)
                 {
-                    foreach (var @event in topic.Events)
-                    {
-                        rule.Message(@event.Type);
-                    }
+                    rule.Message(@event.Type);
+                }
 
-                    var sender = rule.ToKafkaTopic(topic.Name)
-                        .UseDurableOutbox()
-                        .AddOutgoingRule(keys);
+                var sender = rule.ToKafkaTopic(topic.Name)
+                    .UseDurableOutbox()
+                    .AddOutgoingRule(keys);
 
-                    // Nobody in this process listens to it: the sender creates the topic.
-                    if (!listens)
-                    {
-                        sender.Specification(Specify);
-                    }
-                });
-            }
+                // Nobody in this process listens to it: the sender creates the topic.
+                if (!listens)
+                {
+                    sender.Specification(Specify);
+                }
+            });
 
             if (!listens)
             {
                 continue;
             }
 
-            var listener = opts.ListenToKafkaTopic(topic.Name).Specification(Specify);
-            if (topic.Broadcast)
-            {
-                // A consumer group of the process, from the tail, no offsets, no inbox: the process keeps what it reads in memory and reads the rest at start.
-                listener.TailFromLatest().BufferedInMemory();
-            }
-            else
-            {
-                listener.ProcessConcurrentlyByKey(PartitionSlots.Five).UseDurableInbox();
-            }
+            opts.ListenToKafkaTopic(topic.Name).Specification(Specify)
+                .ProcessConcurrentlyByKey(PartitionSlots.Five).UseDurableInbox();
         }
     }
 

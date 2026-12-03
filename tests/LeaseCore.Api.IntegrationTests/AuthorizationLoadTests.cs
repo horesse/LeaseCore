@@ -23,7 +23,6 @@ public sealed class AuthorizationLoadTests(ApiFixture api)
     public async Task OpenFga_answers_concurrent_checks_of_the_callers_within_the_bound()
     {
         var ct = TestContext.Current.CancellationToken;
-        using var tenant = api.InTenant();
         var store = api.Factory.Services.GetRequiredService<AccessStore>();
         var subjects = new List<string>();
         foreach (var login in new[] { "minsk1.manager", "gomel1.manager", "minsk.region.head", "accountant", "hq.admin" })

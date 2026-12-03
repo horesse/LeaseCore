@@ -10,7 +10,6 @@ using LeaseCore.Informing.Persistence;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
-using LeaseCore.SharedKernel.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -27,7 +26,6 @@ namespace LeaseCore.Informing.Endpoints;
 /// which template and files. Staff read; <see cref="Policies.InformingWrite"/> keeps them.
 /// </summary>
 [Tags("Informing")]
-[RequiresFeature(Features.Informing)]
 public static class SubscriptionEndpoints
 {
     public const int MaxOffsetDays = 90;

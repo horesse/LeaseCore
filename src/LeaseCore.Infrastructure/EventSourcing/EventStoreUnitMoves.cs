@@ -1,6 +1,5 @@
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
-using LeaseCore.Infrastructure.Tenancy;
 using Marten;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -21,7 +20,7 @@ public static class EventStoreUnitMoves
     {
         ArgumentNullException.ThrowIfNull(expression);
         expression.Services.AddSingleton<IModuleDatabase>(services =>
-            new EventStoreUnitMover<TStore, TDocument>(services.GetRequiredService<TStore>(), services.GetRequiredService<CurrentTenant>(), streamKey, moved));
+            new EventStoreUnitMover<TStore, TDocument>(services.GetRequiredService<TStore>(), streamKey, moved));
         return expression;
     }
 }
@@ -36,12 +35,12 @@ public static class DocumentUnitMoves
         where TDocument : class, IVisibleDocument
     {
         ArgumentNullException.ThrowIfNull(expression);
-        expression.Services.AddSingleton<IModuleDatabase>(services => new DocumentUnitMover<TStore, TDocument>(services.GetRequiredService<TStore>(), services.GetRequiredService<CurrentTenant>(), move));
+        expression.Services.AddSingleton<IModuleDatabase>(services => new DocumentUnitMover<TStore, TDocument>(services.GetRequiredService<TStore>(), move));
         return expression;
     }
 }
 
-internal sealed class DocumentUnitMover<TStore, TDocument>(TStore store, CurrentTenant tenant, Action<TDocument, string> move) : IModuleDatabase
+internal sealed class DocumentUnitMover<TStore, TDocument>(TStore store, Action<TDocument, string> move) : IModuleDatabase
     where TStore : IDocumentStore
     where TDocument : class, IVisibleDocument
 {
@@ -52,7 +51,7 @@ internal sealed class DocumentUnitMover<TStore, TDocument>(TStore store, Current
 
     public async Task<int> MoveUnitAsync(string from, string to, CancellationToken cancellationToken)
     {
-        await using var session = store.LightweightSession(tenant.Required.Id);
+        await using var session = store.LightweightSession();
         var documents = await session.Query<TDocument>().ListedFor(DocumentVisibility.UnitKey(from)).ToListAsync(cancellationToken);
         foreach (var document in documents)
         {
@@ -73,7 +72,7 @@ internal sealed class DocumentUnitMover<TStore, TDocument>(TStore store, Current
     }
 }
 
-internal sealed class EventStoreUnitMover<TStore, TDocument>(TStore store, CurrentTenant tenant, Func<TDocument, string> streamKey, Func<TDocument, string, object> moved) : IModuleDatabase
+internal sealed class EventStoreUnitMover<TStore, TDocument>(TStore store, Func<TDocument, string> streamKey, Func<TDocument, string, object> moved) : IModuleDatabase
     where TStore : IDocumentStore
     where TDocument : class, IVisibleDocument
 {
@@ -86,7 +85,7 @@ internal sealed class EventStoreUnitMover<TStore, TDocument>(TStore store, Curre
     public async Task<int> MoveUnitAsync(string from, string to, CancellationToken cancellationToken)
     {
         // Every document of the unit and below lists the unit itself in its audience.
-        await using var session = store.LightweightSession(tenant.Required.Id);
+        await using var session = store.LightweightSession();
         var documents = await session.Query<TDocument>().ListedFor(DocumentVisibility.UnitKey(from)).ToListAsync(cancellationToken);
         foreach (var document in documents)
         {

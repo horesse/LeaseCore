@@ -8,7 +8,6 @@
 |-------|------------------------|------------|-------------------|-----------|
 | `billing-ledger` | `RunLedgerJob` → `ReconcileAccount` на каждый отставший счёт | доводит лицевые счета до сегодня: пени (PAY-5), платежи, которые ждали курса (PAY-3) | `0 * * * *`, раз в час | `Billing:Ledger:Enabled`, `Billing:Ledger:Cron` |
 | `parties-access` | `ReconcileAccess` → `ReconcileAccessHandler` | сверяет кортежи OpenFGA с ролями, оргструктурой, работниками и доступами на срок, чинит то, что оставило потерянное сообщение (ORG-17, `docs/authorization.md`) | `17 * * * *`, раз в час | `Parties:AccessJob:Enabled`, `Parties:AccessJob:Cron` |
-| `parties-usage` | `ReportUsage` → `ReportUsageHandler` | меряет компанию счётчиками квот всех модулей и шлёт `TenantUsageReported` платформе (`docs/platform.md`, «Квоты») | `41 * * * *`, раз в час | `Parties:UsageJob:Enabled`, `Parties:UsageJob:Cron` |
 | `parties-powers-of-attorney` | `RemindPowersOfAttorney` → `RemindPowersOfAttorneyHandler` | уведомляет менеджеров сделок подразделения, что доверенность сотрудника клиента или партнёра истекает через 30 и через 7 дней | `0 8 * * *`, каждый день в 8:00 | `Parties:PowersOfAttorneyJob:Enabled`, `Parties:PowersOfAttorneyJob:Cron` |
 | `informing-letters` | `RunInformingJob` → `InformingJob` | планирует датированные письма, отправляет срочные и пакетные, чистит журнал (INF-1) | `* * * * *`, раз в минуту | `Informing:Job:Enabled`, `Informing:Job:Cron` |
 | `reference-nbrb-rates` | `ImportNbrbRates` → `NbrbImportJob` | загружает курсы НБ РБ за дни без курса: последние `BackfillDays` дней и завтра (REF-3) | `0 */6 * * *`, раз в 6 часов | `Reference:Nbrb:Enabled`, `Reference:Nbrb:Cron`, `Reference:Nbrb:BackfillDays` |
@@ -17,7 +16,7 @@ Cron в формате из 5 полей (минута, час, день, мес
 
 Как Wolverine (с 6.61) запускает расписание, зависит от частоты: расписание с шагом меньше 15 минут (`informing-letters`) крутит свой агент-таймер, он шлёт тик сразу, без строки в хранилище сообщений и без опроса запланированных; редкие (раз в час и реже) заранее кладут следующий запуск в хранилище как запланированное сообщение. Поэтому в `IRecurringScheduleControl.QueryAsync` и в таблице расписаний видны только редкие, а пауза и ручной запуск из CritterWatch работают для обоих.
 
-Расписание общее для всех компаний: его тик (`RecurringJobTick`) отправляет сообщение джобы каждой работающей компании отдельно, с компанией в конверте. Компания в подготовке, приостановленная или отключённая сообщения не получает. Джоба платной функции объявляется с ней (`AddRecurringJob<RunInformingJob>("informing-letters", cron, Features.Informing)`) и идёт только компаниям, в тарифе которых эта функция есть (`docs/multitenancy.md`).
+Тик расписания (`RecurringJobTick`) отправляет одно сообщение в локальную очередь задания.
 
 Перестройка индекса договоров при старте (`ContractIndexRebuild`) не джоба: это одноразовый шаг старта без расписания.
 

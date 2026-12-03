@@ -1,4 +1,4 @@
-import { Badge } from "@/features/admin/ui";
+import { Badge } from "@/components/common/detail-ui";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EMPTY } from "@/lib/format";
 import type { LetterRow, LetterStatus } from "@/api/generated/model";
