@@ -659,6 +659,9 @@ function HistoryTab({ contract }: { contract: Contract }) {
                 <section className="flex flex-col gap-2">
                     <div className="flex items-baseline justify-between">
                         <h2 className="text-sm font-medium">Журнал изменений</h2>
+                        <Link to="/admin/audit" search={{ entity: "contracts.Contract", id: contract.id }} className="text-[13px] text-muted-foreground hover:text-foreground hover:underline">
+                            Открыть в журнале
+                        </Link>
                     </div>
                     <ErrorBanner error={audit.error} />
                     {audit.isLoading ? <Skeleton className="h-24" /> : audit.data && <AuditTable entries={audit.data} showObject={false} />}
