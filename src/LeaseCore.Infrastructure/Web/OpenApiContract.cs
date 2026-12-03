@@ -80,7 +80,7 @@ public static class OpenApiContract
                 operation.RequestBody = new OpenApiRequestBody
                 {
                     Required = !accepts.IsOptional,
-                    Content = accepts.ContentTypes.ToDictionary(t => t, _ => new OpenApiMediaType { Schema = schema }),
+                    Content = accepts.ContentTypes.ToDictionary<string, string, IOpenApiMediaType>(t => t, _ => new OpenApiMediaType { Schema = schema }),
                 };
             }
         }
@@ -109,7 +109,7 @@ public static class OpenApiContract
             && operation.Responses?.TryGetValue("200", out var ok) == true && ok is OpenApiResponse answer && answer.Content is null or { Count: 0 })
         {
             var schema = await context.GetOrCreateSchemaAsync(returned.GetGenericArguments()[0], null, cancellationToken);
-            answer.Content = new Dictionary<string, OpenApiMediaType> { ["application/json"] = new() { Schema = schema } };
+            answer.Content = new Dictionary<string, IOpenApiMediaType> { ["application/json"] = new OpenApiMediaType { Schema = schema } };
         }
     }
 
@@ -232,12 +232,12 @@ public static class OpenApiContract
             var inline = new List<OpenApiSchema>();
             foreach (var operation in operations)
             {
-                foreach (var media in operation.RequestBody?.Content?.Values ?? Enumerable.Empty<OpenApiMediaType>())
+                foreach (var media in operation.RequestBody?.Content?.Values ?? Enumerable.Empty<IOpenApiMediaType>())
                 {
                     Collect(document, media.Schema, requests, inline);
                 }
 
-                foreach (var media in (operation.Responses?.Values ?? Enumerable.Empty<IOpenApiResponse>()).SelectMany(r => r.Content?.Values ?? Enumerable.Empty<OpenApiMediaType>()))
+                foreach (var media in (operation.Responses?.Values ?? Enumerable.Empty<IOpenApiResponse>()).SelectMany(r => r.Content?.Values ?? Enumerable.Empty<IOpenApiMediaType>()))
                 {
                     Collect(document, media.Schema, answers, null);
                 }

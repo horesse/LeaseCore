@@ -193,9 +193,9 @@ public sealed class ApiFixture : IAsyncLifetime
             .WithNetwork(_network)
             .WithEnvironment("LEASECORE_SMTP_HOST", "mailpit")
             .WithEnvironment("LEASECORE_SMTP_PORT", "1025")
-            .WithResourceMapping(RealmWithRedirect(WebAddress), "/opt/keycloak/data/import/leasecore-realm.json")
-            .WithResourceMapping(PlatformRealmWithRedirect(PlatformWebAddress), "/opt/keycloak/data/import/platform-realm.json")
-            .WithResourceMapping(new FileInfo(Path.Combine(AppContext.BaseDirectory, "keycloak", "leasecore-keycloak-theme.jar")), "/opt/keycloak/providers/")
+            .WithResourceMapping(RealmWithRedirect(WebAddress), FilePath.Of("/opt/keycloak/data/import/leasecore-realm.json"))
+            .WithResourceMapping(PlatformRealmWithRedirect(PlatformWebAddress), FilePath.Of("/opt/keycloak/data/import/platform-realm.json"))
+            .WithResourceMapping(FilePath.Of(Path.Combine(AppContext.BaseDirectory, "keycloak", "leasecore-keycloak-theme.jar")), DirectoryPath.Of("/opt/keycloak/providers/"))
             .WithCommand("--import-realm")
             .Build();
     }

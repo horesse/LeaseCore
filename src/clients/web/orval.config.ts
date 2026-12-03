@@ -15,7 +15,7 @@ export default defineConfig({
             urlEncodeParameters: true,
             override: {
                 mutator: { path: "src/api/client.ts", name: "apiFetch" },
-                includeZodSchemaInArguments: true,
+                includeSchemaInArguments: true,
                 fetch: { includeHttpResponseReturnType: false, runtimeValidation: true, arrayFormat: "repeat" },
                 query: { signal: true, version: 5, shouldSplitQueryKey: true },
             },

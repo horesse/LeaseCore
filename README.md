@@ -19,7 +19,7 @@ Roadmap пройден, гейт 3 зелёный: все приёмочные �
 
 ## Запуск
 
-Нужны .NET SDK 10, Docker, Node.js 22+ и pnpm (`npm i -g pnpm` или `corepack enable`; версия задана в `src/clients/package.json`). Maven и JDK 17+ нужны, только чтобы пересобрать тему входа Keycloak.
+Нужны .NET SDK 11, Docker, Node.js 22+ и pnpm (`npm i -g pnpm` или `corepack enable`; версия задана в `src/clients/package.json`). Maven и JDK 17+ нужны, только чтобы пересобрать тему входа Keycloak.
 
 ```bash
 dotnet run --project src/LeaseCore.AppHost
@@ -27,7 +27,7 @@ dotnet run --project src/LeaseCore.AppHost
 
 Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трёх брокеров (интеграционные события, [docs/kafka.md](docs/kafka.md)), Elasticsearch 8, RustFS, Keycloak, OpenFGA (авторизация, [docs/authorization.md](docs/authorization.md)), Gotenberg (docx в PDF), API и веб-приложение, а затем открывает дашборд со ссылками на все ресурсы.
 
-Тот же стенд Aspire выгружает в Docker Compose: `dotnet run --project src/LeaseCore.AppHost -- --operation publish --step publish --output-path "$PWD/artifacts/compose"`, CI делает это на каждом прогоне ([docs/compose.md](docs/compose.md)). С `Deploy__Target=kubernetes` та же команда выгружает Helm-чарт для Kubernetes ([docs/kubernetes.md](docs/kubernetes.md)). Компании (арендаторы) и их базы описаны в [docs/multitenancy.md](docs/multitenancy.md).
+Тот же стенд Aspire выгружает в Docker Compose: `dotnet dnx --yes aspire.cli@17.0.1 -- publish --non-interactive --output-path "$PWD/artifacts/compose"`, CI делает это на каждом прогоне ([docs/compose.md](docs/compose.md)). С `Deploy__Target=kubernetes` та же команда выгружает Helm-чарт для Kubernetes ([docs/kubernetes.md](docs/kubernetes.md)). Компании (арендаторы) и их базы описаны в [docs/multitenancy.md](docs/multitenancy.md).
 
 Пустой стенд заполняет ресурс `demo-seed`: запустите его кнопкой ▶ в дашборде. Он через API, от имени пользователей сценариев, создаёт вид «Спецтехника», продукт «Спецтехника для агро» с шаблоном договора, клиентов, заявления и договоры в «Минск-1» и «Гомель-1» и платежи, а также (вне ТЗ) витрину формул: продукты «Автолизинг», «Грузовой транспорт» и «Оборудование для бизнеса» с формулами, таблицами коэффициентов, условными характеристиками и своими договорами (`docs/demo-script.md`). Повторный запуск добавляет только недостающие продукты. Без Aspire: `dotnet run --project src/LeaseCore.DemoSeed -- http://localhost:5080 http://localhost:8080/realms/leasecore`.
 
@@ -117,20 +117,20 @@ dotnet test --solution LeaseCore.slnx
 - `tests/LeaseCore.UnitTests`: доменные правила и расчёты.
 - `tests/LeaseCore.ArchitectureTests`: границы модулей, схемы БД, `IgnoreQueryFilters` только в `[SystemHandler]`.
 - `tests/LeaseCore.Api.IntegrationTests`: API на настоящих PostgreSQL, Kafka, Keycloak, RustFS и Elasticsearch (Testcontainers). Здесь же проверки, что каждый эндпоинт требует политику и что токен из Keycloak принимается.
-- `tests/LeaseCore.Api.IntegrationTests/E2E`: приёмочные сценарии E1–E7 на Playwright. API слушает настоящий порт и отдаёт собранное приложение, браузер входит через форму Keycloak. Chromium ставится один раз: `pwsh tests/LeaseCore.Api.IntegrationTests/bin/Debug/net10.0/playwright.ps1 install chromium`, или укажите готовый в `LEASECORE_E2E_CHROMIUM`.
+- `tests/LeaseCore.Api.IntegrationTests/E2E`: приёмочные сценарии E1–E7 на Playwright. API слушает настоящий порт и отдаёт собранное приложение, браузер входит через форму Keycloak. Chromium ставится один раз: `pwsh tests/LeaseCore.Api.IntegrationTests/bin/Debug/net11.0/playwright.ps1 install chromium`, или укажите готовый в `LEASECORE_E2E_CHROMIUM`.
 
 Один класс тестов удобно запускать собранным исполняемым файлом тестового проекта (xunit.v3):
 
 ```bash
 dotnet build tests/LeaseCore.Api.IntegrationTests
-tests/LeaseCore.Api.IntegrationTests/bin/Debug/net10.0/LeaseCore.Api.IntegrationTests -class LeaseCore.Api.IntegrationTests.E2E.E7VisibilityScenario
+tests/LeaseCore.Api.IntegrationTests/bin/Debug/net11.0/LeaseCore.Api.IntegrationTests -class LeaseCore.Api.IntegrationTests.E2E.E7VisibilityScenario
 ```
 
 Покрытие для отчёта снимается инструментом `dotnet-coverage` без изменения проектов:
 
 ```bash
 dotnet tool install -g dotnet-coverage
-dotnet-coverage collect -f cobertura -o coverage.xml tests/LeaseCore.UnitTests/bin/Debug/net10.0/LeaseCore.UnitTests
+dotnet-coverage collect -f cobertura -o coverage.xml tests/LeaseCore.UnitTests/bin/Debug/net11.0/LeaseCore.UnitTests
 ```
 
 Так же для архитектурных и интеграционных тестов, затем `dotnet-coverage merge -f cobertura -o all.xml *.xml`.

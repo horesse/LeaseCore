@@ -7,7 +7,7 @@ namespace LeaseCore.Infrastructure.Tenancy;
 /// every module schema in it, an OpenFGA store, a contract index and a file bucket; Kafka, Redis and the Keycloak realm
 /// are shared, with the tenant in the message header, the cache key and the token's organization.
 /// </summary>
-public sealed class LeaseCoreTenant : ITenantInfo
+public sealed class LeaseCoreTenant : ITenantInfo<string>
 {
     /// <summary>The tenant's code: lower-case latin letters, digits and dashes. Wolverine and Marten know the tenant by it.</summary>
     public required string Id { get; init; }
