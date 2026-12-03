@@ -5,7 +5,7 @@
 ## Как сгенерировать
 
 ```bash
-Deploy__Target=kubernetes dotnet run --project src/LeaseCore.AppHost -- --operation publish --step publish --output-path "$PWD/artifacts/helm"
+Deploy__Target=kubernetes dotnet dnx --yes aspire.cli@17.0.1 -- publish --non-interactive --output-path "$PWD/artifacts/helm"
 helm lint artifacts/helm
 helm template leasecore artifacts/helm
 ```

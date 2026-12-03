@@ -5,7 +5,7 @@
 ## Как сгенерировать
 
 ```bash
-dotnet run --project src/LeaseCore.AppHost -- --operation publish --step publish --output-path "$PWD/artifacts/compose"
+dotnet dnx --yes aspire.cli@17.0.1 -- publish --non-interactive --output-path "$PWD/artifacts/compose"
 ```
 
 Относительный `--output-path` Aspire считает от папки AppHost, поэтому путь абсолютный. Или Aspire CLI, если он установлен: `aspire publish -o artifacts/compose` (AppHost он находит по `aspire.config.json` в корне).

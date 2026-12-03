@@ -58,7 +58,7 @@ public static partial class TenancySetup
 
         builder.Services.AddSingleton<TenantDatabases>();
         builder.Services.AddUsageMeter<DatabaseSizeMeter>();
-        var multiTenant = builder.Services.AddMultiTenant<LeaseCoreTenant>()
+        var multiTenant = builder.Services.AddMultiTenant<LeaseCoreTenant, string>()
             .WithStore<TenantCatalogStore>(ServiceLifetime.Singleton);
         if (settings.TenantHeader)
         {
@@ -107,7 +107,7 @@ public static partial class TenancySetup
             app.UseForwardedHeaders(forwarded);
         }
 
-        app.UseMultiTenant();
+        app.UseMultiTenant<string>();
         return app.Use(async (context, next) =>
         {
             if (!IsApi(context))

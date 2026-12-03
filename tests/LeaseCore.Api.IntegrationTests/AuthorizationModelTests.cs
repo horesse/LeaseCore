@@ -44,7 +44,7 @@ public sealed class AuthorizationModelTests
         var builder = new ContainerBuilder(Cli).WithCommand(args).WithWorkingDirectory("/model");
         foreach (var file in Directory.GetFiles(Folder()))
         {
-            builder = builder.WithResourceMapping(new FileInfo(file), "/model/");
+            builder = builder.WithResourceMapping(FilePath.Of(file), DirectoryPath.Of("/model/"));
         }
 
         await using var cli = builder.Build();

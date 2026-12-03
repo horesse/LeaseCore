@@ -1,4 +1,5 @@
 using System.Globalization;
+using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.Kubernetes.Resources;
 using Microsoft.Extensions.Configuration;
 using YamlDotNet.Serialization;
@@ -192,8 +193,8 @@ internal static class CloudNativePgExtensions
     /// The platform drives the backups of the cluster (docs/operations.md): it reads their state, asks for copies and raises
     /// a recovery cluster with a copying Job for a restore; it sets the cluster's PostgreSQL settings in its spec. Its pods get a service account with exactly that in the namespace.
     /// </summary>
-    public static IResourceBuilder<ProjectResource> WithClusterBackups(
-        this IResourceBuilder<ProjectResource> platform, IResourceBuilder<PostgresServerResource> postgres, string cluster)
+    public static IResourceBuilder<DotnetProjectResource> WithClusterBackups(
+        this IResourceBuilder<DotnetProjectResource> platform, IResourceBuilder<PostgresServerResource> postgres, string cluster)
     {
         if (platform.ApplicationBuilder.Configuration["Deploy:Target"] != "kubernetes")
         {

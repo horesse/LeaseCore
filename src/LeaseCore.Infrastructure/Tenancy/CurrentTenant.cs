@@ -12,11 +12,13 @@ namespace LeaseCore.Infrastructure.Tenancy;
 /// </summary>
 public sealed class CurrentTenant(
     TenantCatalog catalog,
-    IMultiTenantContextAccessor<LeaseCoreTenant> accessor,
-    IMultiTenantContextSetter setter)
+    ITenantContext<LeaseCoreTenant, string> context,
+    ITenantScopeProvider scopeProvider)
 {
+    private readonly AsyncLocal<LeaseCoreTenant?> flowTenant = new();
+
     /// <summary>The tenant of this request, message or <see cref="Use"/> block; <see langword="null"/> outside all of them.</summary>
-    public LeaseCoreTenant? Value => accessor.MultiTenantContext.TenantInfo;
+    public LeaseCoreTenant? Value => flowTenant.Value ?? (scopeProvider.HasScope ? context.TenantInfo : null);
 
     /// <summary>The tenant, or an exception: code that needs a tenant's data never guesses one.</summary>
     public LeaseCoreTenant Required => Value ?? throw new TenantRequiredException();
@@ -31,9 +33,9 @@ public sealed class CurrentTenant(
     public IDisposable Use(LeaseCoreTenant tenant)
     {
         ArgumentNullException.ThrowIfNull(tenant);
-        var previous = accessor.MultiTenantContext;
+        var previous = flowTenant.Value;
         Set(tenant);
-        return new Restore(setter, previous);
+        return new Restore(flowTenant, previous);
     }
 
     /// <summary>Makes <paramref name="tenantId"/> the tenant of the code that follows in this flow; an unknown id is an error.</summary>
@@ -61,11 +63,11 @@ public sealed class CurrentTenant(
         return Value;
     }
 
-    private void Set(LeaseCoreTenant tenant) => setter.MultiTenantContext = new MultiTenantContext<LeaseCoreTenant>(tenant);
+    private void Set(LeaseCoreTenant tenant) => flowTenant.Value = tenant;
 
-    private sealed class Restore(IMultiTenantContextSetter setter, IMultiTenantContext previous) : IDisposable
+    private sealed class Restore(AsyncLocal<LeaseCoreTenant?> flowTenant, LeaseCoreTenant? previous) : IDisposable
     {
-        public void Dispose() => setter.MultiTenantContext = previous;
+        public void Dispose() => flowTenant.Value = previous;
     }
 }
 

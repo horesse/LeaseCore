@@ -43,7 +43,7 @@ internal sealed class MailKitSender(IConfiguration configuration, IOptions<SmtpO
     public async Task SendAsync(MimeMessage message, CancellationToken ct)
     {
         using var client = await ConnectAsync(ct);
-        await client.SendAsync(message, ct);
+        await client.SendAsync(FormatOptions.Default, new SmtpSendRequest(message), ct);
         await client.DisconnectAsync(true, ct);
     }
 

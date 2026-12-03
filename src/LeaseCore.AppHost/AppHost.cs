@@ -1,3 +1,4 @@
+using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.JavaScript;
 using Aspire.Hosting.Kubernetes;
 
@@ -62,7 +63,7 @@ if (builder.ExecutionContext.IsPublishMode)
 // PostgreSQL queues, and Wolverine keeps those in the main database of the API's message store, the system's, so the
 // console works there too, in schemas of its own (critterwatch, critterwatch_wolverine). The JasperFx license is optional;
 // without it the console only watches (the AppHost passes JasperFx:LicenseKey from its user secrets when set).
-var critterWatch = builder.AddProject<Projects.LeaseCore_CritterWatch>("critterwatch")
+var critterWatch = builder.AddDotnetProject("critterwatch", "../LeaseCore.CritterWatch/LeaseCore.CritterWatch.csproj")
     .WithReference(systemDatabase, "critterwatch")
     .WaitFor(systemDatabase);
 var jasperFxLicense = builder.Configuration["JasperFx:LicenseKey"];
@@ -240,7 +241,7 @@ var platformDatabase = postgres.AddDatabase("platform-db", "leasecore_platform")
 // The connection strings the engineer enters in the registry of clusters are sealed under this key (ClusterSecrets): the
 // platform seals them, the platform and LeaseCore open them.
 var clustersKey = builder.AddParameter("clusters-key", new GenerateParameterDefault { MinLength = 40, Special = false }, secret: true, persist: true);
-var platform = builder.AddProject<Projects.LeaseCore_Platform_Api>("platform")
+var platform = builder.AddDotnetProject("platform", "../Platform/LeaseCore.Platform.Api/LeaseCore.Platform.Api.csproj")
     .WithReference(platformDatabase, "platform")
     .WithReference(postgres, "cluster-shared")
     // The platform shows the pool in the registry; it goes to the server itself.
@@ -298,9 +299,9 @@ var defaultTenant = builder.AddParameter("default-tenant", tenants[0].Id);
 // One image of the API, three processes on a stand (docs/operations.md): the migrator updates the companies' databases in
 // waves and exits, then the API answers requests and the worker consumes Kafka and runs the jobs. `dotnet run` keeps one
 // process that does all of it, as the tests do.
-IResourceBuilder<ProjectResource> Backend(string name, string role)
+IResourceBuilder<DotnetProjectResource> Backend(string name, string role)
 {
-    var backend = builder.AddProject<Projects.LeaseCore_Api>(name)
+    var backend = builder.AddDotnetProject(name, "../LeaseCore.Api/LeaseCore.Api.csproj")
         .WithEnvironment("Host__Role", role)
         .WithReference(systemDatabase)
         .WaitFor(systemDatabase)
@@ -406,7 +407,7 @@ if (!string.IsNullOrWhiteSpace(jasperFxLicense))
 // compose stand.
 if (builder.ExecutionContext.IsRunMode)
 {
-    builder.AddProject<Projects.LeaseCore_DemoSeed>("demo-seed")
+    builder.AddDotnetProject("demo-seed", "../LeaseCore.DemoSeed/LeaseCore.DemoSeed.csproj")
         .WithReference(api)
         .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
         .WithEnvironment("DemoSeed__Tenants", string.Join(',', tenants.Select(t => t.Id)))

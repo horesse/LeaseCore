@@ -1,11 +1,11 @@
-<Project Sdk="Aspire.AppHost.Sdk/13.6.4">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <UserSecretsId>leasecore-apphost</UserSecretsId>
-    <!-- Run with `dotnet run`; the Aspire CLI bundle is optional. -->
-    <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
     <PackageReference Include="Aspire.Hosting.Docker" />
     <PackageReference Include="Aspire.Hosting.Elasticsearch" />
     <PackageReference Include="Aspire.Hosting.JavaScript" />
@@ -17,11 +17,5 @@
     <PackageReference Include="CommunityToolkit.Aspire.Hosting.RustFs" />
     <!-- Health check of the brokers: the API waits until all three have joined the cluster. -->
     <PackageReference Include="Confluent.Kafka" />
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\LeaseCore.Api\LeaseCore.Api.csproj" />
-    <ProjectReference Include="..\LeaseCore.CritterWatch\LeaseCore.CritterWatch.csproj" />
-    <ProjectReference Include="..\LeaseCore.DemoSeed\LeaseCore.DemoSeed.csproj" />
-    <ProjectReference Include="..\Platform\LeaseCore.Platform.Api\LeaseCore.Platform.Api.csproj" />
   </ItemGroup>
 </Project>

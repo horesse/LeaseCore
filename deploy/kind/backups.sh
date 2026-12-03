@@ -40,7 +40,7 @@ kubectl -n cnpg-system rollout status deploy/barman-cloud --timeout=300s
 # The chart as `aspire publish` writes it, one small instance; only PostgreSQL, RustFS and the platform's access to the
 # backups go on the cluster (the other images are not built here).
 Deploy__Target=kubernetes Deploy__Postgres__Instances=1 Deploy__Postgres__Storage=1Gi \
-  dotnet run --project "$ROOT/src/LeaseCore.AppHost" --configuration Release -- --operation publish --step publish --output-path "$WORK/helm"
+  dotnet dnx --yes aspire.cli@17.0.1 -- publish --apphost "$ROOT/src/LeaseCore.AppHost/LeaseCore.AppHost.csproj" --non-interactive --output-path "$WORK/helm"
 helm template leasecore "$WORK/helm" --namespace "$NS" \
   --set "secrets.postgres.postgres_password=$PGPASSWORD" \
   --set "config.rustfs.rustfs_access_key=leasecore" \
