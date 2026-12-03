@@ -133,6 +133,9 @@ var rustfsSecretKey = builder.AddParameter(
     persist: true);
 var rustfs = builder.AddRustFs("rustfs", rustfsAccessKey, rustfsSecretKey)
     .WithImageTag("1.0.1")
+    // Bind inside the container. Service DNS belongs in client connection strings.
+    .WithEnvironment("RUSTFS_ADDRESS", ":9000")
+    .WithEnvironment("RUSTFS_CONSOLE_ADDRESS", ":9001")
     .WithDataVolume("leasecore-rustfs");
 
 // In the Helm chart PostgreSQL is a CloudNativePG cluster that archives the WAL and takes nightly copies into RustFS
@@ -417,7 +420,6 @@ if (builder.ExecutionContext.IsRunMode)
 
 // The back-office SPA (src/clients/web) in Vite dev mode; pnpm installs the clients' workspace first. Fixed, unproxied
 // port: the realm allows redirects to http://localhost:5173 only. Vite proxies /api to the API through the service reference.
-#pragma warning disable ASPIREJAVASCRIPT001 // PublishAsStaticWebsite is experimental, but the only way Aspire publishes a Vite app.
 var web = builder.AddViteApp("web", "../clients/web")
     .WithPnpm()
     .WithEndpoint("http", endpoint =>
@@ -452,7 +454,6 @@ if (web.Resource.Annotations.OfType<JavaScriptPackageInstallerAnnotation>().Sing
 {
     platformWeb.WaitForCompletion(builder.CreateResourceBuilder(installer.Resource));
 }
-#pragma warning restore ASPIREJAVASCRIPT001
 
 if (kubernetes)
 {
