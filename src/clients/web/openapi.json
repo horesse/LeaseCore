@@ -1,5 +1,5 @@
 {
-  "openapi": "3.1.1",
+  "openapi": "3.1.2",
   "info": {
     "title": "LeaseCore API",
     "version": "1.0.0"
@@ -12479,28 +12479,19 @@
             ]
           },
           "itemList": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/LeaseItem"
             }
           },
           "participantList": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/Participant"
             }
           },
           "fileList": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/FileLink"
             }
@@ -17029,21 +17020,6 @@
           }
         }
       },
-      "EntityTagHeaderValue": {
-        "required": [
-          "tag",
-          "isWeak"
-        ],
-        "type": "object",
-        "properties": {
-          "tag": {
-            "$ref": "#/components/schemas/StringSegment"
-          },
-          "isWeak": {
-            "type": "boolean"
-          }
-        }
-      },
       "EntryDto": {
         "required": [
           "id",
@@ -17606,57 +17582,8 @@
         }
       },
       "FileStreamHttpResult": {
-        "required": [
-          "contentType",
-          "fileDownloadName",
-          "lastModified",
-          "entityTag",
-          "enableRangeProcessing",
-          "fileLength",
-          "fileStream"
-        ],
-        "type": "object",
-        "properties": {
-          "contentType": {
-            "type": "string"
-          },
-          "fileDownloadName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "lastModified": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "entityTag": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/EntityTagHeaderValue"
-              }
-            ]
-          },
-          "enableRangeProcessing": {
-            "type": "boolean"
-          },
-          "fileLength": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int64"
-          },
-          "fileStream": {
-            "$ref": "#/components/schemas/Stream"
-          }
-        }
+        "type": "string",
+        "format": "binary"
       },
       "FilterOperator": {
         "enum": [
@@ -23710,48 +23637,6 @@
           }
         }
       },
-      "Stream": {
-        "type": [
-          "null",
-          "string"
-        ],
-        "format": "binary"
-      },
-      "StringSegment": {
-        "required": [
-          "buffer",
-          "offset",
-          "length",
-          "value",
-          "hasValue"
-        ],
-        "type": "object",
-        "properties": {
-          "buffer": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "offset": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "length": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "value": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "hasValue": {
-            "type": "boolean"
-          }
-        }
-      },
       "SubscriptionDto": {
         "required": [
           "id",
@@ -25263,61 +25148,7 @@
   },
   "tags": [
     {
-      "name": "Onboarding"
-    },
-    {
-      "name": "Parties"
-    },
-    {
-      "name": "Employees"
-    },
-    {
-      "name": "Org units"
-    },
-    {
       "name": "Access"
-    },
-    {
-      "name": "Production calendar"
-    },
-    {
-      "name": "Reference data"
-    },
-    {
-      "name": "Exchange rates"
-    },
-    {
-      "name": "Rate indexes"
-    },
-    {
-      "name": "Catalog"
-    },
-    {
-      "name": "Document templates"
-    },
-    {
-      "name": "Products"
-    },
-    {
-      "name": "Origination"
-    },
-    {
-      "name": "Contracts"
-    },
-    {
-      "name": "Deals"
-    },
-    {
-      "name": "Payments"
-    },
-    {
-      "name": "Billing"
-    },
-    {
-      "name": "Search"
-    },
-    {
-      "name": "Informing"
     },
     {
       "name": "Account"
@@ -25326,7 +25157,61 @@
       "name": "Audit"
     },
     {
+      "name": "Billing"
+    },
+    {
+      "name": "Catalog"
+    },
+    {
+      "name": "Contracts"
+    },
+    {
+      "name": "Deals"
+    },
+    {
+      "name": "Document templates"
+    },
+    {
+      "name": "Employees"
+    },
+    {
+      "name": "Exchange rates"
+    },
+    {
+      "name": "Informing"
+    },
+    {
       "name": "Notifications"
+    },
+    {
+      "name": "Onboarding"
+    },
+    {
+      "name": "Org units"
+    },
+    {
+      "name": "Origination"
+    },
+    {
+      "name": "Parties"
+    },
+    {
+      "name": "Payments"
+    },
+    {
+      "name": "Production calendar"
+    },
+    {
+      "name": "Products"
+    },
+    {
+      "name": "Rate indexes"
+    },
+    {
+      "name": "Reference data"
+    },
+    {
+      "name": "Search"
     }
   ]
 }
