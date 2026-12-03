@@ -6,6 +6,7 @@
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <AcceptFinbuckleEULA>true</AcceptFinbuckleEULA>
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 </Project>
