@@ -141,8 +141,7 @@
             "introspection.token.claim": "true"
           }
         }
-      ],
-      "optionalClientScopes": []
+      ]
     },
     {
       "clientId": "leasecore-scalar",
