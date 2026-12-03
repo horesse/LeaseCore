@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using DotNet.Testcontainers.Builders;
 
@@ -44,7 +45,16 @@ public sealed class AuthorizationModelTests
         var builder = new ContainerBuilder(Cli).WithCommand(args).WithWorkingDirectory("/model");
         foreach (var file in Directory.GetFiles(Folder()))
         {
-            builder = builder.WithResourceMapping(FilePath.Of(file), DirectoryPath.Of("/model/"));
+            if (Path.GetExtension(file) == ".fga")
+            {
+                // The CLI includes carriage returns from a Windows checkout in condition expressions.
+                var dsl = (await File.ReadAllTextAsync(file, ct)).ReplaceLineEndings("\n");
+                builder = builder.WithResourceMapping(Encoding.UTF8.GetBytes(dsl), FilePath.Of($"/model/{Path.GetFileName(file)}"));
+            }
+            else
+            {
+                builder = builder.WithResourceMapping(FilePath.Of(file), DirectoryPath.Of("/model/"));
+            }
         }
 
         await using var cli = builder.Build();
