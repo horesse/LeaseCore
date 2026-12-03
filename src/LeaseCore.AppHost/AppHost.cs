@@ -1,80 +1,89 @@
 using Aspire.Hosting.Dotnet;
-using Aspire.Hosting.JavaScript;
+using Aspire.Hosting.Pipelines;
+using System.Globalization;
 
+const string PostgresTag = "17";
+const string OpenFgaTag = "v1.22.0"; // Keep in sync with ApiFixture.
 var builder = DistributedApplication.CreateBuilder(args);
+var isPublish = builder.ExecutionContext.IsPublishMode;
 
-builder.AddDockerComposeEnvironment("compose");
+var compose = builder.AddDockerComposeEnvironment("compose");
+// For local Compose, the push steps tag images with the names written to .env.<environment>.
+compose.WithPipelineConfiguration(context =>
+    context.GetSteps(WellKnownPipelineTags.PushContainerImage).RequiredBy($"prepare-{compose.Resource.Name}"));
 
 // PostgreSQL 17 with one schema per module.
 var postgres = builder.AddPostgres("postgres")
-    .WithImageTag("17")
-    .WithDataVolume("leasecore-postgres")
-    // A browser over the database in the dashboard: Marten's event streams (origination.mt_events, contracts.mt_events),
-    // the deal sagas (deals.mt_doc_deal) and Wolverine's outbox next to the EF tables of the modules.
-    .WithPgWeb();
+    .WithImageTag(PostgresTag)
+    .WithDataVolume("leasecore-postgres");
 
-var database = postgres.AddDatabase("leasecore", "leasecore");
+var database = postgres.AddDatabase("leasecore");
+var openfgaDatabase = postgres.AddDatabase("openfga-db", "openfga");
 IResourceBuilder<ContainerResource>? createDatabases = null;
-if (builder.ExecutionContext.IsPublishMode)
+if (isPublish)
 {
     // Compose does not execute Aspire's run-mode PostgreSQL database creation.
-    createDatabases = builder.AddContainer("postgres-init", "postgres", "17")
+    createDatabases = builder.AddContainer("postgres-init", "postgres", PostgresTag)
         .WithEnvironment("PGHOST", postgres.Resource.Name)
         .WithEnvironment("PGUSER", "postgres")
         .WithEnvironment("PGPASSWORD", postgres.Resource.PasswordParameter)
         .WithEntrypoint("sh")
         .WithArgs("-ec", """
             until pg_isready -d postgres; do sleep 1; done
-            for database in leasecore openfga; do
+            for database in "$@"; do
                 exists=$(psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$database'")
                 if [ "$exists" != "1" ]; then
                     createdb "$database"
                 fi
             done
-            """.ReplaceLineEndings("\n"))
+            """.ReplaceLineEndings("\n"), "postgres-init", database.Resource.DatabaseName, openfgaDatabase.Resource.DatabaseName)
         .WaitFor(postgres);
-}
-if (builder.ExecutionContext.IsPublishMode)
-{
+
     builder.AddContainer("postgres-ui", "sosedoff/pgweb", "0.17.0")
         .WithHttpEndpoint(port: 8081, targetPort: 8081, name: "http")
         .WithExternalHttpEndpoints()
         .WithArgs("--bind=0.0.0.0", "--listen=8081")
         .WithEnvironment("PGWEB_DATABASE_URL", ReferenceExpression.Create($"{database.Resource.UriExpression}?sslmode=disable"))
-        .WaitForCompletion(createDatabases!);
+        .WaitForCompletion(createDatabases);
+}
+else
+{
+    postgres.WithPgWeb();
 }
 
 // CritterWatch, the console of Wolverine (docs/jobs.md): jobs, queues, dead letters. It talks to the API through two
 // PostgreSQL queues, and Wolverine keeps those in the application database, so the
 // console works there too, in schemas of its own (critterwatch, critterwatch_wolverine). The JasperFx license is optional;
 // without it the console only watches (the AppHost passes JasperFx:LicenseKey from its user secrets when set).
+var jasperFxLicense = builder.AddParameterFromConfiguration("jasperfx-license", "JasperFx:LicenseKey", secret: true)
+    .AsOptional();
 var critterWatch = builder.AddDotnetProject("critterwatch", "../LeaseCore.CritterWatch/LeaseCore.CritterWatch.csproj")
-    .WithReference(database, "critterwatch")
+    // The portable database variables would collide with Compose's CRITTERWATCH_PORT for HTTP.
+    .WithEnvironment("ConnectionStrings__critterwatch", database.Resource.ConnectionStringExpression)
+    .WithReferenceRelationship(database)
+    .WithEnvironment("JasperFx__LicenseKey", jasperFxLicense)
     .WaitFor(database);
-var jasperFxLicense = builder.Configuration["JasperFx:LicenseKey"];
 
 var redis = builder.AddRedis("redis");
 
 // OpenFGA decides who may do what (ReBAC, docs/authorization.md): the API writes the model from deploy/openfga at start and
 // keeps the tuples in step with the org structure. Its data lives in a database of its own on the same PostgreSQL server;
 // `openfga migrate` creates its tables and exits, and the server starts after it. The API talks to it with a preshared key.
-var openfgaDatabase = postgres.AddDatabase("openfga-db", "openfga");
 var openfgaKey = builder.AddParameter("openfga-key", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
-var openfgaMigrate = builder.AddContainer("openfga-migrate", "openfga/openfga", OpenFgaTag)
-    .WithArgs("migrate")
+IResourceBuilder<ContainerResource> AddOpenFga(string name, string command) => builder.AddContainer(name, "openfga/openfga", OpenFgaTag)
+    .WithArgs(command)
     .WithEnvironment("OPENFGA_DATASTORE_ENGINE", "postgres")
-    .WithEnvironment("OPENFGA_DATASTORE_URI", openfgaDatabase.Resource.UriExpression)
+    .WithEnvironment("OPENFGA_DATASTORE_URI", openfgaDatabase.Resource.UriExpression);
+
+var openfgaMigrate = AddOpenFga("openfga-migrate", "migrate")
     .WaitFor(openfgaDatabase);
 if (createDatabases is not null)
 {
     openfgaMigrate.WaitForCompletion(createDatabases);
     critterWatch.WaitForCompletion(createDatabases);
 }
-var openfga = builder.AddContainer("openfga", "openfga/openfga", OpenFgaTag)
-    .WithArgs("run")
+var openfga = AddOpenFga("openfga", "run")
     .WithHttpEndpoint(targetPort: 8080, name: "http")
-    .WithEnvironment("OPENFGA_DATASTORE_ENGINE", "postgres")
-    .WithEnvironment("OPENFGA_DATASTORE_URI", openfgaDatabase.Resource.UriExpression)
     .WithEnvironment("OPENFGA_AUTHN_METHOD", "preshared")
     .WithEnvironment("OPENFGA_AUTHN_PRESHARED_KEYS", openfgaKey)
     .WithEnvironment("OPENFGA_PLAYGROUND_ENABLED", "false")
@@ -136,7 +145,7 @@ var poolerConnection = ReferenceExpression.Create(
 // endpoints "smtp" and "http", the /livez health check and the address smtp://host:port the API reads (its connection
 // string has an "Endpoint=" prefix and SMTP_* variables the API does not need, so the API gets the URI alone).
 var mailpit = builder.AddMailPit("mailpit");
-if (builder.ExecutionContext.IsPublishMode)
+if (isPublish)
 {
     // On the compose stand the letters (reset links included) are read in Mailpit's UI on http://localhost:8025.
     mailpit
@@ -181,8 +190,9 @@ else
     keycloak.WithDockerfile("../../deploy/keycloak");
 }
 
-var browserKeycloak = ReferenceExpression.Create($"http://localhost:8080");
-if (builder.ExecutionContext.IsPublishMode)
+const string BrowserKeycloak = "http://localhost:8080";
+var keycloakAuthority = ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore");
+if (isPublish)
 {
     // Compose runs Keycloak with `start` (production mode): plain HTTP has to be allowed (TLS ends at the
     // ingress), and the issuer is the address the browser uses, while the API keeps fetching keys over the network of the
@@ -190,8 +200,8 @@ if (builder.ExecutionContext.IsPublishMode)
     keycloak
         .WithExternalHttpEndpoints()
         .WithEnvironment("KC_HTTP_ENABLED", "true")
-        .WithEnvironment("KC_HOSTNAME_BACKCHANNEL_DYNAMIC", "true");
-    keycloak.WithEnvironment("KC_HOSTNAME", browserKeycloak);
+        .WithEnvironment("KC_HOSTNAME_BACKCHANNEL_DYNAMIC", "true")
+        .WithEnvironment("KC_HOSTNAME", BrowserKeycloak);
 }
 
 // DOC-4: docx → PDF with LibreOffice behind Gotenberg's HTTP API; stateless, no volume.
@@ -200,23 +210,24 @@ var gotenberg = builder.AddContainer("gotenberg", "gotenberg/gotenberg", "8")
     .WithHttpHealthCheck("/health", endpointName: "http");
 
 // Compose runs the API, worker and migrator from the same image.
-IResourceBuilder<DotnetProjectResource> Backend(string name, string role)
+IResourceBuilder<T> ConfigureBackend<T>(IResourceBuilder<T> backend, string role)
+    where T : IResourceWithEnvironment, IResourceWithWaitSupport
 {
-    var backend = builder.AddDotnetProject(name, "../LeaseCore.Api/LeaseCore.Api.csproj")
-        .WithEnvironment("Host__Role", role)
+    backend.WithEnvironment("Host__Role", role)
         .WithEnvironment("Database__Demo", "true")
-        .WithEnvironment("ConnectionStrings__leasecore", ReferenceExpression.Create($"{poolerConnection};Database=leasecore;No Reset On Close=true"))
+        .WithEnvironment("ConnectionStrings__leasecore", ReferenceExpression.Create($"{poolerConnection};Database={database.Resource.DatabaseName};No Reset On Close=true"))
         .WaitFor(database)
         .WaitFor(pooler)
         .WithReference(redis)
         .WithReference(elasticsearch)
         .WithEnvironment("CritterWatch__Enabled", "true")
-        .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
+        .WithEnvironment("Auth__Authority", keycloakAuthority)
         .WithEnvironment("ConnectionStrings__openfga", openfga.GetEndpoint("http"))
         .WithEnvironment("Authorization__OpenFga__ApiToken", openfgaKey)
         // The API runs on the host under `dotnet run` and in the compose network after `aspire publish`.
-        .WithEnvironment("ConnectionStrings__kafka", builder.ExecutionContext.IsPublishMode ? KafkaCluster.NetworkBootstrapServers : KafkaCluster.HostBootstrapServers)
-        .WithEnvironment("Kafka__ReplicationFactor", KafkaCluster.ReplicationFactor.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        .WithEnvironment("ConnectionStrings__kafka", isPublish ? KafkaCluster.NetworkBootstrapServers : KafkaCluster.HostBootstrapServers)
+        .WithEnvironment("Kafka__ReplicationFactor", KafkaCluster.ReplicationFactor.ToString(CultureInfo.InvariantCulture))
+        .WithEnvironment("JasperFx__LicenseKey", jasperFxLicense)
         // Employee accounts: the confidential client of the realm that checks and creates Keycloak users. The secret is the
         // development one from deploy/keycloak; a real realm gets its own through configuration.
         .WithEnvironment("Auth__Admin__ClientSecret", "leasecore-api-admin-dev-secret")
@@ -238,35 +249,42 @@ IResourceBuilder<DotnetProjectResource> Backend(string name, string role)
         backend.WaitFor(broker);
     }
 
-    backend.PublishAsDockerComposeService((_, service) => service.Restart = role == "migrator" ? "no" : "unless-stopped");
-
-    if (!string.IsNullOrWhiteSpace(jasperFxLicense))
-    {
-        // Operator commands (run a job now, pause it, replay a dead letter) run in the API and check the license there.
-        backend.WithEnvironment("JasperFx__LicenseKey", jasperFxLicense);
-    }
-
     return backend;
 }
 
-var api = Backend("api", builder.ExecutionContext.IsPublishMode ? "api" : "all")
+var api = ConfigureBackend(
+        builder.AddDotnetProject("api", "../LeaseCore.Api/LeaseCore.Api.csproj"),
+        isPublish ? "api" : "all")
     // Healthy once it answers, after its start has prepared the application database: the SPA and the demo seed wait for it.
     .WithHttpHealthCheck("/health")
     .WithExternalHttpEndpoints()
     .WithEnvironment("OpenApi__Enabled", "true")
-    .WithUrlForEndpoint("http", _ => new ResourceUrlAnnotation { Url = "/scalar", DisplayText = "Scalar" });
-if (builder.ExecutionContext.IsPublishMode)
+    .WithUrlForEndpoint("http", _ => new ResourceUrlAnnotation { Url = "/scalar", DisplayText = "Scalar" })
+    .PublishAsDockerComposeService((_, service) => service.Restart = "unless-stopped");
+if (isPublish)
 {
-    api.WithEnvironment("Web__Authority", ReferenceExpression.Create($"{browserKeycloak}/realms/leasecore"));
+    api.WithEnvironment("Web__Authority", $"{BrowserKeycloak}/realms/leasecore");
 
-    var migrator = Backend("migrator", "migrator");
-    var worker = Backend("worker", "worker");
+    // Only the project resource builds an image. The other roles reuse its Compose image.
+    IResourceBuilder<ContainerResource> AddBackendRole(string role, string restart) =>
+        ConfigureBackend(builder.AddContainer(role, "leasecore-api"), role)
+            .WithHttpEndpoint(targetPort: 8080, name: "http")
+            .WithEnvironment("ASPNETCORE_HTTP_PORTS", "8080")
+            .WithEnvironment("ASPNETCORE_FORWARDEDHEADERS_ENABLED", "true")
+            .WithEnvironment("OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY", "in_memory")
+            .WithOtlpExporter(OtlpProtocol.Grpc)
+            .PublishAsDockerComposeService((_, service) => service.Restart = restart);
+
+    var migrator = AddBackendRole("migrator", "no");
+    var worker = AddBackendRole("worker", "unless-stopped");
     api.WaitForCompletion(migrator);
     worker.WaitForCompletion(migrator);
-}
-if (!string.IsNullOrWhiteSpace(jasperFxLicense))
-{
-    critterWatch.WithEnvironment("JasperFx__LicenseKey", jasperFxLicense);
+    compose.ConfigureComposeFile(file =>
+    {
+        var image = file.Services[api.Resource.Name].Image;
+        file.Services[migrator.Resource.Name].Image = image;
+        file.Services[worker.Resource.Name].Image = image;
+    });
 }
 
 // Day 13 demo data: started by hand with the ▶ button in the dashboard, fills every company of an empty stand through the
@@ -276,48 +294,41 @@ if (builder.ExecutionContext.IsRunMode)
 {
     builder.AddDotnetProject("demo-seed", "../LeaseCore.DemoSeed/LeaseCore.DemoSeed.csproj")
         .WithReference(api)
-        .WithEnvironment("Auth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/leasecore"))
+        .WithEnvironment("Auth__Authority", keycloakAuthority)
         .WaitFor(api)
         .WithExplicitStart();
 }
 
-// The back-office SPA (src/clients/web) in Vite dev mode; pnpm installs the clients' workspace first. Fixed, unproxied
-// port: the realm allows redirects to http://localhost:5173 only. Vite proxies /api to the API through the service reference.
-var web = builder.AddViteApp("web", "../clients/web")
-    .WithPnpm()
-    .WithEndpoint("http", endpoint =>
-    {
-        endpoint.Port = 5173;
-        endpoint.TargetPort = 5173;
-        endpoint.IsProxied = false;
-    })
-    .WithReference(api)
-    .WaitFor(api)
-    // Compose: the built SPA in a YARP container that also forwards /api to the API.
-    .WithExternalHttpEndpoints()
-    .PublishAsStaticWebsite("/api", api)
-    .WithConfigRoute();
-
-builder.Build().Run();
-
-internal partial class Program
+// The realm allows redirects to http://localhost:5173.
+if (isPublish)
 {
-    /// <summary>The OpenFGA server; the tests start the same version (ApiFixture).</summary>
-    private const string OpenFgaTag = "v1.22.0";
+    // Build from the pnpm workspace so the image uses the checked-in lockfile and build approvals.
+    builder.AddDockerfile("web", "../clients", "web/Dockerfile")
+        .WithHttpEndpoint(port: 5173, targetPort: 5000, name: "http", env: "PORT")
+        .WithExternalHttpEndpoints()
+        .WithReference(api)
+        .WaitFor(api)
+        .WithOtlpExporter(OtlpProtocol.Grpc)
+        .WithEnvironment("YARP_ENABLE_STATIC_FILES", "true")
+        .WithEnvironment("REVERSEPROXY__ROUTES__api__CLUSTERID", "api")
+        .WithEnvironment("REVERSEPROXY__ROUTES__api__MATCH__PATH", "/api/{**catch-all}")
+        .WithEnvironment("REVERSEPROXY__CLUSTERS__api__DESTINATIONS__destination1__ADDRESS", "https+http://api")
+        .WithEnvironment("REVERSEPROXY__ROUTES__config__CLUSTERID", "api")
+        .WithEnvironment("REVERSEPROXY__ROUTES__config__MATCH__PATH", "/config.json");
+}
+else
+{
+    builder.AddViteApp("web", "../clients/web")
+        .WithPnpm()
+        .WithEndpoint("http", endpoint =>
+        {
+            endpoint.Port = 5173;
+            endpoint.TargetPort = 5173;
+            endpoint.IsProxied = false;
+        })
+        .WithReference(api)
+        .WaitFor(api)
+        .WithExternalHttpEndpoints();
 }
 
-
-internal static class StaticWebsiteExtensions
-{
-    /// <summary>
-    /// The SPA's build carries no /config.json (docs/compose.md): the YARP container of a published SPA forwards it to
-    /// the backend next to /api, and the backend answers it with the Keycloak of the stand (WebApp). A second YARP route
-    /// on the cluster <c>api</c> that PublishAsStaticWebsite declares; YARP reads its routes from these variables.
-    /// </summary>
-    public static IResourceBuilder<ViteAppResource> WithConfigRoute(this IResourceBuilder<ViteAppResource> web) =>
-        web.ApplicationBuilder.ExecutionContext.IsPublishMode
-            ? web
-                .WithEnvironment("REVERSEPROXY__ROUTES__config__CLUSTERID", "api")
-                .WithEnvironment("REVERSEPROXY__ROUTES__config__MATCH__PATH", "/config.json")
-            : web;
-}
+await builder.Build().RunAsync();

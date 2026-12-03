@@ -1,0 +1,11 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!keycloak-theme/
+keycloak-theme/*
+!keycloak-theme/package.json
+!web/
+!web/**
+web/node_modules
+web/dist
