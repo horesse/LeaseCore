@@ -66,6 +66,8 @@ var jobs = builder.RecurringJobs();
 
 builder.UseWolverine(opts =>
 {
+    opts.ApplicationAssembly = typeof(AccountEndpoints).Assembly;
+
     var connectionString = builder.Configuration.GetConnectionString(ModuleDbContextRegistration.ApplicationConnectionName)
         ?? throw new InvalidOperationException($"Connection string '{ModuleDbContextRegistration.ApplicationConnectionName}' is not configured.");
 
@@ -114,9 +116,6 @@ builder.UseWolverine(opts =>
     // Handlers outside the modules: CMN-4 writes the notifications modules send, ORG-11 moves a unit's records in every schema.
     opts.Discovery.IncludeType(typeof(NotifyHandler));
     opts.Discovery.IncludeType(typeof(UnitMovedHandler));
-
-    // HTTP endpoints of the host itself (the account, the audit journal, the bell); under tests the entry assembly is the test runner.
-    opts.Discovery.IncludeAssembly(typeof(AccountEndpoints).Assembly);
 });
 
 var app = builder.Build();

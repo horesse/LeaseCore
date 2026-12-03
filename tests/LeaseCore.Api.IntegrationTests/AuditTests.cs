@@ -50,8 +50,6 @@ public sealed class AuditTests(ApiFixture api)
     /// The journal needs <c>audit.read</c> (design A10): the users get a role with it for the whole company, once. What
     /// they see of it is still limited by what they may read, and masked without <c>party.pii</c>.
     /// </summary>
-    private sealed record CurrentUserDto(string[] Permissions);
-
     private async Task ReadTheJournalAsync(params string[] logins)
     {
         using var hq = await api.CreateClientAsync("hq.admin");
@@ -69,7 +67,13 @@ public sealed class AuditTests(ApiFixture api)
             }
 
             using var user = await api.CreateClientAsync(login);
-            await Eventually.Async(() => user.GetJson<CurrentUserDto>("/api/me"), m => m.Permissions.Contains(Permissions.AuditRead));
+            // The assignment is delivered through the outbox. A concurrent read can cache the old permissions for a minute.
+            var status = await Eventually.Async(async () =>
+            {
+                using var response = await user.GetAsync("/api/audit?pageSize=1", TestContext.Current.CancellationToken);
+                return response.StatusCode;
+            }, status => status != HttpStatusCode.Forbidden, TimeSpan.FromSeconds(75));
+            Assert.True(status == HttpStatusCode.OK, $"Expected {login} to have {Permissions.AuditRead}, got {(int)status}.");
         }
     }
 

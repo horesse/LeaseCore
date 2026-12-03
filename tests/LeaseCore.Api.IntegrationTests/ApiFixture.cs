@@ -10,6 +10,7 @@ using DotNet.Testcontainers.Networks;
 using LeaseCore.Api.IntegrationTests;
 using LeaseCore.Parties.Egr;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -368,6 +369,7 @@ public sealed class ApiFixture : IAsyncLifetime
             {
                 services.AddSingleton<TimeProvider>(clock);
                 services.AddSingleton<IEgrRegistry, FakeEgrRegistry>();
+                services.AddDataProtection().UseEphemeralDataProtectionProvider();
 
                 // Keycloak issues tokens on real time: the moved clock must not expire them.
                 services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o => o.TimeProvider = TimeProvider.System);
