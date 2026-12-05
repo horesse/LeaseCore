@@ -20,6 +20,12 @@ export default defineConfig({
             "/config.json": { target: api, changeOrigin: true },
         },
     },
-    // One bundle for an internal desktop back-office; code splitting buys nothing yet.
-    build: { chunkSizeWarningLimit: 1500 }
+    build: {
+        chunkSizeWarningLimit: 1500,
+        rolldownOptions: {
+            output: {
+                codeSplitting: { groups: [{ name: "vendor", test: /[\\/]node_modules[\\/]/ }] },
+            },
+        },
+    },
 });

@@ -3,9 +3,9 @@ namespace LeaseCore.Api.IntegrationTests;
 /// <summary>Waits for what the outbox delivers after the request returns.</summary>
 internal static class Eventually
 {
-    public static async Task<T> Async<T>(Func<Task<T>> read, Func<T, bool> done)
+    public static async Task<T> Async<T>(Func<Task<T>> read, Func<T, bool> done, TimeSpan? timeout = null)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(20);
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(20));
         while (true)
         {
             var value = await read();
