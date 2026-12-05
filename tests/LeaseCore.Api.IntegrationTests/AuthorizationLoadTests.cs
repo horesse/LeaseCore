@@ -17,7 +17,7 @@ namespace LeaseCore.Api.IntegrationTests;
 public sealed class AuthorizationLoadTests(ApiFixture api)
 {
     private const int Calls = 400;
-    private const int Parallel = 16;
+    private const int MaxConcurrentCalls = 16;
 
     [Fact]
     public async Task OpenFga_answers_concurrent_checks_of_the_callers_within_the_bound()
@@ -33,9 +33,12 @@ public sealed class AuthorizationLoadTests(ApiFixture api)
 
         var now = api.Clock.GetUtcNow();
         await store.CallerRelationsAsync(subjects[0], [], now, ct);
+        // Keep concurrent callers proportional to the CPUs shared by the test process and the local OpenFGA container.
+        var processors = Environment.ProcessorCount;
+        var concurrency = Math.Min(MaxConcurrentCalls, 2 * processors);
         var times = new ConcurrentBag<double>();
         var total = Stopwatch.StartNew();
-        await System.Threading.Tasks.Parallel.ForAsync(0, Calls, new ParallelOptions { MaxDegreeOfParallelism = Parallel, CancellationToken = ct }, async (i, token) =>
+        await Parallel.ForAsync(0, Calls, new ParallelOptions { MaxDegreeOfParallelism = concurrency, CancellationToken = ct }, async (i, token) =>
         {
             var subject = subjects[i % subjects.Count];
             var started = Stopwatch.GetTimestamp();
@@ -57,7 +60,7 @@ public sealed class AuthorizationLoadTests(ApiFixture api)
         var p95 = sorted[(int)Math.Ceiling(sorted.Count * 0.95) - 1];
         TestContext.Current.TestOutputHelper?.WriteLine(string.Create(
             CultureInfo.InvariantCulture,
-            $"OpenFGA: {Calls} calls, {Parallel} at once, {Calls / total.Elapsed.TotalSeconds:0} per second; p50 {p50:0} ms, p95 {p95:0} ms, max {sorted[^1]:0} ms"));
+            $"OpenFGA: {Calls} calls, {concurrency} at once on {processors} CPUs, {Calls / total.Elapsed.TotalSeconds:0} per second; p50 {p50:0} ms, p95 {p95:0} ms, max {sorted[^1]:0} ms"));
         Assert.Equal(Calls, sorted.Count);
         Assert.True(p95 < 1_000, $"p95 {p95:0} ms");
     }
