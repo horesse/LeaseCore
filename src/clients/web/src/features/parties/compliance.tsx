@@ -112,7 +112,7 @@ export function CompliancePanel({
                                     status === o.status ? "border-selected ring-1 ring-selected" : "border-zinc-200",
                                 )}
                             >
-                                <input type="radio" name="compliance" className="size-4 accent-zinc-900" checked={status === o.status} onChange={() => setStatus(o.status)} />
+                                <input type="radio" name="compliance" className="size-4" checked={status === o.status} onChange={() => setStatus(o.status)} />
                                 <span className="flex flex-col">
                                     <span className="text-sm font-medium">{o.label}</span>
                                     <span className="text-xs text-muted-foreground">{o.hint}</span>

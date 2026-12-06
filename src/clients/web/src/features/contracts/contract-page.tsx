@@ -608,7 +608,7 @@ function AgreementButton({ contract }: { contract: Contract }) {
                                 key={k.kind}
                                 className={cn("flex cursor-pointer gap-3  border px-3.5 py-2.5", kind === k.kind ? "border-selected bg-zinc-50" : "hover:bg-zinc-50")}
                             >
-                                <input type="radio" name="agreement-kind" value={k.kind} checked={kind === k.kind} onChange={() => setKind(k.kind)} className="mt-1 accent-zinc-900" />
+                                <input type="radio" name="agreement-kind" value={k.kind} checked={kind === k.kind} onChange={() => setKind(k.kind)} className="mt-1" />
                                 <span className="flex flex-col gap-0.5">
                                     <span className="text-sm font-medium">{k.label}</span>
                                     <span className="text-[13px] text-muted-foreground">{k.description}</span>

@@ -81,7 +81,7 @@ public sealed class PartiesScenario(ApiFixture api, Browser browser)
         await kinds.GetByRole(AriaRole.Tab, new() { Name = "Организации" }).ClickAsync();
         await Expect(kinds.GetByRole(AriaRole.Tab, new() { Name = "Организации" })).ToHaveAttributeAsync("aria-selected", "true");
         await page.GetByRole(AriaRole.Button, new() { Name = "Проверка" }).ClickAsync();
-        await page.GetByRole(AriaRole.Dialog, new() { Name = "Проверка" }).GetByRole(AriaRole.Menuitemradio).First.ClickAsync();
+        await page.GetByRole(AriaRole.Group, new() { Name = "Проверка", Exact = true }).GetByRole(AriaRole.Menuitemradio).First.ClickAsync();
         await Expect(page.GetByTestId("filter-chip")).ToContainTextAsync("Проверка:");
         await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/clients\\?.*kind=Organization"));
         await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("compliance="));

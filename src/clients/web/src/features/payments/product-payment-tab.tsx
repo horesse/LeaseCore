@@ -86,7 +86,7 @@ export function ProductPaymentTab({ productId, canEdit }: { productId: number; c
                             <input
                                 type="radio"
                                 name="foreign-currency"
-                                className="size-4 accent-zinc-900"
+                                className="size-4"
                                 checked={value.foreignCurrency === rule}
                                 disabled={readOnly}
                                 onChange={() => setValue({ ...value, foreignCurrency: rule })}
@@ -121,13 +121,17 @@ function ContractCheck({ productId, dirty }: { productId: number; dirty: boolean
     const contracts = useContracts({ product: productId });
     const [contractId, setContractId] = React.useState<number | undefined>(undefined);
     const items = contracts.data?.items ?? [];
-    const chosen = contractId ?? items[0]?.id;
+    const chosen = items.find((contract) => contract.id === contractId)?.id ?? items[0]?.id;
     const payment = useContractPayment(chosen);
 
     return (
         <aside className="flex w-[340px] shrink-0 flex-col gap-3">
             <h2 className="text-[15px] font-semibold">Проверка на договоре</h2>
-            {items.length === 0 ? (
+            {contracts.isLoading ? (
+                <Skeleton className="h-10" />
+            ) : contracts.error ? (
+                <ErrorBanner error={contracts.error} />
+            ) : items.length === 0 ? (
                 <span className="text-[13px] text-muted-foreground">Договоров по продукту пока нет: проверить не на чем.</span>
             ) : (
                 <>
