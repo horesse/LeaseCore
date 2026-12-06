@@ -47,6 +47,7 @@ public static class PartiesModule
         builder.Services.AddHttpClient<IAccountDirectory, KeycloakAccounts>();
         builder.Services.AddHttpClient<IActiveDirectory, KeycloakAccounts>();
         builder.Services.AddScoped<IModuleSeeder, PartiesSeeder>();
+        builder.Services.AddScoped<IModuleSeeder, PrivacyPolicySeeder>();
 
         // Design P7: «Заполнить из ЕГР»; a slow register must not hold the form.
         builder.Services.Configure<EgrOptions>(builder.Configuration.GetSection(EgrOptions.Section));

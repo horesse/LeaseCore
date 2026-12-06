@@ -37,6 +37,7 @@ builder.AddServiceDefaults();
 // One image, three processes on a stand (docs/operations.md): the migrator updates the application database and
 // exits, the API answers requests, the worker consumes Kafka and runs the jobs. `dotnet run` and the tests do all of it.
 var role = HostRoles.Of(builder.Configuration);
+DeploymentProfile.Validate(builder.Configuration);
 
 builder.AddBusinessTime();
 builder.AddLeaseCoreAuthentication();
@@ -45,6 +46,10 @@ builder.Services.AddWolverineHttp();
 builder.AddAudit();
 builder.AddNotifications();
 builder.AddModules();
+if (role is not HostRole.Migrator && !DeploymentProfile.IsDemo(builder.Configuration))
+{
+    builder.Services.AddHostedService<ProductionPolicyStartup>();
+}
 builder.AddApiReference();
 
 // Wolverine logs a failed handler as an error under the message type's name and rethrows the exception: to the caller
