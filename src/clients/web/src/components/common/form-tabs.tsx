@@ -1,4 +1,4 @@
-import { Alert, Card, Tabs } from "antd";
+import { Alert, Card, Segmented as AntSegmented, Tabs } from "antd";
 import { FormActions } from "./form-page";
 import * as React from "react";
 import { Check, CircleCheck, Info, TriangleAlert } from "lucide-react";
@@ -112,30 +112,24 @@ export function Segmented<K extends string>({
     label,
     disabled,
 }: {
-    items: { key: K; label: string }[];
+    items: { key: K; label: React.ReactNode }[];
     value: K;
     onChange: (key: K) => void;
     label: string;
     disabled?: boolean;
 }) {
     return (
-        <div role="radiogroup" aria-label={label} className="inline-flex gap-0.5 bg-zinc-100 p-[3px]">
-            {items.map((i) => (
-                <button
-                    key={i.key}
-                    type="button"
-                    role="radio"
-                    aria-checked={value === i.key}
-                    disabled={disabled && value !== i.key}
-                    onClick={() => onChange(i.key)}
-                    className={cn(
-                        "flex h-[30px] items-center px-3.5 text-[13px] font-medium disabled:opacity-50",
-                        value === i.key ? "bg-card text-foreground " : "text-zinc-600 hover:text-foreground",
-                    )}
-                >
-                    {i.label}
-                </button>
-            ))}
-        </div>
+        <AntSegmented<K>
+            aria-label={label}
+            className="aegis-segmented"
+            size="small"
+            value={value}
+            onChange={onChange}
+            options={items.map((item) => ({
+                value: item.key,
+                label: item.label,
+                disabled: disabled && value !== item.key,
+            }))}
+        />
     );
 }

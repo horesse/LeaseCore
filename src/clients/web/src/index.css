@@ -193,3 +193,12 @@
 .ant-drawer .ant-drawer-header-title { flex-direction: row-reverse; }
 .ant-drawer .ant-drawer-close { margin-inline: 8px 0; }
 .ant-modal-confirm-body > .lucide { flex: none; margin-inline-end: 8px; color: #b86e00; }
+.aegis-segmented.ant-segmented { border: 1px solid #b6bdc7; }
+.aegis-segmented .ant-segmented-item { border-radius: 0; }
+.aegis-segmented .ant-segmented-item + .ant-segmented-item { border-inline-start: 1px solid #dde1e6; }
+.aegis-segmented .ant-segmented-item-label { min-height: 30px; padding-inline: 12px; line-height: 30px; font-size: 13px; }
+.aegis-segmented .ant-segmented-item-selected { font-weight: 600; box-shadow: inset 0 -2px #1f5fcc; }
+.aegis-confirm .ant-modal-content { padding: 0; }
+.aegis-confirm .ant-modal-confirm-body { padding: 16px; }
+.aegis-confirm .ant-modal-confirm-content { color: #525a66; }
+.aegis-confirm .ant-modal-confirm-btns { margin: 0; padding: 12px 16px; border-top: 1px solid #dde1e6; background: #f7f8fa; }

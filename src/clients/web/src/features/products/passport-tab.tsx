@@ -346,9 +346,10 @@ function SampleCheck({
               };
     const debounced = useDebounced(input);
     const active = (versions.data ?? []).find((v) => v.id === activeVersionId);
-    const current = useEvaluation(version.id, debounced);
+    const published = version.status !== "Draft";
+    const current = useEvaluation(published ? version.id : undefined, debounced);
     const compare = compareActive && active && active.id !== version.id ? active : undefined;
-    const before = useEvaluation(compare?.id, compare && debounced ? debounced : null);
+    const before = useEvaluation(compare?.id, published && compare ? debounced : null);
     const set = (patch: Partial<Sample>) => setSample({ ...sample, ...patch });
 
     const pick = <T extends string>(id: string, label: string, options: readonly T[], labels: Record<T, string> | null, selected: T | null, onPick: (v: T) => void) => (
@@ -387,7 +388,9 @@ function SampleCheck({
                 <h2 className="text-[15px] font-semibold">Проверка на примере</h2>
                 <span className="text-xs text-muted-foreground">Типовое заявление: что получит клиент по этой версии. Меняйте значения, цена пересчитается.</span>
             </div>
-            {saved.assetTypeIds.length === 0 ? (
+            {!published ? (
+                <p className="text-[13px] text-muted-foreground">Расчёт на примере доступен после публикации версии.</p>
+            ) : saved.assetTypeIds.length === 0 ? (
                 <p className="text-[13px] text-muted-foreground">Выберите вид имущества и сохраните черновик.</p>
             ) : (
                 <>

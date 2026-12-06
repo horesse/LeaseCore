@@ -1,8 +1,7 @@
-import { useRef } from "react";
+import { createElement, useRef } from "react";
 import { App } from "antd";
 import { useBlocker } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
-import { createElement } from "react";
 
 export function useUnsavedForm(dirty: boolean, ignoreSamePath = false) {
     const { modal } = App.useApp();
@@ -23,6 +22,9 @@ export function useUnsavedForm(dirty: boolean, ignoreSamePath = false) {
                     okButtonProps: { danger: true },
                     cancelText: "Остаться",
                     centered: true,
+                    className: "aegis-confirm",
+                    width: 440,
+                    autoFocusButton: "cancel",
                     onOk: () => resolve(false),
                     onCancel: () => resolve(true),
                 });

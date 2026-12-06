@@ -22,7 +22,7 @@ public sealed class PartiesScenario(ApiFixture api, Browser browser)
 
         // Организация: УНП проверяется на дубль сам, как только введён целиком.
         await page.GotoAsync("/parties/new");
-        await Expect(page.GetByRole(AriaRole.Radio, new() { Name = "Организация" })).ToHaveAttributeAsync("aria-checked", "true");
+        await Expect(page.GetByRole(AriaRole.Radio, new() { Name = "Организация" })).ToBeCheckedAsync();
         await page.GetByLabel("УНП", new() { Exact = true }).FillAsync(unp);
         await Expect(page.GetByText("В базе такого лица нет, дубля не будет.")).ToBeVisibleAsync();
         await page.Locator("#org-name").FillAsync(name);

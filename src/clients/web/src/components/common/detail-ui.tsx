@@ -4,6 +4,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { AccountStatus } from "@/api/generated/model";
+import { Segmented as AegisSegmented } from "./form-tabs";
 
 /** Design A1, A2: the state of an account as a pill. */
 export const accountStatus: Record<AccountStatus, { label: string; tone: string }> = {
@@ -33,24 +34,15 @@ export function Segmented<K extends string>({
     label: string;
 }) {
     return (
-        <div role="tablist" aria-label={label} className="flex h-[38px] items-center gap-0.5 bg-zinc-100 p-1">
-            {items.map((t) => (
-                <button
-                    key={t.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={t.key === current}
-                    onClick={() => onSelect(t.key)}
-                    className={cn(
-                        "h-[30px] px-3 text-[13px] font-medium whitespace-nowrap text-zinc-600",
-                        t.key === current && "bg-card text-foreground ",
-                    )}
-                >
-                    {t.label}
-                    {t.count !== undefined && ` · ${t.count}`}
-                </button>
-            ))}
-        </div>
+        <AegisSegmented
+            label={label}
+            value={current}
+            onChange={onSelect}
+            items={items.map(({ key, label: text, count }) => ({
+                key,
+                label: count === undefined ? text : <>{text} <span className="mono">· {count}</span></>,
+            }))}
+        />
     );
 }
 

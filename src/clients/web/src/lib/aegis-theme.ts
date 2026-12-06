@@ -93,6 +93,10 @@ export const aegisTheme: ThemeConfig = {
         Tag: { defaultBg: "#F2F4F7", defaultColor: "#2B313B", colorBorder: "#CDD2D9" },
         Alert: { withDescriptionPadding: "10px 14px" },
         Descriptions: { labelColor: "#2B313B", itemPaddingBottom: 0 },
+        Segmented: {
+            trackPadding: 0, trackBg: "#FFFFFF", itemColor: "#525A66", itemActiveBg: "#E8EFFB",
+            itemSelectedBg: "#E8EFFB", itemSelectedColor: "#123F8C", itemHoverBg: "#F2F4F7",
+        },
         Switch: { handleSize: 16, trackHeight: 20, trackMinWidth: 36, handleShadow: "none" },
         Pagination: { itemSize: 32, itemActiveBg: "#E8EFFB", colorBorder: "#B5C9EE", fontFamily: "'IBM Plex Mono', monospace" },
         Statistic: { contentFontSize: 17, titleFontSize: 12 },
