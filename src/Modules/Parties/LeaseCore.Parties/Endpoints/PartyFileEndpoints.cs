@@ -1,5 +1,6 @@
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.Infrastructure.Scoping;
+using LeaseCore.Infrastructure.Security;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Files;
 using LeaseCore.Parties.Persistence;
@@ -19,7 +20,7 @@ public sealed record PartyFileDto(long Id, string Name, FileKind Kind, long Size
 
 /// <summary>
 /// CMN-2, design P4: the «Файлы» tab of a party: charters, extracts, powers of attorney, agreements with a partner. As
-/// visible as the party itself (ORG-4).
+/// subject to the party's visibility and the permission to read personal data in its unit.
 /// </summary>
 [Tags("Parties")]
 public static class PartyFileEndpoints
@@ -27,9 +28,10 @@ public static class PartyFileEndpoints
     [NonTransactional]
     [WolverineGet("/api/parties/{id:long}/files")]
     [Authorize(Policy = Policies.Workspace)]
-    public static async Task<Results<Ok<List<PartyFileDto>>, NotFound>> List(long id, PartiesDbContext db, CancellationToken ct)
+    public static async Task<Results<Ok<List<PartyFileDto>>, NotFound>> List(
+        long id, PartiesDbContext db, HttpContext http, CancellationToken ct)
     {
-        if (!await db.Parties.AnyAsync(p => p.Id == id, ct))
+        if (await FindWithFileAccessAsync(id, db, http, ct) is null)
         {
             return TypedResults.NotFound();
         }
@@ -47,7 +49,7 @@ public static class PartyFileEndpoints
     public static async Task<Results<Created<PartyFileDto>, NotFound>> Upload(
         long id, HttpRequest http, PartiesDbContext db, IFileStorage storage, UnitScope scope, TimeProvider clock, CancellationToken ct)
     {
-        var party = await db.Parties.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct);
+        var party = await FindWithFileAccessAsync(id, db, http.HttpContext, ct);
         if (party is null)
         {
             return TypedResults.NotFound();
@@ -90,9 +92,9 @@ public static class PartyFileEndpoints
     [WolverineGet("/api/parties/{id:long}/files/{fileId:long}")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<FileStreamHttpResult, NotFound>> Download(
-        long id, long fileId, PartiesDbContext db, IFileStorage storage, CancellationToken ct)
+        long id, long fileId, PartiesDbContext db, IFileStorage storage, HttpContext http, CancellationToken ct)
     {
-        var visible = await db.Parties.AnyAsync(p => p.Id == id, ct);
+        var visible = await FindWithFileAccessAsync(id, db, http, ct) is not null;
         var file = visible ? await db.PartyFiles.AsNoTracking().SingleOrDefaultAsync(f => f.Id == fileId && f.PartyId == id, ct) : null;
         if (file is null)
         {
@@ -100,15 +102,16 @@ public static class PartyFileEndpoints
         }
 
         var content = await storage.OpenAsync(file.StorageKey, ct);
+        http.Response.Headers.CacheControl = "private, no-store";
         return TypedResults.Stream(content, FileKinds.ContentType(file.Kind), file.Name);
     }
 
     [WolverineDelete("/api/parties/{id:long}/files/{fileId:long}")]
     [Authorize(Policy = Policies.PartyWrite)]
     public static async Task<(Results<NoContent, NotFound>, OutgoingMessages)> Delete(
-        long id, long fileId, PartiesDbContext db, UnitScope scope, CancellationToken ct)
+        long id, long fileId, PartiesDbContext db, UnitScope scope, HttpContext http, CancellationToken ct)
     {
-        var party = await db.Parties.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct);
+        var party = await FindWithFileAccessAsync(id, db, http, ct);
         var file = party is null ? null : await db.PartyFiles.SingleOrDefaultAsync(f => f.Id == fileId && f.PartyId == id, ct);
         if (file is null)
         {
@@ -126,5 +129,11 @@ public static class PartyFileEndpoints
         db.PartyFiles.Remove(file);
         await db.SaveChangesAsync(ct);
         return (TypedResults.NoContent(), [new DeletePartyFile(file.StorageKey)]);
+    }
+
+    private static async Task<Party?> FindWithFileAccessAsync(long id, PartiesDbContext db, HttpContext http, CancellationToken ct)
+    {
+        var party = await db.Parties.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct);
+        return party is not null && SensitiveDataMasking.CanReadSensitive(http, party.OwnerUnitPath.ToString()) ? party : null;
     }
 }

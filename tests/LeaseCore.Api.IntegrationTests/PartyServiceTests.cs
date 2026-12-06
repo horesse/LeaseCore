@@ -189,12 +189,16 @@ public sealed class PartyServiceTests(ApiFixture api)
     {
         using var minsk1 = await api.CreateClientAsync("minsk1.manager");
         using var gomel1 = await api.CreateClientAsync("gomel1.manager");
+        using var masked = await api.CreateClientAsync("product.owner");
         var party = await minsk1.PostJson("/api/parties", PartyVisibilityTests.NewCompany("19" + TestJson.Unique(7))).Read<PartyDto>();
 
         var file = await Upload(minsk1, party.Id, "ustav.pdf").Read<PartyFileDto>();
         var listed = await minsk1.GetJson<List<PartyFileDto>>($"/api/parties/{party.Id}/files");
         var content = await minsk1.GetByteArrayAsync($"/api/parties/{party.Id}/files/{file.Id}", TestContext.Current.CancellationToken);
         var foreign = await gomel1.GetAsync($"/api/parties/{party.Id}/files/{file.Id}", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, (await masked.GetAsync($"/api/parties/{party.Id}", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await masked.GetAsync($"/api/parties/{party.Id}/files", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await masked.GetAsync($"/api/parties/{party.Id}/files/{file.Id}", TestContext.Current.CancellationToken)).StatusCode);
         var deleted = await minsk1.DeleteAsync($"/api/parties/{party.Id}/files/{file.Id}", TestContext.Current.CancellationToken);
 
         Assert.Equal(("ustav.pdf", LeaseCore.Infrastructure.Files.FileKind.Pdf), (Assert.Single(listed).Name, file.Kind));
