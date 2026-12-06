@@ -2,6 +2,7 @@ using JasperFx;
 using JasperFx.Events;
 using JasperFx.OpenTelemetry;
 using LeaseCore.Infrastructure.Persistence;
+using LeaseCore.Infrastructure.Hosting;
 using LeaseCore.Infrastructure.Scoping;
 using Marten;
 using Microsoft.Extensions.Configuration;
@@ -40,7 +41,8 @@ public static class ModuleEventStore
         builder.Services.AddHttpContextAccessor();
         builder.Services.TryAddScoped<UnitScope>();
 
-        return builder.Services
+        var provisionsSchema = HostRoles.Of(builder.Configuration) == HostRole.Migrator || DeploymentProfile.IsDemo(builder.Configuration);
+        var store = builder.Services
             .AddMartenStore<TStore>(services =>
             {
                 var options = new StoreOptions();
@@ -56,7 +58,7 @@ public static class ModuleEventStore
                 options.Events.MetadataConfig.HeadersEnabled = true;
 
                 options.UseSystemTextJsonForSerialization(EnumStorage.AsString, Casing.CamelCase);
-                options.AutoCreateSchemaObjects = AutoCreate.CreateOrUpdate;
+                options.AutoCreateSchemaObjects = provisionsSchema ? AutoCreate.CreateOrUpdate : AutoCreate.None;
 
                 // SQL goes to the traces (docs/logging.md), not to the log.
                 options.DisableNpgsqlLogging = true;
@@ -78,8 +80,8 @@ public static class ModuleEventStore
                 // Wolverine keeps an ancillary store's envelopes in the store's own schema unless told otherwise
                 // (contracts.wolverine_*). Share the application outbox schema.
                 wolverine.SchemaName = "wolverine";
-            })
-            .ApplyAllDatabaseChangesOnStartup();
+            });
+        return provisionsSchema ? store.ApplyAllDatabaseChangesOnStartup() : store;
     }
 
     /// <summary>A sequence in the module's schema for <c>long</c> identifiers of streams and their parts.</summary>

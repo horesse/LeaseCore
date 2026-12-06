@@ -66,8 +66,7 @@ public sealed class ElasticsearchClient(IHttpClientFactory clients)
         var result = await response.Content.ReadFromJsonAsync<JsonNode>(Json, ct);
         if (result?["errors"]?.GetValue<bool>() == true)
         {
-            var first = result["items"]?.AsArray().Select(i => i?.AsObject().First().Value?["error"]).FirstOrDefault(e => e is not null);
-            throw new InvalidOperationException($"Elasticsearch rejected a bulk item: {first?.ToJsonString()}");
+            throw new InvalidOperationException("Elasticsearch rejected one or more items in the bulk index operation.");
         }
 
         return result;
@@ -81,11 +80,27 @@ public sealed class ElasticsearchClient(IHttpClientFactory clients)
     {
         if (!response.IsSuccessStatusCode)
         {
-            var text = response.Content is null ? string.Empty : await response.Content.ReadAsStringAsync(ct);
-            throw new HttpRequestException($"Elasticsearch answered {(int)response.StatusCode}: {text}", null, response.StatusCode);
+            var detail = response.StatusCode == HttpStatusCode.BadRequest
+                && (await ReadErrorTypeAsync(response, ct)) == "resource_already_exists_exception"
+                ? " (resource_already_exists_exception)"
+                : "";
+            throw new HttpRequestException($"Elasticsearch answered {(int)response.StatusCode}{detail}.", null, response.StatusCode);
         }
 
         return true;
+    }
+
+    private static async Task<string?> ReadErrorTypeAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        try
+        {
+            var body = await response.Content.ReadFromJsonAsync<JsonObject>(Json, ct);
+            return body?["error"] is JsonObject error ? error["type"]?.GetValue<string>() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     internal static void Register(IHostApplicationBuilder builder)

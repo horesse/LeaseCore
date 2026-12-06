@@ -67,8 +67,9 @@ public static class ContractDocumentEndpoints
             return TypedResults.NotFound();
         }
 
-        http.Response.Headers.CacheControl = "private, no-store";
-        return TypedResults.Stream(await storage.OpenAsync(document.StorageKey, ct), FileKinds.ContentType(FileKind.Docx), document.FileName);
+        var content = await storage.OpenAsync(document.StorageKey, ct);
+        SecurityLog.ProtectedResponse(http, "download", "contract-docx", id, documentId);
+        return TypedResults.Stream(content, FileKinds.ContentType(FileKind.Docx), document.FileName);
     }
 
     // DOC-4: the same document as PDF, converted from the stored docx on request; the docx stays the original.
@@ -95,8 +96,9 @@ public static class ContractDocumentEndpoints
             await stored.CopyToAsync(docx, ct);
         }
 
-        http.Response.Headers.CacheControl = "private, no-store";
-        return TypedResults.File(await pdf.ConvertDocxAsync(docx.ToArray(), document.FileName, ct), "application/pdf", Path.ChangeExtension(document.FileName, ".pdf"));
+        var content = await pdf.ConvertDocxAsync(docx.ToArray(), document.FileName, ct);
+        SecurityLog.ProtectedResponse(http, "download", "contract-pdf", id, documentId);
+        return TypedResults.File(content, "application/pdf", Path.ChangeExtension(document.FileName, ".pdf"));
     }
 
     private static PrintingCaller Caller(HttpContext http, string ownerPath) => new(

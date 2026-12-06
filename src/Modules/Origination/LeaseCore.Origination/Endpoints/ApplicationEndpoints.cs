@@ -493,7 +493,7 @@ public static class ApplicationEndpoints
     [WolverineGet("/api/applications/{id:long}/files/{fileId:long}")]
     [Authorize(Policy = Policies.Workspace)]
     public static async Task<Results<FileStreamHttpResult, NotFound>> DownloadFile(
-        long id, long fileId, IQuerySession session, IFileStorage storage, UnitScope scope, CancellationToken ct)
+        long id, long fileId, IQuerySession session, IFileStorage storage, UnitScope scope, HttpContext http, CancellationToken ct)
     {
         // ORG-4: the file is as visible as its application.
         var application = await LoadVisibleAsync(session, scope, id, ct);
@@ -504,6 +504,7 @@ public static class ApplicationEndpoints
         }
 
         var content = await storage.OpenAsync(file.StorageKey, ct);
+        SecurityLog.ProtectedResponse(http, "download", "application-file", id, fileId);
         return TypedResults.Stream(content, FileKinds.ContentType(file.Kind), file.Name);
     }
 

@@ -1,7 +1,9 @@
+using LeaseCore.Infrastructure.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
@@ -30,6 +32,18 @@ public static partial class SecurityLog
 
     [LoggerMessage(EventId = 1005, Level = LogLevel.Information, Message = "Account {Account} administered by {Subject}: {Action}")]
     public static partial void AccountAdministered(ILogger logger, string? subject, string account, string action);
+
+    [LoggerMessage(EventId = 1006, Level = LogLevel.Information,
+        Message = "Data access granted to {Subject}: {Operation} {Resource} record={RecordId} object={ObjectId} trace={TraceId}")]
+    public static partial void DataAccess(ILogger logger, string? subject, string operation, string resource, long? recordId, long? objectId, string traceId);
+
+    /// <summary>Marks an authorized export or file response while keeping user-supplied names and values out of the log.</summary>
+    public static void ProtectedResponse(HttpContext http, string operation, string resource, long? recordId = null, long? objectId = null)
+    {
+        http.Response.Headers.CacheControl = "private, no-store";
+        var logger = http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(Category);
+        DataAccess(logger, http.User.FindFirst("sub")?.Value, operation, resource, recordId, objectId, Correlation.Current(http)!);
+    }
 
     /// <summary>A 403 the application decided itself (<c>ForbiddenException</c>): a record outside the caller's scope, a foreign draft.</summary>
     public static void Denied(ILogger logger, HttpContext http, string reason)

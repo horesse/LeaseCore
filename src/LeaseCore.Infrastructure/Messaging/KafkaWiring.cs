@@ -28,7 +28,8 @@ namespace LeaseCore.Infrastructure.Messaging;
 /// </summary>
 public static class KafkaWiring
 {
-    public static void UseLeaseCoreKafka(this WolverineOptions opts, KafkaSettings settings, IntegrationTopicRegistry registry, HostRole role = HostRole.All)
+    public static void UseLeaseCoreKafka(
+        this WolverineOptions opts, KafkaSettings settings, IntegrationTopicRegistry registry, HostRole role = HostRole.All, bool provisionTopics = true)
     {
         ArgumentNullException.ThrowIfNull(opts);
         ArgumentNullException.ThrowIfNull(settings);
@@ -85,7 +86,7 @@ public static class KafkaWiring
                     .AddOutgoingRule(keys);
 
                 // Nobody in this process listens to it: the sender creates the topic.
-                if (!listens)
+                if (!listens && provisionTopics)
                 {
                     sender.Specification(Specify);
                 }
@@ -96,8 +97,13 @@ public static class KafkaWiring
                 continue;
             }
 
-            opts.ListenToKafkaTopic(topic.Name).Specification(Specify)
-                .ProcessConcurrentlyByKey(PartitionSlots.Five).UseDurableInbox();
+            var listener = opts.ListenToKafkaTopic(topic.Name);
+            if (provisionTopics)
+            {
+                listener.Specification(Specify);
+            }
+
+            listener.ProcessConcurrentlyByKey(PartitionSlots.Five).UseDurableInbox();
         }
     }
 

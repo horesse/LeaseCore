@@ -102,7 +102,7 @@ public static class PartyFileEndpoints
         }
 
         var content = await storage.OpenAsync(file.StorageKey, ct);
-        http.Response.Headers.CacheControl = "private, no-store";
+        SecurityLog.ProtectedResponse(http, "download", "party-file", id, fileId);
         return TypedResults.Stream(content, FileKinds.ContentType(file.Kind), file.Name);
     }
 

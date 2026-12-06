@@ -4,6 +4,7 @@ using LeaseCore.Documents;
 using LeaseCore.Infrastructure.Security;
 using LeaseCore.SharedKernel.Masking;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 
 namespace LeaseCore.Infrastructure.Web;
 
@@ -59,6 +60,7 @@ public sealed class XlsxExport<T>
         ArgumentNullException.ThrowIfNull(http);
         var canRead = SensitiveDataMasking.CanReadSensitive(http);
         var bytes = Render(rows, canRead, name);
+        SecurityLog.ProtectedResponse(http, "export", (http.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? typeof(T).Name);
         return TypedResults.File(bytes, XlsxTable.ContentType, $"{name} {today:dd.MM.yyyy}.xlsx");
     }
 
