@@ -34,6 +34,17 @@ public sealed partial class PasswordResetScenario(ApiFixture api, Browser browse
         // Ссылка на восстановление со страницы входа.
         await page.GotoAsync("/");
         await page.WaitForURLAsync(url => url.StartsWith(api.Authority, StringComparison.Ordinal));
+        var footer = page.GetByRole(AriaRole.Contentinfo, new() { Name = "Информация о LeaseCore" });
+        using var web = await api.CreateClientAsync();
+        var config = await web.GetFromJsonAsync<JsonObject>("/config.json", TestContext.Current.CancellationToken);
+        await Expect(footer.GetByText($"Версия {(string?)config!["version"]}", new() { Exact = true })).ToBeVisibleAsync();
+        if (ApiFixture.BuildVersion.Split('+', 2) is [_, var build])
+        {
+            await Expect(footer.GetByTitle(build, new() { Exact = true })).ToHaveTextAsync($"Сборка {build[..Math.Min(7, build.Length)]}");
+        }
+
+        await Expect(footer.GetByRole(AriaRole.Link, new() { Name = "Сведения об операторе" })).ToHaveAttributeAsync("href", new Regex(@"/privacy\.html#operator$"));
+        await Expect(footer.GetByRole(AriaRole.Link, new() { Name = "Служба поддержки" })).ToHaveAttributeAsync("href", $"mailto:{ApiFixture.SupportEmail}");
         await Expect(page.GetByRole(AriaRole.Link, new() { Name = "Политика конфиденциальности" })).ToBeVisibleAsync();
         var privacy = await page.RunAndWaitForPopupAsync(() => page.GetByRole(AriaRole.Link, new() { Name = "Политика конфиденциальности" }).ClickAsync());
         await Expect(privacy.GetByRole(AriaRole.Heading, new() { Name = "Политика обработки персональных данных" })).ToBeVisibleAsync();

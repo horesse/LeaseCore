@@ -53,8 +53,8 @@ export default function Template(props: TemplateProps<KcContext, I18n> & { subti
                     <span>{realm.displayName || "LeaseCore"}</span>
                 </div>
             </header>
-            <main className="lc-main">
-                <div className="lc-card">
+            <div className="lc-main">
+                <main className="lc-card">
                     <header className="lc-header">
                         <h1 id="kc-page-title">{kcContext.pageId === "select-authenticator.ftl" ? msg("leasecoreChooseAuthenticator") : headerNode}</h1>
                         {subtitleNode !== undefined && <p className="lc-subtitle">{subtitleNode}</p>}
@@ -83,14 +83,38 @@ export default function Template(props: TemplateProps<KcContext, I18n> & { subti
                             {infoNode}
                         </div>
                     )}
-                </div>
-            </main>
-            <footer className="lc-footer">
-                <a href={`${url.resourcesPath}/dist/privacy.html`} target="_blank" rel="noopener noreferrer">
-                    {msg("leasecorePrivacy")}
-                </a>
-            </footer>
+                </main>
+                <LoginFooter kcContext={kcContext} i18n={i18n} />
+            </div>
         </div>
+    );
+}
+
+function LoginFooter({ kcContext, i18n }: { kcContext: KcContext; i18n: I18n }) {
+    const { properties, url } = kcContext;
+    const privacy = `${url.resourcesPath}/dist/privacy.html`;
+    const supportEmail = properties.LEASECORE_SUPPORT_EMAIL?.trim();
+    const [version, build] = (properties.LEASECORE_APP_VERSION ?? "").split("+", 2);
+
+    return (
+        <footer className="lc-footer" aria-label={i18n.msgStr("leasecoreFooterLabel")}>
+            <div className="lc-footer-links">
+                <a href={privacy} target="_blank" rel="noopener noreferrer">{i18n.msg("leasecorePrivacy")}</a>
+                <a href={`${privacy}#operator`} target="_blank" rel="noopener noreferrer">{i18n.msg("leasecoreOperator")}</a>
+                {supportEmail ? <a href={`mailto:${supportEmail}`}>{i18n.msg("leasecoreSupport")}</a> : (
+                    <details className="lc-footer-support">
+                        <summary>{i18n.msg("leasecoreSupport")}</summary>
+                        <p>{i18n.msg("leasecoreSupportHint")}</p>
+                    </details>
+                )}
+            </div>
+            {version && (
+                <div className="lc-footer-version">
+                    <span>{i18n.msg("leasecoreVersion", version)}</span>
+                    {build && <span title={build}>{i18n.msg("leasecoreBuild", build.slice(0, 7))}</span>}
+                </div>
+            )}
+        </footer>
     );
 }
 

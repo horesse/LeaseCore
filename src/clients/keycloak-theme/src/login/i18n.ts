@@ -7,6 +7,12 @@ const { useI18n, ofTypeI18n } = i18nBuilder
     .withCustomTranslations({
         ru: {
             leasecorePrivacy: "Политика конфиденциальности",
+            leasecoreFooterLabel: "Информация о LeaseCore",
+            leasecoreOperator: "Сведения об операторе",
+            leasecoreSupport: "Служба поддержки",
+            leasecoreSupportHint: "По вопросам доступа обратитесь в ИТ-службу вашей организации.",
+            leasecoreVersion: "Версия {0}",
+            leasecoreBuild: "Сборка {0}",
             leasecoreOtpTitle: "Двухфакторный вход",
             leasecoreOtpHint: "Введите текущий код из приложения-аутентификатора.",
             leasecoreTryAnotherWay: "Попробовать другой способ",
@@ -66,6 +72,12 @@ const { useI18n, ofTypeI18n } = i18nBuilder
         },
         en: {
             leasecorePrivacy: "Privacy policy",
+            leasecoreFooterLabel: "About LeaseCore",
+            leasecoreOperator: "Data controller",
+            leasecoreSupport: "Support",
+            leasecoreSupportHint: "Contact your organisation’s IT team for help with access.",
+            leasecoreVersion: "Version {0}",
+            leasecoreBuild: "Build {0}",
             leasecoreOtpTitle: "Two-factor sign-in",
             leasecoreOtpHint: "Enter the current code from your authenticator app.",
             leasecoreTryAnotherWay: "Try another method",

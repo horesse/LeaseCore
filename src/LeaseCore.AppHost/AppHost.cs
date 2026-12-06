@@ -1,11 +1,13 @@
 using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.Pipelines;
 using System.Globalization;
+using System.Reflection;
 
 const string PostgresTag = "17";
 const string OpenFgaTag = "v1.22.0"; // Keep in sync with ApiFixture.
 var builder = DistributedApplication.CreateBuilder(args);
 var isPublish = builder.ExecutionContext.IsPublishMode;
+var appVersion = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
 
 var compose = builder.AddDockerComposeEnvironment("compose");
 // For local Compose, the push steps tag images with the names written to .env.<environment>.
@@ -176,6 +178,8 @@ var keycloak = builder.AddKeycloak("keycloak", 8080)
     .WithEnvironment("KC_DB_URL", ReferenceExpression.Create($"jdbc:postgresql://{postgres.GetEndpoint("tcp").Property(EndpointProperty.Host)}:{postgres.GetEndpoint("tcp").Property(EndpointProperty.Port)}/{keycloakDatabase.Resource.DatabaseName}"))
     .WithEnvironment("KC_DB_USERNAME", "postgres")
     .WithEnvironment("KC_DB_PASSWORD", postgres.Resource.PasswordParameter)
+    .WithEnvironment("LEASECORE_APP_VERSION", appVersion)
+    .WithEnvironment("LEASECORE_SUPPORT_EMAIL", builder.Configuration["Auth:SupportEmail"] ?? "")
     // «Забыли пароль?» mails a reset link: the realm's smtpServer reads these placeholders on import (deploy/keycloak).
     .WithEnvironment("LEASECORE_SMTP_HOST", mailpit.GetEndpoint("smtp").Property(EndpointProperty.Host))
     .WithEnvironment("LEASECORE_SMTP_PORT", mailpit.GetEndpoint("smtp").Property(EndpointProperty.Port))
