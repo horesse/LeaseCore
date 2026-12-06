@@ -38,6 +38,20 @@ internal static class ContractTemplate
         return stream.ToArray();
     }
 
+    public static byte[] Example(string title, string paragraph)
+    {
+        using var stream = new MemoryStream();
+        using (var document = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+        {
+            document.AddMainDocumentPart().Document = new Document(new Body(
+                Paragraph(Path.GetFileNameWithoutExtension(title)),
+                Paragraph("Учебный образец. Вымышленные сведения."),
+                Paragraph(paragraph)));
+        }
+
+        return stream.ToArray();
+    }
+
     private static Paragraph Paragraph(string text) => new(new Run(new Text(text) { Space = SpaceProcessingModeValues.Preserve }));
 
     private static TableCell Cell(string text) => new(Paragraph(text));

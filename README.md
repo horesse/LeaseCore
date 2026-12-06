@@ -29,7 +29,9 @@ Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трё
 
 Тот же стенд Aspire выгружает в Docker Compose: `dotnet dnx --yes aspire.cli@17.0.1 -- publish --non-interactive --output-path "$PWD/artifacts/compose"`, CI делает это на каждом прогоне ([docs/compose.md](docs/compose.md)). Данные приложения и очереди Wolverine хранятся в одной базе PostgreSQL, настроенной через `ConnectionStrings:leasecore`.
 
-Пустой стенд заполняет ресурс `demo-seed`: запустите его кнопкой ▶ в дашборде. Он через API, от имени пользователей сценариев, создаёт вид «Спецтехника», продукт «Спецтехника для агро» с шаблоном договора, клиентов, заявления и договоры в «Минск-1» и «Гомель-1» и платежи, а также (вне ТЗ) витрину формул: продукты «Автолизинг», «Грузовой транспорт» и «Оборудование для бизнеса» с формулами, таблицами коэффициентов, условными характеристиками и своими договорами (`docs/demo-script.md`). Ресурс также публикует демонстрационную редакцию политики конфиденциальности с вымышленными реквизитами. Повторный запуск добавляет недостающие продукты и сохраняет редакцию политики, настроенную администратором. Без Aspire: `dotnet run --project src/LeaseCore.DemoSeed -- http://localhost:5080 http://localhost:8080/realms/leasecore`.
+Запустите ресурс `demo-seed` кнопкой ▶ в дашборде Aspire. Он через API от имени пользователей сценариев заполняет стенд данными E1–E7, витриной формул и примерами лизинговых операций с договорами `OPS-…`. Примеры и шаги для показа описаны в [демо-скрипте](docs/demo-script.md). Ресурс также публикует демонстрационную редакцию политики конфиденциальности с вымышленными реквизитами. Повторный запуск добавляет недостающие сценарии и сохраняет редакцию политики, настроенную администратором.
+
+Запуск без Aspire — `dotnet run --project src/LeaseCore.DemoSeed -- http://localhost:5080 http://localhost:8080/realms/leasecore`.
 
 | Ресурс | Адрес |
 |--------|-------|
@@ -150,7 +152,7 @@ src/
   LeaseCore.SharedKernel/   Money, IUnitScoped, роли
   LeaseCore.Formulas/       движок формул на NCalc: закрытый список функций, decimal, проверка формул
   LeaseCore.Documents/      шаблоны docx: поиск и проверка тегов, заполнение, таблицы и QR
-  LeaseCore.DemoSeed/       демо-данные сценариев E1–E7 и витрина формул через API (ресурс Aspire demo-seed)
+  LeaseCore.DemoSeed/       демо-данные E1–E7, витрины формул и лизинговых операций через API (ресурс Aspire demo-seed)
   Modules/<Module>/         Parties, Reference, Catalog, Products, Origination, Contracts, Billing, Search
   clients/                  фронтенды, workspace pnpm: web/ (React, Vite), keycloak-theme/ (Keycloakify)
 deploy/keycloak/            realm и собранная тема входа (providers/) для разработки и тестов

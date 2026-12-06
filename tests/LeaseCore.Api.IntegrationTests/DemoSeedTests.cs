@@ -1,8 +1,13 @@
 using System.Net;
 using LeaseCore.Api.IntegrationTests.E2E;
+using LeaseCore.Billing.Domain;
+using LeaseCore.Billing.Endpoints;
+using LeaseCore.Contracts.Assets;
+using LeaseCore.Contracts.Endpoints;
 using LeaseCore.Contracts.Payments;
 using LeaseCore.DemoSeed;
 using LeaseCore.Infrastructure.Auditing;
+using LeaseCore.Origination.Endpoints;
 using LeaseCore.Parties.Endpoints.Access;
 using LeaseCore.Products.Endpoints;
 using Microsoft.Playwright;
@@ -79,6 +84,64 @@ public sealed class DemoSeedTests(ApiFixture api, Browser browser)
         Assert.Contains("Петрова", Assert.Single(cars.Items).ClientName, StringComparison.Ordinal);
         Assert.Contains("Транзит Логистик", Assert.Single(trucks.Items).ClientName, StringComparison.Ordinal);
         Assert.Contains("Медтехника Гомель", Assert.Single(equipment.Items).ClientName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Demo_seed_keeps_the_leasing_scenarios_and_their_history_on_repeat_runs()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var seeder = new DemoSeeder(user => api.CreateClientAsync(user), api.Clock.Today, TextWriter.Null);
+        await SeedOnceAsync(seeder);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        using var accountant = await api.CreateClientAsync("accountant");
+        var page = await manager.GetJson<ContractPage>("/api/contracts?number=OPS-");
+        Assert.Equal(3, page.Total);
+        var contracts = await Task.WhenAll(page.Items.Select(c => manager.GetJson<ContractDto>($"/api/contracts/{c.Id}")));
+        var active = Assert.Single(contracts, c => c.Snapshot.Terms.BynSettlement);
+        var leaseback = Assert.Single(contracts, c => c.Snapshot.Leaseback is not null);
+        Assert.Single(leaseback.Snapshot.Collateral!);
+        Assert.Equal(4, leaseback.Snapshot.Files.Count);
+        Assert.Equal(62.50m, active.Snapshot.Terms.MonthlyInsurancePremium);
+        Assert.Equal(4800m, active.Snapshot.Items.Single().ManufacturerSubsidy);
+        var draft = await manager.GetJson<DraftDto>($"/api/contracts/{active.Id}/draft");
+        Assert.Equal(3, draft.Versions.Count);
+        var pendingSupply = Assert.Single(contracts, c => c.Snapshot.Leaseback is null && c.Id != active.Id);
+        Assert.Equal(2, pendingSupply.Revisions.Count);
+        var account = await Eventually.Async(() => accountant.GetJson<AccountView>($"/api/billing/contracts/{pendingSupply.Id}"),
+            a => a.Replays.Any(r => r.Cause == ReplayCause.Revision && r.RevisionNumber == 2));
+        Assert.Contains(account.Replays, r => r.Cause == ReplayCause.Revision && r.AllocationsReversed > 0);
+        var assets = await manager.GetJson<LeasedAssetPage>("/api/leasing-assets?q=OPS-");
+        Assert.Equal(4, assets.Total);
+        Assert.Equal(
+            new[] { AssetStatus.AwaitingDelivery, AssetStatus.OnLease, AssetStatus.Stored, AssetStatus.Sold },
+            assets.Items.Select(item => item.Status).Order().ToArray());
+        var registered = Assert.Single(assets.Items, a => a.Status == AssetStatus.OnLease);
+        Assert.Equal("ДЕМО-ГАИ-01", registered.RegistrationNumber);
+        var assetPath = $"/api/leasing-assets/{registered.ContractId}/{registered.Index}";
+        var asset = await manager.GetJson<LeasedAssetView>(assetPath);
+        var inspection = Assert.Single(asset.History, entry => entry.Details.Operation == AssetOperation.Inspection);
+        Assert.Equal(4, inspection.Photos.Count);
+        var photo = await manager.GetByteArrayAsync($"{assetPath}/photos/{inspection.Photos[0].Id}", ct);
+        Assert.True(photo.Length > 1000);
+        var queue = await manager.GetJson<CreditQueue>("/api/credit/queue?q=Демо%20Новый%20Цех");
+        Assert.Equal(1, Assert.Single(queue.Items).Votes);
+        Assert.Contains((await manager.GetJson<CreditQueue>("/api/credit/queue?resolved=true")).Items, i => i.Protocol == "ДЕМО-КК-01");
+        var payments = await accountant.GetJson<PaymentPage>("/api/payments?q=ДЕМО-ОПС-ВЫПИСКА");
+        Assert.Equal(5, payments.Total);
+        Assert.Single(payments.Items, p => p.State == PaymentState.Split);
+        Assert.Single(payments.Items, p => p.State == PaymentState.Unmatched);
+        var contacts = $"/api/billing/contracts/{active.Id}/contacts";
+        var entry = Assert.Single(await accountant.GetJson<List<CollectionContactView>>(contacts));
+        Assert.NotNull(entry.PromiseOn);
+        await accountant.PostJson(contacts, new RecordContactRequest(ContactMethod.Call, "Проверка сохранности введённого результата", null, null, null, "Ожидаем выписку"))
+            .Read<CollectionContactView>();
+
+        Assert.False(await seeder.RunAsync(ct));
+        Assert.Equal(5, (await accountant.GetJson<PaymentPage>("/api/payments?q=ДЕМО-ОПС-ВЫПИСКА")).Total);
+        Assert.Equal(asset.History.Count, (await manager.GetJson<LeasedAssetView>(assetPath)).History.Count);
+        var saved = await accountant.GetJson<List<CollectionContactView>>(contacts);
+        Assert.Equal(2, saved.Count);
+        Assert.Equal("Ожидаем выписку", saved[0].NextStep);
     }
 
     [Fact]
