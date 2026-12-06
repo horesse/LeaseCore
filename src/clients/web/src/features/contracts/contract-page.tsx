@@ -28,7 +28,7 @@ import { ContractPayments } from "@/features/billing/contract-payments";
 import { AuditTable } from "@/features/audit/audit-table";
 import { useContractAudit } from "@/features/audit/api";
 import { ContractStatusBadge } from "./contracts-page";
-import { contractStatusLabels, labelOf, useContractAction, useContractChanges, type ContractAction } from "./api";
+import { contractStatusLabels, formatCharacteristic, labelOf, useContractAction, useContractChanges, type ContractAction } from "./api";
 import { OverviewTab } from "./contract-overview";
 import { RevisionTimeline } from "./revision-timeline";
 import { agreementKinds, useContractAsOf, useDraftMutations } from "./revisions-api";
@@ -326,20 +326,12 @@ function CharacteristicCell({ item, code, change }: { item: ItemSnapshot; code: 
     const changed = codes.map((c) => change(`dictionary:${value.dictionaryCode}:${c}`)).filter((c): c is ContractChange => !!c);
     return (
         <span className="flex flex-col gap-1">
-            <span>{value.display ?? show(value.value, value.type)}{value.unit ? ` ${value.unit}` : ""}</span>
+            <span>{value.display ?? formatCharacteristic(value.value, value.type)}{value.unit ? ` ${value.unit}` : ""}</span>
             {changed.map((c) => (
                 <Now key={c.path} change={c} prefix="В справочнике сейчас" quote />
             ))}
         </span>
     );
-}
-
-function show(value: unknown, type: string): string {
-    if (typeof value === "boolean") return value ? "Да" : "Нет";
-    if (typeof value === "number") return formatNumber(value);
-    if (type === "Date" && typeof value === "string") return formatDate(value);
-    if (Array.isArray(value)) return value.join(", ");
-    return String(value);
 }
 
 /** E4: what the source says today, under the value the revision keeps. */

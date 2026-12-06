@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EMPTY, formatDate, formatMoment, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { formatCharacteristic } from "./api";
 import { useAccount, type AccountView } from "@/features/billing/api";
 import { useContractPayment } from "@/features/payments/api";
 import { HowToPay } from "@/features/payments/how-to-pay";
@@ -174,9 +175,9 @@ function Overview({ contract, account, today }: { contract: Contract; account: A
                                         </span>
                                         <span className="truncate text-xs text-muted-foreground">
                                             {item.characteristics
-                                                .filter((c) => c.display ?? c.value)
+                                                .filter((c) => c.display != null || c.value != null)
                                                 .slice(0, 3)
-                                                .map((c) => `${c.name}: ${c.display ?? String(c.value)}${c.unit ? ` ${c.unit}` : ""}`)
+                                                .map((c) => `${c.name}: ${c.display ?? formatCharacteristic(c.value, c.type)}${c.unit ? ` ${c.unit}` : ""}`)
                                                 .join(" · ") || EMPTY}
                                         </span>
                                     </div>

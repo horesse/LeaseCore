@@ -27,6 +27,7 @@ import { EMPTY, formatDate, formatMoment, formatMoney, formatNumber, today } fro
 import { cn } from "@/lib/utils";
 import { ScheduleLines } from "@/features/applications/schedule-preview";
 import { useEntries } from "@/features/reference/api";
+import { formatCharacteristic } from "./api";
 import { useDraft, useDraftDiff, useDraftMutations } from "./revisions-api";
 
 // CTR-3, CTR-4, CTR-6, SCH-4: the draft of a supplementary agreement on a page of its own (design «Договор: правка на
@@ -577,7 +578,7 @@ function ItemFields({
                     if (!editable || c.type === "MultiDictionary" || c.type === "Money" || c.sensitive) {
                         return (
                             <Fact key={c.code} label={label}>
-                                {c.display ?? (c.value === null || c.value === undefined ? EMPTY : String(c.value))}
+                                {c.display ?? formatCharacteristic(c.value, c.type)}
                             </Fact>
                         );
                     }
@@ -649,9 +650,9 @@ function Estimate({ draft, effectiveFrom, onOpen }: { draft: Draft; effectiveFro
     return (
         <div className="flex flex-col gap-2 border bg-card p-4 text-[13px]">
             <h2 className="text-sm font-semibold">Предварительный расчёт</h2>
-            <div className="flex justify-between gap-2">
+            <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5">
                 <span className="text-muted-foreground">Первый платёж по редакции</span>
-                <span className="tabular text-right" data-testid="next-payment">
+                <span className="mono ml-auto whitespace-nowrap" data-testid="next-payment">
                     {next ? `${formatMoney(next.total)} ${draft.schedule.currency}` : EMPTY}
                 </span>
             </div>
@@ -661,9 +662,9 @@ function Estimate({ draft, effectiveFrom, onOpen }: { draft: Draft; effectiveFro
                     <span className="tabular">{formatDate(next.date)}</span>
                 </div>
             )}
-            <div className="flex justify-between gap-2">
+            <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5">
                 <span className="text-muted-foreground">Платежей с {formatDate(effectiveFrom)}</span>
-                <span className="tabular">
+                <span className="mono ml-auto whitespace-nowrap">
                     {rest.length} · {formatMoney(rest.reduce((s, l) => s + l.total, 0))}
                 </span>
             </div>
