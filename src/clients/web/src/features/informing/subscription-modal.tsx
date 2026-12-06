@@ -1,13 +1,16 @@
+import { Card } from "antd";
+import { FormPage } from "@/components/common/form-page";
+import { useUnsavedForm } from "@/lib/use-unsaved-form";
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { Plus, Trash2, Upload, X } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -123,7 +126,7 @@ function ConditionEditor({
     return (
         <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2" data-testid="condition-row">
-                <NativeSelect aria-label="Поле" className="w-72" value={row.field} disabled={disabled} onChange={(e) => pick(e.target.value)}>
+                <SelectField aria-label="Поле" className="w-72" value={row.field} disabled={disabled} onChange={(selection) => pick(selection)}>
                     {!field && <option value={row.field}>{row.field}</option>}
                     {groups.map((g) => (
                         <optgroup key={g} label={g}>
@@ -136,27 +139,27 @@ function ConditionEditor({
                                 ))}
                         </optgroup>
                     ))}
-                </NativeSelect>
-                <NativeSelect aria-label="Сравнение" className="w-36" value={row.op} disabled={disabled} onChange={(e) => onChange({ ...row, op: e.target.value })}>
+                </SelectField>
+                <SelectField aria-label="Сравнение" className="w-36" value={row.op} disabled={disabled} onChange={(selection) => onChange({ ...row, op: selection })}>
                     {allowed.map((op) => (
                         <option key={op} value={op}>
                             {opLabels[op]}
                         </option>
                     ))}
-                </NativeSelect>
+                </SelectField>
                 {field?.type === "Boolean" ? (
-                    <NativeSelect aria-label="Значение" className="w-40" value={row.value} disabled={disabled} onChange={(e) => onChange({ ...row, value: e.target.value })}>
+                    <SelectField aria-label="Значение" className="w-40" value={row.value} disabled={disabled} onChange={(selection) => onChange({ ...row, value: selection })}>
                         <option value="true">да</option>
                         <option value="false">нет</option>
-                    </NativeSelect>
+                    </SelectField>
                 ) : field?.options ? (
-                    <NativeSelect aria-label="Значение" className="w-48" value={row.value} disabled={disabled} onChange={(e) => onChange({ ...row, value: e.target.value })}>
+                    <SelectField aria-label="Значение" className="w-48" value={row.value} disabled={disabled} onChange={(selection) => onChange({ ...row, value: selection })}>
                         {field.options.map((o) => (
                             <option key={o.code} value={o.code}>
                                 {o.name}
                             </option>
                         ))}
-                    </NativeSelect>
+                    </SelectField>
                 ) : (
                     <Input
                         aria-label="Значение"
@@ -183,6 +186,7 @@ function ConditionEditor({
 }
 
 function PreviewPanel({ value, errors, disabled }: { value: SubscriptionForm; errors: Record<string, string[]>; disabled: boolean }) {
+    const toast = useToast();
     const { preview, test } = useSubscriptionMutations();
     const { me } = useSession();
     const [contract, setContract] = React.useState("");
@@ -199,7 +203,7 @@ function PreviewPanel({ value, errors, disabled }: { value: SubscriptionForm; er
             { onSuccess: () => toast.success(`Тестовое письмо отправлено на ${email.trim()}`) },
         );
     return (
-        <div className="flex flex-col gap-3 rounded-[10px] border p-4" aria-label="Проверка на договоре">
+        <div className="flex flex-col gap-3 border p-4" aria-label="Проверка на договоре">
             <h2 className="text-sm font-semibold">Проверка на договоре</h2>
             <div className="flex gap-2">
                 <Input
@@ -224,12 +228,12 @@ function PreviewPanel({ value, errors, disabled }: { value: SubscriptionForm; er
                     {!result.coversProduct && <div className="text-amber-700">Продукт договора не входит в подписку: письмо по нему не уйдёт.</div>}
                     {result.problem && <div className="text-amber-700">{result.problem}</div>}
                     {result.holds !== null || result.error ? (
-                        <div className={cn("rounded-md px-2.5 py-1.5", result.error ? "bg-red-50 text-red-800" : result.holds ? "bg-green-50 text-green-800" : "bg-zinc-100 text-zinc-700")}>
+                        <div className={cn("px-2.5 py-1.5", result.error ? "bg-red-50 text-red-800" : result.holds ? "bg-green-50 text-green-800" : "bg-zinc-100 text-zinc-700")}>
                             {result.error ? `Условие не вычисляется: ${result.error}` : result.holds ? "Условие выполняется: письмо уйдёт." : "Условие не выполняется: письмо будет пропущено."}
                         </div>
                     ) : null}
                     {result.subject && (
-                        <div className="flex flex-col gap-1 rounded-md border bg-zinc-50 p-3">
+                        <div className="flex flex-col gap-1 border bg-zinc-50 p-3">
                             <div className="text-xs text-muted-foreground">Кому: {result.recipient ?? "нет адреса"}</div>
                             <div className="font-medium">{result.subject}</div>
                             <div className={cn("whitespace-pre-wrap", !full && "line-clamp-6")}>{result.body}</div>
@@ -275,10 +279,9 @@ function PreviewPanel({ value, errors, disabled }: { value: SubscriptionForm; er
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
     return (
-        <section className="flex flex-col gap-3 border-t pt-4" aria-label={title}>
-            <h3 className="text-[13px] font-semibold">{title}</h3>
-            {children}
-        </section>
+        <Card variant="outlined" title={<h2 className="text-sm font-semibold">{title}</h2>} aria-label={title}>
+            <div className="flex flex-col gap-3">{children}</div>
+        </Card>
     );
 }
 
@@ -286,7 +289,7 @@ function WhenCard({ checked, disabled, onSelect, children }: { checked: boolean;
     return (
         <label
             className={cn(
-                "flex h-10 cursor-pointer items-center gap-3 rounded-[10px] border bg-card px-3.5 text-[13px]",
+                "flex h-10 cursor-pointer items-center gap-3  border bg-card px-3.5 text-[13px]",
                 checked && "border-selected ring-1 ring-selected",
                 disabled && "cursor-default opacity-50",
             )}
@@ -304,16 +307,16 @@ const repeatPresets = [1, 3, 7, 14];
  * contracts (products and the condition), the attachments and the subscription read back in words. The check on a real
  * contract opens under it.
  */
-export function SubscriptionModal({ subscriptionId, productId, onClose }: { subscriptionId?: number; productId?: number; onClose: () => void }) {
+export function SubscriptionPage({ subscriptionId, productId, onClose }: { subscriptionId?: number; productId?: number; onClose: () => void }) {
     const catalog = useCatalog();
     const stored = useSubscription(subscriptionId);
     const loading = !catalog.data || (subscriptionId !== undefined && !stored.data);
     const error = catalog.error ?? stored.error;
     if (error || loading) {
         return (
-            <Modal open onClose={onClose} title="Подписка" size="wide" footer={null}>
+            <FormPage title="Подписка" crumbs={[{ label: "Подписки", to: "/informing/subscriptions" }]} footer={<Button variant="outline" onClick={onClose}>Назад</Button>}>
                 {error ? <ErrorBanner error={error} /> : <Skeleton className="h-96" />}
-            </Modal>
+            </FormPage>
         );
     }
     const initial = stored.data
@@ -323,6 +326,7 @@ export function SubscriptionModal({ subscriptionId, productId, onClose }: { subs
 }
 
 function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; initial: SubscriptionForm; events: EventDto[]; onClose: () => void }) {
+    const toast = useToast();
     const canManage = useCanManageInforming();
     const readOnly = !canManage;
     const [value, setValue] = React.useState<SubscriptionForm>(initial);
@@ -337,6 +341,7 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
     const products = useProducts();
     const functions = useCatalog().data?.functions ?? [];
     const fileInput = React.useRef<HTMLInputElement>(null);
+    const allowNavigation = useUnsavedForm(!readOnly && (JSON.stringify(value) !== JSON.stringify(initial) || formulaMode !== !!initial.formula));
     const definition = events.find((e) => e.event === value.event)!;
     const save = id === undefined ? create : update;
     const errors = save.error instanceof ApiError ? save.error.fieldErrors : {};
@@ -365,9 +370,9 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
     const submit = () => {
         const body = { ...value, formula: formulaMode ? value.formula : null };
         if (id === undefined) {
-            create.mutate({ data: body }, { onSuccess: (s) => (toast.success(`Подписка «${s.name}» создана`), onClose()) });
+            create.mutate({ data: body }, { onSuccess: (s) => (allowNavigation(), toast.success(`Подписка «${s.name}» создана`), onClose()) });
         } else {
-            update.mutate({ id, data: body }, { onSuccess: (s) => (toast.success(`Подписка «${s.name}» сохранена`), onClose()) });
+            update.mutate({ id, data: body }, { onSuccess: (s) => (allowNavigation(), toast.success(`Подписка «${s.name}» сохранена`), onClose()) });
         }
     };
 
@@ -376,12 +381,10 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
 
     return (
         <>
-            <Modal
-                open
-                onClose={onClose}
-                size="wide"
+            <FormPage
+                crumbs={[{ label: "Информирование", to: "/informing" }, { label: "Подписки", to: "/informing/subscriptions" }]}
                 title={id === undefined ? "Новая подписка" : "Подписка"}
-                onSubmit={readOnly ? undefined : submit}
+                onSubmit={readOnly ? undefined : (event) => { event.preventDefault(); submit(); }}
                 footer={
                     <div className="flex w-full items-center justify-between gap-3">
                         <label className="flex items-center gap-2.5 text-[13px]">
@@ -413,7 +416,7 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
                             <Input id="name" value={value.name} disabled={readOnly} onChange={(e) => set({ name: e.target.value })} placeholder="Напоминание о платеже" />
                         </Field>
                         <Field label="Событие" htmlFor="event" error={errors.event}>
-                            <NativeSelect id="event" value={value.event} disabled={readOnly} onChange={(e) => changeEvent(e.target.value as InformingEvent)}>
+                            <SelectField id="event" value={value.event} disabled={readOnly} onChange={(selection) => changeEvent(selection as InformingEvent)}>
                                 <optgroup label="Сразу при событии">
                                     {events
                                         .filter((e) => e.timing === "Instant")
@@ -432,17 +435,17 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
                                             </option>
                                         ))}
                                 </optgroup>
-                            </NativeSelect>
+                            </SelectField>
                         </Field>
                         <Field label="Шаблон письма" htmlFor="template" error={errors.templateId}>
-                            <NativeSelect id="template" value={value.templateId || ""} disabled={readOnly} onChange={(e) => set({ templateId: Number(e.target.value) || 0 })}>
+                            <SelectField id="template" value={value.templateId || ""} disabled={readOnly} onChange={(selection) => set({ templateId: Number(selection) || 0 })}>
                                 <option value="">Выберите шаблон</option>
                                 {(templates.data ?? []).map((t) => (
                                     <option key={t.id} value={t.id}>
                                         {t.name}
                                     </option>
                                 ))}
-                            </NativeSelect>
+                            </SelectField>
                             {template ? (
                                 <Link to="/informing/templates/$templateId" params={{ templateId: String(template.id) }} className="text-xs underline">
                                     Открыть шаблон
@@ -485,24 +488,24 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
                                 />
                             </Field>
                             <Field label="Каких дней" htmlFor="day-kind" hint={dated ? "По производственному календарю" : undefined}>
-                                <NativeSelect
+                                <SelectField
                                     id="day-kind"
                                     value={value.workingDaysOnly ? "working" : "calendar"}
                                     disabled={readOnly || !dated}
-                                    onChange={(e) => set({ workingDaysOnly: e.target.value === "working" })}
+                                    onChange={(selection) => set({ workingDaysOnly: selection === "working" })}
                                 >
                                     <option value="calendar">календарных</option>
                                     <option value="working">рабочих</option>
-                                </NativeSelect>
+                                </SelectField>
                             </Field>
                             <Field label="Повторять" htmlFor="repeat" error={errors.repeatEveryDays ?? errors.repeatTimes}>
                                 <div className="flex gap-2">
-                                    <NativeSelect
+                                    <SelectField
                                         id="repeat"
                                         value={value.repeatEveryDays ?? ""}
                                         disabled={readOnly || !dated}
-                                        onChange={(e) => {
-                                            const every = Number(e.target.value) || null;
+                                        onChange={(selection) => {
+                                            const every = Number(selection) || null;
                                             set({ repeatEveryDays: every, repeatTimes: every ? (value.repeatTimes ?? 2) : null });
                                         }}
                                     >
@@ -514,7 +517,7 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
                                                     {n === 1 ? "каждый день" : `каждые ${n} ${plural(n, "день", "дня", "дней")}`}
                                                 </option>
                                             ))}
-                                    </NativeSelect>
+                                    </SelectField>
                                     {value.repeatEveryDays !== null && (
                                         <Input
                                             aria-label="Повторов"
@@ -527,10 +530,10 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
                                 </div>
                             </Field>
                             <Field label="Режим" htmlFor="mode" hint={`Срочно — сразу, пакет — в ${batches}`} error={errors.mode}>
-                                <NativeSelect id="mode" value={value.mode} disabled={readOnly} onChange={(e) => set({ mode: e.target.value as DeliveryMode })}>
+                                <SelectField id="mode" value={value.mode} disabled={readOnly} onChange={(selection) => set({ mode: selection as DeliveryMode })}>
                                     <option value="Urgent">{modeLabels.Urgent}</option>
                                     <option value="Batch">{modeLabels.Batch}</option>
-                                </NativeSelect>
+                                </SelectField>
                             </Field>
                         </div>
                         {value.repeatEveryDays !== null && (
@@ -543,7 +546,7 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
 
                     <Group title="Кому">
                         <div className="grid grid-cols-4 gap-3">
-                            <div className="flex items-start gap-3 rounded-[10px] border border-foreground px-3.5 py-3 text-[13px] ring-1 ring-foreground">
+                            <div className="flex items-start gap-3 border border-foreground px-3.5 py-3 text-[13px] ring-1 ring-foreground">
                                 <Checkbox checked disabled aria-label="Клиенту" className="mt-0.5" />
                                 <span className="flex flex-col gap-0.5">
                                     Клиенту
@@ -572,12 +575,12 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
                                     </Badge>
                                 ))}
                                 {!readOnly && (
-                                    <NativeSelect
+                                    <SelectField
                                         aria-label="Добавить продукт"
                                         dense
                                         className="w-56"
                                         value=""
-                                        onChange={(e) => e.target.value && set({ productIds: [...value.productIds, Number(e.target.value)] })}
+                                        onChange={(selection) => selection && set({ productIds: [...value.productIds, Number(selection)] })}
                                     >
                                         <option value="">{value.productIds.length === 0 ? "Только выбранные…" : "+ Продукт"}</option>
                                         {(products.data ?? [])
@@ -587,7 +590,7 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
                                                     {p.name}
                                                 </option>
                                             ))}
-                                    </NativeSelect>
+                                    </SelectField>
                                 )}
                             </div>
                         </div>
@@ -661,7 +664,7 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
                     <Group title="Вложения">
                         <div className="flex flex-wrap items-center gap-2" aria-label="Вложения">
                             {value.attachments.map((a, i) => (
-                                <span key={i} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-[13px]" data-testid="attachment-row">
+                                <span key={i} className="flex h-8 items-center gap-1.5 border bg-card px-3 text-[13px]" data-testid="attachment-row">
                                     {attachmentName(a)}
                                     {!readOnly && a.kind !== "File" && (
                                         <button
@@ -681,13 +684,13 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
                             ))}
                             {!readOnly && (
                                 <>
-                                    <NativeSelect
+                                    <SelectField
                                         aria-label="Документ договора"
                                         dense
                                         className="w-56 border-dashed"
                                         value=""
-                                        onChange={(e) => {
-                                            const v = e.target.value;
+                                        onChange={(selection) => {
+                                            const v = selection;
                                             if (!v) return;
                                             if (v.startsWith("file:")) set({ attachments: [...value.attachments, { kind: "File", format: "Pdf", fileId: Number(v.slice(5)) }] });
                                             else set({ attachments: [...value.attachments, { kind: v as AttachmentKind, format: "Pdf", fileId: null }] });
@@ -712,7 +715,7 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
                                                 ))}
                                             </optgroup>
                                         )}
-                                    </NativeSelect>
+                                    </SelectField>
                                     <Button type="button" variant="dashed" size="sm" pending={upload.isPending} onClick={() => fileInput.current?.click()}>
                                         <Upload aria-hidden /> Загрузить файл
                                     </Button>
@@ -742,7 +745,7 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
                         <ErrorBanner error={upload.error} />
                     </Group>
 
-                    <div className="flex flex-col gap-2 rounded-[10px] bg-zinc-100 px-3.5 py-3 text-[13px] leading-[1.45] text-zinc-700">
+                    <div className="flex flex-col gap-2 bg-zinc-100 px-3.5 py-3 text-[13px] leading-[1.45] text-zinc-700">
                         <span data-testid="readout">{readout({ ...value, formula: formulaMode ? value.formula : null }, definition, template?.name, productNames)}</span>
                         <button type="button" className="self-start text-xs underline" onClick={() => setChecking(!checking)}>
                             {checking ? "Скрыть проверку" : "Проверить на договоре"}
@@ -750,7 +753,7 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
                     </div>
                     {checking && <PreviewPanel value={{ ...value, formula: formulaMode ? value.formula : null }} errors={errors} disabled={readOnly} />}
                 </div>
-            </Modal>
+            </FormPage>
             <Modal
                 open={deleting}
                 onClose={() => setDeleting(false)}
@@ -765,7 +768,7 @@ function SubscriptionEditor({ id, initial, events, onClose }: { id?: number; ini
                         <Button
                             variant="destructive"
                             pending={remove.isPending}
-                            onClick={() => remove.mutate({ id: id! }, { onSuccess: () => (toast.success("Подписка удалена"), setDeleting(false), onClose()) })}
+                            onClick={() => remove.mutate({ id: id! }, { onSuccess: () => (allowNavigation(), toast.success("Подписка удалена"), setDeleting(false), onClose()) })}
                         >
                             Удалить
                         </Button>

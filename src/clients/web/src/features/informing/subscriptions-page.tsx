@@ -1,6 +1,6 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/notification";
+import { LinkButton } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { useSubscriptionList } from "@/api/generated/informing/informing";
 import type { DeliveryMode, EventDto, InformingEvent, SubscriptionRow } from "@/api/generated/model";
 import { modeLabels, plural, useCatalog, useSubscriptionMutations } from "./api";
-import { SubscriptionModal } from "./subscription-modal";
+import { SubscriptionPage } from "./subscription-modal";
 
 export interface SubscriptionsSearch {
     state?: "on" | "off";
@@ -48,6 +48,7 @@ function products(r: SubscriptionRow, names: Map<number, string>): string {
 }
 
 function EnabledSwitch({ row, disabled }: { row: SubscriptionRow; disabled: boolean }) {
+    const toast = useToast();
     const { setEnabled } = useSubscriptionMutations();
     return (
         <Switch
@@ -87,6 +88,8 @@ export function SubscriptionsPage({ open }: { open?: { id?: number; productId?: 
     const rows = filtered.filter((s) => !search.state || s.enabled === (search.state === "on"));
     const close = () => void navigate({ to: "/informing/subscriptions", search });
 
+    if (open) return <SubscriptionPage subscriptionId={open.id} productId={open.productId} onClose={close} />;
+
     return (
         <PageBody>
             <PageHeader
@@ -94,11 +97,9 @@ export function SubscriptionsPage({ open }: { open?: { id?: number; productId?: 
                 title="Подписки"
                 actions={
                     canManage && (
-                        <Button asChild>
-                            <Link to="/informing/subscriptions/new" search={search}>
+                        <LinkButton to="/informing/subscriptions/new" search={search}>
                                 Новая подписка
-                            </Link>
-                        </Button>
+                            </LinkButton>
                     )
                 }
             />
@@ -184,7 +185,7 @@ export function SubscriptionsPage({ open }: { open?: { id?: number; productId?: 
                                         {r.condition && <div className="max-w-56 truncate text-xs text-muted-foreground">если {r.condition}</div>}
                                     </TableCell>
                                     <TableCell>
-                                        <Badge className={cn(r.mode === "Urgent" && "border-orange-200 bg-orange-50 text-orange-800")}>{modeLabels[r.mode]}</Badge>
+                                        <Badge className={cn(r.mode === "Urgent" && "border-amber-200 bg-amber-50 text-amber-800")}>{modeLabels[r.mode]}</Badge>
                                     </TableCell>
                                     <TableCell className="text-zinc-600">клиент</TableCell>
                                     <TableCell className="text-zinc-600">{products(r, productNames)}</TableCell>
@@ -201,7 +202,6 @@ export function SubscriptionsPage({ open }: { open?: { id?: number; productId?: 
             <p className="text-xs text-muted-foreground">
                 Статистика отправок в <Link to="/informing" className="underline">«Обзоре»</Link>. Условия проверяются в момент отправки: оплаченный платёж напоминания не получит.
             </p>
-            {open && <SubscriptionModal subscriptionId={open.id} productId={open.productId} onClose={close} />}
         </PageBody>
     );
 }

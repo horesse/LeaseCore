@@ -1,3 +1,6 @@
+import { Select } from "antd";
+import { ChevronDown, Search } from "lucide-react";
+import { TableToolbar } from "@/components/common/table-toolbar";
 import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
@@ -5,14 +8,13 @@ import type { ContractStatus } from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DateInput } from "@/components/common/date-input";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
-import { Pagination } from "@/components/common/pagination";
+import { REGISTER_PAGE_SIZE, Pagination } from "@/components/common/pagination";
 import { ExportButton } from "@/components/common/export-button";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/session";
@@ -29,7 +31,7 @@ import { contractStatusLabels, labelOf } from "./api";
 export function ContractStatusBadge({ status }: { status: ContractStatus | string }) {
     const variant = status === "Active" ? "success" : status === "Signed" ? "default" : status === "Terminated" ? "outline" : "secondary";
     return (
-        <Badge variant={variant} data-testid="contract-status" className={status === "Signed" ? "bg-indigo-100 text-indigo-800" : undefined}>
+        <Badge variant={variant} data-testid="contract-status" className={status === "Signed" ? "bg-blue-100 text-blue-800" : undefined}>
             {labelOf(contractStatusLabels, status)}
         </Badge>
     );
@@ -83,7 +85,7 @@ export function ContractsPage() {
                 <ExportButton onExport={() => exportContracts(search)} />
             </PageTitle>
             {showOverdue && (
-                <nav className="flex gap-1 border-b px-6" aria-label="Виды">
+                <nav className="flex gap-1 border-b bg-card px-6" aria-label="Виды">
                     {[
                         { overdue: false, label: "Все" },
                         { overdue: true, label: "С просрочкой" },
@@ -95,7 +97,7 @@ export function ContractsPage() {
                             onClick={() => setSearch({ overdue: t.overdue || undefined })}
                             className={cn(
                                 "-mb-px flex h-9 items-center border-b-2 px-3 text-sm",
-                                !!search.overdue === t.overdue ? "border-foreground font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+                                !!search.overdue === t.overdue ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
                             )}
                         >
                             {t.label}
@@ -104,26 +106,40 @@ export function ContractsPage() {
                 </nav>
             )}
             <div className={cn("flex flex-col gap-3 px-6 pb-6", showOverdue && "pt-4")}>
-                <div className="flex flex-wrap items-center gap-2" aria-label="Фильтры по характеристикам">
-                    {filters.map((f, i) => (
-                        <span key={i} className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-zinc-50 pr-1 pl-2.5 text-[13px]" data-testid="characteristic-filter">
-                            {describeFilter(f, characteristics.data)}
-                            <button
-                                type="button"
-                                aria-label="Убрать фильтр"
-                                className="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-zinc-200"
-                                onClick={() => setSearch({ chr: filters.filter((_, j) => j !== i).length ? filters.filter((_, j) => j !== i) : undefined })}
-                            >
-                                <X className="size-3.5" />
-                            </button>
+                <ErrorBanner error={contracts.error} />
+                <TableToolbar label="Фильтры договоров">
+                <Input
+                                    aria-label="Поиск: номер, клиент, УНП, VIN"
+                                    size="small" className="w-[240px]" prefix={<Search size={16} className="text-muted-foreground" aria-hidden />}
+                                    placeholder="Номер, клиент, УНП, VIN"
+                                    value={q}
+                                    onChange={(e) => setQ(e.target.value)}
+                                />
+                <div className="flex items-center gap-1.5">
+                                    <DateInput aria-label="Подписан с" size="small" className="w-[110px] px-2 text-[13px]" value={search.from} onValueChange={(v) => (v ?? undefined) !== search.from && setSearch({ from: v ?? undefined })} />
+                                    <span className="text-muted-foreground">–</span>
+                                    <DateInput aria-label="Подписан по" size="small" className="w-[110px] px-2 text-[13px]" value={search.to} onValueChange={(v) => (v ?? undefined) !== search.to && setSearch({ to: v ?? undefined })} />
+                                </div>
+                <Select aria-label="Фильтр: продукт" size="small" className="aegis-filter-select w-44" suffixIcon={<ChevronDown size={14} />}
+                        value={search.product ?? ""} onChange={(value) => setSearch({ product: typeof value === "number" ? value : undefined })}
+                        options={[{ value: "", label: "Все продукты" }, ...(products.data ?? []).map((p) => ({ value: p.id, label: p.name }))]} popupMatchSelectWidth={false}
+                        classNames={{ root: search.product ? "aegis-filter-active" : undefined }} title="Продукт" />
+                <Select aria-label="Фильтр: статус" size="small" className="aegis-filter-select w-44" suffixIcon={<ChevronDown size={14} />}
+                        value={search.status ?? ""} onChange={(value) => setSearch({ status: (value || undefined) as ContractStatus | undefined })}
+                        options={[{ value: "", label: "Все статусы" }, ...Object.entries(contractStatusLabels).map(([value, label]) => ({ value: value as ContractStatus, label }))]} popupMatchSelectWidth={false}
+                        classNames={{ root: search.status ? "aegis-filter-active" : undefined }} title="Статус" />
+                    {filters.map((filter, index) => (
+                        <span key={index} data-testid="characteristic-filter" className="flex h-8 items-center gap-1 border border-blue-200 bg-blue-50 pl-2 text-[13px] text-blue-700">
+                            {describeFilter(filter, characteristics.data)}
+                            <Button variant="ghost" size="icon" aria-label="Убрать фильтр"
+                                onClick={() => setSearch({ chr: filters.length > 1 ? filters.filter((_, i) => i !== index) : undefined })}>
+                                <X aria-hidden />
+                            </Button>
                         </span>
                     ))}
-                    <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
-                        <Plus aria-hidden />
-                        Фильтр по характеристике
-                    </Button>
-                </div>
-                <ErrorBanner error={contracts.error} />
+                    <Button variant="outline" size="sm" onClick={() => setAdding(true)}><Plus aria-hidden /> Фильтр по характеристике</Button>
+                <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground"><span className="mono">{contracts.data?.items.length ?? 0}</span> из <span className="mono">{contracts.data?.total ?? 0}</span></span>
+                </TableToolbar>
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -137,60 +153,6 @@ export function ContractsPage() {
                             <SortHead label="Статус" field="status" search={search} onSort={onSort} className="w-36" />
                             <TableHead className="w-36">Комплаенс</TableHead>
                             <TableHead className="w-44">Подразделение</TableHead>
-                        </TableRow>
-                        <TableRow className="bg-background">
-                            <TableHead className="py-1.5" colSpan={1}>
-                                <Input
-                                    aria-label="Поиск: номер, клиент, УНП, VIN"
-                                    className="h-8 text-[13px]"
-                                    placeholder="Номер, клиент, УНП, VIN"
-                                    value={q}
-                                    onChange={(e) => setQ(e.target.value)}
-                                />
-                            </TableHead>
-                            <TableHead className="py-1.5">
-                                <div className="flex items-center gap-1.5">
-                                    <DateInput aria-label="Подписан с" className="h-8 w-[100px] px-2 text-[13px]" value={search.from} onValueChange={(v) => (v ?? undefined) !== search.from && setSearch({ from: v ?? undefined })} />
-                                    <span className="text-muted-foreground">–</span>
-                                    <DateInput aria-label="Подписан по" className="h-8 w-[100px] px-2 text-[13px]" value={search.to} onValueChange={(v) => (v ?? undefined) !== search.to && setSearch({ to: v ?? undefined })} />
-                                </div>
-                            </TableHead>
-                            <TableHead className="py-1.5" />
-                            <TableHead className="py-1.5">
-                                <NativeSelect
-                                    aria-label="Фильтр: продукт"
-                                    dense
-                                    value={search.product ? String(search.product) : ""}
-                                    onChange={(e) => setSearch({ product: e.target.value ? Number(e.target.value) : undefined })}
-                                >
-                                    <option value="">Все</option>
-                                    {(products.data ?? []).map((p) => (
-                                        <option key={p.id} value={p.id}>
-                                            {p.name}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
-                            </TableHead>
-                            <TableHead className="py-1.5" />
-                            <TableHead className="py-1.5" />
-                            {showOverdue && <TableHead className="py-1.5" />}
-                            <TableHead className="py-1.5">
-                                <NativeSelect
-                                    aria-label="Фильтр: статус"
-                                    dense
-                                    value={search.status ?? ""}
-                                    onChange={(e) => setSearch({ status: (e.target.value || undefined) as ContractStatus | undefined })}
-                                >
-                                    <option value="">Все</option>
-                                    {Object.entries(contractStatusLabels).map(([k, label]) => (
-                                        <option key={k} value={k}>
-                                            {label}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
-                            </TableHead>
-                            <TableHead className="py-1.5" />
-                            <TableHead className="py-1.5" />
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -209,7 +171,7 @@ export function ContractsPage() {
                                       onClick={() => void navigate({ to: "/contracts/$contractId", params: { contractId: String(c.id) } })}
                                   >
                                       <TableCell className="font-mono text-[13px] font-medium">
-                                          <Link to="/contracts/$contractId" params={{ contractId: String(c.id) }} className="hover:underline" onClick={(e) => e.stopPropagation()}>
+                                          <Link to="/contracts/$contractId" params={{ contractId: String(c.id) }} className="mono whitespace-nowrap hover:underline" onClick={(e) => e.stopPropagation()}>
                                               {c.number}
                                           </Link>
                                       </TableCell>
@@ -219,13 +181,13 @@ export function ContractsPage() {
                                           {c.assetTypes.length > 0 && <div className="text-xs text-muted-foreground">{c.assetTypes.join(", ")}</div>}
                                       </TableCell>
                                       <TableCell className="text-zinc-700">{c.productName}</TableCell>
-                                      <TableCell className="tabular text-right">
+                                      <TableCell className="tabular whitespace-nowrap text-right">
                                           {formatMoney(c.cost)} <span className="text-xs text-muted-foreground">{c.currency}</span>
                                       </TableCell>
-                                      <TableCell className="tabular text-right">{formatMoney(c.financed)}</TableCell>
+                                      <TableCell className="tabular whitespace-nowrap text-right">{formatMoney(c.financed)}</TableCell>
                                       {showOverdue && (
                                           <TableCell
-                                              className={cn("tabular text-right", c.overdueSince ? "font-medium text-orange-700" : "text-zinc-400")}
+                                              className={cn("tabular text-right", c.overdueSince ? "font-medium text-amber-700" : "text-zinc-400")}
                                               title={c.overdue ? `${formatMoney(c.overdue)} с ${formatDate(c.overdueSince!)}` : undefined}
                                               data-testid="contract-overdue"
                                           >
@@ -261,7 +223,7 @@ export function ContractsPage() {
                         )}
                     </EmptyState>
                 )}
-                <Pagination total={contracts.data?.total ?? 0} page={search.page ?? 1} onPage={(p) => setSearch({ page: p > 1 ? p : undefined })} />
+                <Pagination total={contracts.data?.total ?? 0} size={search.size ?? REGISTER_PAGE_SIZE} onSize={(size) => setSearch({ size: size === REGISTER_PAGE_SIZE ? undefined : size })} page={search.page ?? 1} onPage={(p) => setSearch({ page: p > 1 ? p : undefined })} />
             </div>
             <CharacteristicFilterDialog
                 open={adding}

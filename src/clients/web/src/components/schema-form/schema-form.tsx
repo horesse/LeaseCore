@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { DateInput } from "@/components/common/date-input";
 import { NumberInput } from "@/components/common/number-input";
 import { useEntries } from "@/features/reference/api";
@@ -161,14 +161,14 @@ function DictionarySelect({
     const codes = new Map(all.map((e) => [e.id, e.code]));
     const options = parent === undefined ? all : all.filter((e) => e.parentId !== null && codes.get(e.parentId) === parent);
     return (
-        <NativeSelect id={id} value={typeof value === "string" ? value : ""} disabled={disabled || parent === null} onChange={(e) => onChange(e.target.value || undefined)}>
+        <SelectField id={id} value={typeof value === "string" ? value : ""} disabled={disabled || parent === null} onChange={(selection) => onChange(selection || undefined)}>
             <option value="">{parent === null ? "Сначала выберите родительское значение" : "Выберите"}</option>
             {options.map((e) => (
                 <option key={e.code} value={e.code}>
                     {e.name}
                 </option>
             ))}
-        </NativeSelect>
+        </SelectField>
     );
 }
 
@@ -259,14 +259,14 @@ function Widget({
                 return <DictionarySelect id={id} code={field.dictionaryCode} value={value} onChange={onChange} disabled={disabled} parent={parent} />;
             }
             return (
-                <NativeSelect id={id} disabled={disabled} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || undefined)}>
+                <SelectField id={id} disabled={disabled} value={typeof value === "string" ? value : ""} onChange={(selection) => onChange(selection || undefined)}>
                     <option value="">Выберите</option>
                     {(schema?.enum ?? []).map((option) => (
                         <option key={String(option)} value={String(option)}>
                             {enumLabels[String(option)] ?? String(option)}
                         </option>
                     ))}
-                </NativeSelect>
+                </SelectField>
             );
         case "multiselect":
             return field.dictionaryCode ? <DictionaryChecks code={field.dictionaryCode} value={value} onChange={onChange} disabled={disabled} /> : null;
@@ -399,7 +399,7 @@ export function SchemaForm({
                         const custom = extensions?.renderSection?.(section);
                         const messages = sectionErrors(section, errors);
                         return (
-                            <section key={section.key} id={`section-${section.key}`} aria-label={section.title} className="flex scroll-mt-4 flex-col gap-3 rounded-lg border p-4">
+                            <section key={section.key} id={`section-${section.key}`} aria-label={section.title} className="flex scroll-mt-4 flex-col gap-3 border p-4">
                                 <h3 className="text-sm font-semibold">
                                     {section.title}
                                     {section.required && <span className="text-destructive"> *</span>}
@@ -502,7 +502,7 @@ function ItemsSection({
                 const costError = errors?.[`items[${index}].cost`];
                 const supplierError = errors?.[`items[${index}].supplierId`];
                 return (
-                    <div key={index} id={prefix} data-testid={`item-${index}`} className="flex scroll-mt-4 flex-col gap-3 rounded-md border border-dashed p-3">
+                    <div key={index} id={prefix} data-testid={`item-${index}`} className="flex scroll-mt-4 flex-col gap-3 border border-dashed p-3">
                         <div className="flex items-center justify-between">
                             <span className="text-[13px] font-semibold">
                                 Предмет {index + 1}
@@ -519,13 +519,13 @@ function ItemsSection({
                                 <Label htmlFor={`${prefix}-type`} className="text-[13px]">
                                     Вид имущества<span className="text-destructive"> *</span>
                                 </Label>
-                                <NativeSelect
+                                <SelectField
                                     id={`${prefix}-type`}
                                     disabled={disabled}
                                     aria-invalid={!!typeError || undefined}
                                     value={type ? String(type.id) : ""}
-                                    onChange={(e) => {
-                                        const next = types.find((t) => t.id === Number(e.target.value));
+                                    onChange={(selection) => {
+                                        const next = types.find((t) => t.id === Number(selection));
                                         update(index, next ? { ...item, assetTypeId: next.id, schemaVersionId: next.schemaVersionId, characteristics: {} } : {});
                                     }}
                                 >
@@ -535,7 +535,7 @@ function ItemsSection({
                                             {t.name}
                                         </option>
                                     ))}
-                                </NativeSelect>
+                                </SelectField>
                                 {typeError && <p className="text-xs text-destructive">{typeError.join(" ")}</p>}
                             </div>
                             <div className="flex flex-col gap-1.5">

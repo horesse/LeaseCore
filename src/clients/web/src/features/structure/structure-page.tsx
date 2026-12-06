@@ -2,9 +2,9 @@ import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { MoreHorizontal, Search } from "lucide-react";
 import type { EmployeeDto as Employee, OrgUnitDto as OrgUnit, UnitMoveDto as UnitMove } from "@/api/generated/model";
-import { Button } from "@/components/ui/button";
+import { Button, LinkButton } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dropdown } from "antd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/common/empty-state";
@@ -64,7 +64,7 @@ export function StructurePage() {
 
     return (
         <div className="flex shrink-0 grow flex-col">
-            <div className="border-b px-8 pt-6 pb-[18px]">
+
                 <PageHeader
                     crumbs={[{ label: "Структура" }]}
                     title="Структура"
@@ -74,16 +74,13 @@ export function StructurePage() {
                                 <Button variant="outline" onClick={() => setDialog({ kind: "new", parent: unit ?? null })}>
                                     Новое подразделение
                                 </Button>
-                                <Button asChild>
-                                    <Link to="/structure/hire" search={{ unit: unit?.id } as never}>
+                                <LinkButton to="/structure/hire" search={{ unit: unit?.id } as never}>
                                         Принять сотрудника
-                                    </Link>
-                                </Button>
+                                    </LinkButton>
                             </>
                         )
                     }
                 />
-            </div>
             <ErrorBanner error={units.error ?? employees.error} />
             {units.isLoading ? (
                 <Skeleton className="m-8 h-60" />
@@ -204,7 +201,7 @@ function UnitTree({
 
     return (
         <aside aria-label="Дерево подразделений" className="flex w-[300px] shrink-0 flex-col gap-3 border-r px-3 py-4">
-            <label className="flex h-[34px] items-center gap-2 rounded-lg border border-input bg-card px-2.5 text-muted-foreground focus-within:ring-[3px] focus-within:ring-ring/50">
+            <label className="flex h-[34px] items-center gap-2 border border-input bg-card px-2.5 text-muted-foreground focus-within:ring-[3px] focus-within:ring-ring/50">
                 <Search className="size-3.5 shrink-0" aria-hidden />
                 <input
                     aria-label="Подразделение или сотрудник"
@@ -228,7 +225,7 @@ function UnitTree({
                             key={e.id}
                             to="/structure/employees/$employeeId"
                             params={{ employeeId: String(e.id) }}
-                            className="flex flex-col rounded-[7px] px-2 py-1.5 hover:bg-zinc-200/60"
+                            className="flex flex-col px-2 py-1.5 hover:bg-zinc-200/60"
                         >
                             <span className="truncate">{e.fullName}</span>
                             <span className="truncate text-xs text-muted-foreground">
@@ -293,8 +290,8 @@ function TreeRow({
             onClick={onOpen}
             style={{ paddingLeft: 6 + depth * 16 }}
             className={cn(
-                "flex min-h-8 items-center gap-1.5 rounded-[7px] pr-2 text-left text-[13px]",
-                selected ? "bg-card font-semibold text-foreground shadow-[0_0_0_1px_var(--border)]" : "text-zinc-700 hover:bg-zinc-200/60",
+                "flex min-h-8 items-center gap-1.5 pr-2 text-left text-[13px]",
+                selected ? "bg-card font-semibold text-foreground " : "text-zinc-700 hover:bg-zinc-200/60",
                 isClosed(unit) && !selected && "text-zinc-400",
             )}
         >
@@ -349,7 +346,7 @@ function UnitHeader({
                 {path.length > 0 && <div className="text-xs text-muted-foreground">{path.map((u) => u.name).join(" › ")}</div>}
                 <div className="flex items-center gap-2.5">
                     <h2 className="text-xl font-semibold">{unit.name}</h2>
-                    <span className="rounded-md border bg-card px-[7px] py-0.5 font-mono text-xs text-muted-foreground uppercase">{unit.code}</span>
+                    <span className="border bg-card px-[7px] py-0.5 font-mono text-xs text-muted-foreground uppercase">{unit.code}</span>
                     {isClosed(unit) && <Pill>закрыто</Pill>}
                 </div>
                 <div className="text-[13px] text-zinc-600" data-testid="unit-summary">
@@ -361,21 +358,14 @@ function UnitHeader({
                     <Button variant="outline" onClick={onEdit}>
                         Изменить
                     </Button>
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="outline" size="icon" className="size-9" aria-label="Ещё: добавить отдел, перенести, закрыть">
+                    <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
+                        ...(canAdd ? [{ key: "1", label: "Добавить отдел", onClick: onAdd, disabled: isClosed(unit) }] : []),
+                        ...(unit.parentId !== null ? [{ key: "2", label: "Перенести или закрыть", onClick: onEdit }] : []),
+                    ] }}>
+                        <Button variant="outline" size="icon" className="size-9" aria-label="Ещё: добавить отдел, перенести, закрыть">
                                 <MoreHorizontal />
                             </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            {canAdd && (
-                                <DropdownMenuItem disabled={isClosed(unit)} onSelect={onAdd}>
-                                    Добавить отдел
-                                </DropdownMenuItem>
-                            )}
-                            {unit.parentId !== null && <DropdownMenuItem onSelect={onEdit}>Перенести или закрыть</DropdownMenuItem>}
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                    </Dropdown>
                 </div>
             )}
         </div>
@@ -458,28 +448,16 @@ function UnitStaff({
                                       <TableCell className="text-zinc-600">{department(e)}</TableCell>
                                       <TableCell className="tabular">{formatDate(e.unitSince)}</TableCell>
                                       <TableCell className="text-right">
-                                          <DropdownMenu>
-                                              <DropdownMenuTrigger asChild>
-                                                  <Button variant="ghost" size="icon" className="size-7" aria-label={`Действия с ${e.personnelNumber}: изменить, перевести, уволить`}>
+                                          <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
+                                              { key: "1", label: <Link to="/structure/employees/$employeeId" params={{ employeeId: String(e.id) }}>
+                                                          {canEdit ? "Изменить" : "Открыть"}
+                                                      </Link> },
+                                              ...(canEdit && isWorking(e) ? [{ key: "2", label: "Перевести", onClick: () => onTransfer(e) }, { key: "3", label: "Уволить", onClick: () => onDismiss(e), danger: true }] : []),
+                                          ] }}>
+                                              <Button variant="ghost" size="icon" className="size-7" aria-label={`Действия с ${e.personnelNumber}: изменить, перевести, уволить`}>
                                                       <MoreHorizontal />
                                                   </Button>
-                                              </DropdownMenuTrigger>
-                                              <DropdownMenuContent align="end">
-                                                  <DropdownMenuItem asChild>
-                                                      <Link to="/structure/employees/$employeeId" params={{ employeeId: String(e.id) }}>
-                                                          {canEdit ? "Изменить" : "Открыть"}
-                                                      </Link>
-                                                  </DropdownMenuItem>
-                                                  {canEdit && isWorking(e) && (
-                                                      <>
-                                                          <DropdownMenuItem onSelect={() => onTransfer(e)}>Перевести</DropdownMenuItem>
-                                                          <DropdownMenuItem className="text-destructive" onSelect={() => onDismiss(e)}>
-                                                              Уволить
-                                                          </DropdownMenuItem>
-                                                      </>
-                                                  )}
-                                              </DropdownMenuContent>
-                                          </DropdownMenu>
+                                          </Dropdown>
                                       </TableCell>
                                   </TableRow>
                               ))}
@@ -501,8 +479,8 @@ function MoveStatus({ move }: { move: UnitMove }) {
             role="status"
             data-testid="unit-move-status"
             className={cn(
-                "rounded-[10px] px-3.5 py-2.5 text-[13px]",
-                running ? "border border-orange-200 bg-orange-50 text-orange-800" : "bg-zinc-100 text-zinc-700",
+                "px-3.5 py-2.5 text-[13px]",
+                running ? "border border-amber-200 bg-amber-50 text-amber-800" : "bg-zinc-100 text-zinc-700",
             )}
         >
             {running ? (

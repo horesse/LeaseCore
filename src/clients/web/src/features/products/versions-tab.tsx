@@ -3,7 +3,7 @@ import type { ProductVersionDto as ProductVersion } from "@/api/generated/model"
 import { Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EMPTY, formatDate, formatMoment, today } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -73,7 +73,7 @@ function Timeline({ versions, activeVersionId, onOpen }: { versions: ProductVers
                         type="button"
                         onClick={() => onOpen(v.number)}
                         className={cn(
-                            "flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-md border px-3 py-2 text-left text-xs hover:brightness-95",
+                            "flex min-w-0 flex-1 flex-col items-start gap-0.5  border px-3 py-2 text-left text-xs hover:brightness-95",
                             v.status === "Draft"
                                 ? "border-dashed border-amber-400 bg-amber-50/60"
                                 : v.id === activeVersionId
@@ -206,13 +206,13 @@ function VersionDiff({ productId, versions }: { productId: number; versions: Pro
     const [from, setFrom] = React.useState(versions[1].number);
     const diff = useVersionDiff(productId, from, to);
     const pick = (value: number, onChange: (n: number) => void, label: string) => (
-        <NativeSelect aria-label={label} className="w-36" value={String(value)} onChange={(e) => onChange(Number(e.target.value))}>
+        <SelectField aria-label={label} className="w-36" value={String(value)} onChange={(selection) => onChange(Number(selection))}>
             {versions.map((v) => (
                 <option key={v.id} value={v.number}>
                     Версия {v.number}
                 </option>
             ))}
-        </NativeSelect>
+        </SelectField>
     );
     return (
         <section aria-label="Сравнение версий" className="flex flex-col gap-3">

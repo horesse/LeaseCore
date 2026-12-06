@@ -1,14 +1,14 @@
+import { EditDrawer, Modal } from "@/components/common/modal";
 import * as React from "react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import type { AssignmentRow, EmployeeDto as Employee, OrgUnitDto as OrgUnit } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { DateInput } from "@/components/common/date-input";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
-import { Modal } from "@/components/common/modal";
 import { formatDate, today } from "@/lib/format";
 import { useParties } from "@/features/parties/api";
 import { addDays, isClosed, plural, shortName, unitLabel, useAccount, useEmployeeAccess, useEmployeeMutations, within } from "./api";
@@ -21,6 +21,7 @@ const open = (a: AssignmentRow) => a.state === "Active" || a.state === "Upcoming
  * do not cover the new one close with the transfer; new ones are given in Администрирование.
  */
 export function TransferDialog({ employee, units, onClose }: { employee: Employee | null; units: OrgUnit[]; onClose: () => void }) {
+    const toast = useToast();
     const { transfer } = useEmployeeMutations();
     const access = useEmployeeAccess(employee?.id);
     const [unitId, setUnitId] = React.useState("");
@@ -55,7 +56,7 @@ export function TransferDialog({ employee, units, onClose }: { employee: Employe
     };
 
     return (
-        <Modal
+        <EditDrawer
             open={employee !== null}
             onClose={onClose}
             title="Перевести сотрудника"
@@ -74,13 +75,13 @@ export function TransferDialog({ employee, units, onClose }: { employee: Employe
         >
             <ErrorBanner error={transfer.error instanceof ApiError && transfer.error.status === 400 ? null : transfer.error} />
             <Field label="В подразделение" htmlFor="transfer-unit">
-                <NativeSelect id="transfer-unit" value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+                <SelectField id="transfer-unit" value={unitId} onChange={(selection) => setUnitId(selection)}>
                     {targets.map((u) => (
                         <option key={u.id} value={u.id}>
                             {unitLabel(u, units)}
                         </option>
                     ))}
-                </NativeSelect>
+                </SelectField>
             </Field>
             <div className="grid grid-cols-2 gap-3.5">
                 <Field label="С даты" htmlFor="transfer-date" hint="Не позже сегодняшнего дня">
@@ -91,7 +92,7 @@ export function TransferDialog({ employee, units, onClose }: { employee: Employe
                 </Field>
             </div>
             {closing.length > 0 && target && (
-                <div role="status" className="rounded-[10px] border border-orange-200 bg-orange-50 px-3.5 py-3 text-[13px] leading-[1.45] text-orange-800">
+                <div role="status" className="border border-amber-200 bg-amber-50 px-3.5 py-3 text-[13px] leading-[1.45] text-amber-800">
                     С переводом {closing.length === 1 ? "закроется роль" : "закроются роли"}{" "}
                     {closing.map((a, i) => (
                         <React.Fragment key={a.id ?? i}>
@@ -101,7 +102,7 @@ export function TransferDialog({ employee, units, onClose }: { employee: Employe
                     . Новые роли назначает администратор в разделе «Администрирование».
                 </div>
             )}
-        </Modal>
+        </EditDrawer>
     );
 }
 
@@ -110,6 +111,7 @@ export function TransferDialog({ employee, units, onClose }: { employee: Employe
  * employee manages are to be handed over. The person and the whole history stay.
  */
 export function DismissDialog({ employee, onClose, onDone }: { employee: Employee | null; onClose: () => void; onDone?: () => void }) {
+    const toast = useToast();
     const { dismiss } = useEmployeeMutations();
     const [last, setLast] = React.useState<string | null>(today());
     const account = useAccount({ subject: employee?.accountSubject ?? undefined });

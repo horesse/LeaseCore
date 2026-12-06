@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Copy } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ContractPaymentMethods, ResolvedPaymentMethod } from "@/api/generated/model";
@@ -19,7 +19,7 @@ export function HowToPay({ payment, className }: { payment: ContractPaymentMetho
     const current = offered[Math.min(index, offered.length - 1)];
 
     return (
-        <section aria-label="Как оплатить" className={cn("flex flex-col gap-3 rounded-[10px] border p-4 text-[13px]", className)}>
+        <section aria-label="Как оплатить" className={cn("flex flex-col gap-3  border p-4 text-[13px]", className)}>
             <div className="flex flex-col gap-0.5">
                 <h2 className="text-sm font-semibold">Как оплатить</h2>
                 <span className="text-xs text-muted-foreground">
@@ -32,7 +32,7 @@ export function HowToPay({ payment, className }: { payment: ContractPaymentMetho
             ) : (
                 <>
                     {offered.length > 1 && (
-                        <div role="tablist" aria-label="Способ оплаты" className="flex flex-wrap gap-1 rounded-lg bg-zinc-100 p-1">
+                        <div role="tablist" aria-label="Способ оплаты" className="flex flex-wrap gap-1 bg-zinc-100 p-1">
                             {offered.map((m, i) => (
                                 <button
                                     key={i}
@@ -40,7 +40,7 @@ export function HowToPay({ payment, className }: { payment: ContractPaymentMetho
                                     role="tab"
                                     aria-selected={m === current}
                                     onClick={() => setIndex(i)}
-                                    className={cn("h-7 grow rounded-md px-2 text-xs", m === current ? "bg-background font-medium shadow-sm" : "text-zinc-600 hover:text-foreground")}
+                                    className={cn("h-7 grow px-2 text-xs", m === current ? "bg-background font-medium " : "text-zinc-600 hover:text-foreground")}
                                 >
                                     {tabLabel(m)}
                                 </button>
@@ -75,6 +75,7 @@ export function HowToPay({ payment, className }: { payment: ContractPaymentMetho
 }
 
 function Value({ label, value, copy, mono = false }: { label: string; value: string; copy?: string; mono?: boolean }) {
+    const toast = useToast();
     return (
         <div className="flex items-start gap-2">
             <div className="flex min-w-0 grow flex-col gap-0.5">

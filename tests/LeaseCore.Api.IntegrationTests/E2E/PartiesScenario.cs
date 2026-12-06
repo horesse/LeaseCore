@@ -22,7 +22,7 @@ public sealed class PartiesScenario(ApiFixture api, Browser browser)
 
         // Организация: УНП проверяется на дубль сам, как только введён целиком.
         await page.GotoAsync("/parties/new");
-        await Expect(page.GetByRole(AriaRole.Radio, new() { Name = "Организация" })).ToHaveAttributeAsync("aria-checked", "true");
+        await Expect(page.GetByRole(AriaRole.Radio, new() { Name = "Организация" })).ToBeCheckedAsync();
         await page.GetByLabel("УНП", new() { Exact = true }).FillAsync(unp);
         await Expect(page.GetByText("В базе такого лица нет, дубля не будет.")).ToBeVisibleAsync();
         await page.Locator("#org-name").FillAsync(name);
@@ -38,6 +38,7 @@ public sealed class PartiesScenario(ApiFixture api, Browser browser)
         await Expect(duplicate).ToContainTextAsync(name);
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Создать лицо" })).ToBeDisabledAsync();
         await duplicate.GetByRole(AriaRole.Link, new() { Name = "Открыть карточку" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Уйти", Exact = true }).ClickAsync();
         await Expect(page.GetByTestId("party-name")).ToHaveTextAsync(name);
 
         // Правка руководителя на своей странице попадает в историю как «было / стало».
@@ -68,7 +69,7 @@ public sealed class PartiesScenario(ApiFixture api, Browser browser)
         await found.ClickAsync();
         await Expect(page.Locator("#service-manager")).ToBeVisibleAsync();
         await sections.GetByRole(AriaRole.Tab, new() { Name = "Клиент" }).ClickAsync();
-        await page.Locator("#client-segment").SelectOptionAsync("medium");
+        await page.Locator("#client-segment").ChooseAsync("medium");
         await ScreenshotAsync(page, "new-client.png");
         await page.GetByRole(AriaRole.Button, new() { Name = "Сделать клиентом" }).ClickAsync();
         await Expect(page.GetByTestId("party-name")).ToHaveTextAsync(name);
@@ -80,7 +81,7 @@ public sealed class PartiesScenario(ApiFixture api, Browser browser)
         await kinds.GetByRole(AriaRole.Tab, new() { Name = "Организации" }).ClickAsync();
         await Expect(kinds.GetByRole(AriaRole.Tab, new() { Name = "Организации" })).ToHaveAttributeAsync("aria-selected", "true");
         await page.GetByRole(AriaRole.Button, new() { Name = "Проверка" }).ClickAsync();
-        await page.GetByRole(AriaRole.Dialog, new() { Name = "Проверка" }).GetByRole(AriaRole.Menuitemradio).First.ClickAsync();
+        await page.GetByRole(AriaRole.Group, new() { Name = "Проверка", Exact = true }).GetByRole(AriaRole.Menuitemradio).First.ClickAsync();
         await Expect(page.GetByTestId("filter-chip")).ToContainTextAsync("Проверка:");
         await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/clients\\?.*kind=Organization"));
         await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("compliance="));
@@ -122,7 +123,9 @@ public sealed class PartiesScenario(ApiFixture api, Browser browser)
         await sections.GetByRole(AriaRole.Tab, new() { Name = "Работа" }).ClickAsync();
         await page.Locator("#oe-position").FillAsync("Главный бухгалтер");
         await sections.GetByRole(AriaRole.Tab, new() { Name = "Полномочия" }).ClickAsync();
-        await page.GetByRole(AriaRole.Radio, new() { Name = "По доверенности" }).ClickAsync();
+        var powerOfAttorney = page.GetByRole(AriaRole.Radio, new() { Name = "По доверенности" });
+        await powerOfAttorney.Locator("..").ClickAsync();
+        await Expect(powerOfAttorney).ToBeCheckedAsync();
         await page.Locator("#oe-poa-number").FillAsync("12/" + today.Year);
         await page.Locator("#oe-poa-issued").FillAsync(Format(today.AddDays(-10)));
         await page.Locator("#oe-poa-until").FillAsync(Format(today.AddDays(20)));

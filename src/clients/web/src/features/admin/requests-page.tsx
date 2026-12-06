@@ -1,13 +1,14 @@
+import { EditDrawer, Modal } from "@/components/common/modal";
 import * as React from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { useAccessRequestList, useAccessRequestRequestableRoles, useAccessRequestSettings } from "@/api/generated/access/access";
 import type { AccessRequestRow, UnitAccessRequestState, UnitAccessSettingsDto } from "@/api/generated/model";
 import { ApiError } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,7 +16,6 @@ import { DateInput } from "@/components/common/date-input";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
-import { Modal } from "@/components/common/modal";
 import { PageHeader, UnderlineTabs } from "@/components/common/page-header";
 import { formatDate, formatMoment, today } from "@/lib/format";
 import { useSession } from "@/lib/session";
@@ -31,7 +31,7 @@ export interface RequestsSearch {
 }
 
 const stateBadge: Record<UnitAccessRequestState, { label: string; tone: string }> = {
-    Pending: { label: "Ждёт решения", tone: "border-orange-200 bg-orange-50 text-orange-800" },
+    Pending: { label: "Ждёт решения", tone: "border-amber-200 bg-amber-50 text-amber-800" },
     Approved: { label: "Одобрен", tone: "border-green-200 bg-green-50 text-green-800" },
     Rejected: { label: "Отклонён", tone: "border-red-200 bg-red-50 text-red-800" },
     Cancelled: { label: "Отменён", tone: "bg-zinc-100 text-zinc-600" },
@@ -132,12 +132,13 @@ export function RequestsPage() {
 }
 
 function RequestCard({ request: r, mine, onReject }: { request: AccessRequestRow; mine?: boolean; onReject: () => void }) {
+    const toast = useToast();
     const { approve, cancel } = useAccessMutations();
     const state = stateBadge[r.state];
     const decided = r.decidedByName ? `решил ${shortName(r.decidedByName)}${r.decidedAt ? ` ${formatMoment(r.decidedAt)}` : ""}` : null;
     const facts = [r.roleName && `Роль: ${r.roleName}`, `до ${formatDate(r.validTo)}`, `запрошено ${formatMoment(r.requestedAt)}`, r.state === "Pending" ? `решает ${r.decider}` : decided];
     return (
-        <article data-testid={`access-request-${r.id}`} className="flex items-center gap-4 rounded-xl border bg-card px-[18px] py-4">
+        <article data-testid={`access-request-${r.id}`} className="flex items-center gap-4 border bg-card px-[18px] py-4">
             <div className="flex min-w-0 grow flex-col gap-1">
                 <p className="text-sm">
                     {mine ? (
@@ -190,6 +191,7 @@ function RequestCard({ request: r, mine, onReject }: { request: AccessRequestRow
 }
 
 function RejectDialog({ request, onClose }: { request: AccessRequestRow | null; onClose: () => void }) {
+    const toast = useToast();
     const { reject } = useAccessMutations();
     const [comment, setComment] = React.useState("");
     React.useEffect(() => {
@@ -231,6 +233,7 @@ function RejectDialog({ request, onClose }: { request: AccessRequestRow | null; 
 }
 
 function AskDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+    const toast = useToast();
     const units = useOrgUnits();
     const roles = useAccessRequestRequestableRoles({ query: { enabled: open } });
     const { ask } = useAccessMutations();
@@ -253,7 +256,7 @@ function AskDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
     const role = roles.data?.find((r) => String(r.id) === roleId);
     const ready = !!unitId && !!roleId && !!validTo && validTo >= today() && reason.trim().length > 0;
     return (
-        <Modal
+        <EditDrawer
             open={open}
             onClose={onClose}
             size="card"
@@ -280,7 +283,7 @@ function AskDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
             <ErrorBanner error={ask.error instanceof ApiError && ask.error.status === 400 ? null : ask.error} />
             <div className="grid grid-cols-2 gap-3.5">
                 <Field label="Подразделение" htmlFor="ask-unit" error={errors.unitId}>
-                    <NativeSelect id="ask-unit" value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+                    <SelectField id="ask-unit" value={unitId} onChange={(selection) => setUnitId(selection)}>
                         <option value="">Выберите подразделение</option>
                         {units.data?.map((u) => (
                             <option key={u.id} value={u.id} disabled={!!u.validTo && u.validTo <= today()}>
@@ -288,16 +291,16 @@ function AskDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
                                 {u.name}
                             </option>
                         ))}
-                    </NativeSelect>
+                    </SelectField>
                 </Field>
                 <Field label="Роль" htmlFor="ask-role" hint={role?.description} error={errors.roleId}>
-                    <NativeSelect id="ask-role" value={roleId} onChange={(e) => setRoleId(e.target.value)}>
+                    <SelectField id="ask-role" value={roleId} onChange={(selection) => setRoleId(selection)}>
                         {roles.data?.map((r) => (
                             <option key={r.id} value={r.id}>
                                 {r.name}
                             </option>
                         ))}
-                    </NativeSelect>
+                    </SelectField>
                 </Field>
             </div>
             <Field label="Последний день доступа" htmlFor="ask-to" error={errors.validTo ?? (validTo && validTo < today() ? "Не раньше сегодняшнего дня" : null)}>
@@ -306,7 +309,7 @@ function AskDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
             <Field label="Зачем нужен доступ" htmlFor="ask-reason" error={errors.reason}>
                 <Input id="ask-reason" value={reason} maxLength={500} placeholder="Замещение на время отпуска" onChange={(e) => setReason(e.target.value)} />
             </Field>
-        </Modal>
+        </EditDrawer>
     );
 }
 
@@ -317,7 +320,7 @@ function UnitSettings() {
     return (
         <>
             <ErrorBanner error={settings.error} />
-            <div className="overflow-hidden rounded-xl border bg-card">
+            <div className="overflow-hidden border bg-card">
                 <Table aria-label="Настройки подразделений">
                     <TableHeader>
                         <TableRow>
@@ -340,6 +343,7 @@ function UnitSettings() {
 }
 
 function SettingsRow({ settings: s }: { settings: UnitAccessSettingsDto }) {
+    const toast = useToast();
     const { saveSettings } = useAccessMutations();
     const [days, setDays] = React.useState(String(s.maxDays));
     React.useEffect(() => setDays(String(s.maxDays)), [s.maxDays]);

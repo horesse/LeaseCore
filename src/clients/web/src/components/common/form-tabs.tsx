@@ -1,5 +1,7 @@
+import { Alert, Card, Segmented as AntSegmented, Tabs } from "antd";
+import { FormActions } from "./form-page";
 import * as React from "react";
-import { Check } from "lucide-react";
+import { Check, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface FormSection {
@@ -40,47 +42,36 @@ export function FormTabsLayout({
     doneLabel?: string;
 }) {
     return (
-        <div className="flex flex-col gap-4">
-        {banner}
+        <div className="aegis-form-layout flex flex-1 flex-col gap-4">
+            {banner}
         <div className="grid grid-cols-[220px_minmax(0,1fr)_300px] items-start gap-6">
-            <div role="tablist" aria-orientation="vertical" aria-label="Разделы формы" className="sticky top-6 flex flex-col gap-0.5">
-                {sections.map((s) => {
-                    const selected = s.key === current;
-                    return (
-                        <button
-                            key={s.key}
-                            type="button"
-                            role="tab"
-                            aria-selected={selected}
-                            onClick={() => onSelect(s.key)}
-                            className={cn(
-                                "flex h-10 items-center gap-2.5 rounded-lg px-3 text-left text-[13px]",
-                                selected
-                                    ? "bg-card font-semibold text-foreground shadow-[inset_2px_0_0_var(--color-orange-600),0_0_0_1px_var(--border)]"
-                                    : "font-medium text-zinc-600 hover:bg-zinc-100",
-                            )}
-                        >
-                            <span className="grow">{s.label}</span>
-                            <span
-                                role="img"
-                                aria-label={s.invalid ? "есть ошибки" : s.done ? doneLabel : `не ${doneLabel}`}
-                                className={cn(
-                                    "flex size-[18px] items-center justify-center rounded-full",
-                                    s.invalid ? "bg-red-600 text-[11px] font-bold text-white" : s.done ? "bg-green-700 text-white" : "border-[1.5px] border-zinc-300",
-                                )}
-                            >
-                                {s.invalid ? "!" : s.done ? <Check className="size-3" strokeWidth={3} aria-hidden /> : null}
+            <Tabs tabPosition="left" className="aegis-form-tabs sticky top-4 border bg-card"
+                activeKey={current} onChange={onSelect}
+                renderTabBar={(props, TabBar) => (
+                    <div className="w-full" ref={(node) => { node?.querySelector('[role="tablist"]')?.setAttribute("aria-label", "Разделы формы"); }}>
+                        <TabBar {...props} />
+                    </div>
+                )}
+                items={sections.map((section) => ({
+                    key: section.key,
+                    label: (
+                        <span className="flex w-full items-center justify-between gap-2">
+                            <span>{section.label}</span>
+                            <span role="img" aria-label={section.invalid ? "есть ошибки" : section.done ? doneLabel : `не ${doneLabel}`}
+                                className={cn("grid size-4 shrink-0 place-items-center border", section.invalid && "border-red-200 bg-red-50 text-red-700", section.done && !section.invalid && "border-green-200 bg-green-50 text-green-700")}>
+                                {section.invalid ? "!" : section.done ? <Check size={12} aria-hidden /> : null}
                             </span>
-                        </button>
-                    );
-                })}
-            </div>
+                        </span>
+                    ),
+                }))}
+            />
             <div className="flex min-w-0 flex-col gap-4">
                 {children}
-                <div className="flex items-center justify-between gap-3 rounded-xl border bg-card px-[18px] py-3.5">{actions}</div>
+
             </div>
             <aside className="sticky top-6 flex flex-col gap-3">{aside}</aside>
         </div>
+            <FormActions><div className="flex w-full items-center justify-between gap-3">{actions}</div></FormActions>
         </div>
     );
 }
@@ -88,19 +79,14 @@ export function FormTabsLayout({
 /** One form section: a white box with its title and an optional control on the right. */
 export function FormSection({ title, hint, action, children }: { title: string; hint?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode }) {
     return (
-        <section aria-label={title} className="flex flex-col gap-3.5 rounded-xl border bg-card px-5 py-[18px]">
-            <div className="flex items-start justify-between gap-3">
-                <div className="flex flex-col gap-0.5">
-                    <h2 className="text-sm font-semibold">{title}</h2>
-                    {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-                </div>
-                {action}
+        <Card variant="outlined" title={<h2 className="text-sm font-semibold">{title}</h2>} extra={action} aria-label={title}>
+            <div className="flex flex-col gap-3.5">
+                {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+                {children}
             </div>
-            {children}
-        </section>
+        </Card>
     );
 }
-
 /** A card in the right column: a note, a warning or a confirmation. */
 export function SideNote({
     tone = "note",
@@ -113,23 +99,11 @@ export function SideNote({
     children: React.ReactNode;
     role?: "status" | "alert";
 }) {
-    return (
-        <div
-            role={role}
-            className={cn(
-                "rounded-[10px] px-4 py-3.5 text-[13px] leading-[1.45]",
-                tone === "note" && "bg-zinc-100 text-zinc-700",
-                tone === "warn" && "border border-orange-200 bg-orange-50 text-orange-800",
-                tone === "ok" && "border border-green-200 bg-green-50 text-green-700",
-                tone === "box" && "border bg-card",
-            )}
-        >
-            {title && <div className="mb-2 font-semibold">{title}</div>}
-            {children}
-        </div>
-    );
+    if (tone === "box") return <Card variant="outlined" title={title} role={role}>{children}</Card>;
+    const Icon = tone === "warn" ? TriangleAlert : tone === "ok" ? CircleCheck : Info;
+    return <Alert icon={<Icon size={16} />} type={tone === "warn" ? "warning" : tone === "ok" ? "success" : "info"} showIcon
+        message={title ?? children} description={title ? children : undefined} role={role} />;
 }
-
 /** The segmented switch in a section's corner (Физлицо · ИП · Организация). */
 export function Segmented<K extends string>({
     items,
@@ -138,30 +112,24 @@ export function Segmented<K extends string>({
     label,
     disabled,
 }: {
-    items: { key: K; label: string }[];
+    items: { key: K; label: React.ReactNode }[];
     value: K;
     onChange: (key: K) => void;
     label: string;
     disabled?: boolean;
 }) {
     return (
-        <div role="radiogroup" aria-label={label} className="inline-flex gap-0.5 rounded-lg bg-zinc-100 p-[3px]">
-            {items.map((i) => (
-                <button
-                    key={i.key}
-                    type="button"
-                    role="radio"
-                    aria-checked={value === i.key}
-                    disabled={disabled && value !== i.key}
-                    onClick={() => onChange(i.key)}
-                    className={cn(
-                        "flex h-[30px] items-center rounded-md px-3.5 text-[13px] font-medium disabled:opacity-50",
-                        value === i.key ? "bg-card text-foreground shadow-sm" : "text-zinc-600 hover:text-foreground",
-                    )}
-                >
-                    {i.label}
-                </button>
-            ))}
-        </div>
+        <AntSegmented<K>
+            aria-label={label}
+            className="aegis-segmented"
+            size="small"
+            value={value}
+            onChange={onChange}
+            options={items.map((item) => ({
+                value: item.key,
+                label: item.label,
+                disabled: disabled && value !== item.key,
+            }))}
+        />
     );
 }

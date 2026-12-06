@@ -1,9 +1,9 @@
 import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/notification";
+import { Button, LinkButton } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { PageBody, PageHeader } from "@/components/common/page-header";
 import { formatDate } from "@/lib/format";
@@ -20,17 +20,17 @@ const months = ["январе", "феврале", "марте", "апреле", 
 
 function Stat({ label, value, note, alert }: { label: string; value: React.ReactNode; note: React.ReactNode; alert?: boolean }) {
     return (
-        <div className={cn("flex flex-col gap-1.5 rounded-xl border bg-card px-4 py-3.5", alert && "border-orange-200 bg-orange-50")}>
-            <span className={cn("text-xs text-muted-foreground", alert && "text-orange-800")}>{label}</span>
-            <span className={cn("text-2xl font-semibold tracking-tight tabular-nums", alert && "text-orange-700")}>{value}</span>
-            <span className={cn("text-xs text-muted-foreground", alert && "text-orange-800")}>{note}</span>
+        <div className={cn("flex flex-col gap-1.5  border bg-card px-4 py-3.5", alert && "border-amber-200 bg-amber-50")}>
+            <span className={cn("text-xs text-muted-foreground", alert && "text-amber-800")}>{label}</span>
+            <span className={cn("text-2xl font-semibold tracking-tight tabular-nums", alert && "text-amber-700")}>{value}</span>
+            <span className={cn("text-xs text-muted-foreground", alert && "text-amber-800")}>{note}</span>
         </div>
     );
 }
 
 function Panel({ title, link, children, className }: { title: React.ReactNode; link?: React.ReactNode; children: React.ReactNode; className?: string }) {
     return (
-        <section className={cn("flex flex-col gap-3 rounded-xl border bg-card p-4", className)} aria-label={typeof title === "string" ? title : undefined}>
+        <section className={cn("flex flex-col gap-3  border bg-card p-4", className)} aria-label={typeof title === "string" ? title : undefined}>
             <div className="flex items-center justify-between gap-3">
                 <h2 className="text-sm font-semibold">{title}</h2>
                 {link}
@@ -101,6 +101,7 @@ function batchLabel(b: OverviewBatch): string {
 }
 
 function FailedRow({ letter }: { letter: LetterRow }) {
+    const toast = useToast();
     const canManage = useCanManageInforming();
     const { resend } = useLetterMutations();
     const noAddress = letter.status === "Skipped";
@@ -113,21 +114,17 @@ function FailedRow({ letter }: { letter: LetterRow }) {
                 <span className="truncate text-xs text-muted-foreground">{noAddress ? "У клиента не указана почта" : (letter.reason ?? "Почтовый сервер не принял письмо")}</span>
             </div>
             {noAddress ? (
-                <Button variant="outline" size="sm" asChild>
-                    <Link to="/informing/letters" search={{ letter: letter.id }}>
+                <LinkButton variant="outline" size="sm" to="/informing/letters" search={{ letter: letter.id }}>
                         Указать почту
-                    </Link>
-                </Button>
+                    </LinkButton>
             ) : canManage ? (
                 <Button variant="outline" size="sm" pending={resend.isPending && resend.variables?.id === letter.id} onClick={() => resend.mutate({ id: letter.id }, { onSuccess: () => toast.success("Письмо снова в очереди") })}>
                     Повторить
                 </Button>
             ) : (
-                <Button variant="outline" size="sm" asChild>
-                    <Link to="/informing/letters" search={{ letter: letter.id }}>
+                <LinkButton variant="outline" size="sm" to="/informing/letters" search={{ letter: letter.id }}>
                         Открыть
-                    </Link>
-                </Button>
+                    </LinkButton>
             )}
         </li>
     );
@@ -149,22 +146,20 @@ export function OverviewPage() {
                 title="Обзор"
                 actions={
                     <>
-                        <NativeSelect
+                        <SelectField
                             aria-label="Период"
                             className="w-32"
                             value={days}
-                            onChange={(e) => void navigate({ to: "/informing", search: { days: e.target.value === "30" ? undefined : (Number(e.target.value) as 7 | 90) } })}
+                            onChange={(selection) => void navigate({ to: "/informing", search: { days: selection === "30" ? undefined : (Number(selection) as 7 | 90) } })}
                         >
                             <option value={7}>7 дней</option>
                             <option value={30}>30 дней</option>
                             <option value={90}>90 дней</option>
-                        </NativeSelect>
+                        </SelectField>
                         {canManage && (
-                            <Button asChild>
-                                <Link to="/informing/subscriptions/new">
+                            <LinkButton to="/informing/subscriptions/new">
                                     Новая подписка
-                                </Link>
-                            </Button>
+                                </LinkButton>
                         )}
                     </>
                 }
@@ -191,10 +186,10 @@ export function OverviewPage() {
                             link={
                                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                                     <span className="flex items-center gap-1.5">
-                                        <i className="size-2 rounded-[2px] bg-zinc-900" /> доставлено
+                                        <i className="size-2 bg-zinc-900" /> доставлено
                                     </span>
                                     <span className="flex items-center gap-1.5">
-                                        <i className="size-2 rounded-[2px] bg-orange-600" /> не доставлено
+                                        <i className="size-2 bg-amber-600" /> не доставлено
                                     </span>
                                 </div>
                             }
@@ -264,8 +259,8 @@ export function OverviewPage() {
                                                 <Link to="/informing/subscriptions/$subscriptionId" params={{ subscriptionId: String(s.id) }} className="truncate hover:underline">
                                                     {s.name}
                                                 </Link>
-                                                <span className="h-1.5 overflow-hidden rounded-full bg-zinc-100">
-                                                    <span className="block h-full rounded-full bg-zinc-900" style={{ width: `${(s.letters / top) * 100}%` }} />
+                                                <span className="h-1.5 overflow-hidden bg-zinc-100">
+                                                    <span className="block h-full bg-zinc-900" style={{ width: `${(s.letters / top) * 100}%` }} />
                                                 </span>
                                                 <span className="text-right tabular-nums">{s.letters.toLocaleString("ru-RU")}</span>
                                                 <span className="text-right text-xs text-muted-foreground tabular-nums">{percent(s.delivered, s.letters)}</span>

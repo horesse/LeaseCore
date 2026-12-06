@@ -1,12 +1,13 @@
+import { useUnsavedForm } from "@/lib/use-unsaved-form";
 import * as React from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Braces, ChevronLeft, Paperclip } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SelectField } from "@/components/ui/select-field";
+import { Popover } from "antd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Badge, Segmented } from "@/components/common/detail-ui";
@@ -108,11 +109,14 @@ function TemplateEditor({
     usedBy: { id: number; name: string }[];
     usedEvent?: InformingEvent;
 }) {
+    const toast = useToast();
     const navigate = useNavigate();
     const canManage = useCanManageInforming();
     const catalog = useCatalog();
     const { create, update, sendToSelf } = useTemplateMutations();
     const [value, setValue] = React.useState(initial);
+    const [baseline, setBaseline] = React.useState(initial);
+    useUnsavedForm(canManage && JSON.stringify(value) !== JSON.stringify(baseline));
     const [event, setEvent] = React.useState<InformingEvent>(usedEvent ?? "PaymentDue");
     const [view, setView] = React.useState<View>("split");
     const [contract, setContract] = React.useState("");
@@ -174,12 +178,12 @@ function TemplateEditor({
                 { data: value },
                 {
                     onSuccess: (t) => (
-                        toast.success(`Шаблон «${t.name}» создан`), void navigate({ to: "/informing/templates/$templateId", params: { templateId: String(t.id) } })
+                        toast.success(`Шаблон «${t.name}» создан`), void navigate({ to: "/informing/templates/$templateId", params: { templateId: String(t.id) }, ignoreBlocker: true })
                     ),
                 },
             );
         } else {
-            update.mutate({ id, data: value }, { onSuccess: (t) => toast.success(`Шаблон «${t.name}» сохранён`) });
+            update.mutate({ id, data: value }, { onSuccess: (t) => { setBaseline(value); toast.success(`Шаблон «${t.name}» сохранён`); } });
         }
     };
 
@@ -260,13 +264,13 @@ function TemplateEditor({
                         </div>
                         <div className="flex flex-wrap items-center gap-3 border-b bg-zinc-50 px-6 py-2">
                             <FieldPicker fields={fields} disabled={!canManage} onPick={(name) => put(name)} />
-                            <NativeSelect aria-label="Событие" dense className="w-64" value={event} onChange={(e) => setEvent(e.target.value as InformingEvent)}>
+                            <SelectField aria-label="Событие" dense className="w-64" value={event} onChange={(selection) => setEvent(selection as InformingEvent)}>
                                 {(catalog.data?.events ?? []).map((e) => (
                                     <option key={e.event} value={e.event}>
                                         {e.name}
                                     </option>
                                 ))}
-                            </NativeSelect>
+                            </SelectField>
                             <span className="text-xs text-muted-foreground">Наберите «{"{"}», чтобы вставить поле. Пустая строка начинает абзац.</span>
                         </div>
                         <div className="relative min-h-0 flex-1">
@@ -288,7 +292,7 @@ function TemplateEditor({
                                 <div
                                     role="listbox"
                                     aria-label="Поля события"
-                                    className="absolute z-20 w-80 rounded-xl border bg-popover p-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.1)]"
+                                    className="absolute z-20 w-80 border bg-popover p-1.5"
                                     style={{ top: complete.top + 6, left: Math.min(complete.left, (body.current?.clientWidth ?? 400) - 330) }}
                                 >
                                     {matches.map((f, i) => (
@@ -299,8 +303,8 @@ function TemplateEditor({
                                             aria-selected={i === complete.index}
                                             onMouseDown={(e) => (e.preventDefault(), put(f.name, complete.start))}
                                             className={cn(
-                                                "flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left",
-                                                i === complete.index && "bg-orange-50",
+                                                "flex w-full items-center justify-between gap-3 px-2.5 py-1.5 text-left",
+                                                i === complete.index && "bg-amber-50",
                                             )}
                                         >
                                             <span className="font-mono text-xs">{f.name}</span>
@@ -316,7 +320,7 @@ function TemplateEditor({
                                 Теги: {used.length - unknown.length} из {used.length} есть у события «{definition?.name}»
                             </span>
                             {unknown.map((t) => (
-                                <span key={t} className="rounded-md border border-red-200 bg-red-50 px-1.5 py-0.5 font-mono text-xs text-red-800">
+                                <span key={t} className="border border-red-200 bg-red-50 px-1.5 py-0.5 font-mono text-xs text-red-800">
                                     {t}
                                 </span>
                             ))}
@@ -350,13 +354,8 @@ function FieldPicker({ fields, disabled, onPick }: { fields: Field[]; disabled: 
     const [open, setOpen] = React.useState(false);
     const groups = [...new Set(fields.map((f) => f.group))];
     return (
-        <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>
-                <Button variant="ghost" size="sm" disabled={disabled} className="text-orange-800">
-                    <Braces aria-hidden /> Поле
-                </Button>
-            </PopoverTrigger>
-            <PopoverContent className="max-h-96 w-96 overflow-y-auto">
+        <Popover trigger="click" placement="bottomLeft" open={open} onOpenChange={setOpen} content={
+            <div className="max-h-96 w-96 overflow-y-auto">
                 {groups.map((g) => (
                     <div key={g} className="flex flex-col py-1">
                         <span className="px-2 pb-1 text-xs text-muted-foreground">{g}</span>
@@ -367,7 +366,7 @@ function FieldPicker({ fields, disabled, onPick }: { fields: Field[]; disabled: 
                                     key={f.name}
                                     type="button"
                                     onClick={() => (onPick(f.name), setOpen(false))}
-                                    className="flex items-center justify-between gap-3 rounded-md px-2 py-1 text-left hover:bg-accent"
+                                    className="flex items-center justify-between gap-3 px-2 py-1 text-left hover:bg-accent"
                                 >
                                     <span className="font-mono text-xs">{f.name}</span>
                                     <span className="truncate text-xs text-muted-foreground">{f.label}</span>
@@ -375,7 +374,11 @@ function FieldPicker({ fields, disabled, onPick }: { fields: Field[]; disabled: 
                             ))}
                     </div>
                 ))}
-            </PopoverContent>
+                </div>
+        }>
+                <Button variant="ghost" size="sm" disabled={disabled} className="text-amber-800">
+                    <Braces aria-hidden /> Поле
+                </Button>
         </Popover>
     );
 }
@@ -427,14 +430,14 @@ function Preview({
         <section aria-label="Как увидит клиент" className={cn("flex min-h-0 flex-col gap-4 overflow-y-auto bg-zinc-100 px-6 py-5", split && "border-l")}>
             <div className="flex flex-wrap items-center gap-2">
                 <h2 className="mr-auto text-sm font-semibold">Как увидит клиент</h2>
-                <NativeSelect aria-label="Договор для превью" dense className="w-72" value={number} onChange={(e) => onContract(e.target.value)}>
+                <SelectField aria-label="Договор для превью" dense className="w-72" value={number} onChange={(selection) => onContract(selection)}>
                     {contracts.length === 0 && <option value="">Договоров пока нет</option>}
                     {contracts.map((c) => (
                         <option key={c.number} value={c.number}>
                             {c.number} · {c.client}
                         </option>
                     ))}
-                </NativeSelect>
+                </SelectField>
                 <Segmented
                     label="Где читают"
                     current={device}
@@ -447,7 +450,7 @@ function Preview({
             </div>
             <article
                 aria-label="Письмо"
-                className={cn("flex flex-col overflow-hidden rounded-xl border bg-card", device === "phone" && "mx-auto w-[375px] max-w-full", !split && device === "mail" && "mx-auto w-full max-w-[720px]")}
+                className={cn("flex flex-col overflow-hidden  border bg-card", device === "phone" && "mx-auto w-[375px] max-w-full", !split && device === "mail" && "mx-auto w-full max-w-[720px]")}
             >
                 <div className="flex flex-col gap-0.5 border-b px-4 py-3 text-xs text-muted-foreground">
                     <span>От: {data?.sender ?? (settings.data ? `${settings.data.senderName} <${settings.data.senderAddress}>` : "…")}</span>

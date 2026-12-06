@@ -1,10 +1,10 @@
 import * as React from "react";
 import { Plus, X } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -20,7 +20,7 @@ import { useCanManageInforming } from "./subscriptions-page";
 
 function Panel({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
     return (
-        <section aria-label={title} className="flex flex-col gap-4 rounded-xl border bg-card p-5">
+        <section aria-label={title} className="flex flex-col gap-4 border bg-card p-5">
             <div className="flex flex-col gap-0.5">
                 <h2 className="text-sm font-semibold">{title}</h2>
                 {note && <p className="text-xs text-muted-foreground">{note}</p>}
@@ -45,6 +45,7 @@ export function InformingSettingsPage() {
 }
 
 function SettingsForm({ settings }: { settings: SettingsDto }) {
+    const toast = useToast();
     const canManage = useCanManageInforming();
     const summary = useSubscriptionSummary();
     const { save, check, test } = useSettingsMutations();
@@ -133,7 +134,7 @@ function SettingsForm({ settings }: { settings: SettingsDto }) {
                     <Field label="Пакет уходит в" error={errors.batchTimes}>
                         <div className="flex flex-wrap items-center gap-2">
                             {value.batchTimes.map((t) => (
-                                <span key={t} className="flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] tabular">
+                                <span key={t} className="flex h-8 items-center gap-1.5 border px-2.5 text-[13px] tabular">
                                     {t}
                                     {!disabled && value.batchTimes.length > 1 && (
                                         <button type="button" aria-label={`Убрать ${t}`} onClick={() => set({ batchTimes: value.batchTimes.filter((x) => x !== t) })}>
@@ -161,10 +162,10 @@ function SettingsForm({ settings }: { settings: SettingsDto }) {
                     </Field>
                     <div className="grid grid-cols-2 gap-3">
                         <Field label="Дни отправки" htmlFor="days">
-                            <NativeSelect id="days" value={value.skipDaysOff ? "work" : "all"} disabled={disabled} onChange={(e) => set({ skipDaysOff: e.target.value === "work" })}>
+                            <SelectField id="days" value={value.skipDaysOff ? "work" : "all"} disabled={disabled} onChange={(selection) => set({ skipDaysOff: selection === "work" })}>
                                 <option value="work">рабочие по производственному календарю</option>
                                 <option value="all">все дни</option>
-                            </NativeSelect>
+                            </SelectField>
                         </Field>
                         <Field label="Часовой пояс" htmlFor="tz" error={errors.timeZone}>
                             <Input id="tz" value={value.timeZone} disabled={disabled} onChange={(e) => set({ timeZone: e.target.value })} />

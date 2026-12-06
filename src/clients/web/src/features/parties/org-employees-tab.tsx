@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Pencil, Plus } from "lucide-react";
 import { useOrgEmployeeList } from "@/api/generated/parties/parties";
 import type { OrgEmployeeDto, PartyDto } from "@/api/generated/model";
-import { Button } from "@/components/ui/button";
+import { LinkButton } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ErrorBanner } from "@/components/common/error-banner";
@@ -62,18 +62,16 @@ export function OrgEmployeesTab({ party }: { party: PartyDto }) {
             <div className="flex items-center justify-between gap-3">
                 <p className="text-[13px] text-muted-foreground">Люди, которые действуют от имени организации: подписывают договоры и ведут переписку.</p>
                 {canEdit && (
-                    <Button asChild>
-                        <Link to="/parties/$partyId/employees/new" params={{ partyId }}>
+                    <LinkButton to="/parties/$partyId/employees/new" params={{ partyId }}>
                             <Plus aria-hidden /> Добавить сотрудника
-                        </Link>
-                    </Button>
+                        </LinkButton>
                 )}
             </div>
             {expiring.map((e) => (
                 <div
                     key={e.id}
                     role="alert"
-                    className="flex items-center justify-between gap-3 rounded-[10px] border border-orange-200 bg-orange-50 px-4 py-2.5 text-[13px] text-orange-800"
+                    className="flex items-center justify-between gap-3 border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-800"
                 >
                     <span>
                         Доверенность {shortName(e.name)} истекает {formatDate(e.powerOfAttorney!.validUntil)}: после этой даты она не сможет подписывать договоры.
@@ -93,7 +91,7 @@ export function OrgEmployeesTab({ party }: { party: PartyDto }) {
             {employees.isLoading ? (
                 <Skeleton className="h-32" />
             ) : items.length === 0 ? (
-                <div className="rounded-xl border bg-card px-8 py-8 text-center text-[13px] text-muted-foreground">Сотрудников пока нет.</div>
+                <div className="border bg-card px-8 py-8 text-center text-[13px] text-muted-foreground">Сотрудников пока нет.</div>
             ) : (
                 <Box>
                     <Table aria-label="Сотрудники организации">
@@ -147,7 +145,7 @@ export function OrgEmployeesTab({ party }: { party: PartyDto }) {
                                                     to="/parties/$partyId/employees/$employeeId"
                                                     params={{ partyId, employeeId: String(e.id) }}
                                                     aria-label={`Изменить: ${e.name}`}
-                                                    className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                                                    className="inline-flex size-7 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"
                                                 >
                                                     <Pencil className="size-3.5" aria-hidden />
                                                 </Link>
@@ -177,7 +175,7 @@ function Authority({ employee, left }: { employee: OrgEmployeeDto; left: boolean
         left || expired
             ? "border-red-200 bg-red-50 text-red-700"
             : soon
-              ? "border-orange-200 bg-orange-50 text-orange-800"
+              ? "border-amber-200 bg-amber-50 text-amber-800"
               : employee.authority === "Charter"
                 ? "border-green-200 bg-green-50 text-green-700"
                 : "";

@@ -51,19 +51,19 @@ public sealed class E7VisibilityScenario(ApiFixture api, Browser browser)
         var agent = await browser.SignInAsync(api, "agent.partner");
         await Expect(agent.GetByRole(AriaRole.Navigation).GetByRole(AriaRole.Link, new() { Name = "Платежи" })).ToHaveCountAsync(0);
         await agent.GotoAsync("/applications/new");
-        await agent.Locator("#new-product").SelectOptionAsync(new SelectOptionValue { Label = setup.ProductName });
+        await agent.Locator("#new-product").ChooseAsync(setup.ProductName, byLabel: true);
         await agent.Locator("#new-client").FillAsync(lastName);
         await agent.GetByRole(AriaRole.Option).Filter(new() { HasText = lastName }).ClickAsync();
         await agent.GetByRole(AriaRole.Button, new() { Name = "Создать заявление" }).ClickAsync();
         await agent.WaitForURLAsync(url => url.Contains("/applications/", StringComparison.Ordinal) && !url.EndsWith("/new", StringComparison.Ordinal));
-        await agent.Locator("#item0-type").SelectOptionAsync(setup.TypeId.ToString(CultureInfo.InvariantCulture));
+        await agent.Locator("#item0-type").ChooseAsync(setup.TypeId.ToString(CultureInfo.InvariantCulture));
         await FillNumberAsync(agent, "item0-cost", "85000");
         await FillNumberAsync(agent, $"item0-{setup.Age}", "3");
-        await agent.Locator($"#item0-{setup.Color}").SelectOptionAsync("green");
-        await agent.Locator("#terms-currency").SelectOptionAsync("EUR");
+        await agent.Locator($"#item0-{setup.Color}").ChooseAsync("green");
+        await agent.Locator("#terms-currency").ChooseAsync("EUR");
         await FillNumberAsync(agent, "terms-termMonths", "36");
         await FillNumberAsync(agent, "terms-advancePercent", "30");
-        await agent.Locator("#terms-scheduleType").SelectOptionAsync("Seasonal");
+        await agent.Locator("#terms-scheduleType").ChooseAsync("Seasonal");
         await FillNumberAsync(agent, "terms-paymentDay", "15");
         await agent.GetByRole(AriaRole.Button, new() { Name = "Сохранить", Exact = true }).ClickAsync();
         await Expect(agent.GetByTestId("save-state")).ToContainTextAsync("Сохранено");
@@ -93,7 +93,7 @@ public sealed class E7VisibilityScenario(ApiFixture api, Browser browser)
         var hq = await browser.SignInAsync(api, "hq.admin");
         await ExpectRegisterAsync(hq, setup.ProductId, sees: [agentContract, gomelContract], doesNotSee: []);
         await hq.GetByTestId("global-search").ClickAsync();
-        await hq.GetByRole(AriaRole.Combobox).FillAsync(gomelContract.Number);
+        await hq.GetByRole(AriaRole.Combobox, new() { Name = "Номер договора или заявления, клиент, УНП, VIN", Exact = true }).FillAsync(gomelContract.Number);
         await Expect(hq.GetByRole(AriaRole.Option).Filter(new() { HasText = gomelContract.Number })).ToHaveCountAsync(1);
         await hq.Keyboard.PressAsync("Escape");
         await hq.GotoAsync($"/contracts/{gomelContract.Id}");
@@ -149,7 +149,7 @@ public sealed class E7VisibilityScenario(ApiFixture api, Browser browser)
     private static async Task ExpectSearchFindsNothingAsync(IPage page, string number)
     {
         await page.GetByTestId("global-search").ClickAsync();
-        await page.GetByRole(AriaRole.Combobox).FillAsync(number);
+        await page.GetByRole(AriaRole.Combobox, new() { Name = "Номер договора или заявления, клиент, УНП, VIN", Exact = true }).FillAsync(number);
         await Expect(page.GetByRole(AriaRole.Listbox, new() { Name = "Результаты поиска" })).ToContainTextAsync("Ничего не нашлось.");
         await page.Keyboard.PressAsync("Escape");
     }

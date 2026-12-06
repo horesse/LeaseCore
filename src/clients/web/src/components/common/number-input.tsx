@@ -12,11 +12,13 @@ export function NumberInput({
     value,
     onValueChange,
     className,
+    currency,
     onFocus,
     onBlur,
     ...props
 }: Omit<React.ComponentProps<typeof Input>, "value" | "onChange"> & {
     value: number | null | undefined;
+    currency?: string;
     onValueChange: (value: number | null) => void;
 }) {
     const show = (v: number | null | undefined) => (v === null || v === undefined ? "" : formatNumber(v));
@@ -30,7 +32,7 @@ export function NumberInput({
     return (
         <Input
             inputMode="decimal"
-            className={cn("text-right tabular", className)}
+            className={cn("aegis-amount text-right mono", className)} addonAfter={currency ? <span className="mono text-xs text-muted-foreground">{currency}</span> : undefined}
             value={text}
             onFocus={(e) => {
                 editing.current = true;

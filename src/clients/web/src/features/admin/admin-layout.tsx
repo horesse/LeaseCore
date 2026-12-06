@@ -55,13 +55,13 @@ function AdminSide({ active }: { active: AdminPage }) {
                             key={a.label}
                             to={a.to}
                             search={a.search as never}
-                            className="flex min-h-8 items-center justify-between gap-2 rounded-md px-2.5 py-1 text-[13px] text-zinc-700 hover:bg-zinc-100"
+                            className="flex min-h-8 items-center justify-between gap-2 px-2.5 py-1 text-[13px] text-zinc-700 hover:bg-zinc-100"
                         >
                             <span>{a.label}</span>
                             <span
                                 className={cn(
-                                    "inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-medium tabular-nums",
-                                    a.tone === "warn" ? "bg-orange-100 text-orange-800" : "bg-zinc-200 text-zinc-700",
+                                    "inline-flex h-5 min-w-5 shrink-0 items-center justify-center px-1.5 text-xs font-medium tabular-nums",
+                                    a.tone === "warn" ? "bg-amber-100 text-amber-800" : "bg-zinc-200 text-zinc-700",
                                 )}
                             >
                                 {a.count}
@@ -78,8 +78,8 @@ function AdminSide({ active }: { active: AdminPage }) {
                         search={{} as never}
                         aria-current={l.key === active ? "page" : undefined}
                         className={cn(
-                            "flex h-8 items-center justify-between gap-2 rounded-md px-2.5 text-[13px] text-zinc-700 hover:bg-zinc-100",
-                            l.key === active && "bg-card font-medium text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:bg-card",
+                            "flex h-8 items-center justify-between gap-2 px-2.5 text-[13px] text-zinc-700 hover:bg-zinc-100",
+                            l.key === active && "bg-card font-medium text-foreground hover:bg-card",
                         )}
                     >
                         <span>{l.label}</span>

@@ -1,12 +1,12 @@
+import { EditDrawer } from "@/components/common/modal";
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { useAccountAdminAccountlessEmployees, useAccountAdminPartnerCandidates } from "@/api/generated/access/access";
 import type { AccountKind, PartnerCandidateDto } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBanner } from "@/components/common/error-banner";
-import { Modal } from "@/components/common/modal";
 import { SearchInput } from "@/components/common/search-input";
 import { useDebounced } from "@/lib/use-debounced";
 import { partnerKindLabels } from "@/features/parties/api";
@@ -107,7 +107,7 @@ export function PartnerPicker({ email, value, onChange }: { email: string | null
                             to="/parties/$partyId"
                             params={{ partyId: String(partner.partyId) }}
                             search={{ tab: "employees" } as never}
-                            className="flex flex-col gap-0.5 rounded-[10px] border bg-card px-3.5 py-3 pl-[38px] text-[13px] leading-[1.4] hover:bg-zinc-50"
+                            className="flex flex-col gap-0.5 border bg-card px-3.5 py-3 pl-[38px] text-[13px] leading-[1.4] hover:bg-zinc-50"
                         >
                             <span className="font-semibold">Другой сотрудник партнёра</span>
                             <span className="text-zinc-600">выбрать или добавить в карточку партнёра</span>
@@ -165,6 +165,7 @@ export function LinkDialog({
     account: { subject: string; login: string; email: string | null; kind: AccountKind } | null;
     onClose: () => void;
 }) {
+    const toast = useToast();
     const { link } = useAccessMutations();
     const [partner, setPartner] = React.useState<PartnerChoice>(emptyPartnerChoice);
     const [employeeId, setEmployeeId] = React.useState<number | null>(null);
@@ -191,7 +192,7 @@ export function LinkDialog({
     };
 
     return (
-        <Modal
+        <EditDrawer
             open={account !== null}
             onClose={onClose}
             size="card"
@@ -229,6 +230,6 @@ export function LinkDialog({
                     ? partnerNote(partner)
                     : "Учётная запись сотрудника связывается только с физлицом, у которого есть роль «Работник». Сразу будет «Базовый доступ» к его подразделению."}
             </Note>
-        </Modal>
+        </EditDrawer>
     );
 }

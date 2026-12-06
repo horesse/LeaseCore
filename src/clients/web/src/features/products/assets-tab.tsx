@@ -5,7 +5,7 @@ import { ExternalLink, X } from "lucide-react";
 import { getAssetTypeVersionsQueryOptions, useAssetTypeList } from "@/api/generated/catalog/catalog";
 import type { AssetTypeDto as AssetType, SchemaItemDto as SchemaItem, SchemaVersionDto as SchemaVersion } from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/common/empty-state";
@@ -98,7 +98,7 @@ export function AssetsTab({ version, value, onChange, readOnly, problems }: Edit
                     return (
                         <div
                             key={id}
-                            className={cn("flex items-start gap-2 rounded-lg border px-3 py-2.5", id === current ? "border-zinc-400 bg-zinc-50" : "hover:bg-zinc-50")}
+                            className={cn("flex items-start gap-2  border px-3 py-2.5", id === current ? "border-zinc-400 bg-zinc-50" : "hover:bg-zinc-50")}
                         >
                             <button type="button" className="flex min-w-0 grow flex-col items-start gap-0.5 text-left" onClick={() => setSelected(id)} aria-pressed={id === current}>
                                 <span className="text-sm font-medium">{t?.name ?? `Вид ${id}`}</span>
@@ -111,7 +111,7 @@ export function AssetsTab({ version, value, onChange, readOnly, problems }: Edit
                                 <button
                                     type="button"
                                     aria-label={`Убрать ${t?.name ?? id}`}
-                                    className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-zinc-200"
+                                    className="flex size-6 shrink-0 items-center justify-center text-muted-foreground hover:bg-zinc-200"
                                     onClick={() => setIds(ids.filter((x) => x !== id))}
                                 >
                                     <X className="size-3.5" />
@@ -123,12 +123,12 @@ export function AssetsTab({ version, value, onChange, readOnly, problems }: Edit
                 {ids.length === 0 && <p className="text-[13px] text-muted-foreground">Виды не выбраны: продукт пока ничего не финансирует.</p>}
                 {!readOnly && (
                     <div className="flex flex-col gap-1.5">
-                        <NativeSelect
+                        <SelectField
                             aria-label="Добавить вид имущества"
                             value=""
-                            onChange={(e) => {
-                                if (!e.target.value) return;
-                                const id = Number(e.target.value);
+                            onChange={(selection) => {
+                                if (!selection) return;
+                                const id = Number(selection);
                                 setIds([...ids, id]);
                                 setSelected(id);
                             }}
@@ -143,7 +143,7 @@ export function AssetsTab({ version, value, onChange, readOnly, problems }: Edit
                                         {t.publishedVersion === null ? " — нет схемы" : ""}
                                     </option>
                                 ))}
-                        </NativeSelect>
+                        </SelectField>
                         <p className="text-xs text-muted-foreground">Вид без опубликованной схемы характеристик выбрать нельзя. Дочерние виды добавляются отдельно.</p>
                     </div>
                 )}
@@ -166,7 +166,7 @@ export function AssetsTab({ version, value, onChange, readOnly, problems }: Edit
                             <Link
                                 to="/catalog/asset-types/$typeId"
                                 params={{ typeId: String(type.id) }}
-                                className="flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[13px] font-medium hover:bg-zinc-50"
+                                className="flex h-8 shrink-0 items-center gap-1.5 border px-2.5 text-[13px] font-medium hover:bg-zinc-50"
                             >
                                 Открыть вид в каталоге
                                 <ExternalLink className="size-3.5" />
@@ -186,7 +186,7 @@ export function AssetsTab({ version, value, onChange, readOnly, problems }: Edit
                                     role="radio"
                                     aria-checked={filter === id}
                                     onClick={() => setFilter(id)}
-                                    className={cn("h-8 rounded-md border px-2.5 text-[13px]", filter === id ? "border-foreground bg-zinc-100 font-medium" : "text-zinc-700 hover:bg-zinc-50")}
+                                    className={cn("h-8  border px-2.5 text-[13px]", filter === id ? "border-foreground bg-zinc-100 font-medium" : "text-zinc-700 hover:bg-zinc-50")}
                                 >
                                     {label}
                                 </button>

@@ -1,8 +1,9 @@
+import { List, Statistic } from "antd";
 import * as React from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Button } from "@/components/ui/button";
+import { LinkButton } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { PageBody } from "@/components/common/page-header";
+import { PageBody, PageHeader } from "@/components/common/page-header";
 import { Badge, Card } from "@/components/common/detail-ui";
 import { stageLabels } from "@/features/deals/api";
 import { Permissions, useSession } from "@/lib/session";
@@ -36,9 +37,8 @@ function greeting(fullName: string | undefined): string {
 
 function Stat({ label, value, note, alert }: { label: string; value: React.ReactNode; note: React.ReactNode; alert?: boolean }) {
     return (
-        <div className="flex flex-col gap-1.5 rounded-xl border bg-card px-4 py-3.5">
-            <span className="text-xs text-muted-foreground">{label}</span>
-            <span className={cn("text-2xl font-semibold tracking-tight tabular-nums", alert && "text-orange-700")}>{value}</span>
+        <div className="aegis-kpi flex min-w-0 flex-col gap-1 bg-card px-4 py-3">
+            <Statistic title={label} value={0} formatter={() => value} valueStyle={{ color: alert ? "#9B1C1C" : undefined }} />
             <span className="truncate text-xs text-muted-foreground">{note}</span>
         </div>
     );
@@ -136,25 +136,14 @@ export function HomePage() {
 
     return (
         <PageBody>
-            <div className="flex flex-wrap items-end justify-between gap-4">
-                <div className="flex flex-col gap-1">
-                    <span className="text-[13px] text-muted-foreground first-letter:uppercase">{date}</span>
-                    <h1 className="text-[26px] font-semibold tracking-tight">{greeting(employee?.fullName)}</h1>
-                </div>
-                <div className="flex gap-2">
-                    {has(Permissions.PartyWrite) && (
-                        <Button variant="outline" asChild>
-                            <Link to="/clients/new">Новый клиент</Link>
-                        </Button>
-                    )}
-                    {has(Permissions.ApplicationWrite) && (
-                        <Button asChild>
-                            <Link to="/applications/new">Новое заявление</Link>
-                        </Button>
-                    )}
-                </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Показатели">
+            <PageHeader crumbs={[{ label: "Главная" }]} title={greeting(employee?.fullName)}
+                actions={<>
+                    {has(Permissions.PartyWrite) && <LinkButton variant="outline" to="/clients/new">Новый клиент</LinkButton>}
+                    {has(Permissions.ApplicationWrite) && <LinkButton to="/applications/new">Новое заявление</LinkButton>}
+                </>}>
+                <span className="inline-block first-letter:uppercase">{date}</span>
+            </PageHeader>
+            <div className="grid grid-cols-4 gap-px border bg-border" aria-label="Показатели">
                 <Stat label="Ждут моего действия" value={tasks.length} note={dueToday > 0 ? `${dueToday} со сроком сегодня` : "срочных нет"} alert={tasks.length > 0} />
                 <Stat label="Сделки в работе" value={deals.length} note={pipeline.length > 0 ? `на ${amounts(pipeline)}` : deals.length > 0 ? "без суммы" : "нет открытых"} />
                 <Stat label="Платежи клиентов сегодня" value={m?.paymentsToday ?? "—"} note={m && m.paidToday.length > 0 ? amounts(m.paidToday) : "пока не было"} />
@@ -173,27 +162,27 @@ export function HomePage() {
                         ) : tasks.length === 0 ? (
                             <p className="px-4 py-6 text-[13px] text-muted-foreground">Всё сделано: сделки идут своим ходом, просрочек нет.</p>
                         ) : (
-                            <ul aria-label="Нужно сделать" className="divide-y">
-                                {tasks.map((t) => (
-                                    <li key={t.key}>
+                            <List aria-label="Нужно сделать" dataSource={tasks} renderItem={(t) => (
+
+                                    <List.Item key={t.key} className="!p-0">
                                         <button
                                             type="button"
                                             onClick={() => void navigate(t.to as never)}
                                             className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-zinc-50"
                                         >
-                                            <span className={cn("size-2 shrink-0 rounded-full", t.tone === "late" ? "bg-red-700" : t.tone === "now" ? "bg-orange-600" : "bg-zinc-400")} aria-hidden />
+                                            <span className={cn("size-2 shrink-0 ", t.tone === "late" ? "bg-red-700" : t.tone === "now" ? "bg-amber-600" : "bg-zinc-400")} aria-hidden />
                                             <span className="flex min-w-0 flex-1 flex-col">
                                                 <span className="text-[13px] font-medium">{t.title}</span>
                                                 <span className="truncate text-xs text-muted-foreground">{t.sub}</span>
                                             </span>
                                             <Badge>{t.stage}</Badge>
-                                            <span className={cn("w-16 text-right text-[13px] tabular-nums", t.due && t.due <= now ? "text-orange-700" : "text-zinc-700")}>
+                                            <span className={cn("w-16 text-right text-[13px] tabular-nums", t.due && t.due <= now ? "text-amber-700" : "text-zinc-700")}>
                                                 {t.due ? (t.due === now ? "сегодня" : dayMonth(t.due)) : ""}
                                             </span>
                                         </button>
-                                    </li>
-                                ))}
-                            </ul>
+                                    </List.Item>
+                                 )}
+                            />
                         )}
                     </Card>
                     {canDeals && (
@@ -209,9 +198,9 @@ export function HomePage() {
                                 {counts.map((c) => (
                                     <li key={c.stage} className="grid grid-cols-[140px_minmax(0,1fr)_32px] items-center gap-3 text-[13px]">
                                         <span>{stageLabels[c.stage]}</span>
-                                        <span className="h-1.5 overflow-hidden rounded-full bg-zinc-100">
+                                        <span className="h-1.5 overflow-hidden bg-zinc-100">
                                             <span
-                                                className={cn("block h-full rounded-full", c.stage === "Approved" ? "bg-orange-600" : "bg-zinc-900")}
+                                                className={cn("block h-full ", "bg-primary")}
                                                 style={{ width: `${(c.count / top) * 100}%` }}
                                             />
                                         </span>
@@ -268,9 +257,9 @@ export function HomePage() {
                         {(notifications.data?.items ?? []).length === 0 ? (
                             <p className="px-4 py-6 text-[13px] text-muted-foreground">Новых уведомлений нет.</p>
                         ) : (
-                            <ul aria-label="Уведомления" className="divide-y">
-                                {notifications.data!.items.slice(0, 4).map((n) => (
-                                    <li key={n.id}>
+                            <List aria-label="Уведомления" dataSource={notifications.data!.items.slice(0, 4)} renderItem={(n) => (
+
+                                    <List.Item key={n.id} className="!p-0">
                                         <button
                                             type="button"
                                             onClick={() => void navigate({ href: n.link })}
@@ -283,9 +272,9 @@ export function HomePage() {
                                                     : dayMonth(n.createdAt)}
                                             </span>
                                         </button>
-                                    </li>
-                                ))}
-                            </ul>
+                                    </List.Item>
+                                 )}
+                            />
                         )}
                     </Card>
                 </div>

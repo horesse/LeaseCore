@@ -1,7 +1,10 @@
+import { Card as AntCard } from "antd";
+import { Badge as StatusTag } from "@/components/ui/badge";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { AccountStatus } from "@/api/generated/model";
+import { Segmented as AegisSegmented } from "./form-tabs";
 
 /** Design A1, A2: the state of an account as a pill. */
 export const accountStatus: Record<AccountStatus, { label: string; tone: string }> = {
@@ -11,11 +14,7 @@ export const accountStatus: Record<AccountStatus, { label: string; tone: string 
 };
 
 export function Badge({ className, children }: { className?: string; children: React.ReactNode }) {
-    return (
-        <span className={cn("inline-flex h-5 items-center rounded-full border bg-card px-2 text-xs font-medium whitespace-nowrap text-zinc-700", className)}>
-            {children}
-        </span>
-    );
+    return <StatusTag className={className}>{children}</StatusTag>;
 }
 
 export function StatusPill({ status }: { status: AccountStatus }) {
@@ -35,24 +34,15 @@ export function Segmented<K extends string>({
     label: string;
 }) {
     return (
-        <div role="tablist" aria-label={label} className="flex h-[38px] items-center gap-0.5 rounded-lg bg-zinc-100 p-1">
-            {items.map((t) => (
-                <button
-                    key={t.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={t.key === current}
-                    onClick={() => onSelect(t.key)}
-                    className={cn(
-                        "h-[30px] rounded-[5px] px-3 text-[13px] font-medium whitespace-nowrap text-zinc-600",
-                        t.key === current && "bg-card text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.08)]",
-                    )}
-                >
-                    {t.label}
-                    {t.count !== undefined && ` · ${t.count}`}
-                </button>
-            ))}
-        </div>
+        <AegisSegmented
+            label={label}
+            value={current}
+            onChange={onSelect}
+            items={items.map(({ key, label: text, count }) => ({
+                key,
+                label: count === undefined ? text : <>{text} <span className="mono">· {count}</span></>,
+            }))}
+        />
     );
 }
 
@@ -90,13 +80,10 @@ export function Card({
     className?: string;
 }) {
     return (
-        <section className={cn("flex flex-col overflow-hidden rounded-xl border bg-card", className)}>
-            <div className="flex min-h-[52px] items-center justify-between gap-3 border-b px-4 py-2.5">
-                <h2 className="text-sm font-semibold">{title}</h2>
-                {actions && <div className="flex items-center gap-2">{actions}</div>}
-            </div>
+        <AntCard variant="outlined" className={className} title={<h2 className="text-sm font-semibold">{title}</h2>}
+            extra={actions && <div className="flex items-center gap-2">{actions}</div>} styles={{ body: { padding: 0 } }}>
             {children}
-        </section>
+        </AntCard>
     );
 }
 
@@ -117,7 +104,7 @@ export function ChoiceCard({
     return (
         <label
             className={cn(
-                "flex cursor-pointer items-start gap-3 rounded-[10px] border bg-card px-3.5 py-3 text-[13px] leading-[1.4]",
+                "flex cursor-pointer items-start gap-3  border bg-card px-3.5 py-3 text-[13px] leading-[1.4]",
                 checked && "border-selected ring-1 ring-selected",
                 className,
             )}
@@ -130,5 +117,5 @@ export function ChoiceCard({
 
 /** A note on a beige panel under the fields of a modal. */
 export function Note({ children }: { children: React.ReactNode }) {
-    return <div className="rounded-[10px] bg-zinc-100 px-3.5 py-3 text-[13px] leading-[1.45] text-zinc-700">{children}</div>;
+    return <div className="bg-zinc-100 px-3.5 py-3 text-[13px] leading-[1.45] text-zinc-700">{children}</div>;
 }

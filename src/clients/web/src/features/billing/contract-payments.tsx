@@ -1,11 +1,11 @@
+import { EditDrawer, Modal } from "@/components/common/modal";
 import * as React from "react";
 import { ChevronRight, MoreHorizontal } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError, download } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dropdown } from "antd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -40,9 +40,9 @@ function formatRange(from: string, to: string): string {
 const formatRate = (value: number) => value.toFixed(4).replace(".", ",");
 
 const tones = {
-    orange: "bg-orange-100 text-orange-800",
+    orange: "bg-amber-100 text-amber-800",
     green: "bg-green-100 text-green-800",
-    indigo: "bg-indigo-100 text-indigo-800",
+    indigo: "bg-blue-100 text-blue-800",
     zinc: "bg-zinc-100 text-zinc-700",
     amber: "bg-amber-50 text-amber-800 border border-amber-200",
     red: "bg-red-50 text-red-800 border border-red-200",
@@ -324,7 +324,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                 </div>
                 <ErrorBanner error={error} />
                 {history && (
-                    <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900" data-testid="known-note">
+                    <p className="border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900" data-testid="known-note">
                         Как лицевой счёт выглядел в конце дня {formatDate(account.knownOn)}: без того, что записано позже (допсоглашения задним числом, переразнесения, сторно,
                         платежи, внесённые позже).
                     </p>
@@ -334,7 +334,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                         <div
                             key={c.label}
                             data-testid={c.testId}
-                            className={cn("flex flex-col gap-1 rounded-lg border px-4 py-3.5", c.highlight && "border-indigo-200 bg-indigo-50", c.alert && "border-red-200 bg-red-50")}
+                            className={cn("flex flex-col gap-1  border px-4 py-3.5", c.highlight && "border-blue-200 bg-blue-50", c.alert && "border-red-200 bg-red-50")}
                         >
                             <span className="text-xs text-muted-foreground">{c.label}</span>
                             <span className="tabular text-xl font-semibold" data-testid="amount">
@@ -385,10 +385,10 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                         return (
                             <div
                                 key={p.id}
-                                className={cn("overflow-hidden rounded-lg border", open && "border-indigo-300 ring-1 ring-indigo-200")}
+                                className={cn("overflow-hidden  border", open && "border-blue-300 ring-1 ring-blue-200")}
                                 data-testid="account-payment"
                             >
-                                <div className={cn("flex items-center gap-2 pr-2", open ? "border-b bg-indigo-50/60" : "bg-background")}>
+                                <div className={cn("flex items-center gap-2 pr-2", open ? "border-b bg-blue-50/60" : "bg-background")}>
                                     <button
                                         type="button"
                                         aria-expanded={open}
@@ -396,7 +396,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                                         onClick={() => pick(p)}
                                         className="flex min-w-0 grow items-center gap-3 px-4 py-3 text-left hover:bg-zinc-50/80"
                                     >
-                                        <ChevronRight className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} aria-hidden />
+                                        <ChevronRight className={cn("size-4 shrink-0 text-muted-foreground ", open && "rotate-90")} aria-hidden />
                                         <span className="tabular font-medium">{formatDate(p.valueDate)}</span>
                                         <span className="flex min-w-0 flex-col">
                                             <span className={cn("tabular font-medium", p.reversedAt && "line-through")}>
@@ -416,16 +416,13 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                                         </Badge>
                                     </button>
                                     {p.actions.includes("Reverse") && !history && (
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" aria-label="Действия с платежом">
+                                        <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
+                                            { key: "1", label: "Сторнировать", onClick: () => setReversing(p) },
+                                        ] }}>
+                                            <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" aria-label="Действия с платежом">
                                                     <MoreHorizontal />
                                                 </Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end">
-                                                <DropdownMenuItem onSelect={() => setReversing(p)}>Сторнировать</DropdownMenuItem>
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
+                                        </Dropdown>
                                     )}
                                 </div>
                                 {!open ? null : p.reversedAt ? (
@@ -436,34 +433,34 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                                 ) : p.state === "AwaitingRate" ? (
                                     <p className="px-4 py-2.5 text-[13px] text-amber-800">Нет курса {p.currency} на {formatDate(p.valueDate)}: платёж разнесётся, когда курс появится в НСИ.</p>
                                 ) : (
-                                    <table className="w-full border-collapse text-[13px]" aria-label="Разнесение">
-                                        <tbody className="[&_tr:last-child]:border-0">
+                                    <Table className="w-full border-collapse text-[13px]" aria-label="Разнесение">
+                                        <TableBody className="[&_tr:last-child]:border-0">
                                             {lines.map((l) => (
-                                                <tr key={l.key} className="h-9 border-b border-zinc-100" data-testid="allocation-line">
-                                                    <td className="w-5 pl-4 text-zinc-400">↳</td>
-                                                    <td className="px-2">{l.what}</td>
-                                                    <td className="px-2 text-xs text-muted-foreground">{l.note}</td>
-                                                    <td className="tabular pr-4 pl-2 text-right font-medium">{formatMoney(l.amount)}</td>
-                                                </tr>
+                                                <TableRow key={l.key} className="h-9 border-b border-zinc-100" data-testid="allocation-line">
+                                                    <TableCell className="w-5 pl-4 text-zinc-400">↳</TableCell>
+                                                    <TableCell className="px-2">{l.what}</TableCell>
+                                                    <TableCell className="px-2 text-xs text-muted-foreground">{l.note}</TableCell>
+                                                    <TableCell className="tabular pr-4 pl-2 text-right font-medium">{formatMoney(l.amount)}</TableCell>
+                                                </TableRow>
                                             ))}
                                             {p.refunded !== undefined && p.refunded > 0 && (
-                                                <tr className="h-9 border-b border-zinc-100" data-testid="allocation-line">
-                                                    <td className="w-5 pl-4 text-zinc-400">↳</td>
-                                                    <td className="px-2">Возвращено клиенту</td>
-                                                    <td className="px-2 text-xs text-muted-foreground">переплата</td>
-                                                    <td className="tabular pr-4 pl-2 text-right font-medium">{formatMoney(p.refunded)}</td>
-                                                </tr>
+                                                <TableRow className="h-9 border-b border-zinc-100" data-testid="allocation-line">
+                                                    <TableCell className="w-5 pl-4 text-zinc-400">↳</TableCell>
+                                                    <TableCell className="px-2">Возвращено клиенту</TableCell>
+                                                    <TableCell className="px-2 text-xs text-muted-foreground">переплата</TableCell>
+                                                    <TableCell className="tabular pr-4 pl-2 text-right font-medium">{formatMoney(p.refunded)}</TableCell>
+                                                </TableRow>
                                             )}
                                             {advance > 0 && (
-                                                <tr className="h-9 border-b border-zinc-100" data-testid="allocation-line">
-                                                    <td className="w-5 pl-4 text-zinc-400">↳</td>
-                                                    <td className="px-2">Аванс на лицевой счёт</td>
-                                                    <td className="px-2 text-xs text-muted-foreground">{nextDue ? `будет зачтён ${formatDate(nextDue)}` : "зачтётся в следующий платёж"}</td>
-                                                    <td className="tabular pr-4 pl-2 text-right font-medium">{formatMoney(advance)}</td>
-                                                </tr>
+                                                <TableRow className="h-9 border-b border-zinc-100" data-testid="allocation-line">
+                                                    <TableCell className="w-5 pl-4 text-zinc-400">↳</TableCell>
+                                                    <TableCell className="px-2">Аванс на лицевой счёт</TableCell>
+                                                    <TableCell className="px-2 text-xs text-muted-foreground">{nextDue ? `будет зачтён ${formatDate(nextDue)}` : "зачтётся в следующий платёж"}</TableCell>
+                                                    <TableCell className="tabular pr-4 pl-2 text-right font-medium">{formatMoney(advance)}</TableCell>
+                                                </TableRow>
                                             )}
-                                        </tbody>
-                                    </table>
+                                        </TableBody>
+                                    </Table>
                                 )}
                             </div>
                         );
@@ -497,7 +494,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                                 return (
                                     <TableRow
                                         key={r.key}
-                                        className={cn("h-11", part > 0 && "bg-indigo-50 hover:bg-indigo-50", pickedPayment && part === 0 && "opacity-55")}
+                                        className={cn("h-11", part > 0 && "bg-blue-50 hover:bg-blue-50", pickedPayment && part === 0 && "opacity-55")}
                                         data-testid="charge-row"
                                         data-covered={part > 0 || undefined}
                                     >
@@ -506,7 +503,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                                             <div className="flex flex-col">
                                                 <span>{r.what}</span>
                                                 {part > 0 ? (
-                                                    <span className="text-[11px] font-medium text-indigo-700">
+                                                    <span className="text-[11px] font-medium text-blue-700">
                                                         ← {formatMoney(part)} из платежа {formatDate(pickedPayment!.valueDate)}
                                                     </span>
                                                 ) : (
@@ -644,6 +641,7 @@ function Replays({ replays, currency }: { replays: ReplayView[]; currency: strin
 
 /** PAY-7: a reversal needs a reason; the allocations get reversing records and the account is replayed. */
 function ReverseDialog({ payment, onClose }: { payment: PaymentView | null; onClose: () => void }) {
+    const toast = useToast();
     const { reverse } = usePaymentMutations();
     const [reason, setReason] = React.useState("");
     const errors = reverse.error instanceof ApiError ? reverse.error.fieldErrors : {};
@@ -654,21 +652,14 @@ function ReverseDialog({ payment, onClose }: { payment: PaymentView | null; onCl
     }, [payment?.id]);
 
     return (
-        <Dialog open={payment !== null} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Сторнировать платёж?</DialogTitle>
-                    <DialogDescription>
+        <Modal
+            open={payment !== null} onOpenChange={(open) => !open && onClose()}
+            title="Сторнировать платёж?"
+            description={<>
                         {payment && `${formatDate(payment.valueDate)} · ${payment.payerName} · ${formatMoney(payment.amount)} ${payment.currency}. `}
                         Его разнесение отменится сторнирующими записями, остальные платежи договора разнесутся заново. Записи не удаляются.
-                    </DialogDescription>
-                </DialogHeader>
-                <ErrorBanner error={reverse.error instanceof ApiError && reverse.error.status === 400 ? null : reverse.error} />
-                <Field label="Причина" htmlFor="reverse-reason" error={errors.reason}>
-                    <Textarea id="reverse-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
-                </Field>
-                <DialogFooter>
-                    <Button variant="outline" onClick={onClose}>
+                    </>}
+            footer={<><Button variant="outline" onClick={onClose}>
                         Отмена
                     </Button>
                     <Button
@@ -678,10 +669,13 @@ function ReverseDialog({ payment, onClose }: { payment: PaymentView | null; onCl
                         onClick={() => payment && reverse.mutate({ id: payment.id, data: { reason: reason.trim() } }, { onSuccess: () => (toast.success("Платёж сторнирован"), onClose()) })}
                     >
                         Сторнировать
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+                    </Button></>}
+        >
+                <ErrorBanner error={reverse.error instanceof ApiError && reverse.error.status === 400 ? null : reverse.error} />
+                <Field label="Причина" htmlFor="reverse-reason" error={errors.reason}>
+                    <Textarea id="reverse-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+                </Field>
+        </Modal>
     );
 }
 
@@ -697,7 +691,7 @@ function FxDifferences({ lines, currency }: { lines: FxDifference[]; currency: s
         <section aria-label="Курсовые разницы" className="flex flex-col gap-3">
             <div className="flex items-baseline gap-3">
                 <h2 className="text-[15px] font-semibold">Курсовые разницы</h2>
-                <span className={cn("tabular text-[13px]", total >= 0 ? "text-emerald-700" : "text-red-700")} data-testid="fx-total">
+                <span className={cn("tabular text-[13px]", total >= 0 ? "text-green-700" : "text-red-700")} data-testid="fx-total">
                     итого {signed(total)} BYN
                 </span>
             </div>
@@ -723,7 +717,7 @@ function FxDifferences({ lines, currency }: { lines: FxDifference[]; currency: s
                             <TableCell className="tabular text-right">{formatMoney(l.amount)}</TableCell>
                             <TableCell className="tabular text-right">{l.dueRate.toFixed(4).replace(".", ",")}</TableCell>
                             <TableCell className="tabular text-right">{l.paidRate.toFixed(4).replace(".", ",")}</TableCell>
-                            <TableCell className={cn("tabular text-right", l.difference >= 0 ? "text-emerald-700" : "text-red-700")}>{signed(l.difference)}</TableCell>
+                            <TableCell className={cn("tabular text-right", l.difference >= 0 ? "text-green-700" : "text-red-700")}>{signed(l.difference)}</TableCell>
                         </TableRow>
                     ))}
                 </TableBody>
@@ -735,6 +729,7 @@ function FxDifferences({ lines, currency }: { lines: FxDifference[]; currency: s
 
 /** PAY-10: the overpayment on the account returned to the client today; no more than lies on the account. */
 function RefundDialog({ open, account, onClose }: { open: boolean; account: AccountView; onClose: () => void }) {
+    const toast = useToast();
     const { refund } = usePaymentMutations();
     const [amount, setAmount] = React.useState<number | null>(account.balance.advance);
     const [reason, setReason] = React.useState("");
@@ -749,23 +744,13 @@ function RefundDialog({ open, account, onClose }: { open: boolean; account: Acco
     }, [open]);
 
     return (
-        <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Вернуть переплату</DialogTitle>
-                    <DialogDescription>
+        <Modal
+            open={open} onOpenChange={(o) => !o && onClose()}
+            title="Вернуть переплату"
+            description={<>
                         На лицевом счёте {formatMoney(account.balance.advance)} {account.currency}. Возврат оформляется сегодняшней датой и берётся из последних платежей.
-                    </DialogDescription>
-                </DialogHeader>
-                <ErrorBanner error={refund.error instanceof ApiError && [400, 422].includes(refund.error.status) ? null : refund.error} />
-                <Field label={`Сумма, ${account.currency}`} htmlFor="refund-amount" error={errors.amount}>
-                    <NumberInput id="refund-amount" value={amount} onValueChange={setAmount} />
-                </Field>
-                <Field label="Основание" htmlFor="refund-reason" error={errors.reason}>
-                    <Textarea id="refund-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Заявление клиента о возврате" />
-                </Field>
-                <DialogFooter>
-                    <Button variant="outline" onClick={onClose}>
+                    </>}
+            footer={<><Button variant="outline" onClick={onClose}>
                         Отмена
                     </Button>
                     <Button
@@ -780,15 +765,22 @@ function RefundDialog({ open, account, onClose }: { open: boolean; account: Acco
                         }
                     >
                         Вернуть
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+                    </Button></>}
+        >
+                <ErrorBanner error={refund.error instanceof ApiError && [400, 422].includes(refund.error.status) ? null : refund.error} />
+                <Field label="Сумма" htmlFor="refund-amount" error={errors.amount}>
+                    <NumberInput id="refund-amount" currency={account.currency} value={amount} onValueChange={setAmount} />
+                </Field>
+                <Field label="Основание" htmlFor="refund-reason" error={errors.reason}>
+                    <Textarea id="refund-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Заявление клиента о возврате" />
+                </Field>
+        </Modal>
     );
 }
 
 /** PAY-11: the reconciliation act for a period, previewed and downloaded as the printed form. */
 function ReconciliationDialog({ open, account, onClose }: { open: boolean; account: AccountView; onClose: () => void }) {
+    const toast = useToast();
     const [from, setFrom] = React.useState<string | null>(account.openedOn);
     const [to, setTo] = React.useState<string | null>(today());
     const act = useReconciliation(account.contractId, open ? from : null, to);
@@ -808,12 +800,20 @@ function ReconciliationDialog({ open, account, onClose }: { open: boolean; accou
     };
 
     return (
-        <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-w-3xl">
-                <DialogHeader>
-                    <DialogTitle>Акт сверки по договору {account.contractNumber}</DialogTitle>
-                    <DialogDescription>Начисления — дебет, оплаты — кредит, суммы в {account.currency}. Сальдо на начало включает всё до периода.</DialogDescription>
-                </DialogHeader>
+        <EditDrawer
+            open={open} onOpenChange={(o) => !o && onClose()}
+            title={<>Акт сверки по договору {account.contractNumber}</>}
+            description={<>Начисления — дебет, оплаты — кредит, суммы в {account.currency}. Сальдо на начало включает всё до периода.</>}
+            footer={<><Button variant="outline" onClick={onClose}>
+                        Закрыть
+                    </Button>
+                    <Button variant="outline" disabled={!act.data || busy} onClick={() => void save("docx")}>
+                        Скачать DOCX
+                    </Button>
+                    <Button pending={busy} disabled={!act.data} onClick={() => void save("pdf")}>
+                        Скачать PDF
+                    </Button></>}
+        >
                 <div className="flex items-end gap-3">
                     <Field label="С" htmlFor="act-from">
                         <DateInput id="act-from" value={from} onValueChange={setFrom} />
@@ -867,18 +867,6 @@ function ReconciliationDialog({ open, account, onClose }: { open: boolean; accou
                         </Table>
                     </div>
                 )}
-                <DialogFooter>
-                    <Button variant="outline" onClick={onClose}>
-                        Закрыть
-                    </Button>
-                    <Button variant="outline" disabled={!act.data || busy} onClick={() => void save("docx")}>
-                        Скачать DOCX
-                    </Button>
-                    <Button pending={busy} disabled={!act.data} onClick={() => void save("pdf")}>
-                        Скачать PDF
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        </EditDrawer>
     );
 }

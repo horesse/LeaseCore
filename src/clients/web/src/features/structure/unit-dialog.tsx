@@ -1,14 +1,14 @@
+import { EditDrawer } from "@/components/common/modal";
 import * as React from "react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import type { EmployeeDto as Employee, OrgUnitDto as OrgUnit } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { DateInput } from "@/components/common/date-input";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
-import { Modal } from "@/components/common/modal";
 import { today } from "@/lib/format";
 import { depthOf, isClosed, isWorking, shortName, useOrgUnitMutations, within } from "./api";
 
@@ -41,6 +41,7 @@ export function UnitDialog({
     onClose: () => void;
     onSaved: (unit: OrgUnit) => void;
 }) {
+    const toast = useToast();
     const { create, update, move } = useOrgUnitMutations();
     const unit = target?.kind === "edit" ? target.unit : null;
     const [form, setForm] = React.useState<UnitForm>({ code: "", name: "", parentId: "", headId: "", validFrom: today(), validTo: null });
@@ -94,7 +95,7 @@ export function UnitDialog({
     };
 
     return (
-        <Modal
+        <EditDrawer
             open={target !== null}
             onClose={onClose}
             size="card"
@@ -131,7 +132,7 @@ export function UnitDialog({
                     htmlFor="unit-parent"
                     hint={isRoot ? "Головная организация ни во что не входит" : "Перенос сохранит историю и права сотрудников"}
                 >
-                    <NativeSelect id="unit-parent" value={form.parentId} disabled={isRoot} onChange={(e) => set({ parentId: e.target.value })}>
+                    <SelectField id="unit-parent" value={form.parentId} disabled={isRoot} onChange={(selection) => set({ parentId: selection })}>
                         {isRoot && <option value="">—</option>}
                         {parents.map((u) => (
                             <option key={u.id} value={u.id}>
@@ -139,17 +140,17 @@ export function UnitDialog({
                                 {u.name}
                             </option>
                         ))}
-                    </NativeSelect>
+                    </SelectField>
                 </Field>
                 <Field label="Руководитель" htmlFor="unit-head" error={errors.headEmployeeId}>
-                    <NativeSelect id="unit-head" value={form.headId} onChange={(e) => set({ headId: e.target.value })}>
+                    <SelectField id="unit-head" value={form.headId} onChange={(selection) => set({ headId: selection })}>
                         <option value="">Не назначен</option>
                         {heads.map((e) => (
                             <option key={e.id} value={e.id}>
                                 {e.personnelNumber} – {shortName(e.fullName)}
                             </option>
                         ))}
-                    </NativeSelect>
+                    </SelectField>
                 </Field>
                 <Field label="Действует с" htmlFor="unit-from" error={form.validFrom ? errors.validFrom : "Введите дату в формате ДД.ММ.ГГГГ"}>
                     <DateInput id="unit-from" className="w-full" value={form.validFrom} onValueChange={(validFrom) => set({ validFrom })} />
@@ -165,6 +166,6 @@ export function UnitDialog({
                     </Field>
                 )}
             </div>
-        </Modal>
+        </EditDrawer>
     );
 }

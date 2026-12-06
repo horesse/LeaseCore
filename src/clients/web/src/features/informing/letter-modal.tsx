@@ -1,12 +1,12 @@
+import { EditDrawer } from "@/components/common/modal";
 import { Link } from "@tanstack/react-router";
 import { Download } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { download } from "@/api/client";
 import { getLetterDownloadFileUrl, useLetterGet, useLetterGetSettings } from "@/api/generated/informing/informing";
-import { Button } from "@/components/ui/button";
+import { Button, LinkButton } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBanner } from "@/components/common/error-banner";
-import { Modal } from "@/components/common/modal";
 import { EMPTY, formatMoment } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useLetterMutations } from "./api";
@@ -24,6 +24,7 @@ function short(iso: string): string {
  * happened to it step by step, and what it is about.
  */
 export function LetterModal({ letterId, onClose }: { letterId: number; onClose: () => void }) {
+    const toast = useToast();
     const letter = useLetterGet(letterId);
     const settings = useLetterGetSettings();
     const { resend } = useLetterMutations();
@@ -32,7 +33,7 @@ export function LetterModal({ letterId, onClose }: { letterId: number; onClose: 
     const again = !!l && canManage && (l.status === "Failed" || (l.status === "Skipped" && l.awaitingEmail));
 
     return (
-        <Modal
+        <EditDrawer
             open
             onClose={onClose}
             size="wide"
@@ -50,11 +51,9 @@ export function LetterModal({ letterId, onClose }: { letterId: number; onClose: 
                         </Button>
                     )}
                     {l && (l.awaitingEmail || l.status === "Failed") && (
-                        <Button variant="outline" asChild>
-                            <Link to="/parties/$partyId" params={{ partyId: String(l.clientId) }}>
+                        <LinkButton variant="outline" to="/parties/$partyId" params={{ partyId: String(l.clientId) }}>
                                 Исправить адрес клиента
-                            </Link>
-                        </Button>
+                            </LinkButton>
                     )}
                     <Button onClick={onClose}>Закрыть</Button>
                 </>
@@ -69,8 +68,8 @@ export function LetterModal({ letterId, onClose }: { letterId: number; onClose: 
                         {l.reason && l.status !== "Sent" && (
                             <div
                                 className={cn(
-                                    "rounded-[10px] border px-3.5 py-2.5 text-[13px] leading-[1.45]",
-                                    l.status === "Failed" ? "border-orange-200 bg-orange-50 text-orange-900" : "bg-zinc-50 text-zinc-700",
+                                    " border px-3.5 py-2.5 text-[13px] leading-[1.45]",
+                                    l.status === "Failed" ? "border-amber-200 bg-amber-50 text-amber-900" : "bg-zinc-50 text-zinc-700",
                                 )}
                             >
                                 {l.status === "Queued" ? "Последняя попытка не удалась: " : l.status === "Failed" ? "Не доставлено: " : "Отменено: "}
@@ -84,7 +83,7 @@ export function LetterModal({ letterId, onClose }: { letterId: number; onClose: 
                             </div>
                         )}
                         {l.subject ? (
-                            <article aria-label="Письмо" className="flex flex-col overflow-hidden rounded-[10px] border bg-card">
+                            <article aria-label="Письмо" className="flex flex-col overflow-hidden border bg-card">
                                 <div className="flex flex-col gap-0.5 border-b px-4 py-3 text-xs text-muted-foreground">
                                     <span>От: {settings.data ? `${settings.data.senderName} <${settings.data.senderAddress}>` : EMPTY}</span>
                                     <span>Кому: {l.recipient ?? EMPTY}</span>
@@ -151,6 +150,6 @@ export function LetterModal({ letterId, onClose }: { letterId: number; onClose: 
                     </aside>
                 </div>
             )}
-        </Modal>
+        </EditDrawer>
     );
 }

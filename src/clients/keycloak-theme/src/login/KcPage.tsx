@@ -4,7 +4,6 @@ import DefaultPage from "keycloakify/login/DefaultPage";
 import type { KcContext } from "./KcContext";
 import { useI18n } from "./i18n";
 import Template from "./Template";
-import "@fontsource-variable/geist";
 import "./main.css";
 
 const UserProfileFormFields = lazy(() => import("keycloakify/login/UserProfileFormFields"));

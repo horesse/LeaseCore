@@ -1,19 +1,19 @@
+import { EditDrawer } from "@/components/common/modal";
 import * as React from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import type { RateIndexDto as RateIndex, RateIndexValueDto } from "@/api/generated/model";
 import { useRateIndexList, useRateIndexValues } from "@/api/generated/rate-indexes/rate-indexes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DateInput } from "@/components/common/date-input";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
-import { Modal } from "@/components/common/modal";
 import { NumberInput } from "@/components/common/number-input";
 import { PageHeader } from "@/components/common/page-header";
 import { EMPTY, formatDate, today } from "@/lib/format";
@@ -126,8 +126,8 @@ export function RateIndexesPage() {
                                     aria-pressed={on}
                                     onClick={() => void navigate({ to: ".", search: { index: i.code } as never, replace: true })}
                                     className={cn(
-                                        "flex flex-col items-start gap-2 rounded-xl border bg-card px-4 py-3.5 text-left",
-                                        on && "border-orange-600 ring-1 ring-orange-600",
+                                        "flex flex-col items-start gap-2  border bg-card px-4 py-3.5 text-left",
+                                        on && "border-amber-600 ring-1 ring-orange-600",
                                     )}
                                 >
                                     <span className="flex w-full justify-between gap-2">
@@ -148,7 +148,7 @@ export function RateIndexesPage() {
                     </div>
                     {selected && (
                         <section className="grid grid-cols-[minmax(0,1fr)_340px] items-start gap-5">
-                            <div className="flex flex-col gap-3.5 rounded-xl border bg-card px-5 py-[18px]">
+                            <div className="flex flex-col gap-3.5 border bg-card px-5 py-[18px]">
                                 <div className="flex items-baseline justify-between gap-3">
                                     <h2 className="text-[15px] font-semibold">{selected.name}</h2>
                                     <span className="text-xs text-muted-foreground">
@@ -161,7 +161,7 @@ export function RateIndexesPage() {
                                     начисления не пересчитываются.
                                 </p>
                             </div>
-                            <div className="flex flex-col overflow-hidden rounded-xl border bg-card">
+                            <div className="flex flex-col overflow-hidden border bg-card">
                                 <div className="flex items-center justify-between border-b py-3 pr-3.5 pl-4">
                                     <h2 className="text-sm font-semibold">Значения</h2>
                                     {admin && (
@@ -203,6 +203,7 @@ export function RateIndexesPage() {
 
 /** Design R2ValueModal «Новое значение индекса», with what the value changes in the contracts that follow it. */
 function ValueModal({ index, open, onClose }: { index: RateIndex; open: boolean; onClose: () => void }) {
+    const toast = useToast();
     const { setValue } = useRateIndexMutations();
     const [form, setForm] = React.useState({ date: today(), value: null as number | null, basis: "" });
     const errors = setValue.error instanceof ApiError ? setValue.error.fieldErrors : {};
@@ -229,7 +230,7 @@ function ValueModal({ index, open, onClose }: { index: RateIndex; open: boolean;
 
     const diff = form.value !== null && index.current !== null ? Math.round((form.value - index.current) * 100) / 100 : null;
     return (
-        <Modal
+        <EditDrawer
             open={open}
             onClose={onClose}
             title="Новое значение индекса"
@@ -271,12 +272,13 @@ function ValueModal({ index, open, onClose }: { index: RateIndex; open: boolean;
                     {index.contracts > 0 && <span>Уже начисленное до {formatDate(form.date).slice(0, 5)} не меняется. Новые графики придут в договоры допсоглашением «Изменение ставки по индексу».</span>}
                 </span>
             </Note>
-        </Modal>
+        </EditDrawer>
     );
 }
 
 /** Design R2NewIndexModal «Новый индекс ставки» with its first value. */
 function NewIndexModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (code: string) => void }) {
+    const toast = useToast();
     const { create } = useRateIndexMutations();
     const currencies = useEntries(open ? "currencies" : undefined, today());
     const empty = { code: "", name: "", currency: "", from: today(), value: null as number | null };
@@ -303,7 +305,7 @@ function NewIndexModal({ open, onClose, onCreated }: { open: boolean; onClose: (
         );
 
     return (
-        <Modal
+        <EditDrawer
             open={open}
             onClose={onClose}
             title="Новый индекс ставки"
@@ -325,14 +327,14 @@ function NewIndexModal({ open, onClose, onCreated }: { open: boolean; onClose: (
                     <Input id="new-index-code" className="font-mono text-xs uppercase" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} autoFocus />
                 </Field>
                 <Field label="Валюта договоров" htmlFor="new-index-currency" error={errors.currency}>
-                    <NativeSelect id="new-index-currency" value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
+                    <SelectField id="new-index-currency" value={form.currency} onChange={(selection) => setForm({ ...form, currency: selection })}>
                         <option value="">Любая</option>
                         {(currencies.data ?? []).map((c) => (
                             <option key={c.id} value={c.code}>
                                 {c.code}
                             </option>
                         ))}
-                    </NativeSelect>
+                    </SelectField>
                 </Field>
                 <Field label="Название" htmlFor="new-index-name" error={errors.name} className="col-span-2">
                     <Input id="new-index-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -344,6 +346,6 @@ function NewIndexModal({ open, onClose, onCreated }: { open: boolean; onClose: (
                     <NumberInput id="new-index-value" className="text-left" value={form.value} onValueChange={(v) => setForm({ ...form, value: v })} />
                 </Field>
             </div>
-        </Modal>
+        </EditDrawer>
     );
 }

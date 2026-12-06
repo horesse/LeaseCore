@@ -1,12 +1,13 @@
+import { useUnsavedForm } from "@/lib/use-unsaved-form";
 import * as React from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Search } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import type { EmployeeDto as Employee, EmploymentContract, HireEmployeeRequest, OrgUnitDto as OrgUnit, PartyListItem, PersonDto } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DateInput } from "@/components/common/date-input";
 import { ErrorBanner } from "@/components/common/error-banner";
@@ -94,6 +95,7 @@ export function HirePage({ unitId }: { unitId?: number }) {
 }
 
 function HireEditor({ units, employees, unitId }: { units: OrgUnit[]; employees: Employee[]; unitId?: number }) {
+    const toast = useToast();
     const navigate = useNavigate();
     const { hire } = useEmployeeMutations();
     const open = units.filter((u) => !isClosed(u));
@@ -115,6 +117,8 @@ function HireEditor({ units, employees, unitId }: { units: OrgUnit[]; employees:
                 extension: "",
             },
     );
+    const initialForm = React.useRef(form);
+    useUnsavedForm(JSON.stringify(form) !== JSON.stringify(initialForm.current));
     const [current, setCurrent] = React.useState<SectionKey>("who");
     const set = (patch: Partial<HireForm>) => setForm((f) => ({ ...f, ...patch }));
     const setPerson = (patch: Partial<PersonDto>) => setForm((f) => ({ ...f, person: { ...f.person, ...patch } }));
@@ -160,7 +164,7 @@ function HireEditor({ units, employees, unitId }: { units: OrgUnit[]; employees:
                 onSuccess: (e) => {
                     saveDraft(null);
                     toast.success(`${shortName(e.fullName)} принят(а), табельный ${e.personnelNumber}`);
-                    void navigate({ to: "/structure/employees/$employeeId", params: { employeeId: String(e.id) } });
+                    void navigate({ to: "/structure/employees/$employeeId", params: { employeeId: String(e.id) }, ignoreBlocker: true });
                 },
                 onError: (error) => {
                     const first = error instanceof ApiError ? Object.keys(error.fieldErrors)[0] : undefined;
@@ -183,7 +187,7 @@ function HireEditor({ units, employees, unitId }: { units: OrgUnit[]; employees:
                 <>
                     <span className="text-xs text-muted-foreground">Черновик сохраняется сам, можно уйти и вернуться.</span>
                     <span className="flex gap-2">
-                        <Button variant="outline" onClick={() => (saveDraft(null), back())}>
+                        <Button variant="outline" onClick={back}>
                             Отмена
                         </Button>
                         <Button onClick={submit} pending={hire.isPending} disabled={!done.who || !done.assignment}>
@@ -235,22 +239,22 @@ function HireEditor({ units, employees, unitId }: { units: OrgUnit[]; employees:
                             <DateInput id="hire-from" className="w-full" value={form.from} onValueChange={(from) => set({ from })} />
                         </Field>
                         <Field label="Вид договора" htmlFor="hire-contract">
-                            <NativeSelect id="hire-contract" value={form.contract} onChange={(e) => set({ contract: e.target.value as EmploymentContract })}>
+                            <SelectField id="hire-contract" value={form.contract} onChange={(selection) => set({ contract: selection as EmploymentContract })}>
                                 {contracts.map((c) => (
                                     <option key={c} value={c}>
                                         {contractLabels[c]}
                                     </option>
                                 ))}
-                            </NativeSelect>
+                            </SelectField>
                         </Field>
                         <Field label="Подразделение" htmlFor="hire-unit">
-                            <NativeSelect id="hire-unit" value={form.unitId ?? ""} onChange={(e) => set({ unitId: Number(e.target.value) })}>
+                            <SelectField id="hire-unit" value={form.unitId ?? ""} onChange={(selection) => set({ unitId: Number(selection) })}>
                                 {open.map((u) => (
                                     <option key={u.id} value={u.id}>
                                         {u.parentId === null ? u.name : unitLabel(u, units)}
                                     </option>
                                 ))}
-                            </NativeSelect>
+                            </SelectField>
                         </Field>
                         <Field label="Должность" htmlFor="hire-position" error={errors.position}>
                             <Input id="hire-position" value={form.position} onChange={(e) => set({ position: e.target.value })} />
@@ -295,11 +299,11 @@ function Option({ checked, onSelect, label, hint, aside, disabled }: { checked: 
             disabled={disabled}
             onClick={onSelect}
             className={cn(
-                "flex items-start gap-2.5 rounded-[10px] border bg-card px-3 py-2.5 text-left text-[13px] disabled:cursor-default disabled:opacity-60",
-                checked && "border-selected shadow-[0_0_0_1px_var(--selected)]",
+                "flex items-start gap-2.5  border bg-card px-3 py-2.5 text-left text-[13px] disabled:cursor-default disabled:opacity-60",
+                checked && "border-selected ",
             )}
         >
-            <span aria-hidden className={cn("mt-0.5 size-4 shrink-0 rounded-full border-[1.5px]", checked ? "border-[5px] border-orange-600" : "border-zinc-300")} />
+            <span aria-hidden className={cn("mt-0.5 size-4 shrink-0 border-[1.5px]", checked ? "border-[5px] border-amber-600" : "border-zinc-300")} />
             <span className="flex min-w-0 grow flex-col gap-0.5">
                 <span className="font-medium">{label}</span>
                 {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
@@ -366,13 +370,13 @@ function NewPerson({ person, errors, onChange }: { person: PersonDto; errors: Re
                 <DateInput id="hire-birth" className="w-full" value={person.birthDate || null} onValueChange={(v) => onChange({ birthDate: v ?? "" })} />
             </Field>
             <Field label="Вид документа" htmlFor="hire-doc-type">
-                <NativeSelect id="hire-doc-type" value={person.documentType} onChange={(e) => onChange({ documentType: e.target.value })}>
+                <SelectField id="hire-doc-type" value={person.documentType} onChange={(selection) => onChange({ documentType: selection })}>
                     {documents.entries.map((x) => (
                         <option key={x.code} value={x.code}>
                             {x.name}
                         </option>
                     ))}
-                </NativeSelect>
+                </SelectField>
             </Field>
             <Field label="Серия и номер" htmlFor="hire-doc-number" error={errors["person.documentNumber"]}>
                 <Input id="hire-doc-number" className="font-mono" value={person.documentNumber} onChange={(e) => onChange({ documentNumber: e.target.value.toUpperCase() })} />

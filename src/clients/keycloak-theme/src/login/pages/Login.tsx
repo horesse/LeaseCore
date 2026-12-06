@@ -4,7 +4,7 @@ import type { PageProps } from "keycloakify/login/pages/PageProps";
 import type { KcContext } from "../KcContext";
 import type { I18n } from "../i18n";
 import Template, { Alert } from "../Template";
-import { AlertCircleIcon, EyeIcon, EyeOffIcon, SpinnerIcon } from "../icons";
+import { AlertCircleIcon, EyeIcon, EyeOffIcon } from "../icons";
 
 /**
  * login.ftl as drawn in the design. The realm has no registration or "remember me"; «Забыли пароль?» leads to
@@ -90,8 +90,7 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
                         )}
                     </div>
                     <input type="hidden" id="id-hidden-input" name="credentialId" value={auth.selectedCredential} />
-                    <button id="kc-login" name="login" type="submit" className="lc-button lc-button-primary" disabled={isSubmitting}>
-                        {isSubmitting && <SpinnerIcon />}
+                    <button id="kc-login" name="login" type="submit" className="lc-button lc-button-primary" disabled={isSubmitting} aria-busy={isSubmitting}>
                         {isSubmitting ? msg("leasecoreLoggingIn") : msg("doLogIn")}
                     </button>
                     {realm.resetPasswordAllowed ? (

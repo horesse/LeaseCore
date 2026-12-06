@@ -59,7 +59,7 @@ export function PartyPicker({
         return (
             <div
                 className={cn(
-                    "flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-sm",
+                    "flex h-9 items-center gap-2  border bg-background px-3 text-sm",
                     invalid && "border-destructive",
                     disabled && "bg-zinc-50 text-muted-foreground",
                 )}
@@ -98,7 +98,7 @@ export function PartyPicker({
                 onBlur={() => setTimeout(() => setOpen(false), 150)}
             />
             {open && (
-                <div role="listbox" aria-label={label} className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-md border bg-popover p-1 shadow-md">
+                <div role="listbox" aria-label={label} className="absolute z-20 mt-1 max-h-72 w-full overflow-auto border bg-popover p-1">
                     {results.isLoading ? (
                         <div className="px-2 py-1.5 text-[13px] text-muted-foreground">Ищу…</div>
                     ) : options.length === 0 ? (
@@ -112,7 +112,7 @@ export function PartyPicker({
                                 type="button"
                                 role="option"
                                 aria-selected={false}
-                                className="flex w-full items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-left text-[13px] hover:bg-zinc-100"
+                                className="flex w-full items-center justify-between gap-3 px-2 py-1.5 text-left text-[13px] hover:bg-zinc-100"
                                 onMouseDown={(e) => e.preventDefault()}
                                 onClick={() => {
                                     onChange(p.id);

@@ -1,6 +1,7 @@
+import { EditDrawer } from "@/components/common/modal";
 import * as React from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { useAccountAdminAccountlessEmployees } from "@/api/generated/access/access";
 import type { AccountKind } from "@/api/generated/model";
 import { ApiError } from "@/api/client";
@@ -9,7 +10,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
-import { Modal } from "@/components/common/modal";
 import { TemporaryPasswordDialog } from "./account-field";
 import { useAccessMutations } from "./api";
 import { EmployeePicker, PartnerPicker, emptyPartnerChoice, partnerReady, type PartnerChoice } from "./link-dialog";
@@ -33,6 +33,7 @@ export function suggestLogin(fullName: string, email: string | null) {
  * partner and who of it signs in. The password comes by a link in an e-mail or as a temporary one shown once.
  */
 export function NewAccountDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+    const toast = useToast();
     const navigate = useNavigate();
     const { createAccount } = useAccessMutations();
     const employees = useAccountAdminAccountlessEmployees({ query: { enabled: open } });
@@ -113,7 +114,7 @@ export function NewAccountDialog({ open, onClose }: { open: boolean; onClose: ()
 
     return (
         <>
-            <Modal
+            <EditDrawer
                 open={open}
                 onClose={onClose}
                 size="card"
@@ -175,7 +176,7 @@ export function NewAccountDialog({ open, onClose }: { open: boolean; onClose: ()
                         ? `Сразу будет «Базовый доступ»${employee ? ` к подразделению «${employee.unitName}»` : ""}. Другие роли — кнопкой «Назначить роль» в карточке записи.`
                         : "Партнёр увидит только заявления и договоры, в которых участвует. Ролей у партнёрской записи нет."}
                 </Note>
-            </Modal>
+            </EditDrawer>
             <TemporaryPasswordDialog
                 login={created?.login ?? ""}
                 password={created?.password ?? null}

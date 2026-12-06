@@ -1,11 +1,11 @@
 import * as React from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import type { EmployeeDto as Employee, EmploymentContract, OrgUnitDto as OrgUnit } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DateInput } from "@/components/common/date-input";
@@ -73,6 +73,7 @@ export function EmployeePage({ employeeId }: { employeeId: number }) {
 }
 
 function EmployeeCard({ employee, units, employees }: { employee: Employee; units: OrgUnit[]; employees: Employee[] }) {
+    const toast = useToast();
     const navigate = useNavigate();
     const { has } = useSession();
     const canEdit = has(Permissions.StructureWrite);
@@ -199,13 +200,13 @@ function EmployeeCard({ employee, units, employees }: { employee: Employee; unit
                                 <DateInput id="employee-hired" className="w-full" value={form.hiredOn} onValueChange={(hiredOn) => set({ hiredOn })} />
                             </Field>
                             <Field label="Вид договора" htmlFor="employee-contract">
-                                <NativeSelect id="employee-contract" value={form.contract} onChange={(e) => set({ contract: e.target.value as EmploymentContract })}>
+                                <SelectField id="employee-contract" value={form.contract} onChange={(selection) => set({ contract: selection as EmploymentContract })}>
                                     {contracts.map((c) => (
                                         <option key={c} value={c}>
                                             {contractLabels[c]}
                                         </option>
                                     ))}
-                                </NativeSelect>
+                                </SelectField>
                             </Field>
                             <Field label="Должность" htmlFor="employee-position" error={errors.position}>
                                 <Input id="employee-position" value={form.position} onChange={(e) => set({ position: e.target.value })} />

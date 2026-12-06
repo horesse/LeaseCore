@@ -1,6 +1,9 @@
+import { useUnsavedForm } from "@/lib/use-unsaved-form";
+import { FormActions } from "@/components/common/form-page";
+import { EditDrawer } from "@/components/common/modal";
 import * as React from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { useAccessRoleGet, useAccessRoleHistory } from "@/api/generated/access/access";
 import type { PermissionDto } from "@/api/generated/model";
 import { ApiError } from "@/api/client";
@@ -10,7 +13,6 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
-import { Modal } from "@/components/common/modal";
 import { PageBody, PageHeader } from "@/components/common/page-header";
 import { AuditTable } from "@/features/audit/audit-table";
 import { plural } from "@/features/structure/api";
@@ -23,6 +25,7 @@ import { Badge } from "@/components/common/detail-ui";
  * are refused together, here as on the server (ORG-21). A new role starts empty or as a copy of another.
  */
 export function RolePage() {
+    const toast = useToast();
     const params = useParams({ strict: false }) as { roleId?: string };
     const search = useSearch({ strict: false }) as { from?: number };
     const id = params.roleId ? Number(params.roleId) : null;
@@ -47,6 +50,13 @@ export function RolePage() {
             setHeld(new Set(role.data.permissions));
         }
     }, [role.data, source, id]);
+
+    const initialName = id === null && role.data ? `${role.data.name} (копия)` : role.data?.name ?? "";
+    const initialDescription = role.data?.description ?? "";
+    const initialPermissions = role.data?.permissions ?? [];
+    const dirty = !role.isLoading && (name !== initialName || description !== initialDescription ||
+        held.size !== initialPermissions.length || initialPermissions.some((permission) => !held.has(permission)));
+    const allowNavigation = useUnsavedForm(dirty);
 
     const permissions = catalog.data?.permissions ?? [];
     const groups = [...new Set(permissions.map((p) => p.group))];
@@ -74,7 +84,7 @@ export function RolePage() {
         if (id === null)
             createRole.mutate(
                 { data },
-                { onSuccess: (r) => (toast.success(`Роль «${r.name}» создана`), void navigate({ to: "/admin/roles/$roleId", params: { roleId: String(r.id) }, replace: true })) },
+                { onSuccess: (r) => (allowNavigation(), toast.success(`Роль «${r.name}» создана`), void navigate({ to: "/admin/roles/$roleId", params: { roleId: String(r.id) }, replace: true })) },
             );
         else updateRole.mutate({ id, data }, { onSuccess: (r) => toast.success(`Роль «${r.name}» сохранена: изменения уже действуют`) });
     };
@@ -99,16 +109,14 @@ export function RolePage() {
                                 </Button>
                             </>
                         )}
-                        <Button onClick={submit} pending={save.isPending} disabled={!name.trim() || held.size === 0 || !!conflict}>
-                            {id === null ? "Создать роль" : "Сохранить изменения"}
-                        </Button>
+
                     </>
                 }
             />
             <ErrorBanner error={role.error ?? (save.error instanceof ApiError && save.error.status === 400 ? null : save.error)} />
             <div className="grid grid-cols-[minmax(0,1fr)_320px] items-start gap-5">
                 <div className="flex min-w-0 flex-col gap-4">
-                    <section className="grid grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] gap-3.5 rounded-xl border bg-card p-4">
+                    <section className="grid grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] gap-3.5 border bg-card p-4">
                         <Field label="Название" htmlFor="role-name" error={errors.name}>
                             <Input id="role-name" value={name} onChange={(e) => setName(e.target.value)} />
                         </Field>
@@ -119,7 +127,7 @@ export function RolePage() {
                     {groups.map((group) => {
                         const items = permissions.filter((p) => p.group === group);
                         return (
-                            <section key={group} aria-label={group} className="overflow-hidden rounded-xl border bg-card">
+                            <section key={group} aria-label={group} className="overflow-hidden border bg-card">
                                 <div className="flex h-[43px] items-center justify-between border-b px-4">
                                     <h2 className="text-sm font-semibold">{group}</h2>
                                     <span className="text-xs text-muted-foreground tabular-nums">
@@ -142,7 +150,7 @@ export function RolePage() {
                     })}
                 </div>
                 <aside className="sticky top-4 flex flex-col gap-4">
-                    <section className="flex flex-col gap-2 rounded-xl border bg-card p-4">
+                    <section className="flex flex-col gap-2 border bg-card p-4">
                         <span className="text-xs text-muted-foreground">Разрешений в роли</span>
                         <span className="text-2xl font-semibold tabular-nums">{held.size}</span>
                         <p className="text-[13px] leading-[1.45] text-zinc-700">
@@ -154,7 +162,7 @@ export function RolePage() {
                         </p>
                         {companyOnly && <p className="text-[13px] text-zinc-700">С разрешением всей компании роль назначается только на всю компанию.</p>}
                     </section>
-                    <section className={conflict ? "flex flex-col gap-2 rounded-xl border border-red-200 bg-red-50 p-4" : "flex flex-col gap-2 rounded-xl border bg-card p-4"}>
+                    <section className={conflict ? "flex flex-col gap-2  border border-red-200 bg-red-50 p-4" : "flex flex-col gap-2  border bg-card p-4"}>
                         <h2 className="text-[13px] font-semibold">Разделение обязанностей</h2>
                         {conflict ? (
                             <p role="alert" className="text-[13px] leading-[1.45] text-red-800">
@@ -174,6 +182,12 @@ export function RolePage() {
                 </aside>
             </div>
             {id !== null && <RoleHistory id={id} open={history} onClose={() => setHistory(false)} />}
+            <FormActions>
+                <Button variant="outline" onClick={() => void navigate({ to: "/admin/roles" })}>Отмена</Button>
+                <Button onClick={submit} pending={save.isPending} disabled={!name.trim() || held.size === 0 || !!conflict}>
+                    {id === null ? "Создать роль" : "Сохранить изменения"}
+                </Button>
+            </FormActions>
         </PageBody>
     );
 }
@@ -181,7 +195,7 @@ export function RolePage() {
 function RoleHistory({ id, open, onClose }: { id: number; open: boolean; onClose: () => void }) {
     const history = useAccessRoleHistory(id, { query: { enabled: open } });
     return (
-        <Modal
+        <EditDrawer
             open={open}
             onClose={onClose}
             size="card"
@@ -193,6 +207,6 @@ function RoleHistory({ id, open, onClose }: { id: number; open: boolean; onClose
             }
         >
             {history.isLoading ? <Skeleton className="h-40" /> : history.data && <AuditTable entries={history.data} showObject={false} />}
-        </Modal>
+        </EditDrawer>
     );
 }

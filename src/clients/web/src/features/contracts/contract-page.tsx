@@ -1,12 +1,12 @@
+import { EditDrawer, Modal } from "@/components/common/modal";
 import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { AlertCircle, Download, FileText, Lock } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError, download } from "@/api/client";
 import { useContractGet } from "@/api/generated/contracts/contracts";
 import type { ContractDto as Contract, ContractAction as ContractDtoAction, ContractChange, EvaluatedFormula, ItemSnapshot, PartyCard, RevisionKind } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -83,7 +83,7 @@ function ContractView({ contract }: { contract: Contract }) {
         <div className="flex min-h-full flex-col">
             <Breadcrumbs items={[{ label: "Договоры", to: "/contracts" }, { label: contract.number }]} />
             <div className="flex items-start gap-4 px-8 pt-5">
-                <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-[10px] bg-indigo-50 text-indigo-800">
+                <span aria-hidden className="flex size-12 shrink-0 items-center justify-center bg-blue-50 text-blue-800">
                     <FileText className="size-[22px]" strokeWidth={1.8} />
                 </span>
                 <div className="flex grow flex-col gap-1.5">
@@ -159,6 +159,7 @@ function ContractView({ contract }: { contract: Contract }) {
 // E4: the terms as the revision copied them; the toggle shows next to each value what its source says today.
 
 function TermsTab({ contract }: { contract: Contract }) {
+    const toast = useToast();
     const [showChanges, setShowChanges] = React.useState(false);
     const changes = useContractChanges(contract.id, showChanges);
     const { snapshot } = contract;
@@ -167,7 +168,7 @@ function TermsTab({ contract }: { contract: Contract }) {
 
     return (
         <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-3 rounded-lg border bg-zinc-50 px-4 py-3 text-[13px] text-zinc-700">
+            <div className="flex items-center gap-3 border bg-zinc-50 px-4 py-3 text-[13px] text-zinc-700">
                 <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="grow" data-testid="snapshot-note">
                     Данные зафиксированы в редакции {contract.revision.number} при подписании {formatDate(contract.revision.signedOn)}. Изменения в карточках лиц, справочниках и продукте на
@@ -283,7 +284,7 @@ function TermsTab({ contract }: { contract: Contract }) {
                                     <li key={f.fileId}>
                                         <button
                                             type="button"
-                                            className="flex w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left hover:bg-zinc-50"
+                                            className="flex w-full items-center gap-2.5 border px-3 py-2.5 text-left hover:bg-zinc-50"
                                             aria-label={`Скачать ${f.name}`}
                                             onClick={() =>
                                                 void download(`/api/applications/${contract.applicationId}/files/${f.fileId}`, f.name).catch((e: unknown) =>
@@ -294,7 +295,7 @@ function TermsTab({ contract }: { contract: Contract }) {
                                             <span
                                                 aria-hidden
                                                 className={cn(
-                                                    "flex size-8 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold",
+                                                    "flex size-8 shrink-0 items-center justify-center text-[10px] font-semibold",
                                                     kind === "PDF" ? "bg-red-100 text-red-800" : kind === "XLSX" ? "bg-green-100 text-green-800" : kind === "DOCX" ? "bg-blue-100 text-blue-800" : "bg-zinc-100 text-zinc-700",
                                                 )}
                                             >
@@ -316,10 +317,10 @@ function TermsTab({ contract }: { contract: Contract }) {
 
 function Section({ n, title, note, className, children }: { n?: number; title: string; note?: string; className?: string; children: React.ReactNode }) {
     return (
-        <section aria-label={title} className={cn("flex min-w-0 flex-col gap-3 rounded-xl border p-5", className)}>
+        <section aria-label={title} className={cn("flex min-w-0 flex-col gap-3  border p-5", className)}>
             <div className="flex items-center gap-2.5">
                 {n !== undefined && (
-                    <span aria-hidden className="flex size-7 items-center justify-center rounded-[7px] bg-zinc-100 text-[13px] font-semibold text-zinc-700">
+                    <span aria-hidden className="flex size-7 items-center justify-center bg-zinc-100 text-[13px] font-semibold text-zinc-700">
                         {n}
                     </span>
                 )}
@@ -387,7 +388,7 @@ function show(value: unknown, type: string): string {
 function Now({ change, prefix, quote }: { change?: ContractChange; prefix: string; quote?: boolean }) {
     if (!change) return null;
     return (
-        <span className="w-fit rounded-md bg-amber-50 px-2 py-0.5 text-xs text-amber-900" data-testid="snapshot-change">
+        <span className="w-fit bg-amber-50 px-2 py-0.5 text-xs text-amber-900" data-testid="snapshot-change">
             {prefix}: {quote ? `«${change.now}»` : change.now}
         </span>
     );
@@ -405,7 +406,7 @@ function Formulas({ items, pick }: { items: ItemSnapshot[]; pick: (item: ItemSna
                         {items.length > 1 && distinct.length > 1 && <span className="text-muted-foreground">{item.assetTypeName} {item.index + 1}:</span>}
                         {formula.expression && (
                             <>
-                                <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[12px]">{formula.expression}</code>
+                                <code className="bg-zinc-100 px-1.5 py-0.5 font-mono text-[12px]">{formula.expression}</code>
                                 <span className="text-muted-foreground">=</span>
                             </>
                         )}
@@ -425,7 +426,7 @@ function RevisionsTab({ contract }: { contract: Contract }) {
     return (
         <div className="flex max-w-[1100px] flex-col gap-5">
             {contract.draft && (
-                <div className="flex items-center gap-3 rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3 text-[13px] text-yellow-900" data-testid="draft-note">
+                <div className="flex items-center gap-3 border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900" data-testid="draft-note">
                     <span className="grow">
                         Черновик редакции {contract.draft.number}: {contract.draft.kindName.toLowerCase()}, версия {contract.draft.version}, начат {formatMoment(contract.draft.createdAt)}
                         {contract.draft.createdByName ? `, ${contract.draft.createdByName}` : ""}.
@@ -493,7 +494,7 @@ function AsOfPanel({ contract, initial }: { contract: Contract; initial: { on: s
     const data = result.data;
 
     return (
-        <section id="as-of" aria-label="Договор на дату" className="flex flex-col gap-4 rounded-xl border p-5">
+        <section id="as-of" aria-label="Договор на дату" className="flex flex-col gap-4 border p-5">
             <h2 className="text-[15px] font-semibold">Договор на дату</h2>
             <div className="flex flex-wrap items-end gap-4">
                 <div className="flex w-40 flex-col gap-2">
@@ -589,20 +590,25 @@ function AgreementButton({ contract }: { contract: Contract }) {
     return (
         <>
             <Button onClick={() => { open.reset(); setChoosing(true); }}>Новое допсоглашение</Button>
-            <Dialog open={choosing} onOpenChange={setChoosing}>
-                <DialogContent className="max-w-lg">
-                    <DialogHeader>
-                        <DialogTitle>Новое допсоглашение</DialogTitle>
-                        <DialogDescription>Вид определяет, какие поля можно менять. Черновик сохраняется версиями, подписывается отдельно.</DialogDescription>
-                    </DialogHeader>
+            <EditDrawer
+                open={choosing} onOpenChange={setChoosing}
+                title="Новое допсоглашение"
+                description="Вид определяет, какие поля можно менять. Черновик сохраняется версиями, подписывается отдельно."
+                footer={<><Button variant="outline" onClick={() => setChoosing(false)}>
+                            Отмена
+                        </Button>
+                        <Button disabled={open.isPending} onClick={() => void start()}>
+                            Создать черновик
+                        </Button></>}
+            >
                     <ErrorBanner error={open.error} />
                     <div role="radiogroup" aria-label="Вид допсоглашения" className="flex flex-col gap-1.5">
                         {agreementKinds.map((k) => (
                             <label
                                 key={k.kind}
-                                className={cn("flex cursor-pointer gap-3 rounded-lg border px-3.5 py-2.5", kind === k.kind ? "border-selected bg-zinc-50" : "hover:bg-zinc-50")}
+                                className={cn("flex cursor-pointer gap-3  border px-3.5 py-2.5", kind === k.kind ? "border-selected bg-zinc-50" : "hover:bg-zinc-50")}
                             >
-                                <input type="radio" name="agreement-kind" value={k.kind} checked={kind === k.kind} onChange={() => setKind(k.kind)} className="mt-1 accent-zinc-900" />
+                                <input type="radio" name="agreement-kind" value={k.kind} checked={kind === k.kind} onChange={() => setKind(k.kind)} className="mt-1" />
                                 <span className="flex flex-col gap-0.5">
                                     <span className="text-sm font-medium">{k.label}</span>
                                     <span className="text-[13px] text-muted-foreground">{k.description}</span>
@@ -610,16 +616,7 @@ function AgreementButton({ contract }: { contract: Contract }) {
                             </label>
                         ))}
                     </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setChoosing(false)}>
-                            Отмена
-                        </Button>
-                        <Button disabled={open.isPending} onClick={() => void start()}>
-                            Создать черновик
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            </EditDrawer>
         </>
     );
 }
@@ -693,6 +690,7 @@ const actions: Record<ContractAction, { label: string; title: string; date: stri
 };
 
 function Actions({ contract }: { contract: Contract }) {
+    const toast = useToast();
     const mutation = useContractAction(contract.id);
     const [open, setOpen] = React.useState<ContractAction | null>(null);
     const [date, setDate] = React.useState<string | null>(today());
@@ -727,15 +725,24 @@ function Actions({ contract }: { contract: Contract }) {
                     {actions[a].label}
                 </Button>
             ))}
-            <Dialog open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>{current?.title}</DialogTitle>
-                        <DialogDescription>{current?.description}</DialogDescription>
-                    </DialogHeader>
+            <Modal
+                open={open !== null} onOpenChange={(o) => !o && setOpen(null)}
+                title={current?.title}
+                description={current?.description}
+                footer={<><Button variant="outline" onClick={() => setOpen(null)}>
+                            Отмена
+                        </Button>
+                        <Button
+                            variant={open === "terminate" ? "destructive" : "default"}
+                            disabled={mutation.isPending || !date || (open === "terminate" && !comment.trim())}
+                            onClick={() => void confirm()}
+                        >
+                            {current?.label}
+                        </Button></>}
+            >
                     {mutation.error ? (
                         conflict ? (
-                            <div role="alert" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-900">
+                            <div role="alert" className="flex items-start gap-2 border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-900">
                                 <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
                                 {(mutation.error as ApiError).summary}
                             </div>
@@ -751,20 +758,7 @@ function Actions({ contract }: { contract: Contract }) {
                         <Label htmlFor="action-comment">{open === "terminate" ? "Причина" : "Комментарий"}</Label>
                         <Textarea id="action-comment" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />
                     </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setOpen(null)}>
-                            Отмена
-                        </Button>
-                        <Button
-                            variant={open === "terminate" ? "destructive" : "default"}
-                            disabled={mutation.isPending || !date || (open === "terminate" && !comment.trim())}
-                            onClick={() => void confirm()}
-                        >
-                            {current?.label}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            </Modal>
         </div>
     );
 }

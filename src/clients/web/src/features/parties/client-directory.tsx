@@ -182,7 +182,7 @@ export function ClientCardPage({ partyId }: { partyId: number }) {
                 <ErrorBanner error={card.error} />
                 {card.isLoading && <Skeleton className="h-32" />}
                 {data && (
-                    <div className="max-w-2xl rounded-lg border p-5">
+                    <div className="max-w-2xl border p-5">
                         <div className="flex items-center gap-3">
                             <PartyAvatar
                                 name={data.name}
@@ -216,7 +216,7 @@ export function ClientCardPage({ partyId }: { partyId: number }) {
                                 <Checks passed={data.checksPassed} />
                             </dd>
                         </dl>
-                        <p className="mt-5 flex items-start gap-2 rounded-md bg-zinc-50 p-3 text-[13px] text-muted-foreground">
+                        <p className="mt-5 flex items-start gap-2 bg-zinc-50 p-3 text-[13px] text-muted-foreground">
                             <Lock
                                 className="mt-0.5 size-4 shrink-0"
                                 aria-hidden
@@ -255,7 +255,7 @@ function PartyAvatar({ name, kind, size = "sm" }: { name: string; kind: PartyKin
             className={cn(
                 "flex shrink-0 items-center justify-center font-semibold",
                 size === "sm" ? "size-8 bg-zinc-100 text-xs text-zinc-700" : "size-12 bg-zinc-900 text-base text-zinc-50",
-                kind === "Organization" ? (size === "sm" ? "rounded-lg" : "rounded-[10px]") : "rounded-full",
+                kind === "Organization" ? (size === "sm" ? "" : "") : "",
                 kind !== "Organization" && size === "lg" && "bg-zinc-100 text-zinc-700",
             )}
         >

@@ -2,7 +2,7 @@ import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import type { ComplianceStatus, PartnerKind, PartyKind, PartyKindCounts, PartyListItem } from "@/api/generated/model";
-import { Button } from "@/components/ui/button";
+import { Button, LinkButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -38,7 +38,7 @@ export const kindName = (kind: PartyKind) => (kind === "Organization" ? "Орг�
 const complianceTone: Record<ComplianceStatus, string> = {
     Approved: "border-green-200 bg-green-50 text-green-700",
     NotChecked: "border-zinc-200 bg-card text-zinc-700",
-    ManualReview: "border-orange-200 bg-orange-50 text-orange-800",
+    ManualReview: "border-amber-200 bg-amber-50 text-amber-800",
     Rejected: "border-red-200 bg-red-50 text-red-700",
 };
 export const complianceShort: Record<ComplianceStatus, string> = {
@@ -50,7 +50,7 @@ export const complianceShort: Record<ComplianceStatus, string> = {
 
 export function Pill({ className, children }: { className?: string; children: React.ReactNode }) {
     return (
-        <span className={cn("inline-flex h-[22px] items-center gap-1.5 rounded-full border bg-card px-2.5 text-xs font-medium whitespace-nowrap text-zinc-700", className)}>
+        <span className={cn("inline-flex h-[22px] items-center gap-1.5  border bg-card px-2.5 text-xs font-medium whitespace-nowrap text-zinc-700", className)}>
             {children}
         </span>
     );
@@ -228,7 +228,7 @@ function PartyRegister({ register }: { register: Register }) {
                 actions={
                     <>
                         {register === "clients" && isStaff && (
-                            <div role="radiogroup" aria-label="Чьи клиенты" className="flex h-9 items-center rounded-lg bg-zinc-100 p-0.5 text-[13px]">
+                            <div role="radiogroup" aria-label="Чьи клиенты" className="flex h-9 items-center bg-zinc-100 p-0.5 text-[13px]">
                                 {[
                                     { scope: undefined, label: "Моего подразделения" },
                                     { scope: "company" as const, label: "Вся компания" },
@@ -238,7 +238,7 @@ function PartyRegister({ register }: { register: Register }) {
                                         type="button"
                                         role="radio"
                                         aria-checked={search.scope === o.scope}
-                                        className={cn("h-8 rounded-md px-3", search.scope === o.scope ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}
+                                        className={cn("h-8 px-3", search.scope === o.scope ? "bg-card font-medium " : "text-muted-foreground hover:text-foreground")}
                                         onClick={() => setSearch({ scope: o.scope, q: undefined })}
                                     >
                                         {o.label}
@@ -248,9 +248,7 @@ function PartyRegister({ register }: { register: Register }) {
                         )}
                         {!company && <ExportButton onExport={() => exportParties(filter)} />}
                         {canCreate && (
-                            <Button asChild>
-                                <Link to={create.to}>{create.label}</Link>
-                            </Button>
+                            <LinkButton to={create.to}>{create.label}</LinkButton>
                         )}
                     </>
                 }
@@ -371,7 +369,7 @@ function PartyRegister({ register }: { register: Register }) {
                         </TableBody>
                     </Table>
                     {parties.data && parties.data.total === 0 && (
-                        <div className="flex flex-col items-center gap-3 rounded-xl border bg-card px-8 py-8 text-center text-[13px] text-muted-foreground">
+                        <div className="flex flex-col items-center gap-3 border bg-card px-8 py-8 text-center text-[13px] text-muted-foreground">
                             {c.empty}
                             {filtered && (
                                 <Button variant="outline" size="sm" onClick={reset}>
@@ -411,7 +409,7 @@ function Agreement({ party }: { party: PartyListItem }) {
     const ended = a.validUntil != null && a.validUntil < new Date().toISOString().slice(0, 10);
     return (
         <span className="flex flex-col">
-            <span className={cn(ended && "text-orange-700")}>
+            <span className={cn(ended && "text-amber-700")}>
                 № {a.number}
                 {a.validUntil && ` до ${formatDate(a.validUntil)}`}
             </span>
@@ -438,7 +436,7 @@ function RegisterSearch({ label, value, onChange }: { label: string; value?: str
         return () => clearTimeout(timer);
     }, [text]);
     return (
-        <label className="flex h-9 w-[400px] max-w-full items-center gap-2 rounded-lg border border-input bg-card px-3 text-muted-foreground focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/20">
+        <label className="flex h-9 w-[400px] max-w-full items-center gap-2 border border-input bg-card px-3 text-muted-foreground focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/20">
             <Search className="size-4 shrink-0" aria-hidden />
             <Input
                 type="search"

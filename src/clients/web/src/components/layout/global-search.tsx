@@ -2,7 +2,7 @@ import * as React from "react";
 import { keepPreviousData } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Search } from "lucide-react";
-import { Dialog as DialogPrimitive } from "radix-ui";
+import { Input, Modal } from "antd";
 import { useApplicationList } from "@/api/generated/origination/origination";
 import { usePartyList } from "@/api/generated/parties/parties";
 import { formatDate } from "@/lib/format";
@@ -87,27 +87,21 @@ export function GlobalSearch() {
 
     return (
         <>
-            <button
-                type="button"
-                onClick={() => setOpen(true)}
-                className="flex h-9 w-[440px] items-center gap-2.5 rounded-lg border bg-background px-3 text-[13px] text-muted-foreground outline-none hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                data-testid="global-search"
-            >
-                <Search className="size-4" aria-hidden />
-                <span className="grow text-left">Найти договор, лицо, заявление</span>
-                <kbd className="rounded border bg-card px-1.5 font-mono text-[11px]">Ctrl K</kbd>
-            </button>
-            <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
-                <DialogPrimitive.Portal>
-                    <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-zinc-950/30 dark:bg-black/60" />
-                    <DialogPrimitive.Content
-                        aria-describedby={undefined}
-                        className="fixed top-[12vh] left-1/2 z-50 flex w-[640px] -translate-x-1/2 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg outline-none"
-                    >
-                        <DialogPrimitive.Title className="sr-only">Поиск</DialogPrimitive.Title>
+            <Input className="aegis-global-search max-w-[440px]" size="small" readOnly role="button"
+                aria-label="Глобальный поиск" placeholder="Найти договор, лицо, заявление"
+                prefix={<Search size={16} className="text-[#8A93A0]" aria-hidden />}
+                suffix={<kbd className="mono border border-[#3B4452] px-1 text-[11px] text-[#8A93A0]">Ctrl K</kbd>}
+                data-testid="global-search" onClick={() => setOpen(true)}
+                onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setOpen(true);
+                    }
+                }} />
+            <Modal open={open} onCancel={close} title="Поиск" width={640} footer={null} destroyOnHidden>
                         <div className="flex items-center gap-2 border-b px-4">
                             <Search className="size-4 text-muted-foreground" aria-hidden />
-                            <input
+                            <Input
                                 autoFocus
                                 role="combobox"
                                 aria-expanded={hits.length > 0}
@@ -115,13 +109,13 @@ export function GlobalSearch() {
                                 aria-activedescendant={hits[active] ? `gs-${hits[active].key}` : undefined}
                                 aria-label="Номер договора или заявления, клиент, УНП, VIN"
                                 placeholder="Номер договора или заявления, клиент, УНП, VIN"
-                                className="h-12 grow bg-transparent text-sm outline-none"
+                                className="h-10 grow"
                                 value={text}
                                 onChange={(e) => setText(e.target.value)}
                                 onKeyDown={(e) => {
                                     if (e.key === "ArrowDown") {
                                         e.preventDefault();
-                                        setActive((i) => Math.min(i + 1, hits.length - 1));
+                                        setActive((i) => Math.max(0, Math.min(i + 1, hits.length - 1)));
                                     } else if (e.key === "ArrowUp") {
                                         e.preventDefault();
                                         setActive((i) => Math.max(i - 1, 0));
@@ -142,7 +136,7 @@ export function GlobalSearch() {
                                         id={`gs-${hit.key}`}
                                         role="option"
                                         aria-selected={i === active}
-                                        className={cn("mx-1 flex cursor-pointer items-baseline gap-3 rounded-md px-3 py-2 text-sm", i === active && "bg-zinc-100")}
+                                        className={cn("mx-1 flex cursor-pointer items-baseline gap-3 px-3 py-2 text-sm", i === active && "bg-accent")}
                                         onMouseEnter={() => setActive(i)}
                                         onClick={() => choose(hit)}
                                     >
@@ -152,9 +146,7 @@ export function GlobalSearch() {
                                 </React.Fragment>
                             ))}
                         </div>
-                    </DialogPrimitive.Content>
-                </DialogPrimitive.Portal>
-            </DialogPrimitive.Root>
+            </Modal>
         </>
     );
 }

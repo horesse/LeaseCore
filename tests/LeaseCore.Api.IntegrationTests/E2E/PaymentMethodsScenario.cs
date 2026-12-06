@@ -46,7 +46,8 @@ public sealed class PaymentMethodsScenario(ApiFixture api, Browser browser)
         await owner.GotoAsync($"/catalog/products/{setup.ProductId}?tab=payment");
         await owner.GetByRole(AriaRole.Checkbox, new() { Name = "Банковский перевод с пересчётом" }).ClickAsync();
         await owner.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
-        await owner.Locator("#check-contract").SelectOptionAsync(contract.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // The setup creates one contract, which the preview selects as soon as the list loads.
+        await Expect(owner.Locator(".ant-select-selection-item").Filter(new() { HasText = contract.Number })).ToBeVisibleAsync();
         var check = owner.GetByRole(AriaRole.List, new() { Name = "Способы на договоре" });
         await Expect(check).ToContainTextAsync("выключен продуктом");
         await Expect(owner.GetByRole(AriaRole.Region, new() { Name = "Как оплатить" })).ToContainTextAsync("Договор в EUR");

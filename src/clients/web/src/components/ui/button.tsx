@@ -1,59 +1,47 @@
-import * as React from "react";
-import { Slot } from "radix-ui";
-import { cva, type VariantProps } from "class-variance-authority";
-import { Loader2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import type { ComponentProps } from "react";
+import { Button as AntButton, type ButtonProps as AntButtonProps } from "antd";
+import { createLink } from "@tanstack/react-router";
 
-const buttonVariants = cva(
-    "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 cursor-pointer",
-    {
-        variants: {
-            variant: {
-                default: "bg-primary text-primary-foreground hover:bg-primary/90",
-                destructive: "bg-destructive text-white hover:bg-destructive/90",
-                outline: "border bg-background hover:bg-accent hover:text-accent-foreground",
-                secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-                ghost: "hover:bg-accent hover:text-accent-foreground",
-                dashed: "border border-dashed border-zinc-300 bg-background text-[13px] hover:bg-accent",
-                link: "text-primary underline-offset-4 hover:underline",
-            },
-            size: {
-                default: "h-9 px-3.5",
-                sm: "h-8 px-2.5 text-[13px]",
-                xs: "h-7 px-2 text-xs",
-                icon: "size-8",
-            },
-        },
-        defaultVariants: { variant: "default", size: "default" },
-    },
-);
+type Variant = "default" | "destructive" | "outline" | "secondary" | "ghost" | "dashed" | "link";
+type Size = "default" | "sm" | "xs" | "icon";
 
-export interface ButtonProps extends React.ComponentProps<"button">, VariantProps<typeof buttonVariants> {
-    asChild?: boolean;
-    /** Request in flight: the button is locked and spins (design rules «Состояния и отклик»). */
+const types: Record<Variant, AntButtonProps["type"]> = {
+    default: "primary",
+    destructive: "primary",
+    outline: "default",
+    secondary: "default",
+    ghost: "text",
+    dashed: "dashed",
+    link: "link",
+};
+
+interface Appearance {
+    variant?: Variant;
+    size?: Size;
+}
+
+export interface ButtonProps extends Omit<ComponentProps<"button">, "color">, Appearance {
     pending?: boolean;
 }
 
-export function Button({ className, variant, size, asChild = false, pending = false, disabled, children, ...props }: ButtonProps) {
-    const Comp = asChild ? Slot.Root : "button";
+export function Button({ variant = "default", size, pending, disabled, type, ...props }: ButtonProps) {
     return (
-        <Comp
-            data-slot="button"
-            className={cn(buttonVariants({ variant, size, className }))}
-            disabled={disabled || pending}
-            {...(asChild ? {} : { type: props.type ?? "button" })}
+        <AntButton
             {...props}
-        >
-            {asChild ? (
-                children
-            ) : (
-                <>
-                    {pending && <Loader2 className="animate-spin" aria-hidden />}
-                    {children}
-                </>
-            )}
-        </Comp>
+            type={types[variant]}
+            danger={variant === "destructive"}
+            size={size && size !== "default" ? "small" : "middle"}
+            shape={size === "icon" ? "default" : undefined}
+            className={size === "icon" ? `aegis-icon-button ${props.className ?? ""}` : props.className}
+            disabled={disabled || pending}
+            aria-busy={pending || undefined}
+            htmlType={type}
+        />
     );
 }
 
-export { buttonVariants };
+function AnchorButton({ variant = "default", size, type, ...props }: Omit<ComponentProps<"a">, "color"> & Appearance) {
+    return <AntButton {...props} type={types[variant]} danger={variant === "destructive"} size={size && size !== "default" ? "small" : "middle"} />;
+}
+
+export const LinkButton = createLink(AnchorButton);

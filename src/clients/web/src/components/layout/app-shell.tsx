@@ -1,75 +1,54 @@
+import { useSeasonalAppearance } from "@/lib/seasonal-appearance";
+import { useState } from "react";
+import { Layout, Result } from "antd";
+import { FileQuestion, ShieldOff } from "lucide-react";
 import { HomePage } from "@/features/home/home-page";
 import { Link, Navigate, Outlet, useRouterState } from "@tanstack/react-router";
 import { ErrorBanner } from "@/components/common/error-banner";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/lib/session";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 
-/** Design I4: full-width editors open without the menu and the header; they carry their own bar with the way back. */
+/** Full-width editors carry their own bar with the way back. */
 const fullWidth = [/^\/informing\/templates\/(new|\d+)$/];
 
 export function AppShell() {
     const { isStaff, isPartner, isLoading, error } = useSession();
-    const path = useRouterState({ select: (s) => s.location.pathname });
-    if (fullWidth.some((p) => p.test(path)) && !error && !isLoading && (isStaff || isPartner)) {
-        return (
-            <div className="flex h-full flex-col">
-                <main className="flex min-h-0 grow flex-col overflow-auto">
-                    <Outlet />
-                </main>
-            </div>
-        );
+    const path = useRouterState({ select: (state) => state.location.pathname });
+    const [menuOpen, setMenuOpen] = useState(true);
+    const winter = useSeasonalAppearance();
+
+    if (fullWidth.some((pattern) => pattern.test(path)) && !error && !isLoading && (isStaff || isPartner)) {
+        return <Layout.Content className="flex h-full flex-col overflow-auto"><Outlet /></Layout.Content>;
     }
 
     return (
-        <div className="flex h-full">
-            <Sidebar />
-            <div className="flex min-w-0 grow flex-col">
-                <Topbar />
-                {/* The page scrolls under the header, so sticky table heads and action bars keep working. */}
-                <main className="flex min-h-0 grow flex-col overflow-auto">
-                    {error ? (
-                        <div className="p-6">
-                            <ErrorBanner error={error} />
-                        </div>
-                    ) : isLoading ? null : isStaff || isPartner ? (
-                        <Outlet />
-                    ) : (
-                        <NoAccess />
-                    )}
-                </main>
-            </div>
-        </div>
-    );
-}
-
-function NoAccess() {
-    return (
-        <div className="flex grow items-center justify-center p-6 text-center">
-            <div className="flex max-w-md flex-col gap-2">
-                <h1 className="text-lg font-semibold">Нет доступа к разделам LeaseCore</h1>
-                <p className="text-sm text-muted-foreground">У вашей учётной записи нет роли сотрудника или партнёра. Если вам нужен доступ, обратитесь к администратору.</p>
-            </div>
-        </div>
+        <Layout className="h-full" data-season={winter.active ? "winter" : undefined}>
+            <Topbar winter={winter} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen((open) => !open)} />
+            <Layout hasSider className="min-h-0">
+                {menuOpen && <Sidebar />}
+                <Layout.Content className="flex min-w-0 flex-col overflow-auto">
+                    {error ? <div className="p-6"><ErrorBanner error={error} /></div>
+                        : isLoading ? <Skeleton className="m-6 h-24" />
+                        : isStaff || isPartner ? <Outlet />
+                        : <Result icon={<ShieldOff size={28} className="mx-auto text-zinc-400" />}
+                            title="Нет доступа к разделам LeaseCore"
+                            subTitle="У вашей учётной записи нет роли сотрудника или партнёра. Если вам нужен доступ, обратитесь к администратору." />}
+                </Layout.Content>
+            </Layout>
+        </Layout>
     );
 }
 
 export function NotFound() {
     return (
-        <div className="flex grow items-center justify-center p-6 text-center">
-            <div className="flex flex-col gap-2">
-                <h1 className="text-lg font-semibold">Страница не найдена</h1>
-                <p className="text-sm text-muted-foreground">Её нет или она вам недоступна.</p>
-                <Link to="/" className="text-sm underline">
-                    На главную
-                </Link>
-            </div>
-        </div>
+        <Result icon={<FileQuestion size={28} className="mx-auto text-zinc-400" />}
+            title="Страница не найдена" subTitle="Её нет или она вам недоступна."
+            extra={<Link to="/" className="text-primary">На главную</Link>} />
     );
 }
 
-
-/** The start page: partners work with applications, staff start from their day (design H1). */
 export function Home() {
     const { isPartner, isLoading } = useSession();
     if (isLoading) return null;

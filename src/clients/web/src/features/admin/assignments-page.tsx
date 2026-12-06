@@ -2,11 +2,11 @@ import * as React from "react";
 import { keepPreviousData } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { MoreHorizontal } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { useAccessAssignmentList } from "@/api/generated/access/access";
 import type { AssignmentTab } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dropdown } from "antd";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -38,6 +38,7 @@ const PAGE = 20;
  * two weeks; a closed or expired assignment stays in «Закрытые».
  */
 export function AssignmentsPage() {
+    const toast = useToast();
     const search = useSearch({ from: "/admin/assignments" }) as AssignmentsSearch;
     const navigate = useNavigate();
     const setSearch = (patch: Partial<AssignmentsSearch>) =>
@@ -108,7 +109,7 @@ export function AssignmentsPage() {
             {list.isLoading ? (
                 <Skeleton className="h-80" />
             ) : data && data.items.length > 0 ? (
-                <div className="overflow-hidden rounded-xl border bg-card">
+                <div className="overflow-hidden border bg-card">
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -139,27 +140,19 @@ export function AssignmentsPage() {
                                         <TableCell className="tabular-nums">{formatDate(a.startsOn)}</TableCell>
                                         <TableCell className="whitespace-nowrap tabular-nums">
                                             {a.state === "Closed" && a.closedAt ? `закрыто ${formatDate(a.closedAt)}` : untilLabel(a)}
-                                            {a.expiresSoon && left !== null && <Badge className="ml-2 border-orange-200 bg-orange-50 text-orange-800">{inDays(left)}</Badge>}
+                                            {a.expiresSoon && left !== null && <Badge className="ml-2 border-amber-200 bg-amber-50 text-amber-800">{inDays(left)}</Badge>}
                                         </TableCell>
                                         <TableCell className="text-muted-foreground">{a.basis}</TableCell>
                                         <TableCell>
                                             {a.actions.includes("Close") && (
-                                                <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild>
-                                                        <Button variant="ghost" size="icon" aria-label={`Действия с назначением ${a.employeeName}`}>
+                                                <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
+                                                    { key: "1", label: "Закрыть назначение", onClick: () =>
+                                                                a.id && close.mutate({ id: a.id }, { onSuccess: () => toast.success(`${a.employeeName}: «${a.roleName}» закрыто`) }) },
+                                                ] }}>
+                                                    <Button variant="ghost" size="icon" aria-label={`Действия с назначением ${a.employeeName}`}>
                                                             <MoreHorizontal />
                                                         </Button>
-                                                    </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end">
-                                                        <DropdownMenuItem
-                                                            onSelect={() =>
-                                                                a.id && close.mutate({ id: a.id }, { onSuccess: () => toast.success(`${a.employeeName}: «${a.roleName}» закрыто`) })
-                                                            }
-                                                        >
-                                                            Закрыть назначение
-                                                        </DropdownMenuItem>
-                                                    </DropdownMenuContent>
-                                                </DropdownMenu>
+                                                </Dropdown>
                                             )}
                                         </TableCell>
                                     </TableRow>

@@ -1,7 +1,10 @@
+import { FormPage } from "@/components/common/form-page";
+import { useUnsavedForm } from "@/lib/use-unsaved-form";
+import { EditDrawer, Modal } from "@/components/common/modal";
 import * as React from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { MoreHorizontal } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import {
     CharacteristicType,
@@ -12,10 +15,9 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dropdown } from "antd";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
-import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/common/empty-state";
@@ -40,6 +42,7 @@ interface CharacteristicsSearch {
 
 /** CHR-1, CHR-5: the characteristic catalog, created and edited in a side panel (mockup «E1: новая характеристика»). */
 export function CharacteristicsPage() {
+    const toast = useToast();
     const search = useSearch({ from: "/catalog/characteristics" }) as CharacteristicsSearch;
     const navigate = useNavigate();
     const { has } = useSession();
@@ -47,7 +50,8 @@ export function CharacteristicsPage() {
     const characteristics = useCharacteristics(search.archived);
     const dictionaries = useDictionaries();
     const { archive, remove } = useCharacteristicMutations();
-    const [editing, setEditing] = React.useState<Characteristic | "new" | null>(null);
+    const [deleting, setDeleting] = React.useState<Characteristic | null>(null);
+    const edit = (characteristicId: number) => void navigate({ to: "/catalog/characteristics/$characteristicId", params: { characteristicId: String(characteristicId) } });
 
     const term = (search.q ?? "").trim().toLowerCase();
     const rows = (characteristics.data ?? [])
@@ -62,7 +66,7 @@ export function CharacteristicsPage() {
         <>
             <Breadcrumbs items={[{ label: "Каталог" }, { label: "Имущество", to: "/catalog/asset-types" }, { label: "Библиотека характеристик" }]} />
             <PropertyTabs />
-            <PageTitle title="Характеристики">{canEdit && <Button onClick={() => setEditing("new")}>Новая характеристика</Button>}</PageTitle>
+            <PageTitle title="Характеристики">{canEdit && <Button onClick={() => void navigate({ to: "/catalog/characteristics/new" })}>Новая характеристика</Button>}</PageTitle>
             <div className="flex flex-col gap-3 px-6 pb-6">
                 <div className="flex items-center gap-2">
                     <SearchInput
@@ -72,14 +76,14 @@ export function CharacteristicsPage() {
                         value={search.q ?? ""}
                         onChange={(e) => setSearch({ q: e.target.value || undefined })}
                     />
-                    <NativeSelect aria-label="Тип" className="w-[180px]" value={search.type ?? ""} onChange={(e) => setSearch({ type: e.target.value || undefined })}>
+                    <SelectField aria-label="Тип" className="w-[180px]" value={search.type ?? ""} onChange={(selection) => setSearch({ type: selection || undefined })}>
                         <option value="">Все типы</option>
                         {CharacteristicType.options.map((t) => (
                             <option key={t} value={t}>
                                 {typeLabels[t]}
                             </option>
                         ))}
-                    </NativeSelect>
+                    </SelectField>
                     <label className="ml-auto flex items-center gap-2 text-[13px] text-zinc-700">
                         <Checkbox checked={search.archived ?? false} onCheckedChange={(v) => setSearch({ archived: v === true ? true : undefined })} />
                         Показывать архивные
@@ -110,7 +114,7 @@ export function CharacteristicsPage() {
                                       </TableRow>
                                   ))
                                 : paginate(rows, page).map((c) => (
-                                      <TableRow key={c.id} className="cursor-pointer hover:bg-zinc-50" onClick={() => setEditing(c)}>
+                                      <TableRow key={c.id} className="cursor-pointer hover:bg-zinc-50" onClick={() => edit(c.id)}>
                                           <TableCell className="font-mono text-xs">{c.code}</TableCell>
                                           <TableCell>
                                               {c.name}
@@ -131,39 +135,19 @@ export function CharacteristicsPage() {
                                           </TableCell>
                                           <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                                               {canEdit && (
-                                                  <DropdownMenu>
-                                                      <DropdownMenuTrigger asChild>
-                                                          <Button variant="ghost" size="icon" aria-label={`Действия с ${c.code}`}>
-                                                              <MoreHorizontal />
-                                                          </Button>
-                                                      </DropdownMenuTrigger>
-                                                      <DropdownMenuContent align="end">
-                                                          <DropdownMenuItem onSelect={() => setEditing(c)}>Изменить</DropdownMenuItem>
-                                                          <DropdownMenuItem
-                                                              onSelect={() =>
+                                                  <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
+                                                      { key: "1", label: "Изменить", onClick: () => edit(c.id) },
+                                                      { key: "2", label: c.isArchived ? "Вернуть из архива" : "В архив", onClick: () =>
                                                                   archive.mutate(
                                                                       { id: c.id, archived: !c.isArchived },
                                                                       { onSuccess: () => toast.success(c.isArchived ? "Характеристика возвращена" : "Характеристика в архиве") },
-                                                                  )
-                                                              }
-                                                          >
-                                                              {c.isArchived ? "Вернуть из архива" : "В архив"}
-                                                          </DropdownMenuItem>
-                                                          {!c.isInUse && (
-                                                              <DropdownMenuItem
-                                                                  className="text-destructive"
-                                                                  onSelect={() =>
-                                                                      remove.mutate({ id: c.id }, {
-                                                                          onSuccess: () => toast.success("Характеристика удалена"),
-                                                                          onError: (e) => toast.error(e instanceof ApiError ? e.summary : "Не удалось удалить"),
-                                                                      })
-                                                                  }
-                                                              >
-                                                                  Удалить
-                                                              </DropdownMenuItem>
-                                                          )}
-                                                      </DropdownMenuContent>
-                                                  </DropdownMenu>
+                                                                  ) },
+                                                      ...(!c.isInUse ? [{ key: "3", label: "Удалить", onClick: () => setDeleting(c), danger: true }] : []),
+                                                  ] }}>
+                                                      <Button variant="ghost" size="icon" aria-label={`Действия с ${c.code}`}>
+                                                              <MoreHorizontal />
+                                                          </Button>
+                                                  </Dropdown>
                                               )}
                                           </TableCell>
                                       </TableRow>
@@ -182,7 +166,20 @@ export function CharacteristicsPage() {
                 )}
                 <Pagination total={rows.length} page={page} onPage={(p) => setSearch({ page: p > 1 ? p : undefined })} />
             </div>
-            <CharacteristicSheet characteristic={editing} readOnly={!canEdit} onClose={() => setEditing(null)} />
+            <Modal open={deleting !== null} onClose={() => setDeleting(null)} size="confirm"
+                title={`Удалить характеристику «${deleting?.name ?? ""}»?`}
+                description="Характеристика исчезнет из библиотеки и перестанет быть доступна для новых схем."
+                footer={<>
+                    <Button variant="outline" onClick={() => setDeleting(null)}>Отмена</Button>
+                    <Button variant="destructive" pending={remove.isPending} onClick={() => {
+                        if (!deleting) return;
+                        remove.mutate({ id: deleting.id }, {
+                            onSuccess: () => { setDeleting(null); toast.success("Характеристика удалена"); },
+                        });
+                    }}>Удалить</Button>
+                </>}>
+                <ErrorBanner error={remove.error} />
+            </Modal>
         </>
     );
 }
@@ -216,17 +213,32 @@ function rulesFor(type: CharacteristicType, rules: CharacteristicRules): Charact
     }
 }
 
-export function CharacteristicSheet({
+export function CharacteristicFormPage({ characteristicId }: { characteristicId?: number }) {
+    const navigate = useNavigate();
+    const { has } = useSession();
+    const items = useCharacteristics(true);
+    const characteristic = characteristicId === undefined ? "new" : items.data?.find((item) => item.id === characteristicId);
+    const readOnly = !has(Permissions.ReferenceWrite);
+    if (!characteristic && items.isLoading) return <Skeleton className="m-6 h-24" />;
+    if (!characteristic || (readOnly && characteristic === "new")) return <ErrorBanner error={items.error ?? "Характеристика недоступна."} />;
+    return <CharacteristicEditor characteristic={characteristic} readOnly={readOnly} standalone
+        onClose={(saved) => void navigate({ to: "/catalog/characteristics", ignoreBlocker: saved })} />;
+}
+
+export function CharacteristicEditor({
     characteristic,
     readOnly,
+    standalone = false,
     onClose,
     onCreated,
 }: {
     characteristic: Characteristic | "new" | null;
     readOnly?: boolean;
-    onClose: () => void;
+    standalone?: boolean;
+    onClose: (saved?: boolean) => void;
     onCreated?: (c: Characteristic) => void;
 }) {
+    const toast = useToast();
     const { create, update } = useCharacteristicMutations();
     const dictionaries = useDictionaries();
     const isNew = characteristic === "new";
@@ -235,6 +247,8 @@ export function CharacteristicSheet({
     const mutation = isNew ? create : update;
     const errors = mutation.error instanceof ApiError ? mutation.error.fieldErrors : {};
     const typeLocked = existing?.isInUse ?? false;
+    const start = existing ? { ...existing, rules: existing.rules ?? {} } : emptyForm;
+    useUnsavedForm(standalone && !readOnly && JSON.stringify(form) !== JSON.stringify(start));
 
     React.useEffect(() => {
         if (characteristic === "new") setForm(emptyForm);
@@ -261,23 +275,20 @@ export function CharacteristicSheet({
                 onSuccess: (c) => {
                     toast.success(`Характеристика «${c.name}» создана`);
                     onCreated?.(c);
-                    onClose();
+                    onClose(true);
                 },
             });
         } else if (existing) {
-            update.mutate({ id: existing.id, data: body }, { onSuccess: () => (toast.success("Характеристика сохранена"), onClose()) });
+            update.mutate({ id: existing.id, data: body }, { onSuccess: () => (toast.success("Характеристика сохранена"), onClose(true)) });
         }
     };
 
-    return (
-        <Sheet open={characteristic !== null} onOpenChange={(open) => !open && onClose()}>
-            <SheetContent width={560} aria-describedby={undefined}>
-                <form onSubmit={submit} className="flex h-full flex-col">
-                    <SheetHeader>
-                        {existing && <div className="font-mono text-xs text-muted-foreground">{existing.code}</div>}
-                        <SheetTitle>{isNew ? "Новая характеристика" : existing?.name}</SheetTitle>
-                    </SheetHeader>
-                    <SheetBody>
+    const title = isNew ? "Новая характеристика" : existing?.name;
+    const footer = <>
+        <Button variant="outline" onClick={() => onClose()}>{readOnly ? "Закрыть" : "Отмена"}</Button>
+        {!readOnly && <Button type="submit" pending={mutation.isPending}>{isNew ? "Создать" : "Сохранить"}</Button>}
+    </>;
+    const controls = <>
                         <ErrorBanner error={mutation.error instanceof ApiError && mutation.error.status === 400 ? null : mutation.error} />
                         <fieldset disabled={readOnly} className="contents">
                             <div className="grid grid-cols-2 gap-4">
@@ -310,7 +321,7 @@ export function CharacteristicSheet({
                                             disabled={typeLocked || readOnly}
                                             onClick={() => setForm({ ...form, type: t })}
                                             className={cn(
-                                                "flex h-14 flex-col items-start justify-center gap-0.5 rounded-lg border px-2.5 text-left disabled:cursor-not-allowed disabled:opacity-60",
+                                                "flex h-14 flex-col items-start justify-center gap-0.5  border px-2.5 text-left disabled:cursor-not-allowed disabled:opacity-60",
                                                 form.type === t ? "border-zinc-900 bg-zinc-100 ring-1 ring-zinc-900" : "bg-background hover:bg-zinc-50",
                                             )}
                                         >
@@ -328,7 +339,7 @@ export function CharacteristicSheet({
                             </fieldset>
 
                             {isNumber && (
-                                <div className="flex flex-col gap-3 rounded-lg border p-4">
+                                <div className="flex flex-col gap-3 border p-4">
                                     <h3 className="text-sm font-semibold">Правила проверки</h3>
                                     <div className="grid grid-cols-3 gap-3">
                                         <Field label="Минимум" htmlFor="chr-min">
@@ -356,7 +367,7 @@ export function CharacteristicSheet({
                             )}
 
                             {form.type === "String" && (
-                                <div className="flex flex-col gap-3 rounded-lg border p-4">
+                                <div className="flex flex-col gap-3 border p-4">
                                     <h3 className="text-sm font-semibold">Правила проверки</h3>
                                     <div className="grid grid-cols-2 gap-3">
                                         <Field label="Длина от" htmlFor="chr-minlen">
@@ -373,13 +384,13 @@ export function CharacteristicSheet({
                             )}
 
                             {isDictionary && (
-                                <div className="flex flex-col gap-3 rounded-lg border p-4">
+                                <div className="flex flex-col gap-3 border p-4">
                                     <Field label="Справочник" htmlFor="chr-dictionary" error={errors.dictionaryCode} hint="Значение проверяется на действие на дату заявления.">
-                                        <NativeSelect
+                                        <SelectField
                                             id="chr-dictionary"
                                             value={form.dictionaryCode ?? ""}
                                             disabled={typeLocked || readOnly}
-                                            onChange={(e) => setForm({ ...form, dictionaryCode: e.target.value || null })}
+                                            onChange={(selection) => setForm({ ...form, dictionaryCode: selection || null })}
                                         >
                                             <option value="">Выберите справочник</option>
                                             {(dictionaries.data ?? [])
@@ -389,20 +400,20 @@ export function CharacteristicSheet({
                                                         {d.name} ({d.code}){d.isArchived && ", в архиве"}
                                                     </option>
                                                 ))}
-                                        </NativeSelect>
+                                        </SelectField>
                                     </Field>
                                 </div>
                             )}
 
                             {form.type === "Boolean" && (
-                                <div className="rounded-lg border p-4 text-[13px] text-zinc-700">Галочка «да / нет». Дополнительных правил нет.</div>
+                                <div className="border p-4 text-[13px] text-zinc-700">Галочка «да / нет». Дополнительных правил нет.</div>
                             )}
 
                             <Field label="Подсказка для менеджера" htmlFor="chr-hint" error={errors.hint}>
                                 <Input id="chr-hint" value={form.hint ?? ""} onChange={(e) => setForm({ ...form, hint: e.target.value })} />
                             </Field>
                             {(form.type === "String" || form.type === "Integer") && (
-                                <label className="flex items-start gap-2.5 rounded-lg border px-3.5 py-3">
+                                <label className="flex items-start gap-2.5 border px-3.5 py-3">
                                     <Checkbox className="mt-0.5" checked={form.rules.unique ?? false} onCheckedChange={(v) => setRule({ unique: v === true })} />
                                     <span className="flex flex-col gap-0.5">
                                         <span className="text-sm font-medium">Уникальна среди действующих договоров</span>
@@ -410,7 +421,7 @@ export function CharacteristicSheet({
                                     </span>
                                 </label>
                             )}
-                            <label className="flex items-start gap-2.5 rounded-lg border px-3.5 py-3">
+                            <label className="flex items-start gap-2.5 border px-3.5 py-3">
                                 <Checkbox className="mt-0.5" checked={form.isSensitive} onCheckedChange={(v) => setForm({ ...form, isSensitive: v === true })} />
                                 <span className="flex flex-col gap-0.5">
                                     <span className="text-sm font-medium">Чувствительные данные</span>
@@ -418,19 +429,16 @@ export function CharacteristicSheet({
                                 </span>
                             </label>
                         </fieldset>
-                    </SheetBody>
-                    <SheetFooter>
-                        <Button variant="outline" onClick={onClose}>
-                            {readOnly ? "Закрыть" : "Отмена"}
-                        </Button>
-                        {!readOnly && (
-                            <Button type="submit" pending={mutation.isPending}>
-                                {isNew ? "Создать" : "Сохранить"}
-                            </Button>
-                        )}
-                    </SheetFooter>
-                </form>
-            </SheetContent>
-        </Sheet>
+    </>;
+
+    return standalone ? (
+        <FormPage title={title} crumbs={[{ label: "Каталог" }, { label: "Характеристики", to: "/catalog/characteristics" }]}
+            onSubmit={readOnly ? undefined : submit} footer={footer}>
+            <div className="flex max-w-[820px] flex-col gap-4 border bg-card p-4">{controls}</div>
+        </FormPage>
+    ) : (
+        <EditDrawer open={characteristic !== null} onClose={() => onClose()} title={title} width={560} formSubmit={submit} footer={footer}>
+            {controls}
+        </EditDrawer>
     );
 }

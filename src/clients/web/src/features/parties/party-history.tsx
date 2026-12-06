@@ -1,3 +1,4 @@
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import * as React from "react";
 import type { PartyRole, PartyVersionDto as PartyVersion } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
@@ -114,7 +115,7 @@ export function HistoryTab({ versions, loading, onOpen }: { versions?: PartyVers
                     {versions.map((v, i) => (
                         <li key={v.validFrom} className="flex gap-3">
                             <div className="flex w-3 shrink-0 flex-col items-center">
-                                <span className={cn("mt-3.5 size-2.5 shrink-0 rounded-full", i === index ? "bg-zinc-900" : "border-2 border-zinc-300 bg-background")} />
+                                <span className={cn("mt-3.5 size-2.5 shrink-0 ", i === index ? "bg-zinc-900" : "border-2 border-zinc-300 bg-background")} />
                                 {i < versions.length - 1 && <span className="w-px grow bg-zinc-200" />}
                             </div>
                             <button
@@ -122,16 +123,16 @@ export function HistoryTab({ versions, loading, onOpen }: { versions?: PartyVers
                                 aria-pressed={i === index}
                                 onClick={() => setSelected(i)}
                                 className={cn(
-                                    "mb-2 flex grow flex-col gap-0.5 rounded-lg border px-3 py-2.5 text-left",
+                                    "mb-2 flex grow flex-col gap-0.5  border px-3 py-2.5 text-left",
                                     i === index ? "border-zinc-400 bg-zinc-50" : "border-zinc-200 bg-background hover:border-zinc-300",
                                 )}
                             >
                                 <span className="flex justify-between gap-2">
                                     <span className="tabular text-[13px] font-medium">{formatMoment(v.validFrom)}</span>
                                     {i === 0 ? (
-                                        <span className="rounded-full bg-zinc-100 px-1.5 text-[11px] text-zinc-600">текущая</span>
+                                        <span className="bg-zinc-100 px-1.5 text-[11px] text-zinc-600">текущая</span>
                                     ) : i === versions.length - 1 ? (
-                                        <span className="rounded-full bg-zinc-100 px-1.5 text-[11px] text-zinc-600">создание</span>
+                                        <span className="bg-zinc-100 px-1.5 text-[11px] text-zinc-600">создание</span>
                                     ) : null}
                                 </span>
                                 <span className="text-xs text-muted-foreground">{v.changedByName ?? v.changedBy ?? "система"}</span>
@@ -141,7 +142,7 @@ export function HistoryTab({ versions, loading, onOpen }: { versions?: PartyVers
                     ))}
                 </ol>
             </div>
-            <section aria-label="Изменения версии" className="flex min-w-0 grow flex-col rounded-lg border">
+            <section aria-label="Изменения версии" className="flex min-w-0 grow flex-col border">
                 <div className="flex items-center justify-between border-b px-5 py-4">
                     <div className="flex flex-col gap-0.5">
                         <h2 className="text-[15px] font-semibold">
@@ -165,31 +166,31 @@ export function HistoryTab({ versions, loading, onOpen }: { versions?: PartyVers
                 ) : rows.length === 0 ? (
                     <p className="px-5 py-4 text-[13px] text-muted-foreground">Поля не менялись</p>
                 ) : (
-                    <table className="w-full border-collapse text-[13px]" data-testid="history-diff">
-                        <thead>
-                            <tr className="h-[38px] border-b bg-zinc-50 text-left text-muted-foreground">
-                                <th className="w-[200px] px-5 font-medium">Поле</th>
-                                <th className="px-2 font-medium">Было</th>
-                                <th className="px-2 pr-5 font-medium">Стало</th>
-                            </tr>
-                        </thead>
-                        <tbody>
+                    <Table className="w-full border-collapse text-[13px]" data-testid="history-diff">
+                        <TableHeader>
+                            <TableRow className="h-[38px] border-b bg-zinc-50 text-left text-muted-foreground">
+                                <TableHead className="w-[200px] px-5 font-medium">Поле</TableHead>
+                                <TableHead className="px-2 font-medium">Было</TableHead>
+                                <TableHead className="px-2 pr-5 font-medium">Стало</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
                             {rows.map((c) => {
                                 const old = show(c.path, c.oldValue);
                                 return (
-                                    <tr key={c.path} className="border-b border-zinc-100 last:border-0">
-                                        <td className="px-5 py-2.5 text-zinc-700">{label(c.path)}</td>
-                                        <td className="px-2 py-2.5">
-                                            {old === EMPTY ? <span className="text-zinc-400">{EMPTY}</span> : <span className="rounded bg-red-50 px-1.5 py-0.5 text-red-800 line-through">{old}</span>}
-                                        </td>
-                                        <td className="px-2 py-2.5 pr-5">
-                                            <span className="rounded bg-green-50 px-1.5 py-0.5 text-green-800">{show(c.path, c.newValue)}</span>
-                                        </td>
-                                    </tr>
+                                    <TableRow key={c.path} className="border-b border-zinc-100 last:border-0">
+                                        <TableCell className="px-5 py-2.5 text-zinc-700">{label(c.path)}</TableCell>
+                                        <TableCell className="px-2 py-2.5">
+                                            {old === EMPTY ? <span className="text-zinc-400">{EMPTY}</span> : <span className="bg-red-50 px-1.5 py-0.5 text-red-800 line-through">{old}</span>}
+                                        </TableCell>
+                                        <TableCell className="px-2 py-2.5 pr-5">
+                                            <span className="bg-green-50 px-1.5 py-0.5 text-green-800">{show(c.path, c.newValue)}</span>
+                                        </TableCell>
+                                    </TableRow>
                                 );
                             })}
-                        </tbody>
-                    </table>
+                        </TableBody>
+                    </Table>
                 )}
                 <div className="border-t px-5 py-3 text-xs text-muted-foreground">История хранится полностью: удалить версию нельзя.</div>
             </section>

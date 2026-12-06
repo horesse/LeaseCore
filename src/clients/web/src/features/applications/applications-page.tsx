@@ -1,20 +1,22 @@
+import { UnderlineTabs } from "@/components/common/page-header";
+import { Select } from "antd";
+import { ChevronDown } from "lucide-react";
+import { TableToolbar } from "@/components/common/table-toolbar";
 import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { ApplicationStatus } from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, LinkButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
-import { Pagination } from "@/components/common/pagination";
+import { REGISTER_PAGE_SIZE, Pagination } from "@/components/common/pagination";
 import { SortHead } from "@/components/common/sort-head";
 import { ExportButton } from "@/components/common/export-button";
 import { EMPTY, formatDate, formatMoney } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { Permissions, useSession } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 import { useProducts } from "@/features/products/api";
@@ -59,14 +61,23 @@ export function ApplicationsPage() {
             <PageTitle title="Заявления">
                 <ExportButton onExport={() => exportApplications(search)} />
                 {(has(Permissions.ApplicationWrite) || isPartner) && (
-                    <Button asChild>
-                        <Link to="/applications/new">Новое заявление</Link>
-                    </Button>
+                    <LinkButton to="/applications/new">Новое заявление</LinkButton>
                 )}
             </PageTitle>
             <div className="flex flex-col gap-3 px-6 pb-6">
-                <StageCards counts={stages.data} stage={search.stage} onStage={(stage) => setSearch({ stage })} />
+                <StageTabs counts={stages.data} stage={search.stage} onStage={(stage) => setSearch({ stage })} />
                 <ErrorBanner error={applications.error ?? stages.error} />
+                <TableToolbar label="Фильтры заявлений">
+                <Input aria-label="Фильтр: номер" size="small" className="w-48" placeholder="Номер" value={number} onChange={(e) => setNumber(e.target.value)} />
+                <div className="flex items-center gap-2">
+                                    <Input aria-label="Фильтр: клиент" size="small" className="w-48" placeholder="Клиент" value={client} onChange={(e) => setClient(e.target.value)} />
+                                    <Select aria-label="Фильтр: продукт" size="small" className="aegis-filter-select w-44" suffixIcon={<ChevronDown size={14} />}
+                        value={search.product ?? ""} onChange={(value) => setSearch({ product: typeof value === "number" ? value : undefined })}
+                        options={[{ value: "", label: "Все продукты" }, ...(products.data ?? []).map((p) => ({ value: p.id, label: p.name }))]} popupMatchSelectWidth={false}
+                        classNames={{ root: search.product ? "aegis-filter-active" : undefined }} title="Продукт" />
+                                </div>
+                <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground"><span className="mono">{applications.data?.items.length ?? 0}</span> из <span className="mono">{applications.data?.total ?? 0}</span></span>
+                </TableToolbar>
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -75,33 +86,6 @@ export function ApplicationsPage() {
                             <SortHead label="Стоимость" field="cost" {...sorting} className="w-44 text-right" />
                             <SortHead label="Дата заявления" field="date" {...sorting} className="w-36" />
                             <SortHead label="Этап" field="status" {...sorting} first="asc" className="w-44" />
-                        </TableRow>
-                        <TableRow className="bg-background">
-                            <TableHead className="py-1.5">
-                                <Input aria-label="Фильтр: номер" className="h-8 text-[13px]" placeholder="Номер" value={number} onChange={(e) => setNumber(e.target.value)} />
-                            </TableHead>
-                            <TableHead className="py-1.5">
-                                <div className="flex gap-2">
-                                    <Input aria-label="Фильтр: клиент" className="h-8 text-[13px]" placeholder="Клиент" value={client} onChange={(e) => setClient(e.target.value)} />
-                                    <NativeSelect
-                                        aria-label="Фильтр: продукт"
-                                        dense
-                                        className="w-64 shrink-0"
-                                        value={search.product ? String(search.product) : ""}
-                                        onChange={(e) => setSearch({ product: e.target.value ? Number(e.target.value) : undefined })}
-                                    >
-                                        <option value="">Все продукты</option>
-                                        {(products.data ?? []).map((p) => (
-                                            <option key={p.id} value={p.id}>
-                                                {p.name}
-                                            </option>
-                                        ))}
-                                    </NativeSelect>
-                                </div>
-                            </TableHead>
-                            <TableHead className="py-1.5" />
-                            <TableHead className="py-1.5" />
-                            <TableHead className="py-1.5" />
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -165,53 +149,28 @@ export function ApplicationsPage() {
                         )}
                     </EmptyState>
                 )}
-                <Pagination total={applications.data?.total ?? 0} page={page} onPage={(p) => setSearch({ page: p > 1 ? p : undefined })} />
+                <Pagination total={applications.data?.total ?? 0} size={search.size ?? REGISTER_PAGE_SIZE} onSize={(size) => setSearch({ size: size === REGISTER_PAGE_SIZE ? undefined : size })} page={page} onPage={(p) => setSearch({ page: p > 1 ? p : undefined })} />
             </div>
         </>
     );
 }
 
-const stageCards: { stage: ApplicationStage | undefined; label: string; hint: string; dot: string; statuses: ApplicationStatus[] }[] = [
-    { stage: undefined, label: "Без договора", hint: "черновики, рассмотрение, одобренные", dot: "bg-zinc-900", statuses: ["Draft", "UnderReview", "Approved"] },
-    { stage: "Draft", label: statusLabels.Draft, hint: "заполняет менеджер", dot: "bg-zinc-400", statuses: ["Draft"] },
-    { stage: "UnderReview", label: statusLabels.UnderReview, hint: "ждут решения", dot: "bg-amber-500", statuses: ["UnderReview"] },
-    { stage: "Approved", label: statusLabels.Approved, hint: "можно заключать договор", dot: "bg-indigo-600", statuses: ["Approved"] },
-    { stage: "Contracted", label: statusLabels.Contracted, hint: "договор подписан", dot: "bg-green-600", statuses: ["Contracted"] },
-    { stage: "closed", label: "Отклонено, отозвано", hint: "не стали договором", dot: "bg-zinc-300", statuses: ["Rejected", "Withdrawn", "Expired"] },
-    { stage: "all", label: "Все", hint: "за всё время", dot: "bg-zinc-300", statuses: ["Draft", "UnderReview", "Approved", "Contracted", "Rejected", "Withdrawn", "Expired"] },
+const stages: { key: ApplicationStage | "open"; label: string; statuses: ApplicationStatus[] }[] = [
+    { key: "open", label: "Без договора", statuses: ["Draft", "UnderReview", "Approved"] },
+    { key: "Draft", label: statusLabels.Draft, statuses: ["Draft"] },
+    { key: "UnderReview", label: statusLabels.UnderReview, statuses: ["UnderReview"] },
+    { key: "Approved", label: statusLabels.Approved, statuses: ["Approved"] },
+    { key: "Contracted", label: statusLabels.Contracted, statuses: ["Contracted"] },
+    { key: "closed", label: "Отклонено, отозвано", statuses: ["Rejected", "Withdrawn", "Expired"] },
+    { key: "all", label: "Все", statuses: ["Draft", "UnderReview", "Approved", "Contracted", "Rejected", "Withdrawn", "Expired"] },
 ];
 
-/** The register's stages as cards with counts (вне ТЗ); a card is the status filter. */
-function StageCards({ counts, stage, onStage }: { counts?: { status: string; count: number }[]; stage?: ApplicationStage; onStage: (stage: ApplicationStage | undefined) => void }) {
-    const count = (statuses: ApplicationStatus[]) => (counts ? statuses.reduce((n, s) => n + (counts.find((c) => c.status === s)?.count ?? 0), 0) : null);
+function StageTabs({ counts, stage, onStage }: { counts?: { status: string; count: number }[]; stage?: ApplicationStage; onStage: (stage: ApplicationStage | undefined) => void }) {
+    const byStatus = new Map((counts ?? []).map(({ status, count }) => [status, count]));
     return (
-        <div role="tablist" aria-label="Этапы" className="grid grid-cols-7 gap-2.5">
-            {stageCards.map((card) => {
-                const selected = card.stage === stage;
-                const n = count(card.statuses);
-                return (
-                    <button
-                        key={card.label}
-                        type="button"
-                        role="tab"
-                        aria-selected={selected}
-                        onClick={() => onStage(card.stage)}
-                        className={cn(
-                            "flex flex-col items-start gap-1 rounded-[10px] border bg-background px-3.5 py-3 text-left transition-colors hover:border-zinc-400",
-                            selected && "border-selected shadow-sm ring-[0.5px] ring-selected",
-                        )}
-                    >
-                        <span className="flex items-center gap-1.5 text-xs text-zinc-600">
-                            <span className={cn("size-2 rounded-full", card.dot)} aria-hidden />
-                            {card.label}
-                        </span>
-                        <span className="tabular text-2xl font-semibold tracking-tight" data-testid="stage-count">
-                            {n ?? "…"}
-                        </span>
-                        <span className="text-xs text-muted-foreground">{card.hint}</span>
-                    </button>
-                );
-            })}
-        </div>
+        <UnderlineTabs label="Этапы" current={stage ?? "open"} onSelect={(key) => onStage(key === "open" ? undefined : key)}
+            items={stages.map(({ key, label, statuses }) => ({
+                key, label, count: counts && statuses.reduce((total, status) => total + (byStatus.get(status) ?? 0), 0),
+            }))} />
     );
 }

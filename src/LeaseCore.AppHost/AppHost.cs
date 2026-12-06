@@ -109,6 +109,12 @@ var elasticsearch = builder.AddElasticsearch("elasticsearch")
     .WithEnvironment("cluster.routing.allocation.disk.watermark.high", "1gb")
     .WithEnvironment("cluster.routing.allocation.disk.watermark.flood_stage", "512mb");
 
+// Keep the local search heap predictable alongside the rest of the development stack.
+if (builder.ExecutionContext.IsRunMode)
+{
+    elasticsearch.WithEnvironment("ES_JAVA_OPTS", "-Xms512m -Xmx512m");
+}
+
 // RustFS: S3-compatible file storage (CMN-2), the Community Toolkit integration: the S3 API on "http" with a health check
 // (the API waits until it answers, not only until the container runs) and RustFS's own console on "console", a browser
 // over the companies' buckets in the dashboard. The buckets themselves are the API's (FileStorage), one per company.

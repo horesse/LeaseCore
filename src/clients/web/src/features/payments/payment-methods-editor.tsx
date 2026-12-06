@@ -2,7 +2,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Field } from "@/components/common/field";
 import type { PaymentMethod, PaymentMethodKind } from "@/api/generated/model";
 import { currencies, emptyMethod } from "./api";
@@ -35,7 +35,7 @@ export function PaymentMethodsEditor({
             {value.map((m, i) => {
                 const at = `${id}-${i}`;
                 return (
-                    <fieldset key={i} aria-label={`Способ ${i + 1}`} className="flex flex-col gap-3 rounded-[10px] border p-4" disabled={readOnly}>
+                    <fieldset key={i} aria-label={`Способ ${i + 1}`} className="flex flex-col gap-3 border p-4" disabled={readOnly}>
                         <div className="flex items-center justify-between gap-3">
                             <span className="text-sm font-medium">{m.kind === "Erip" ? "ЕРИП" : "Банковский перевод"}</span>
                             {!readOnly && (
@@ -75,11 +75,11 @@ export function PaymentMethodsEditor({
                         )}
                         <div className="grid grid-cols-[160px_1fr] gap-3">
                             <Field label="Валюта платежа" htmlFor={`${at}-currency`} error={error(i, "currency")}>
-                                <NativeSelect id={`${at}-currency`} value={m.currency} disabled={m.kind === "Erip" || readOnly} onChange={(e) => set(i, { currency: e.target.value })}>
+                                <SelectField id={`${at}-currency`} value={m.currency} disabled={m.kind === "Erip" || readOnly} onChange={(selection) => set(i, { currency: selection })}>
                                     {currencies.map((c) => (
                                         <option key={c}>{c}</option>
                                     ))}
-                                </NativeSelect>
+                                </SelectField>
                             </Field>
                             <Field label="Для договоров в" error={error(i, "contractCurrencies")}>
                                 <div className="flex h-9 items-center gap-4">

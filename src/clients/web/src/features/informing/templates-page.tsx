@@ -1,10 +1,10 @@
 import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download, MoreHorizontal, Trash2, Upload } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { download } from "@/api/client";
-import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Button, LinkButton } from "@/components/ui/button";
+import { Dropdown } from "antd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/common/empty-state";
@@ -31,6 +31,7 @@ export interface TemplatesSearch {
  * the files letters attach as they are under the table.
  */
 export function InformingTemplatesPage() {
+    const toast = useToast();
     const search = useSearch({ strict: false }) as TemplatesSearch;
     const navigate = useNavigate();
     const templates = useTemplateList();
@@ -52,9 +53,7 @@ export function InformingTemplatesPage() {
                 title="Шаблоны писем"
                 actions={
                     canManage && (
-                        <Button asChild>
-                            <Link to="/informing/templates/new">Новый шаблон</Link>
-                        </Button>
+                        <LinkButton to="/informing/templates/new">Новый шаблон</LinkButton>
                     )
                 }
             />
@@ -119,25 +118,16 @@ export function InformingTemplatesPage() {
                                         {t.updatedByName && <div className="text-xs text-muted-foreground">{t.updatedByName}</div>}
                                     </TableCell>
                                     <TableCell className="text-right">
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <Button variant="ghost" size="icon" aria-label={`Действия с шаблоном ${t.name}`}>
+                                        <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
+                                            { key: "1", label: <Link to="/informing/templates/$templateId" params={{ templateId: String(t.id) }}>
+                                                        Открыть
+                                                    </Link> },
+                                            ...(canManage ? [{ key: "2", label: t.usedBy > 0 ? "Удалить нельзя: есть подписки" : "Удалить", onClick: () => setDeleting(t), disabled: t.usedBy > 0 }] : []),
+                                        ] }}>
+                                            <Button variant="ghost" size="icon" aria-label={`Действия с шаблоном ${t.name}`}>
                                                     <MoreHorizontal aria-hidden />
                                                 </Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end">
-                                                <DropdownMenuItem asChild>
-                                                    <Link to="/informing/templates/$templateId" params={{ templateId: String(t.id) }}>
-                                                        Открыть
-                                                    </Link>
-                                                </DropdownMenuItem>
-                                                {canManage && (
-                                                    <DropdownMenuItem disabled={t.usedBy > 0} onSelect={() => setDeleting(t)}>
-                                                        {t.usedBy > 0 ? "Удалить нельзя: есть подписки" : "Удалить"}
-                                                    </DropdownMenuItem>
-                                                )}
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
+                                        </Dropdown>
                                     </TableCell>
                                 </TableRow>
                             ))}
@@ -217,6 +207,7 @@ export function InformingTemplatesPage() {
 }
 
 function DeleteTemplate({ template, onClose }: { template: TemplateRow | null; onClose: () => void }) {
+    const toast = useToast();
     const { remove } = useTemplateMutations();
     return (
         <Modal

@@ -1,10 +1,10 @@
 import * as React from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MoreHorizontal } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import type { AccessRoleRow } from "@/api/generated/model";
-import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Button, LinkButton } from "@/components/ui/button";
+import { Dropdown } from "antd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ErrorBanner } from "@/components/common/error-banner";
@@ -23,6 +23,7 @@ export const scopeLabel = (companyOnly: boolean) => (companyOnly ? "вся ко�
  * their unit comes first; an edit of a role holds for everyone with it at once.
  */
 export function RolesPage() {
+    const toast = useToast();
     const roles = useRoles();
     const navigate = useNavigate();
     const { deleteRole } = useAccessMutations();
@@ -34,11 +35,9 @@ export function RolesPage() {
                 crumbs={[{ label: "Администрирование" }, { label: "Роли" }]}
                 title="Роли"
                 actions={
-                    <Button asChild>
-                        <Link to="/admin/roles/new" search={{} as never}>
+                    <LinkButton to="/admin/roles/new" search={{} as never}>
                             Новая роль
-                        </Link>
-                    </Button>
+                        </LinkButton>
                 }
             >
                 <p className="max-w-[760px] text-[13px] leading-[1.45] text-zinc-600">
@@ -50,7 +49,7 @@ export function RolesPage() {
             {roles.isLoading ? (
                 <Skeleton className="h-80" />
             ) : (
-                <div className="overflow-hidden rounded-xl border bg-card">
+                <div className="overflow-hidden border bg-card">
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -79,33 +78,20 @@ export function RolesPage() {
                                     <TableCell className="text-right tabular-nums">{r.holders}</TableCell>
                                     <TableCell className="text-muted-foreground tabular-nums">{formatDate(r.changedAt)}</TableCell>
                                     <TableCell>
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <Button variant="ghost" size="icon" aria-label={`Действия с ролью «${r.name}»`}>
+                                        <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
+                                            { key: "1", label: <Link to="/admin/roles/$roleId" params={{ roleId: String(r.id) }}>
+                                                        Открыть
+                                                    </Link> },
+                                            { key: "2", label: "Копировать", onClick: () => void navigate({ to: "/admin/roles/new", search: { from: r.id } as never }) },
+                                            { key: "3", label: <Link to="/admin/assignments" search={{ role: r.id } as never}>
+                                                        Назначения
+                                                    </Link> },
+                                            ...(!r.isSystem ? [{ key: "4", label: "Удалить", onClick: () => setDeleting(r), danger: true }] : []),
+                                        ] }}>
+                                            <Button variant="ghost" size="icon" aria-label={`Действия с ролью «${r.name}»`}>
                                                     <MoreHorizontal />
                                                 </Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end">
-                                                <DropdownMenuItem asChild>
-                                                    <Link to="/admin/roles/$roleId" params={{ roleId: String(r.id) }}>
-                                                        Открыть
-                                                    </Link>
-                                                </DropdownMenuItem>
-                                                <DropdownMenuItem onSelect={() => void navigate({ to: "/admin/roles/new", search: { from: r.id } as never })}>
-                                                    Копировать
-                                                </DropdownMenuItem>
-                                                <DropdownMenuItem asChild>
-                                                    <Link to="/admin/assignments" search={{ role: r.id } as never}>
-                                                        Назначения
-                                                    </Link>
-                                                </DropdownMenuItem>
-                                                {!r.isSystem && (
-                                                    <DropdownMenuItem className="text-red-700" onSelect={() => setDeleting(r)}>
-                                                        Удалить
-                                                    </DropdownMenuItem>
-                                                )}
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
+                                        </Dropdown>
                                     </TableCell>
                                 </TableRow>
                             ))}

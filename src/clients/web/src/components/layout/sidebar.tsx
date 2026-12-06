@@ -1,7 +1,7 @@
-import * as React from "react";
+import { Layout, Menu, type MenuProps } from "antd";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BookOpen, Briefcase, ChevronRight, House, Mail, Network, Package, ShieldCheck, Users } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { BookOpen, Boxes, Briefcase, CreditCard, FileStack, FileText, FolderOpen, House, Mail, Network, Package, ShieldCheck, Users } from "lucide-react";
+import { version } from "../../../package.json";
 import { Permissions, useSession, type Permission } from "@/lib/session";
 
 interface NavItem {
@@ -98,137 +98,50 @@ const navigation: NavGroup[] = [
     },
 ];
 
-const storageKey = "leasecore.nav.open";
-
 function isActive(item: NavItem, pathname: string) {
-    const under = (path: string) => pathname === path || (!item.exact && pathname.startsWith(`${path}/`));
-    const onPage = under(item.to) || (item.also ?? []).some((p) => pathname === p || pathname.startsWith(`${p}/`));
-    return onPage;
+    return pathname === item.to || (!item.exact && pathname.startsWith(`${item.to}/`)) ||
+        (item.also ?? []).some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 
-/** Groups the user opened, remembered in the browser; «Работа» is open until the user folds it. */
-function useOpenGroups(): [Set<string>, (id: string) => void] {
-    const [open, setOpen] = React.useState<Set<string>>(() => {
-        try {
-            const saved = localStorage.getItem(storageKey);
-            if (saved) return new Set(JSON.parse(saved) as string[]);
-        } catch {
-            // Blocked storage: the default below.
-        }
-        return new Set(["work"]);
-    });
-    const toggle = (id: string) =>
-        setOpen((current) => {
-            const next = new Set(current);
-            if (!next.delete(id)) next.add(id);
-            try {
-                localStorage.setItem(storageKey, JSON.stringify([...next]));
-            } catch {
-                // The fold lasts until the page is reloaded.
-            }
-            return next;
-        });
-    return [open, toggle];
-}
+const icons: Record<string, typeof Briefcase> = {
+    "/deals": Briefcase, "/applications": FileText, "/contracts": FileStack, "/payments": CreditCard,
+    "/parties": Users, "/clients": Users, "/partners": Users,
+    "/catalog/products": Package, "/catalog/asset-types": Boxes, "/catalog/templates": FolderOpen,
+};
 
-function Logo() {
-    return (
-        <Link to="/" className="flex items-center gap-2.5 rounded-md px-1.5 py-1 text-white outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
-            <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden>
-                <rect x="0.5" y="0.5" width="31" height="31" rx="7.5" fill="#2a2c33" />
-                <path d="M10 9v14h12" stroke="#fafafa" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M15 18l3-3 2 2 3-4" stroke="#f97316" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <span className="text-[15px] font-semibold">LeaseCore</span>
-        </Link>
-    );
-}
-
-/** The dark sidebar: sections only; search, notifications and the user live in the header. */
 export function Sidebar() {
-    const { isStaff, isPartner, has } = useSession();
-    const pathname = useRouterState({ select: (s) => s.location.pathname });
-    const [open, toggle] = useOpenGroups();
-
-    const groups = navigation
-        .map((group) => ({
-            ...group,
-            items: group.items.filter(
-                (i) => (isStaff || (isPartner && i.partner)) && (!i.needs || has(i.needs)),
-            ),
-        }))
-        .filter((group) => group.items.length > 0);
+    const { isStaff, isPartner, has, error, isLoading } = useSession();
+    const pathname = useRouterState({ select: (state) => state.location.pathname });
+    const groups = navigation.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => (isStaff || (isPartner && item.partner)) && (!item.needs || has(item.needs))),
+    })).filter((group) => group.items.length > 0);
+    const active = groups.flatMap((group) => group.items).find((item) => isActive(item, pathname))?.to;
+    const items: MenuProps["items"] = groups.flatMap<NonNullable<MenuProps["items"]>[number]>((group) => {
+        const links = group.items.map((item) => {
+            const Icon = icons[item.to] ?? group.Icon;
+            return {
+                key: item.to,
+                icon: <Icon size={16} aria-hidden />,
+                label: <Link to={item.to} search={{}} aria-current={active === item.to ? "page" : undefined}
+                    className="block truncate">{item.label}</Link>,
+            };
+        });
+        return group.single ? links : [{ key: group.id, type: "group" as const, label: group.title, children: links }];
+    });
 
     return (
-        <nav aria-label="Разделы" className="flex w-64 shrink-0 flex-col gap-4 overflow-y-auto bg-sidebar px-3 py-3 text-sidebar-foreground">
-            <div className="flex h-8 items-center">
-                <Logo />
-            </div>
-            <div className="flex flex-col gap-0.5">
-                {groups.map((group) => {
-                    const current = group.items.some((i) => isActive(i, pathname));
-                    const expanded = current || open.has(group.id);
-                    const listId = `nav-${group.id}`;
-                    if (group.single) {
-                        const item = group.items[0];
-                        return (
-                            <Link
-                                key={group.id}
-                                to={item.to}
-                                search={{}}
-                                aria-current={current ? "page" : undefined}
-                                className={cn(
-                                    "flex h-[34px] w-full items-center gap-2.5 rounded-md px-2.5 text-[13.5px] font-medium outline-none hover:bg-sidebar-hover focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                                    current && "bg-sidebar-active text-white hover:bg-sidebar-active",
-                                )}
-                            >
-                                <group.Icon className="size-4 shrink-0" aria-hidden />
-                                {group.title}
-                            </Link>
-                        );
-                    }
-                    return (
-                        <div key={group.id} className="flex flex-col">
-                            <button
-                                type="button"
-                                aria-expanded={expanded}
-                                aria-controls={listId}
-                                onClick={() => !current && toggle(group.id)}
-                                className={cn(
-                                    "flex h-[34px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13.5px] font-medium outline-none hover:bg-sidebar-hover focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                                    current && "text-white",
-                                )}
-                            >
-                                <group.Icon className="size-4 shrink-0" aria-hidden />
-                                <span className="grow">{group.title}</span>
-                                <ChevronRight className={cn("size-3.5 text-sidebar-muted transition-transform", expanded && "rotate-90")} aria-hidden />
-                            </button>
-                            {expanded && (
-                                <div id={listId} className="mt-0.5 mb-1.5 ml-[17px] flex flex-col gap-px border-l border-sidebar-border pl-2">
-                                    {group.items.map((item) => {
-                                        const active = isActive(item, pathname);
-                                        return (
-                                            <Link
-                                                key={item.label}
-                                                to={item.to}
-                                                search={{}}
-                                                aria-current={active ? "page" : undefined}
-                                                activeOptions={{ includeSearch: false }}
-                                                className={cn(
-                                                    "flex h-[30px] items-center rounded-md px-2.5 text-[13.5px] text-sidebar-muted outline-none hover:bg-sidebar-hover hover:text-sidebar-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                                                    active && "bg-sidebar-active font-semibold text-white hover:bg-sidebar-active hover:text-white",
-                                                )}
-                                            >
-                                                {item.label}
-                                            </Link>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </div>
-                    );
-                })}
-            </div>
-        </nav>
+        <Layout.Sider width={232} className="aegis-sidebar border-r">
+            <nav id="app-navigation" aria-label="Разделы" className="min-h-0 flex-1 overflow-y-auto py-2">
+                <Menu items={items} selectedKeys={active ? [active] : []} mode="inline" inlineIndent={16} />
+            </nav>
+            <footer className="grid gap-1.5 border-t px-4 py-3 text-xs text-muted-foreground">
+                <span>Версия <span className="mono">{version}</span></span>
+                <span className="flex items-center gap-2">
+                    <span className={`size-2 ${error ? "bg-red-600" : isLoading ? "bg-amber-600" : "bg-green-600"}`} aria-hidden />
+                    {error ? "API недоступен" : isLoading ? "Подключение к API" : "API подключён"}
+                </span>
+            </footer>
+        </Layout.Sider>
     );
 }

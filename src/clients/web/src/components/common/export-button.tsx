@@ -1,10 +1,11 @@
 import * as React from "react";
 import { Download } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { Button } from "@/components/ui/button";
 
 /** SRC-4: the register as it is filtered and sorted now, as an xlsx file; the server caps it at 10 000 rows. */
 export function ExportButton({ onExport }: { onExport: () => Promise<void> }) {
+    const toast = useToast();
     const [pending, setPending] = React.useState(false);
     const run = async () => {
         setPending(true);

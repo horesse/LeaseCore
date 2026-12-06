@@ -85,3 +85,33 @@ public sealed class Browser : IAsyncDisposable
         _lock.Dispose();
     }
 }
+
+internal static class DropdownChoice
+{
+    internal static async Task ChooseAsync(this ILocator control, string value, bool byLabel = false)
+    {
+        if (await control.EvaluateAsync<bool>("element => element.tagName === 'SELECT'"))
+        {
+            await control.SelectOptionAsync(byLabel ? new SelectOptionValue { Label = value } : new SelectOptionValue { Value = value });
+            return;
+        }
+
+        await control.PressAsync("ArrowDown");
+        var listId = await control.GetAttributeAsync("aria-controls")
+            ?? throw new InvalidOperationException("The select has no accessible listbox.");
+        var list = control.Page.Locator($"[id={System.Text.Json.JsonSerializer.Serialize(listId)}]");
+        var option = byLabel
+            ? list.GetByRole(AriaRole.Option, new() { Name = value, Exact = true })
+            : list.GetByRole(AriaRole.Option).Filter(new()
+            {
+                Has = control.Page.Locator($"[data-option-value={System.Text.Json.JsonSerializer.Serialize(value)}]"),
+            });
+        if (await option.GetAttributeAsync("aria-selected") == "true")
+        {
+            await control.PressAsync("Escape");
+            return;
+        }
+
+        await option.ClickAsync();
+    }
+}

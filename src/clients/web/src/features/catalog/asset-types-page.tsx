@@ -1,7 +1,8 @@
+import { EditDrawer } from "@/components/common/modal";
 import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, Info, Plus, X } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import { useAssetTypeList } from "@/api/generated/catalog/catalog";
 import type {
@@ -15,8 +16,7 @@ import type {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
-import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -30,7 +30,7 @@ import { formatMoment } from "@/lib/format";
 import { Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { flattenTree, typeLabels, useAssetTypeMutations, useCharacteristics, useSchemaVersions } from "./api";
-import { CharacteristicSheet } from "./characteristics-page";
+import { CharacteristicEditor } from "./characteristics-page";
 
 interface AssetTypesSearch {
     q?: string;
@@ -109,7 +109,7 @@ function TypeTree({ types, loading, selected, q }: { types?: AssetType[]; loadin
                             search={{ q }}
                             style={{ paddingLeft: 8 + depth * 16 }}
                             className={cn(
-                                "flex h-8 items-center gap-1.5 rounded-md pr-2 text-[13px] text-zinc-700 hover:bg-zinc-100",
+                                "flex h-8 items-center gap-1.5 pr-2 text-[13px] text-zinc-700 hover:bg-zinc-100",
                                 type.id === selected && "bg-zinc-100 font-medium text-foreground",
                             )}
                         >
@@ -129,6 +129,7 @@ function TypeTree({ types, loading, selected, q }: { types?: AssetType[]; loadin
 }
 
 function CreateTypeSheet({ open, onOpenChange, types }: { open: boolean; onOpenChange: (open: boolean) => void; types: AssetType[] }) {
+    const toast = useToast();
     const navigate = useNavigate();
     const { create } = useAssetTypeMutations();
     const [form, setForm] = React.useState({ code: "", name: "", parentId: "" });
@@ -156,13 +157,17 @@ function CreateTypeSheet({ open, onOpenChange, types }: { open: boolean; onOpenC
     };
 
     return (
-        <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetContent aria-describedby={undefined}>
-                <form onSubmit={submit} className="flex h-full flex-col">
-                    <SheetHeader>
-                        <SheetTitle>Новый вид имущества</SheetTitle>
-                    </SheetHeader>
-                    <SheetBody>
+        <EditDrawer
+            open={open} onOpenChange={onOpenChange}
+            title="Новый вид имущества"
+            formSubmit={submit}
+            footer={<><Button variant="outline" onClick={() => onOpenChange(false)}>
+                            Отмена
+                        </Button>
+                        <Button type="submit" pending={create.isPending}>
+                            Создать
+                        </Button></>}
+        >
                         <ErrorBanner error={create.error instanceof ApiError && create.error.status === 400 ? null : create.error} />
                         <Field label="Наименование" htmlFor="type-name" error={errors.name}>
                             <Input id="type-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus />
@@ -171,7 +176,7 @@ function CreateTypeSheet({ open, onOpenChange, types }: { open: boolean; onOpenC
                             <Input id="type-code" className="font-mono" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
                         </Field>
                         <Field label="Родительский вид" htmlFor="type-parent" hint="Дочерний вид наследует характеристики опубликованной схемы родителя">
-                            <NativeSelect id="type-parent" value={form.parentId} onChange={(e) => setForm({ ...form, parentId: e.target.value })}>
+                            <SelectField id="type-parent" value={form.parentId} onChange={(selection) => setForm({ ...form, parentId: selection })}>
                                 <option value="">Корневой вид</option>
                                 {flattenTree(types).map(({ type, depth }) => (
                                     <option key={type.id} value={type.id}>
@@ -179,20 +184,9 @@ function CreateTypeSheet({ open, onOpenChange, types }: { open: boolean; onOpenC
                                         {type.name}
                                     </option>
                                 ))}
-                            </NativeSelect>
+                            </SelectField>
                         </Field>
-                    </SheetBody>
-                    <SheetFooter>
-                        <Button variant="outline" onClick={() => onOpenChange(false)}>
-                            Отмена
-                        </Button>
-                        <Button type="submit" pending={create.isPending}>
-                            Создать
-                        </Button>
-                    </SheetFooter>
-                </form>
-            </SheetContent>
-        </Sheet>
+        </EditDrawer>
     );
 }
 
@@ -244,12 +238,14 @@ function ConditionsSheet({
     const set = (patch: Partial<Row>) => form && setForm({ ...form, ...patch });
     const masters = rows.filter((r) => r.type === "Dictionary" && r.code !== row?.code);
     return (
-        <Sheet open={!!row} onOpenChange={(open) => !open && onClose()}>
-            <SheetContent>
-                <SheetHeader>
-                    <SheetTitle>Условия: {row?.name}</SheetTitle>
-                </SheetHeader>
-                <SheetBody>
+        <EditDrawer
+            open={!!row} onOpenChange={(open) => !open && onClose()}
+            title={<>Условия: {row?.name}</>}
+            footer={<><Button variant="outline" onClick={onClose}>
+                        {editable ? "Отмена" : "Закрыть"}
+                    </Button>
+                    {editable && form && <Button onClick={() => onSave(form)}>Применить</Button>}</>}
+        >
                     <p className="text-[13px] text-muted-foreground">
                         Формулы как в продукте: переменные <span className="font-mono">[item.chr.код]</span> и <span className="font-mono">[app.date]</span>. Проверяются при
                         публикации схемы.
@@ -266,26 +262,18 @@ function ConditionsSheet({
                         </Field>
                         {row?.type === "Dictionary" && (
                             <Field label="Зависит от" htmlFor="cond-depends" hint="Значения — дочерние записи выбранного там значения (марка → модель)">
-                                <NativeSelect id="cond-depends" value={form?.dependsOn ?? ""} onChange={(e) => set({ dependsOn: e.target.value || null })}>
+                                <SelectField id="cond-depends" value={form?.dependsOn ?? ""} onChange={(selection) => set({ dependsOn: selection || null })}>
                                     <option value="">Ни от чего</option>
                                     {masters.map((m) => (
                                         <option key={m.code} value={m.code}>
                                             {m.name} ({m.code})
                                         </option>
                                     ))}
-                                </NativeSelect>
+                                </SelectField>
                             </Field>
                         )}
                     </fieldset>
-                </SheetBody>
-                <SheetFooter>
-                    <Button variant="outline" onClick={onClose}>
-                        {editable ? "Отмена" : "Закрыть"}
-                    </Button>
-                    {editable && form && <Button onClick={() => onSave(form)}>Применить</Button>}
-                </SheetFooter>
-            </SheetContent>
-        </Sheet>
+        </EditDrawer>
     );
 }
 
@@ -298,6 +286,7 @@ function describeType(c: Characteristic | undefined): string | undefined {
 }
 
 function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]; tab: "schema" | "versions" }) {
+    const toast = useToast();
     const navigate = useNavigate();
     const { has } = useSession();
     const canEdit = has(Permissions.ReferenceWrite);
@@ -553,7 +542,7 @@ function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]
                             </div>
                         ))}
 
-                    <div className="flex items-start gap-2 rounded-lg border bg-zinc-50 px-3.5 py-2.5 text-[13px] text-zinc-700">
+                    <div className="flex items-start gap-2 border bg-zinc-50 px-3.5 py-2.5 text-[13px] text-zinc-700">
                         <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
                         После публикации вид сразу доступен в продуктах. Уже заполненные предметы останутся на версии схемы, по которой их заполняли.
                     </div>
@@ -583,7 +572,7 @@ function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]
                 }}
             />
 
-            <CharacteristicSheet
+            <CharacteristicEditor
                 characteristic={creatingCharacteristic ? "new" : null}
                 onClose={() => setCreatingCharacteristic(false)}
                 onCreated={(c) => {
@@ -610,7 +599,7 @@ function AddCharacteristic({
     const matches = characteristics.filter((c) => !term || c.name.toLowerCase().includes(term.toLowerCase()) || c.code.toLowerCase().includes(term.toLowerCase()));
 
     return (
-        <div className="flex w-[420px] flex-col gap-1 rounded-lg border p-2 shadow-sm">
+        <div className="flex w-[420px] flex-col gap-1 border p-2">
             <div className="flex items-center gap-2">
                 <Input aria-label="Найти характеристику" placeholder="Найти характеристику" value={term} onChange={(e) => setTerm(e.target.value)} autoFocus />
                 <Button variant="ghost" size="icon" aria-label="Закрыть" onClick={onClose}>
@@ -624,7 +613,7 @@ function AddCharacteristic({
                         type="button"
                         role="option"
                         aria-selected={false}
-                        className="flex items-center justify-between rounded-md px-2 py-2 text-left text-[13px] hover:bg-zinc-100"
+                        className="flex items-center justify-between px-2 py-2 text-left text-[13px] hover:bg-zinc-100"
                         onClick={() => onAdd(c)}
                     >
                         <span>

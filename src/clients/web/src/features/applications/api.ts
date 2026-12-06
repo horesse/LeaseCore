@@ -24,7 +24,7 @@ import type {
     ParticipantRole,
 } from "@/api/generated/model";
 import { apiKey, useInvalidate } from "@/api/query";
-import { PAGE_SIZE } from "@/components/common/pagination";
+import { REGISTER_PAGE_SIZE } from "@/components/common/pagination";
 
 export const statusLabels: Record<ApplicationStatus, string> = {
     Draft: "Черновик",
@@ -62,6 +62,7 @@ export interface ApplicationsFilter {
     sort?: ApplicationSort;
     asc?: boolean;
     page?: number;
+    size?: number;
 }
 
 /** The register's filters and order as the API reads them, without the page. */
@@ -81,7 +82,7 @@ function applicationParams(filter: ApplicationsFilter): ApplicationExportXlsxPar
 export const exportApplications = (filter: ApplicationsFilter) => download(getApplicationExportXlsxUrl(applicationParams(filter)));
 
 export function useApplications(filter: ApplicationsFilter) {
-    return useApplicationList({ ...applicationParams(filter), page: filter.page ?? 1, pageSize: PAGE_SIZE }, { query: { placeholderData: keepPreviousData } });
+    return useApplicationList({ ...applicationParams(filter), page: filter.page ?? 1, pageSize: filter.size ?? REGISTER_PAGE_SIZE }, { query: { placeholderData: keepPreviousData } });
 }
 
 /** How many visible applications each status holds under the register's other filters. */
