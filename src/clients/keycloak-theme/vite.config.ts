@@ -18,7 +18,7 @@ export default defineConfig({
                 this.emitFile({
                     type: "asset",
                     fileName: "privacy.html",
-                    source: readFileSync(new URL("../web/public/privacy.html", import.meta.url)),
+                    source: readFileSync(new URL("../../LeaseCore.Api/Privacy/PrivacyPolicy.html", import.meta.url)),
                 });
             },
         },
@@ -28,6 +28,7 @@ export default defineConfig({
             environmentVariables: [
                 { name: "LEASECORE_APP_VERSION", default: developmentVersion },
                 { name: "LEASECORE_SUPPORT_EMAIL", default: "" },
+                { name: "LEASECORE_PRIVACY_URL", default: "" },
                 { name: "LEASECORE_TEST_ENVIRONMENT", default: "false" },
             ],
             // Keycloak 26 only: one jar with a fixed name that the AppHost and the tests mount.

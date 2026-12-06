@@ -5,6 +5,7 @@ using System.Reflection;
 
 const string PostgresTag = "17";
 const string OpenFgaTag = "v1.22.0"; // Keep in sync with ApiFixture.
+const string BrowserWeb = "http://localhost:5173";
 var builder = DistributedApplication.CreateBuilder(args);
 var isPublish = builder.ExecutionContext.IsPublishMode;
 var appVersion = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
@@ -180,6 +181,7 @@ var keycloak = builder.AddKeycloak("keycloak", 8080)
     .WithEnvironment("KC_DB_PASSWORD", postgres.Resource.PasswordParameter)
     .WithEnvironment("LEASECORE_APP_VERSION", appVersion)
     .WithEnvironment("LEASECORE_SUPPORT_EMAIL", builder.Configuration["Auth:SupportEmail"] ?? "")
+    .WithEnvironment("LEASECORE_PRIVACY_URL", builder.Configuration["Web:PrivacyUrl"] ?? $"{BrowserWeb}/privacy.html")
     .WithEnvironment("LEASECORE_TEST_ENVIRONMENT", "true")
     // «Забыли пароль?» mails a reset link: the realm's smtpServer reads these placeholders on import (deploy/keycloak).
     .WithEnvironment("LEASECORE_SMTP_HOST", mailpit.GetEndpoint("smtp").Property(EndpointProperty.Host))
@@ -309,8 +311,7 @@ if (isPublish)
 }
 
 // Day 13 demo data: started by hand with the ▶ button in the dashboard, fills every company of an empty stand through the
-// API as the scenario users would. A company that already has the demo products is left as it is. Not part of the
-// compose stand.
+// API as the scenario users would. Includes the public demo privacy policy. Only registered for local runs.
 if (builder.ExecutionContext.IsRunMode)
 {
     builder.AddDotnetProject("demo-seed", "../LeaseCore.DemoSeed/LeaseCore.DemoSeed.csproj")
@@ -335,7 +336,9 @@ if (isPublish)
         .WithEnvironment("REVERSEPROXY__ROUTES__api__MATCH__PATH", "/api/{**catch-all}")
         .WithEnvironment("REVERSEPROXY__CLUSTERS__api__DESTINATIONS__destination1__ADDRESS", "https+http://api")
         .WithEnvironment("REVERSEPROXY__ROUTES__config__CLUSTERID", "api")
-        .WithEnvironment("REVERSEPROXY__ROUTES__config__MATCH__PATH", "/config.json");
+        .WithEnvironment("REVERSEPROXY__ROUTES__config__MATCH__PATH", "/config.json")
+        .WithEnvironment("REVERSEPROXY__ROUTES__privacy__CLUSTERID", "api")
+        .WithEnvironment("REVERSEPROXY__ROUTES__privacy__MATCH__PATH", "/privacy.html");
 }
 else
 {

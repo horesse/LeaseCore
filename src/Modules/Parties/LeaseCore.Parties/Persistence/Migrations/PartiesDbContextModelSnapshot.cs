@@ -19,7 +19,7 @@ namespace LeaseCore.Parties.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("parties")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "ltree");
@@ -1141,6 +1141,45 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasDatabaseName("ix_pending_administrators_account_subject");
 
                     b.ToTable("pending_administrators", "parties");
+                });
+
+            modelBuilder.Entity("LeaseCore.Parties.Domain.PrivacyPolicyConfiguration", b =>
+                {
+                    b.Property<long>("Id")
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Draft")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("draft");
+
+                    b.Property<string>("Published")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("published");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.HasKey("Id")
+                        .HasName("pk_privacy_policy");
+
+                    b.ToTable("privacy_policy", "parties", t =>
+                        {
+                            t.HasCheckConstraint("ck_privacy_policy_singleton", "id = 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1L,
+                            Revision = 0
+                        });
                 });
 
             modelBuilder.Entity("LeaseCore.Parties.Domain.UnitAccessGrant", b =>

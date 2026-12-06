@@ -3746,6 +3746,118 @@
         ]
       }
     },
+    "/api/access/privacy-policy": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "privacyPolicyGet",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyPolicySettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "privacyPolicySave",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePrivacyPolicyDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyPolicySettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/privacy-policy/publish": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "privacyPolicyPublish",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishPrivacyPolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyPolicySettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/calendar": {
       "get": {
         "tags": [
@@ -21480,6 +21592,88 @@
           }
         }
       },
+      "PrivacyPolicyContent": {
+        "required": [
+          "edition",
+          "effectiveOn",
+          "operatorName",
+          "operatorAddress",
+          "operatorContact",
+          "legalBases",
+          "retention",
+          "recipients",
+          "transfers"
+        ],
+        "type": "object",
+        "properties": {
+          "edition": {
+            "type": "string"
+          },
+          "effectiveOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "operatorName": {
+            "type": "string"
+          },
+          "operatorAddress": {
+            "type": "string"
+          },
+          "operatorContact": {
+            "type": "string"
+          },
+          "legalBases": {
+            "type": "string"
+          },
+          "retention": {
+            "type": "string"
+          },
+          "recipients": {
+            "type": "string"
+          },
+          "transfers": {
+            "type": "string"
+          }
+        }
+      },
+      "PrivacyPolicySettings": {
+        "required": [
+          "revision",
+          "draft",
+          "publishedEdition",
+          "publishedAt",
+          "hasUnpublishedChanges"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/PrivacyPolicyContent"
+          },
+          "publishedEdition": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "publishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "hasUnpublishedChanges": {
+            "type": "boolean"
+          }
+        }
+      },
       "ProductDto": {
         "required": [
           "id",
@@ -21883,6 +22077,18 @@
           "Published",
           "Archived"
         ]
+      },
+      "PublishPrivacyPolicy": {
+        "required": [
+          "revision"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "PublishProductRequest": {
         "required": [
@@ -22920,6 +23126,22 @@
           "requestCompliance": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "SavePrivacyPolicyDraft": {
+        "required": [
+          "revision",
+          "draft"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/PrivacyPolicyContent"
           }
         }
       },

@@ -70,7 +70,7 @@ public static class WebApp
 
             // index.html must never be cached, the hashed assets forever.
             OnPrepareResponse = context => context.Context.Response.Headers.CacheControl =
-                context.File.Name is "index.html" or "privacy.html" ? "no-cache" : "public, max-age=31536000, immutable",
+                context.File.Name == "index.html" ? "no-cache" : "public, max-age=31536000, immutable",
         });
 
         return app;

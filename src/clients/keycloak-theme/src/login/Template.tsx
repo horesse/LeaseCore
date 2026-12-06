@@ -109,7 +109,7 @@ export default function Template(props: TemplateProps<KcContext, I18n> & { subti
 
 function LoginFooter({ kcContext, i18n }: { kcContext: KcContext; i18n: I18n }) {
     const { properties, url } = kcContext;
-    const privacy = `${url.resourcesPath}/dist/privacy.html`;
+    const privacy = privacyUrl(properties.LEASECORE_PRIVACY_URL, `${url.resourcesPath}/dist/privacy.html`);
     const supportEmail = properties.LEASECORE_SUPPORT_EMAIL?.trim();
     const [version, build] = (properties.LEASECORE_APP_VERSION ?? "").split("+", 2);
 
@@ -133,6 +133,19 @@ function LoginFooter({ kcContext, i18n }: { kcContext: KcContext; i18n: I18n }) 
             )}
         </footer>
     );
+}
+
+function privacyUrl(configured: string, fallback: string): string {
+    try {
+        const url = new URL(configured);
+        if (url.protocol === "https:" || url.protocol === "http:") {
+            url.hash = "";
+            return url.href;
+        }
+    } catch {
+        // A standalone Keycloak without a portal address serves the bundled draft.
+    }
+    return fallback;
 }
 
 /** Keycloak's own texts for an expired login; the design shows them as a neutral notice, not an error. */

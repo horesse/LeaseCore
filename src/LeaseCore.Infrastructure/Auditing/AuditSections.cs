@@ -40,6 +40,7 @@ public static class AuditSections
         ["parties.AccessAssignment"] = (AuditSection.Access, "Назначение роли", Gender.Neuter),
         ["parties.UnitAccessRequest"] = (AuditSection.Access, "Запрос доступа", Gender.Masculine),
         ["parties.UnitAccessSettings"] = (AuditSection.Access, "Настройка запросов доступа", Gender.Feminine),
+        ["parties.PrivacyPolicyConfiguration"] = (AuditSection.Access, "Политика обработки персональных данных", Gender.Feminine),
         ["parties.UnitAccessGrant"] = (AuditSection.Access, "Доступ к подразделению", Gender.Masculine),
         ["parties.EmployeeUnitRole"] = (AuditSection.Access, "Роль в подразделении", Gender.Feminine),
         ["parties.PartnerAccount"] = (AuditSection.Accounts, "Связь учётной записи партнёра", Gender.Feminine),

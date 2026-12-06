@@ -18,6 +18,7 @@ export default defineConfig({
         proxy: {
             "/api": { target: api, changeOrigin: true, xfwd: true },
             "/config.json": { target: api, changeOrigin: true },
+            "/privacy.html": { target: api, changeOrigin: true },
         },
     },
     build: {
