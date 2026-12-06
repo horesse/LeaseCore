@@ -123,7 +123,9 @@ public sealed class PartiesScenario(ApiFixture api, Browser browser)
         await sections.GetByRole(AriaRole.Tab, new() { Name = "Работа" }).ClickAsync();
         await page.Locator("#oe-position").FillAsync("Главный бухгалтер");
         await sections.GetByRole(AriaRole.Tab, new() { Name = "Полномочия" }).ClickAsync();
-        await page.GetByRole(AriaRole.Radio, new() { Name = "По доверенности" }).ClickAsync();
+        var powerOfAttorney = page.GetByRole(AriaRole.Radio, new() { Name = "По доверенности" });
+        await powerOfAttorney.Locator("..").ClickAsync();
+        await Expect(powerOfAttorney).ToBeCheckedAsync();
         await page.Locator("#oe-poa-number").FillAsync("12/" + today.Year);
         await page.Locator("#oe-poa-issued").FillAsync(Format(today.AddDays(-10)));
         await page.Locator("#oe-poa-until").FillAsync(Format(today.AddDays(20)));
