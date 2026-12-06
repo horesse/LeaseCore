@@ -1,3 +1,4 @@
+import { SectionPanel } from "@/components/common/page-header";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
@@ -399,11 +400,8 @@ export function SchemaForm({
                         const custom = extensions?.renderSection?.(section);
                         const messages = sectionErrors(section, errors);
                         return (
-                            <section key={section.key} id={`section-${section.key}`} aria-label={section.title} className="flex scroll-mt-4 flex-col gap-3 border p-4">
-                                <h3 className="text-sm font-semibold">
-                                    {section.title}
-                                    {section.required && <span className="text-destructive"> *</span>}
-                                </h3>
+                            <SectionPanel key={section.key} id={`section-${section.key}`} label={section.title} className="scroll-mt-4"
+                                title={<>{section.title}{section.required && <span className="text-destructive"> *</span>}</>}>
                                 {messages.length > 0 && (
                                     <p role="alert" className="text-xs text-destructive">
                                         {messages.join(" ")}
@@ -461,7 +459,7 @@ export function SchemaForm({
                                         })}
                                     </Grid>
                                 )}
-                            </section>
+                            </SectionPanel>
                         );
                     })}
             </div>

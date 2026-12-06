@@ -131,7 +131,7 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         await Expect(page.GetByTestId("schedule-total-principal")).ToHaveTextAsync("119 000,00");
 
         // Документы заявления скачиваются прямо из условий договора (вне ТЗ).
-        await page.GetByRole(AriaRole.Button, new() { Name = "Условия" }).ClickAsync();
+        await page.GetByRole(AriaRole.Tablist, new() { Name = "Разделы договора" }).GetByRole(AriaRole.Tab, new() { Name = "Условия" }).ClickAsync();
         var attachment = await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Скачать Анкета.pdf" }).ClickAsync());
         Assert.Equal(Pdf, await File.ReadAllBytesAsync(await attachment.PathAsync(), TestContext.Current.CancellationToken));
 

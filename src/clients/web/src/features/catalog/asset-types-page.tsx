@@ -75,7 +75,7 @@ function TypeTree({ types, loading, selected, q }: { types?: AssetType[]; loadin
     const nodes = flattenTree(types ?? []).filter(({ type }) => !term || type.name.toLowerCase().includes(term) || type.code.toLowerCase().includes(term));
 
     return (
-        <aside className="flex w-[280px] shrink-0 flex-col gap-3 border-r p-4">
+        <aside className="flex w-[280px] shrink-0 flex-col gap-3 border-r bg-card p-4">
             <div className="flex items-center justify-between">
                 <h2 className="text-[15px] font-semibold">Виды</h2>
                 {has(Permissions.ReferenceWrite) && (

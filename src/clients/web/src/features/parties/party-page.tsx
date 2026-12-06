@@ -5,11 +5,13 @@ import { usePartyHistory } from "@/api/generated/parties/parties";
 import type { PartyDto } from "@/api/generated/model";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Dropdown } from "antd";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBanner } from "@/components/common/error-banner";
-import { PageBody, PageHeader, UnderlineTabs } from "@/components/common/page-header";
+import { Box, PageBody, PageHeader, UnderlineTabs } from "@/components/common/page-header";
 import type { Crumb } from "@/components/common/page";
 import { EMPTY, formatDate, formatMoment } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { Permissions, useSession } from "@/lib/session";
 import { useOrgUnits } from "@/features/structure/queries";
 import { ApiError } from "@/api/client";
@@ -22,7 +24,7 @@ import { HistoryTab } from "./party-history";
 import { OrgEmployeesTab, useOrgEmployees } from "./org-employees-tab";
 import { PartyFilesTab } from "./files-tab";
 import { usePartyFileList } from "@/api/generated/parties/parties";
-import { complianceShort, kindName, Pill } from "./registers";
+import { complianceShort, kindName } from "./registers";
 
 export type PartyTab = "overview" | "contracts" | "applications" | "details" | "employees" | "files" | "history";
 
@@ -133,9 +135,9 @@ export function PartyPage({ partyId }: { partyId: number }) {
                 }
             >
                 <PartyHeadline party={data} clientSince={isClient ? history.data?.at(-1)?.validFrom : undefined} />
-                <PartyFacts party={data} contracts={isClient ? contracts.data?.items : undefined} />
             </PageHeader>
 
+            <PartyFacts party={data} contracts={isClient ? contracts.data?.items : undefined} />
             <UnderlineTabs label="Разделы лица" current={tab} onSelect={(t) => setSearch({ tab: t === "overview" ? undefined : t })} items={tabs} />
 
             {search.asOf && (
@@ -178,7 +180,9 @@ export function PartyPage({ partyId }: { partyId: number }) {
     );
 }
 
-/** «Организация · УНП 190812345 · Минск», then the roles and the compliance check as pills. */
+const complianceBadge = { Approved: "success", ManualReview: "warning", Rejected: "error", NotChecked: "secondary", "***": "secondary" } as const;
+
+/** Identity and status belong together under the title. */
 function PartyHeadline({ party, clientSince }: { party: PartyDto; clientSince?: string }) {
     const city = party.addresses.find((a) => a.kind === "Legal" || a.kind === "Residence")?.city;
     const id = party.unp ? (
@@ -192,69 +196,59 @@ function PartyHeadline({ party, clientSince }: { party: PartyDto; clientSince?: 
     ) : null;
     const isClient = party.roles.some((r) => r.kind === "Client");
     return (
-        <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-zinc-600">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-1">
             <span>
                 {kindName(party.kind)}
                 {id && <> · {id}</>}
                 {city && <> · {city}</>}
             </span>
             {party.roles.map((r) => (
-                <Pill key={`${r.kind}-${r.partnerKind}`} className={r.kind === "Client" ? "border-green-200 bg-green-50 text-green-700" : undefined}>
+                <Badge key={`${r.kind}-${r.partnerKind}`} variant={r.kind === "Client" ? "success" : "secondary"}>
                     {r.kind === "Client" ? "Клиент" : r.kind === "Employee" ? "Работник" : `Партнёр · ${partnerKindLabels[r.partnerKind!].toLowerCase()}`}
-                </Pill>
+                </Badge>
             ))}
             {isClient && (
-                <Pill
-                    className={
-                        party.compliance === "Approved"
-                            ? "border-green-200 bg-green-50 text-green-700"
-                            : party.compliance === "Rejected"
-                              ? "border-red-200 bg-red-50 text-red-700"
-                              : party.compliance === "ManualReview"
-                                ? "border-amber-200 bg-amber-50 text-amber-800"
-                                : undefined
-                    }
-                >
+                <Badge variant={complianceBadge[party.compliance]}>
                     <span data-testid="compliance-status">Проверка: {party.compliance === "***" ? "***" : complianceShort[party.compliance].toLowerCase()}</span>
-                </Pill>
+                </Badge>
             )}
             {clientSince && <span className="text-muted-foreground">клиент с {formatDate(clientSince)}</span>}
         </div>
     );
 }
 
-/** The strip of key facts under the title (design P4): who serves the party, its head, contracts, debt, overdue. */
+/** A separate summary shared by all tabs on the party card. */
 function PartyFacts({ party, contracts }: { party: PartyDto; contracts?: Parameters<typeof useClientFacts>[0] }) {
     const { isStaff } = useSession();
     const units = useOrgUnits();
     const facts = useClientFacts(contracts);
     const isClient = party.roles.some((r) => r.kind === "Client");
-    const items: [string, React.ReactNode][] = [
-        [
-            "Обслуживает",
-            [units.data?.find((u) => u.id === party.ownerUnitId)?.name, party.names?.manager].filter(Boolean).join(" · ") || EMPTY,
-        ],
-        ...(party.organization ? ([["Руководитель", party.organization.headName || EMPTY]] as [string, React.ReactNode][]) : []),
-        ...(isClient
-            ? ([
-                  ["Договоры", facts.loaded ? (facts.active > 0 ? `${facts.active} действуют` : "нет действующих") : "…"],
-                  ...(isStaff
-                      ? ([
-                            ["Остаток долга", facts.debt ?? "…"],
-                            ["Просрочка", facts.overdue ? <span className="text-red-700">{facts.overdue}</span> : <span className="text-green-700">нет</span>],
-                        ] as [string, React.ReactNode][])
-                      : []),
-              ] as [string, React.ReactNode][])
-            : []),
+    const unitName = units.data?.find((unit) => unit.id === party.ownerUnitId)?.name;
+    const items: { label: string; value: React.ReactNode; amount?: boolean }[] = [
+        { label: "Обслуживает", value: [unitName, party.names?.manager].filter(Boolean).join(" · ") || EMPTY },
     ];
+    if (party.organization) items.push({ label: "Руководитель", value: party.organization.headName || EMPTY });
+    if (isClient) {
+        const active = facts.active > 0 ? <><span className="mono">{facts.active}</span> действуют</> : "нет действующих";
+        items.push({ label: "Договоры", value: facts.loaded ? active : "…" });
+        if (isStaff) {
+            const overdue = facts.overdue ? <span className="mono text-red-700">{facts.overdue}</span> : <span className="text-green-700">нет</span>;
+            items.push(
+                { label: "Остаток долга", value: <span className="mono">{facts.loaded ? facts.debt ?? "…" : "…"}</span>, amount: true },
+                { label: "Просрочка", value: facts.loaded ? overdue : "…", amount: true },
+            );
+        }
+    }
     return (
-        <dl className="mt-1.5 flex flex-wrap text-[13px]" aria-label="Ключевые факты">
-            {items.map(([label, value], i) => (
-                <div key={label} className={i === 0 ? "flex flex-col gap-0.5 pr-5" : "flex flex-col gap-0.5 border-l px-5"}>
-                    <dt className="text-xs text-muted-foreground">{label}</dt>
-                    <dd className="tabular font-medium">{value}</dd>
-                </div>
-            ))}
-        </dl>
+        <Box>
+            <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-px bg-border" aria-label="Ключевые факты">
+                {items.map(({ label, value, amount }) => (
+                    <div key={label} className={cn("flex min-w-0 flex-col gap-1 bg-card px-4 py-2.5", amount && "text-right")}>
+                        <dt className="text-xs text-muted-foreground">{label}</dt>
+                        <dd className="text-[13px] font-medium wrap-anywhere">{value}</dd>
+                    </div>
+                ))}
+            </dl>
+        </Box>
     );
 }

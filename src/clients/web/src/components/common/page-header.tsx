@@ -62,3 +62,19 @@ export function UnderlineTabs<K extends string>({ items, current, onSelect, labe
 export function Box({ children, ...props }: ComponentProps<"div">) {
     return <Card variant="outlined" styles={{ body: { padding: 0 } }} {...props}>{children}</Card>;
 }
+
+export function SectionPanel({ title, action, label, children, className, id }: {
+    title: ReactNode;
+    action?: ReactNode;
+    label?: string;
+    children: ReactNode;
+    className?: string;
+    id?: string;
+}) {
+    return (
+        <Card id={id} role="region" aria-label={label ?? (typeof title === "string" ? title : undefined)} variant="outlined" className={cn("min-w-0", className)}
+            title={<h2 className="text-sm font-semibold">{title}</h2>} extra={action} classNames={{ body: "flex flex-col gap-3" }}>
+            {children}
+        </Card>
+    );
+}

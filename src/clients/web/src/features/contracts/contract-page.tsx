@@ -1,7 +1,7 @@
 import { EditDrawer, Modal } from "@/components/common/modal";
 import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { AlertCircle, Download, FileText, Lock } from "lucide-react";
+import { AlertCircle, Download, Lock } from "lucide-react";
 import { useToast } from "@/components/ui/notification";
 import { ApiError, download } from "@/api/client";
 import { useContractGet } from "@/api/generated/contracts/contracts";
@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { DateInput } from "@/components/common/date-input";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Breadcrumbs } from "@/components/common/page";
+import { PageBody, PageHeader, SectionPanel, UnderlineTabs } from "@/components/common/page-header";
 import { EMPTY, formatDate, formatMoment, formatMoney, formatNumber, today } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/session";
@@ -80,21 +81,13 @@ function ContractView({ contract }: { contract: Contract }) {
     const { snapshot } = contract;
 
     return (
-        <div className="flex min-h-full flex-col">
-            <Breadcrumbs items={[{ label: "Договоры", to: "/contracts" }, { label: contract.number }]} />
-            <div className="flex items-start gap-4 px-8 pt-5">
-                <span aria-hidden className="flex size-12 shrink-0 items-center justify-center bg-blue-50 text-blue-800">
-                    <FileText className="size-[22px]" strokeWidth={1.8} />
-                </span>
-                <div className="flex grow flex-col gap-1.5">
-                    <div className="flex items-center gap-2.5">
-                        <h1 className="text-[22px] font-semibold tracking-tight">
-                            Договор <span className="font-mono text-xl" data-testid="contract-number">{contract.number}</span>
-                        </h1>
+        <PageBody>
+            <PageHeader crumbs={[{ label: "Договоры", to: "/contracts" }, { label: contract.number }]}
+                title={<>Договор <span className="mono" data-testid="contract-number">{contract.number}</span></>}
+                actions={<><Actions contract={contract} /><AgreementButton contract={contract} /></>}>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1">
                         <ContractStatusBadge status={contract.status} />
                         <ComplianceBadge status={contract.compliance} />
-                    </div>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
                         <Link to="/parties/$partyId" params={{ partyId: String(contract.clientId) }} className="font-medium text-foreground hover:underline">
                             {contract.clientName}
                         </Link>
@@ -111,40 +104,21 @@ function ContractView({ contract }: { contract: Contract }) {
                                 {contract.applicationNumber}
                             </Link>
                         </span>
-                    </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                    <Actions contract={contract} />
-                    <AgreementButton contract={contract} />
-                </div>
-            </div>
-            <nav className="mt-4 flex gap-1 border-b px-8" aria-label="Разделы договора">
-                {visibleTabs.map((t) => (
-                    <button
-                        key={t.key}
-                        type="button"
-                        aria-current={t.key === tab ? "page" : undefined}
-                        onClick={() => void navigate({ to: ".", search: { tab: t.key === "overview" ? undefined : t.key } as never, replace: true })}
-                        className={cn(
-                            "-mb-px h-9 border-b-2 px-3 text-sm",
-                            t.key === tab ? "border-foreground font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
-                        )}
-                    >
-                        {t.label}
-                    </button>
-                ))}
-            </nav>
-            <div className="px-8 py-5">
+            </PageHeader>
+            <UnderlineTabs label="Разделы договора" items={visibleTabs} current={tab}
+                onSelect={(next) => void navigate({ to: ".", search: { tab: next === "overview" ? undefined : next } as never, replace: true })} />
+            <div className="min-w-0">
                 {tab === "overview" && <OverviewTab contract={contract} withAccount={isStaff && !isPartner} today={today()} />}
                 {tab === "terms" && <TermsTab contract={contract} />}
                 {tab === "schedule" && (
-                    <section aria-label="График платежей" className="flex flex-col gap-4">
+                    <SectionPanel title="График платежей">
                         <p className="text-[13px] text-muted-foreground">
                             График редакции {contract.revision.number}, {scheduleTypeLabels[snapshot.terms.scheduleType].toLowerCase()} · НДС {formatNumber(snapshot.terms.vatPercent)} % · от{" "}
                             {formatDate(snapshot.terms.scheduleStart)}. Платёж, выпавший на выходной, перенесён на следующий рабочий день.
                         </p>
                         <ScheduleLines schedule={contract.schedule} items={snapshot.items.length} seasonalCoefficients={snapshot.terms.scheduleType === "Seasonal" ? snapshot.terms.seasonalCoefficients : null} />
-                    </section>
+                    </SectionPanel>
                 )}
                 {tab === "payments" && <ContractPayments contractId={contract.id} />}
                 {tab === "revisions" && <RevisionsTab contract={contract} />}
@@ -152,7 +126,7 @@ function ContractView({ contract }: { contract: Contract }) {
                 {tab === "letters" && <ContractLetters contractId={contract.id} />}
                 {tab === "history" && <HistoryTab contract={contract} />}
             </div>
-        </div>
+        </PageBody>
     );
 }
 
@@ -168,9 +142,9 @@ function TermsTab({ contract }: { contract: Contract }) {
 
     return (
         <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-3 border bg-zinc-50 px-4 py-3 text-[13px] text-zinc-700">
+            <div className="flex flex-wrap items-center gap-3 border bg-card px-4 py-3 text-[13px] text-zinc-700">
                 <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="grow" data-testid="snapshot-note">
+                <span className="min-w-0 flex-1" data-testid="snapshot-note">
                     Данные зафиксированы в редакции {contract.revision.number} при подписании {formatDate(contract.revision.signedOn)}. Изменения в карточках лиц, справочниках и продукте на
                     договор и его печатные формы не влияют.
                 </span>
@@ -183,7 +157,8 @@ function TermsTab({ contract }: { contract: Contract }) {
             {showChanges && changes.data?.length === 0 && <p className="text-[13px] text-muted-foreground">С подписания в источниках ничего не изменилось.</p>}
 
             <div className="grid grid-cols-2 items-start gap-4">
-                <Section n={1} title="Стороны">
+                <div className="flex min-w-0 flex-col gap-4">
+                    <SectionPanel title="Стороны">
                     <Facts>
                         <PartyFact label="Лизингополучатель" card={snapshot.client} change={change("client")} />
                         {snapshot.suppliers.map((s) => (
@@ -193,9 +168,20 @@ function TermsTab({ contract }: { contract: Contract }) {
                             <PartyFact key={`${p.role}-${p.card.party.id}`} label={p.roleName} card={p.card} change={change(`party:${p.card.party.id}`)} />
                         ))}
                     </Facts>
-                </Section>
-
-                <Section n={2} title="Деньги">
+                </SectionPanel>
+                    <SectionPanel title="График и выкуп">
+                    <Facts>
+                        <Fact label="Тип графика">
+                            {scheduleTypeLabels[snapshot.terms.scheduleType]} · день платежа {snapshot.terms.paymentDay}
+                        </Fact>
+                        <Fact label="Начало графика">{formatDate(snapshot.terms.scheduleStart)}</Fact>
+                        <Fact label="НДС">{formatNumber(snapshot.terms.vatPercent)} %</Fact>
+                        <Fact label="Выкупная стоимость">{formatNumber(snapshot.terms.buyoutPercent)} %</Fact>
+                    </Facts>
+                </SectionPanel>
+                </div>
+                <div className="flex min-w-0 flex-col gap-4">
+                    <SectionPanel title="Финансовые условия">
                     <Facts>
                         <Fact label="Валюта и срок">
                             {snapshot.terms.currency} · {snapshot.terms.termMonths} мес.
@@ -218,20 +204,8 @@ function TermsTab({ contract }: { contract: Contract }) {
                             </Fact>
                         )}
                     </Facts>
-                </Section>
-
-                <Section n={3} title="График и выкуп">
-                    <Facts>
-                        <Fact label="Тип графика">
-                            {scheduleTypeLabels[snapshot.terms.scheduleType]} · день платежа {snapshot.terms.paymentDay}
-                        </Fact>
-                        <Fact label="Начало графика">{formatDate(snapshot.terms.scheduleStart)}</Fact>
-                        <Fact label="НДС">{formatNumber(snapshot.terms.vatPercent)} %</Fact>
-                        <Fact label="Выкупная стоимость">{formatNumber(snapshot.terms.buyoutPercent)} %</Fact>
-                    </Facts>
-                </Section>
-
-                <Section n={4} title="Разнесение и продукт">
+                </SectionPanel>
+                    <SectionPanel title="Разнесение и продукт">
                     <Facts>
                         <Fact label="Очерёдность">{labelOf(allocationLabels, snapshot.terms.allocationStrategy)}</Fact>
                         <Fact label="Курс">
@@ -244,9 +218,10 @@ function TermsTab({ contract }: { contract: Contract }) {
                             <Now change={change("product")} prefix="Сейчас действует" />
                         </Fact>
                     </Facts>
-                </Section>
+                </SectionPanel>
+                </div>
 
-                <Section n={5} title="Предметы лизинга" className="col-span-2">
+                <SectionPanel title="Предметы лизинга" className="col-span-2">
                     <Table aria-label="Предметы лизинга">
                         <TableHeader>
                             <TableRow>
@@ -273,10 +248,10 @@ function TermsTab({ contract }: { contract: Contract }) {
                             ))}
                         </TableBody>
                     </Table>
-                </Section>
+                </SectionPanel>
 
                 {snapshot.files.length > 0 && (
-                    <Section n={6} title="Документы заявления" note="как были при подписании" className="col-span-2">
+                    <SectionPanel title="Документы заявления" action={<span className="text-xs text-muted-foreground">При подписании</span>} className="col-span-2">
                         <ul className="grid grid-cols-3 gap-2.5 text-[13px]">
                             {snapshot.files.map((f) => {
                                 const kind = f.name.split(".").pop()?.toUpperCase() ?? "";
@@ -308,40 +283,23 @@ function TermsTab({ contract }: { contract: Contract }) {
                                 );
                             })}
                         </ul>
-                    </Section>
+                    </SectionPanel>
                 )}
             </div>
         </div>
     );
 }
 
-function Section({ n, title, note, className, children }: { n?: number; title: string; note?: string; className?: string; children: React.ReactNode }) {
-    return (
-        <section aria-label={title} className={cn("flex min-w-0 flex-col gap-3  border p-5", className)}>
-            <div className="flex items-center gap-2.5">
-                {n !== undefined && (
-                    <span aria-hidden className="flex size-7 items-center justify-center bg-zinc-100 text-[13px] font-semibold text-zinc-700">
-                        {n}
-                    </span>
-                )}
-                <h2 className="text-[15px] font-semibold">{title}</h2>
-                {note && <span className="text-[13px] text-muted-foreground">{note}</span>}
-            </div>
-            {children}
-        </section>
-    );
-}
-
 function Facts({ children }: { children: React.ReactNode }) {
-    return <dl className="grid grid-cols-[170px_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[13px]">{children}</dl>;
+    return <dl className="divide-y divide-zinc-100 text-[13px]">{children}</dl>;
 }
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
     return (
-        <>
+        <div className="grid grid-cols-[minmax(110px,32%)_minmax(0,1fr)] gap-3 py-2 first:pt-0 last:pb-0">
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="flex flex-col gap-1">{children}</dd>
-        </>
+            <dd className="flex min-w-0 flex-col gap-1 wrap-anywhere">{children}</dd>
+        </div>
     );
 }
 
@@ -406,11 +364,11 @@ function Formulas({ items, pick }: { items: ItemSnapshot[]; pick: (item: ItemSna
                         {items.length > 1 && distinct.length > 1 && <span className="text-muted-foreground">{item.assetTypeName} {item.index + 1}:</span>}
                         {formula.expression && (
                             <>
-                                <code className="bg-zinc-100 px-1.5 py-0.5 font-mono text-[12px]">{formula.expression}</code>
+                                <code className="max-w-full border bg-zinc-50 px-1.5 py-0.5 text-[12px] mono wrap-anywhere">{formula.expression}</code>
                                 <span className="text-muted-foreground">=</span>
                             </>
                         )}
-                        <b className="font-semibold">{formula.value === null ? EMPTY : formatNumber(formula.value)}</b>
+                        <b className="mono font-medium">{formula.value === null ? EMPTY : formatNumber(formula.value)}</b>
                     </span>
                 );
             })}
@@ -494,8 +452,7 @@ function AsOfPanel({ contract, initial }: { contract: Contract; initial: { on: s
     const data = result.data;
 
     return (
-        <section id="as-of" aria-label="Договор на дату" className="flex flex-col gap-4 border p-5">
-            <h2 className="text-[15px] font-semibold">Договор на дату</h2>
+        <SectionPanel id="as-of" title="Договор на дату">
             <div className="flex flex-wrap items-end gap-4">
                 <div className="flex w-40 flex-col gap-2">
                     <Label htmlFor="as-of-on">На дату</Label>
@@ -556,7 +513,7 @@ function AsOfPanel({ contract, initial }: { contract: Contract; initial: { on: s
                     )}
                 </div>
             )}
-        </section>
+        </SectionPanel>
     );
 }
 
@@ -627,8 +584,7 @@ function HistoryTab({ contract }: { contract: Contract }) {
     const audit = useContractAudit(contract.id, staff);
     return (
         <div className="flex flex-col gap-6">
-            <section className="flex flex-col gap-2">
-                <h2 className="text-sm font-medium">Статусы</h2>
+            <SectionPanel title="Статусы">
                 <Table aria-label="История статусов" className="max-w-[900px]">
                     <TableHeader>
                         <TableRow>
@@ -651,18 +607,12 @@ function HistoryTab({ contract }: { contract: Contract }) {
                         ))}
                     </TableBody>
                 </Table>
-            </section>
+            </SectionPanel>
             {staff && (
-                <section className="flex flex-col gap-2">
-                    <div className="flex items-baseline justify-between">
-                        <h2 className="text-sm font-medium">Журнал изменений</h2>
-                        <Link to="/admin/audit" search={{ entity: "contracts.Contract", id: contract.id }} className="text-[13px] text-muted-foreground hover:text-foreground hover:underline">
-                            Открыть в журнале
-                        </Link>
-                    </div>
+                <SectionPanel title="Журнал изменений" action={<Link to="/admin/audit" search={{ entity: "contracts.Contract", id: contract.id }}>Открыть в журнале</Link>}>
                     <ErrorBanner error={audit.error} />
                     {audit.isLoading ? <Skeleton className="h-24" /> : audit.data && <AuditTable entries={audit.data} showObject={false} />}
-                </section>
+                </SectionPanel>
             )}
         </div>
     );

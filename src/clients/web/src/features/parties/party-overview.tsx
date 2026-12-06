@@ -1,3 +1,4 @@
+import { SectionPanel } from "@/components/common/page-header";
 import { MaskedValue } from "@/components/common/masked-value";
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
@@ -73,18 +74,6 @@ function nextPayment(account: AccountView | undefined): string {
     return charge ? `${formatDate(charge.dueDate)} · ${formatMoney(charge.outstanding)} ${account!.currency}` : EMPTY;
 }
 
-function Panel({ title, action, children, className }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
-    return (
-        <section className={className ?? "flex flex-col gap-2.5"} aria-label={title}>
-            <div className="flex items-baseline justify-between">
-                <h2 className="text-[15px] font-semibold">{title}</h2>
-                {action}
-            </div>
-            {children}
-        </section>
-    );
-}
-
 function TabLink({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
     return (
         <button type="button" className="text-[13px] text-muted-foreground hover:text-foreground hover:underline" onClick={onClick}>
@@ -112,34 +101,30 @@ export function OverviewTab({
     const accounts = useAccounts(contracts);
     return (
         <div className="flex flex-col gap-5">
-            <div className="flex items-start gap-5">
-                <div className="flex min-w-0 grow flex-col gap-5">
+            <div className="flex items-start gap-4">
+                <div className="@container flex min-w-0 grow flex-col gap-4">
                     {party.kind !== "Organization" && <PersonPanels party={party} />}
                     {isClient && (
-                        <Panel title="Договоры" action={<TabLink onClick={() => onTab("contracts")}>Все договоры</TabLink>}>
+                        <SectionPanel title="Договоры" action={<TabLink onClick={() => onTab("contracts")}>Все договоры</TabLink>}>
                             <ContractsTable contracts={contracts?.slice(0, 5)} accounts={accounts.byContract} showMoney={isStaff} />
-                        </Panel>
+                        </SectionPanel>
                     )}
                     {isClient && (
-                        <Panel title="Заявления">
+                        <SectionPanel title="Заявления">
                             <ApplicationsTable applications={applications?.slice(0, 5)} />
-                        </Panel>
+                        </SectionPanel>
                     )}
                     {party.kind === "Organization" && (
-                        <Panel title="Реквизиты" action={<TabLink onClick={() => onTab("details")}>Все реквизиты</TabLink>}>
+                        <SectionPanel title="Реквизиты" action={<TabLink onClick={() => onTab("details")}>Все реквизиты</TabLink>}>
                             <RequisitesSummary party={party} />
-                        </Panel>
+                        </SectionPanel>
                     )}
                 </div>
                 <aside className="flex w-[340px] shrink-0 flex-col gap-4">
                     <ContactsCard party={party} />
                     {isClient && isStaff && <ComplianceCard partyId={party.id} />}
                     {versions && (
-                        <section className="flex flex-col gap-2.5 border p-4 text-[13px]" aria-label="Последние изменения">
-                            <div className="flex items-baseline justify-between">
-                                <h2 className="text-sm font-semibold">Последние изменения</h2>
-                                <TabLink onClick={() => onTab("history")}>История</TabLink>
-                            </div>
+                        <SectionPanel title="Последние изменения" action={<TabLink onClick={() => onTab("history")}>История</TabLink>} className="text-[13px]">
                             {versions.slice(0, 4).map((v, i) => (
                                 <div key={v.validFrom} className="flex flex-col gap-0.5">
                                     <span>{describeChange(v, i === versions.length - 1)}</span>
@@ -148,7 +133,7 @@ export function OverviewTab({
                                     </span>
                                 </div>
                             ))}
-                        </section>
+                        </SectionPanel>
                     )}
                     {!has(Permissions.PartyPii) && party.kind === "Organization" && <MaskNote />}
                 </aside>
@@ -262,7 +247,7 @@ function RequisitesSummary({ party }: { party: Party }) {
     const legal = party.addresses.find((a) => a.kind === "Legal");
     const account = party.bankAccounts[0];
     return (
-        <div className="border p-4">
+        <div className="border bg-card p-4">
             <Facts
                 items={[
                     ["Наименование", party.organization?.name],
@@ -286,9 +271,8 @@ function PersonPanels({ party }: { party: Party }) {
     const phone = party.contacts.find((c) => c.kind === "Phone");
     const employee = isStaff && party.roles.some((r) => r.kind === "Employee") ? employees.data?.find((e) => e.partyId === party.id) : undefined;
     return (
-        <div className="grid grid-cols-2 items-start gap-5">
-            <section className="flex flex-col gap-3 border px-5 py-4" aria-label="Личные данные">
-                <h2 className="text-[15px] font-semibold">Личные данные</h2>
+        <div className="grid items-start gap-4 @min-[700px]:grid-cols-2">
+            <SectionPanel title="Личные данные" className="text-[13px]">
                 <Facts
                     items={[
                         ["ФИО", [p.lastName, p.firstName, p.middleName].filter(Boolean).join(" ")],
@@ -304,10 +288,9 @@ function PersonPanels({ party }: { party: Party }) {
                         Скрыто: нет права pii.read. Маскирует сервер, полные данные в браузер не приходят.
                     </div>
                 )}
-            </section>
+            </SectionPanel>
             {employee && (
-                <section className="flex flex-col gap-3 border px-5 py-4" aria-label="Работник">
-                    <h2 className="text-[15px] font-semibold">Работник</h2>
+                <SectionPanel title="Работник" className="text-[13px]">
                     <Facts
                         items={[
                             ["Табельный номер", <span className="font-mono">{employee.personnelNumber}</span>],
@@ -317,7 +300,7 @@ function PersonPanels({ party }: { party: Party }) {
                         ]}
                     />
                     <span className="text-xs text-muted-foreground">Данные работника правятся в «Администрирование › Сотрудники»</span>
-                </section>
+                </SectionPanel>
             )}
         </div>
     );
@@ -325,8 +308,7 @@ function PersonPanels({ party }: { party: Party }) {
 
 function ContactsCard({ party }: { party: Party }) {
     return (
-        <section className="flex flex-col gap-2.5 border p-4 text-[13px]" aria-label="Контакты">
-            <h2 className="text-sm font-semibold">Контакты</h2>
+        <SectionPanel title="Контакты" className="text-[13px]">
             {party.contacts.length === 0 && <span className="text-muted-foreground">Контактов нет</span>}
             {party.contacts.map((c, i) => (
                 <div key={i} className="flex items-center gap-2.5">
@@ -343,7 +325,7 @@ function ContactsCard({ party }: { party: Party }) {
                         <span>{[a.postalCode, a.city, a.line].filter(Boolean).join(", ")}</span>
                     </div>
                 ))}
-        </section>
+        </SectionPanel>
     );
 }
 
@@ -353,8 +335,7 @@ function ComplianceCard({ partyId }: { partyId: number }) {
     const last = compliance.data?.decisions[0];
     const status = compliance.data?.status;
     return (
-        <section className="flex flex-col gap-2 border p-4 text-[13px]" aria-label="Комплаенс">
-            <h2 className="text-sm font-semibold">Комплаенс</h2>
+        <SectionPanel title="Комплаенс" className="text-[13px]">
             {!compliance.data ? (
                 <Skeleton className="h-10" />
             ) : (
@@ -368,7 +349,7 @@ function ComplianceCard({ partyId }: { partyId: number }) {
                     {!last && <span className="text-muted-foreground">Проверки ещё не было</span>}
                 </>
             )}
-        </section>
+        </SectionPanel>
     );
 }
 

@@ -1,3 +1,4 @@
+import { SectionPanel } from "@/components/common/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { RevisionSummaryDto as RevisionSummary } from "@/api/generated/model";
 import { formatDate } from "@/lib/format";
@@ -46,8 +47,7 @@ export function RevisionTimeline({
     const color = (r: RevisionSummary) => palette[(r.number - 1) % palette.length];
 
     return (
-        <section aria-label="Таймлайн редакций" className="flex flex-col gap-2 border p-5">
-            <h2 className="text-[15px] font-semibold">Таймлайн редакций</h2>
+        <SectionPanel title="Таймлайн редакций">
             <p className="text-[13px] text-muted-foreground">
                 По горизонтали дата, с которой действуют условия, по вертикали день, когда редакцию записали. Нажмите на клетку, чтобы открыть договор на эту дату, как его знали тогда.
             </p>
@@ -92,6 +92,6 @@ export function RevisionTimeline({
                     </TableBody>
                 </Table>
             </div>
-        </section>
+        </SectionPanel>
     );
 }

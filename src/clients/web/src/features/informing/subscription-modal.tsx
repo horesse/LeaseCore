@@ -203,7 +203,7 @@ function PreviewPanel({ value, errors, disabled }: { value: SubscriptionForm; er
             { onSuccess: () => toast.success(`Тестовое письмо отправлено на ${email.trim()}`) },
         );
     return (
-        <div className="flex flex-col gap-3 border p-4" aria-label="Проверка на договоре">
+        <div className="flex flex-col gap-3 border bg-card p-4" aria-label="Проверка на договоре">
             <h2 className="text-sm font-semibold">Проверка на договоре</h2>
             <div className="flex gap-2">
                 <Input

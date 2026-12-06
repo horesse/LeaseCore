@@ -1,3 +1,4 @@
+import { SectionPanel } from "@/components/common/page-header";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
@@ -124,11 +125,11 @@ function Overview({ contract, account, today }: { contract: Contract; account: A
 
     return (
         <div className="flex flex-col gap-5">
-            <div className={cn("grid  border", kpis.length === 4 ? "grid-cols-4" : "grid-cols-2")}>
-                {kpis.map((k, i) => (
-                    <div key={k.label} className={cn("flex flex-col gap-1 px-[18px] py-3.5", i > 0 && "border-l")} data-testid={k.testId}>
+            <div className={cn("grid border bg-border gap-px", kpis.length === 4 ? "grid-cols-4" : "grid-cols-2")}>
+                {kpis.map((k) => (
+                    <div key={k.label} className="flex min-w-0 flex-col gap-1 bg-card px-4 py-3" data-testid={k.testId}>
                         <span className="text-xs text-muted-foreground">{k.label}</span>
-                        <span className="tabular text-[22px] font-semibold tracking-tight">{k.value}</span>
+                        <span className="mono text-[17px] font-medium">{k.value}</span>
                         <span className={cn("tabular text-xs text-muted-foreground", k.hintTone)}>{k.hint}</span>
                     </div>
                 ))}
@@ -140,14 +141,8 @@ function Overview({ contract, account, today }: { contract: Contract; account: A
 
             <div className="flex items-start gap-5">
                 <div className="flex min-w-0 grow flex-col gap-5">
-                    <section aria-label="Ближайшие платежи" className="flex flex-col gap-2.5">
-                        <div className="flex items-baseline justify-between">
-                            <h2 className="text-[15px] font-semibold">Ближайшие платежи</h2>
-                            <Link to="." search={{ tab: "schedule" } as never} className="text-[13px] text-muted-foreground hover:underline">
-                                Весь график
-                            </Link>
-                        </div>
-                        <div className="overflow-hidden border">
+                    <SectionPanel title="Ближайшие платежи" action={<Link to="." search={{ tab: "schedule" } as never} className="text-[13px] hover:underline">Весь график</Link>}>
+                        <div className="overflow-x-auto">
                             <Table className="w-full border-collapse text-[13px]">
                                 <TableBody>
                                     {upcoming.map((r) => (
@@ -164,15 +159,9 @@ function Overview({ contract, account, today }: { contract: Contract; account: A
                                 </TableBody>
                             </Table>
                         </div>
-                    </section>
+                    </SectionPanel>
 
-                    <section aria-label="Предмет лизинга" className="flex flex-col gap-2.5">
-                        <div className="flex items-baseline justify-between">
-                            <h2 className="text-[15px] font-semibold">Предмет лизинга</h2>
-                            <Link to="." search={{ tab: "terms" } as never} className="text-[13px] text-muted-foreground hover:underline">
-                                Все условия
-                            </Link>
-                        </div>
+                    <SectionPanel title="Предмет лизинга" action={<Link to="." search={{ tab: "terms" } as never} className="text-[13px] hover:underline">Все условия</Link>}>
                         <div className="grid grid-cols-2 gap-3">
                             {contract.snapshot.items.map((item) => (
                                 <div key={item.index} className="flex items-center gap-3 border px-4 py-3.5">
@@ -195,10 +184,10 @@ function Overview({ contract, account, today }: { contract: Contract; account: A
                                 </div>
                             ))}
                         </div>
-                    </section>
+                    </SectionPanel>
                 </div>
 
-                <aside className="flex w-[340px] shrink-0 flex-col gap-3.5">
+                <aside className="flex w-[270px] shrink-0 flex-col gap-4 2xl:w-[320px]">
                     <ContractHowToPay contractId={contract.id} />
                     <Documents contract={contract} />
                     <Events contract={contract} account={account} />
@@ -230,7 +219,7 @@ function ContractPath({ contract, today, end, share, children }: { contract: Con
         else labelled.push(m.pos);
     }
     return (
-        <section aria-label="Путь договора" className="flex flex-col gap-3.5 border px-5 py-[18px]">
+        <section aria-label="Путь договора" className="flex flex-col gap-3.5 border bg-card px-5 py-[18px]">
             <div className="flex items-baseline gap-3">
                 <h2 className="text-[15px] font-semibold">Путь договора</h2>
                 <span className="text-[13px] text-muted-foreground" data-testid="contract-path">
@@ -289,13 +278,8 @@ function Documents({ contract }: { contract: Contract }) {
     const printed = [...(documents.data?.printed ?? [])].sort((a, b) => (a.printedAt < b.printedAt ? 1 : -1)).slice(0, 3);
     const files = contract.snapshot.files;
     return (
-        <section aria-label="Документы" className="flex flex-col gap-2.5 border p-4 text-[13px]">
-            <div className="flex items-baseline justify-between">
-                <h2 className="text-sm font-semibold">Документы</h2>
-                <Link to="." search={{ tab: "documents" } as never} className="text-muted-foreground hover:underline">
-                    Все
-                </Link>
-            </div>
+        <SectionPanel title="Документы" className="text-[13px]"
+            action={<Link to="." search={{ tab: "documents" } as never}>Все документы</Link>}>
             {printed.length === 0 && files.length === 0 && <span className="text-muted-foreground">Документов пока нет.</span>}
             {printed.map((d) => (
                 <div key={`p${d.id}`} className="flex items-center gap-2.5">
@@ -327,7 +311,7 @@ function Documents({ contract }: { contract: Contract }) {
                     </Button>
                 </div>
             ))}
-        </section>
+        </SectionPanel>
     );
 }
 
@@ -353,13 +337,8 @@ function Events({ contract, account }: { contract: Contract; account: AccountVie
         .sort((a, b) => (a.at < b.at ? 1 : -1))
         .slice(0, 5);
     return (
-        <section aria-label="Последние события" className="flex flex-col gap-2.5 border p-4 text-[13px]">
-            <div className="flex items-baseline justify-between">
-                <h2 className="text-sm font-semibold">Последние события</h2>
-                <Link to="." search={{ tab: "history" } as never} className="text-muted-foreground hover:underline">
-                    История
-                </Link>
-            </div>
+        <SectionPanel title="Последние события" className="text-[13px]"
+            action={<Link to="." search={{ tab: "history" } as never}>История</Link>}>
             {events.map((e, i) => (
                 <div key={i} className="flex gap-2.5">
                     <span aria-hidden className={cn("mt-1.5 size-[7px] shrink-0 ", e.dot)} />
@@ -372,6 +351,6 @@ function Events({ contract, account }: { contract: Contract; account: AccountVie
                     </div>
                 </div>
             ))}
-        </section>
+        </SectionPanel>
     );
 }

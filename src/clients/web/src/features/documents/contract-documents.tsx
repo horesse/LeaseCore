@@ -1,3 +1,4 @@
+import { SectionPanel } from "@/components/common/page-header";
 import { FileText } from "lucide-react";
 import { useToast } from "@/components/ui/notification";
 import { ApiError, download } from "@/api/client";
@@ -27,9 +28,8 @@ export function ContractDocuments({ contractId }: { contractId: number }) {
     if (documents.isLoading) return <Skeleton className="h-64" />;
 
     return (
-        <div className="flex gap-6">
-            <div className="flex w-[420px] shrink-0 flex-col gap-3">
-                <h2 className="text-[15px] font-semibold">Сформировать</h2>
+        <div className="grid items-start gap-4 2xl:grid-cols-[minmax(320px,2fr)_minmax(0,3fr)]">
+            <SectionPanel title="Сформировать документ">
                 <ErrorBanner error={documents.error ?? print.error} />
                 {documents.data?.available.map((d) => {
                     const disabled = d.reason !== null || print.isPending;
@@ -64,9 +64,8 @@ export function ContractDocuments({ contractId }: { contractId: number }) {
                 <span className="text-xs leading-normal text-muted-foreground">
                     Документ собирается из редакции договора, поэтому его содержимое не зависит от текущих карточек клиента и справочников.
                 </span>
-            </div>
-            <div className="flex min-w-0 grow flex-col gap-3">
-                <h2 className="text-[15px] font-semibold">Сформированные документы</h2>
+            </SectionPanel>
+            <SectionPanel title="Сформированные документы">
                 {documents.data && documents.data.printed.length === 0 ? (
                     <EmptyState title="Документы ещё не формировались" />
                 ) : (
@@ -106,7 +105,7 @@ export function ContractDocuments({ contractId }: { contractId: number }) {
                         </TableBody>
                     </Table>
                 )}
-            </div>
+            </SectionPanel>
         </div>
     );
 }

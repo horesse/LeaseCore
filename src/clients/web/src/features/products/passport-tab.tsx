@@ -29,7 +29,7 @@ function Card({ title, tab, onOpen, changes, children, className }: {
     className?: string;
 }) {
     return (
-        <section aria-label={title} className={cn("flex flex-col gap-3  border p-4", className)}>
+        <section aria-label={title} className={cn("flex min-w-0 flex-col gap-3 border bg-card p-4", className)}>
             <div className="flex items-center justify-between gap-2">
                 <h2 className="text-[15px] font-semibold">{title}</h2>
                 <button type="button" className="text-[13px] text-zinc-700 underline underline-offset-2 hover:text-foreground" onClick={() => onOpen(tab)}>

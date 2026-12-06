@@ -1,3 +1,4 @@
+import { SectionPanel } from "@/components/common/page-header";
 import { EditDrawer, Modal } from "@/components/common/modal";
 import * as React from "react";
 import { ChevronRight, MoreHorizontal } from "lucide-react";
@@ -296,8 +297,8 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
 
     return (
         <div className="flex flex-col gap-4">
-            <section aria-label="Сальдо" className="flex flex-col gap-4">
-                <div className="flex items-center gap-2.5 text-[13px]">
+            <SectionPanel title="Сальдо">
+                <div className="flex flex-wrap items-center gap-2.5 text-[13px]">
                     <label htmlFor="balance-on" className="font-medium">
                         Сальдо на
                     </label>
@@ -334,10 +335,10 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                         <div
                             key={c.label}
                             data-testid={c.testId}
-                            className={cn("flex flex-col gap-1  border px-4 py-3.5", c.highlight && "border-blue-200 bg-blue-50", c.alert && "border-red-200 bg-red-50")}
+                            className={cn("flex min-w-0 flex-col gap-1 border px-4 py-3", c.alert ? "border-red-200 bg-red-50" : c.highlight ? "border-blue-200 bg-blue-50" : "bg-zinc-50")}
                         >
                             <span className="text-xs text-muted-foreground">{c.label}</span>
-                            <span className="tabular text-xl font-semibold" data-testid="amount">
+                            <span className="mono text-[17px] font-medium" data-testid="amount">
                                 {formatMoney(c.value)}
                             </span>
                             <span className="tabular text-xs text-muted-foreground">{c.note}</span>
@@ -365,16 +366,13 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                         Всего к оплате на эту дату, с пенями: {formatMoney(balance.debt)} {account.currency}
                     </p>
                 )}
-            </section>
+            </SectionPanel>
 
             {account.replays.length > 0 && <Replays replays={account.replays} currency={account.currency} />}
 
-            <div className="grid grid-cols-2 items-start gap-5">
-                <section aria-label="Платежи и разнесение" className="flex min-w-0 flex-col gap-3">
-                    <div className="flex items-baseline gap-2">
-                        <h2 className="text-[15px] font-semibold">Платежи и разнесение</h2>
-                        {payments.length > 0 && <span className="text-[13px] text-muted-foreground">нажмите платёж, чтобы увидеть, что он закрыл</span>}
-                    </div>
+            <div className="grid grid-cols-1 items-start gap-4 2xl:grid-cols-2">
+                <SectionPanel title="Платежи и разнесение">
+                    {payments.length > 0 && <p className="text-[13px] text-muted-foreground">Выберите платёж, чтобы увидеть, что он закрыл.</p>}
                     {payments.length === 0 && <p className="text-[13px] text-muted-foreground">Платежей по договору на эту дату нет.</p>}
                     {payments.map((p) => {
                         const allocations = p.allocations.filter((a) => a.date <= date);
@@ -388,7 +386,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                                 className={cn("overflow-hidden  border", open && "border-blue-300 ring-1 ring-blue-200")}
                                 data-testid="account-payment"
                             >
-                                <div className={cn("flex items-center gap-2 pr-2", open ? "border-b bg-blue-50/60" : "bg-background")}>
+                                <div className={cn("flex items-center gap-2 pr-2", open ? "border-b bg-blue-50" : "bg-card")}>
                                     <button
                                         type="button"
                                         aria-expanded={open}
@@ -469,15 +467,12 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                         Очерёдность: {account.strategy === "ByPurpose" ? "сначала начисление из назначения платежа, затем " : ""}пени → просроченные → текущие. Переплата уходит в аванс и
                         зачитывается при наступлении следующего срока. Разнесения не удаляются: отмена оформляется сторнирующей записью из меню «⋯».
                     </p>
-                </section>
+                </SectionPanel>
 
-                <section aria-label="Начисления" className="flex min-w-0 flex-col gap-3">
-                    <div className="flex items-baseline gap-2">
-                        <h2 className="text-[15px] font-semibold">Начисления</h2>
-                        <span className="text-[13px] text-muted-foreground" data-testid="charges-hint">
-                            {pickedPayment ? `подсвечено, что закрыл платёж ${formatDate(pickedPayment.valueDate)}` : "все начисления по сроку"}
-                        </span>
-                    </div>
+                <SectionPanel title="Начисления">
+                    <p className="text-[13px] text-muted-foreground" data-testid="charges-hint">
+                        {pickedPayment ? `Подсвечено, что закрыл платёж ${formatDate(pickedPayment.valueDate)}` : "Все начисления по сроку"}
+                    </p>
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -523,7 +518,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                     </Table>
                     <Pagination total={rows.length} page={page} onPage={setPage} />
                     {account.annulled.length > 0 && <AnnulledCharges charges={account.annulled} />}
-                </section>
+                </SectionPanel>
             </div>
             {account.fxDifferences.length > 0 && <FxDifferences lines={account.fxDifferences} currency={account.currency} />}
             <ReverseDialog payment={reversing} onClose={() => setReversing(null)} />
@@ -583,8 +578,7 @@ const replayCauses: Record<ReplayView["cause"], (r: ReplayView) => string> = {
 function Replays({ replays, currency }: { replays: ReplayView[]; currency: string }) {
     const change = (before: number, after: number) => (before === after ? formatMoney(after) : `${formatMoney(before)} → ${formatMoney(after)}`);
     return (
-        <section aria-label="Переразнесения" className="flex flex-col gap-3">
-            <h2 className="text-[15px] font-semibold">Переразнесения</h2>
+        <SectionPanel title="Переразнесения">
             <Table>
                 <TableHeader>
                     <TableRow>
@@ -635,7 +629,7 @@ function Replays({ replays, currency }: { replays: ReplayView[]; currency: strin
             <p className="text-xs leading-normal text-muted-foreground">
                 Переразнесение ничего не удаляет: прежние разнесения отменяются сторнирующими записями, начисления, заменённые допсоглашением, остаются аннулированными.
             </p>
-        </section>
+        </SectionPanel>
     );
 }
 
@@ -688,9 +682,8 @@ function FxDifferences({ lines, currency }: { lines: FxDifference[]; currency: s
     const total = lines.reduce((s, l) => s + l.difference, 0);
     const signed = (v: number) => (v > 0 ? `+${formatMoney(v)}` : formatMoney(v));
     return (
-        <section aria-label="Курсовые разницы" className="flex flex-col gap-3">
+        <SectionPanel title="Курсовые разницы">
             <div className="flex items-baseline gap-3">
-                <h2 className="text-[15px] font-semibold">Курсовые разницы</h2>
                 <span className={cn("tabular text-[13px]", total >= 0 ? "text-green-700" : "text-red-700")} data-testid="fx-total">
                     итого {signed(total)} BYN
                 </span>
@@ -723,7 +716,7 @@ function FxDifferences({ lines, currency }: { lines: FxDifference[]; currency: s
                 </TableBody>
             </Table>
             <Pagination total={lines.length} page={page} onPage={setPage} />
-        </section>
+        </SectionPanel>
     );
 }
 

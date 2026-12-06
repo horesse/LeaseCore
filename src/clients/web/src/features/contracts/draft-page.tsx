@@ -1,3 +1,4 @@
+import { PageBody, PageHeader, SectionPanel } from "@/components/common/page-header";
 import { useUnsavedForm } from "@/lib/use-unsaved-form";
 import { Modal } from "@/components/common/modal";
 import * as React from "react";
@@ -231,26 +232,21 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
     const retro = form.effectiveFrom !== null && form.signedOn !== null && form.effectiveFrom < form.signedOn;
 
     return (
-        <div className="flex min-h-full flex-col">
-            <Breadcrumbs items={[{ label: "Договоры", to: "/contracts" }, { label: contract.number, to: `/contracts/${contract.id}` }, { label: "Новая редакция" }]} />
-            <div className="flex items-center gap-3 px-8 pt-5">
-                <h1 className="text-[22px] font-semibold tracking-tight">
-                    Договор <span className="font-mono text-xl">{contract.number}</span>
-                </h1>
-                <Badge variant="draft" data-testid="draft-badge">
-                    Черновик редакции {draft.number}
-                </Badge>
-            </div>
-            <div className="px-8 pt-1 text-[13px] text-muted-foreground">
-                {draft.kindName} · {contract.clientName} · {contract.productName} · {contract.currency} · на основе редакции {draft.base.number}
-            </div>
+        <PageBody className="min-h-full !pb-0">
+            <PageHeader crumbs={[{ label: "Договоры", to: "/contracts" }, { label: contract.number, to: "/contracts/" + contract.id }, { label: "Новая редакция" }]}
+                title={<>Договор <span className="mono">{contract.number}</span></>}>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <Badge variant="draft" data-testid="draft-badge">Черновик редакции {draft.number}</Badge>
+                    <span>{draft.kindName} · {contract.clientName} · {contract.productName} · {contract.currency} · на основе редакции {draft.base.number}</span>
+                </div>
+            </PageHeader>
 
-            <div className="flex grow gap-8 px-8 py-6">
-                <nav aria-label="Разделы редакции" className="sticky top-4 flex w-[180px] shrink-0 flex-col gap-0.5 self-start text-[13px]">
+            <div className="flex grow gap-4">
+                <nav aria-label="Разделы редакции" className="sticky top-4 flex w-[176px] shrink-0 flex-col self-start border bg-card text-[13px]">
                     {sections.map((s) => {
                         const count = Object.keys(errors).filter((p) => sectionOf(p) === s.id).length;
                         return (
-                            <a key={s.id} href={`#${s.id}`} className="flex justify-between px-2.5 py-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-foreground">
+                            <a key={s.id} href={`#${s.id}`} className="flex min-h-9 items-center justify-between border-b border-zinc-100 px-2.5 py-1.5 text-zinc-600 last:border-b-0 hover:bg-secondary hover:text-foreground">
                                 {s.title}
                                 {count > 0 && <span className="text-red-700">{count}</span>}
                             </a>
@@ -405,14 +401,13 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                     </Section>
 
                     {showSchedule && (
-                        <section id="schedule" aria-label="График редакции" className="flex scroll-mt-4 flex-col gap-3 border p-5">
-                            <h2 className="text-[15px] font-semibold">График редакции {draft.number} (сохранённая версия {draft.version})</h2>
+                        <SectionPanel id="schedule" className="scroll-mt-4" label="График редакции" title={`График редакции ${draft.number} (версия ${draft.version})`}>
                             <ScheduleLines schedule={draft.schedule} items={draft.snapshot.items.length} seasonalCoefficients={draft.schedule.type === "Seasonal" ? draft.snapshot.terms.seasonalCoefficients : null} />
-                        </section>
+                        </SectionPanel>
                     )}
                 </div>
 
-                <aside className="flex w-[300px] shrink-0 flex-col gap-3 self-start">
+                <aside className="flex w-[248px] shrink-0 flex-col gap-4 self-start 2xl:w-[300px]">
                     <ChangesCard title={`Сравнение с редакцией ${draft.base.number}`} changes={draft.changes} testId="base-diff" />
                     <Estimate draft={draft} effectiveFrom={draft.effectiveFrom} onOpen={() => {
                         setShowSchedule(true);
@@ -422,7 +417,7 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                 </aside>
             </div>
 
-            <div className="sticky bottom-0 flex h-16 shrink-0 items-center gap-2 border-t bg-background px-8">
+            <div className="aegis-form-actions sticky bottom-0 z-10 flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-t bg-card px-6 py-2.5">
                 <span className={cn("size-2 ", dirty ? "bg-amber-500" : "bg-green-600")} aria-hidden />
                 <span className="text-[13px] text-zinc-700" data-testid="save-state">
                     {dirty ? "Есть несохранённые изменения" : `Сохранено: версия ${draft.version}`}
@@ -471,24 +466,20 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                         </Button></>}
             >
             </Modal>
-        </div>
+        </PageBody>
     );
 }
 
 function Section({ id, title, locked, children }: { id: string; title: string; locked?: boolean; children: React.ReactNode }) {
     return (
-        <section id={id} aria-label={title} className="flex scroll-mt-4 flex-col gap-4 border p-5">
-            <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-                {title}
-                {locked && (
+        <SectionPanel id={id} title={title} className="scroll-mt-4" action={locked && (
                     <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
                         <Lock className="size-3.5" aria-hidden />
                         этот вид допсоглашения не меняет
                     </span>
-                )}
-            </h2>
+                )}>
             {children}
-        </section>
+        </SectionPanel>
     );
 }
 
@@ -629,7 +620,7 @@ function DictionarySelect({ id, code, onDate, value, onChange }: { id: string; c
 
 export function ChangesCard({ title, changes, testId, empty = "Изменений нет." }: { title: string; changes: FieldChange[] | undefined; testId?: string; empty?: string }) {
     return (
-        <div className="flex flex-col gap-3 border p-4" data-testid={testId}>
+        <div className="flex flex-col gap-3 border bg-card p-4" data-testid={testId}>
             <h2 className="text-sm font-semibold">{title}</h2>
             {changes === undefined ? (
                 <Skeleton className="h-10" />
@@ -656,7 +647,7 @@ function Estimate({ draft, effectiveFrom, onOpen }: { draft: Draft; effectiveFro
     const rest = draft.schedule.lines.filter((l) => l.kind !== "Advance" && l.date >= effectiveFrom);
     const next = rest[0];
     return (
-        <div className="flex flex-col gap-2 border p-4 text-[13px]">
+        <div className="flex flex-col gap-2 border bg-card p-4 text-[13px]">
             <h2 className="text-sm font-semibold">Предварительный расчёт</h2>
             <div className="flex justify-between gap-2">
                 <span className="text-muted-foreground">Первый платёж по редакции</span>
@@ -696,7 +687,7 @@ function Versions({ draft, contractId, canEdit, onRollback }: { draft: Draft; co
     const options = [...draft.versions.map((v) => ({ value: v.number, label: `Версия ${v.number}` })), { value: 0, label: `Редакция ${draft.base.number}` }];
 
     return (
-        <div className="flex flex-col gap-3 border p-4 text-[13px]" data-testid="versions">
+        <div className="flex flex-col gap-3 border bg-card p-4 text-[13px]" data-testid="versions">
             <h2 className="text-sm font-semibold">Версии черновика</h2>
             <ul className="flex flex-col gap-1.5">
                 {draft.versions.map((v) => (
@@ -771,7 +762,7 @@ function ManualSchedule({
     const currency = draft.snapshot.terms.currency;
 
     return (
-        <div className="flex flex-col gap-3 border p-4" data-testid="manual-schedule">
+        <div className="flex flex-col gap-3 border bg-card p-4" data-testid="manual-schedule">
             <label className="flex items-center gap-2 text-sm font-medium">
                 <Checkbox
                     checked={value !== null}
