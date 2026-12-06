@@ -87,6 +87,9 @@ public static class ScheduleCalculator
 
         var lines = new List<ScheduleLine>(months + 2);
         var vatRate = request.VatPercent / 100m;
+        var insurance = request.MonthlyInsurancePremium;
+        if (insurance < 0 || insurance > 1_000_000_000m || insurance != Round(insurance))
+            throw new DomainException("Страховой взнос должен быть неотрицательным, с точностью до копейки.");
         if (advance > 0)
         {
             lines.Add(Line(0, ScheduleLineKind.Advance, request.StartDate, calendar, advance, 0m, vatRate, financed));
@@ -96,7 +99,8 @@ public static class ScheduleCalculator
         for (var k = 0; k < months; k++)
         {
             remaining -= rounded[k];
-            lines.Add(Line(k + 1, ScheduleLineKind.Lease, planned[k], calendar, rounded[k], roundedIncome[k], vatRate, remaining));
+            var line = Line(k + 1, ScheduleLineKind.Lease, planned[k], calendar, rounded[k], roundedIncome[k], vatRate, remaining);
+            lines.Add(line with { Insurance = insurance, Total = line.Total + insurance });
         }
 
         if (buyout > 0)

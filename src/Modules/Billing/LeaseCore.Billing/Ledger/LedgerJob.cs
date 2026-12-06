@@ -1,7 +1,9 @@
 using LeaseCore.Billing.Contracts;
 using LeaseCore.Billing.Domain;
 using LeaseCore.Billing.Persistence;
+using LeaseCore.Infrastructure.Notifications;
 using LeaseCore.SharedKernel.Scoping;
+using LeaseCore.SharedKernel.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Wolverine;
@@ -70,12 +72,27 @@ public static class ReconcileAccountHandler
 
         var overdueSince = account.OverdueSince;
         var now = clock.GetUtcNow();
-        if (!await ledger.ReconcileAsync(db, account, message.Through, now, ReplayReason.Job, ct))
+        var changed = await ledger.ReconcileAsync(db, account, message.Through, now, ReplayReason.Job, ct);
+        var messages = new OutgoingMessages();
+        if (account.Overdue > 0)
         {
-            return [];
+            var contact = await db.CollectionContacts.AsNoTracking().Where(c => c.AccountId == account.Id)
+                .OrderByDescending(c => c.Id).FirstOrDefaultAsync(ct);
+            if (contact?.NextOn is { } next && next <= message.Through && contact.NextStep is not null)
+            {
+                messages.Add(new Notify(NotificationKind.Overdue, $"collection-follow-up:{contact.Id}",
+                    $"Следующий шаг по просрочке · {account.ContractNumber}",
+                    $"Срок {next:dd.MM.yyyy}. Откройте карточку контакта в очереди просрочки.",
+                    $"/payments/overdue?q={Uri.EscapeDataString(account.ContractNumber)}", [Permissions.PaymentAllocate],
+                    account.OwnerUnitPath.ToString(), null, now));
+            }
+        }
+        if (!changed)
+        {
+            return messages;
         }
 
-        var messages = new OutgoingMessages { new AccountChanged(account.ContractId) };
+        messages.Add(new AccountChanged(account.ContractId));
         if (OverdueNotice.For(account, overdueSince, now) is { } notice)
         {
             messages.Add(notice);

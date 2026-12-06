@@ -1,13 +1,15 @@
 import { SectionPanel } from "@/components/common/page-header";
 import * as React from "react";
 import { AlertTriangle, RefreshCw, X } from "lucide-react";
-import type { PaymentSchedule, ScheduleLine, SchedulePreviewDto as SchedulePreview } from "@/api/generated/model";
+import type { ChargeView, PaymentSchedule, ScheduleLine, SchedulePreviewDto as SchedulePreview } from "@/api/generated/model";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Pagination, paginate } from "@/components/common/pagination";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { scheduleTypeLabels } from "@/features/products/api";
+import { chargeStateLabels } from "@/features/billing/api";
 
 /** Design «E3 · график»: 12 payments to a page. */
 const ROWS = 12;
@@ -73,12 +75,15 @@ export function SchedulePreviewSection({
 }
 
 /** SCH-2: the cards, the lines and the totals of a schedule; the application's preview and the contract show the same. */
-export function ScheduleLines({ schedule, items, seasonalCoefficients }: { schedule: PaymentSchedule; items: number; seasonalCoefficients: number[] | null }) {
+export function ScheduleLines({ schedule, items, seasonalCoefficients, charges }: {
+    schedule: PaymentSchedule; items: number; seasonalCoefficients: number[] | null; charges?: ChargeView[];
+}) {
     const [page, setPage] = React.useState(1);
     React.useEffect(() => setPage(1), [schedule]);
     const lease = schedule.lines.filter((l) => l.kind === "Lease");
     const last = lease[lease.length - 1];
     const advanceLine = schedule.lines.find((l) => l.kind === "Advance");
+    const insurance = schedule.lines.reduce((sum, line) => sum + (line.insurance ?? 0), 0);
 
     return (
         <>
@@ -98,13 +103,16 @@ export function ScheduleLines({ schedule, items, seasonalCoefficients }: { sched
                         <TableHead className="text-right">Возмещение стоимости</TableHead>
                         <TableHead className="text-right">Доход лизингодателя</TableHead>
                         <TableHead className="text-right">НДС</TableHead>
+                        {insurance > 0 && <TableHead className="text-right">Страховка</TableHead>}
                         <TableHead className="text-right">Итого</TableHead>
                         <TableHead className="text-right">Остаток</TableHead>
+                        {charges && <TableHead>Оплата</TableHead>}
                     </TableRow>
                 </TableHeader>
                 <TableBody className="tabular whitespace-nowrap">
                     {paginate(schedule.lines, page, ROWS).map((line, i) => (
-                        <Line key={`${line.kind}-${line.number}-${i}`} line={line} />
+                        <Line key={`${line.kind}-${line.number}-${i}`} line={line} withStatus={!!charges} withInsurance={insurance > 0}
+                            charge={charges?.find((charge) => charge.kind === line.kind && charge.number === line.number && charge.dueDate === line.date)} />
                     ))}
                 </TableBody>
                 <tfoot>
@@ -114,8 +122,10 @@ export function ScheduleLines({ schedule, items, seasonalCoefficients }: { sched
                         <td className="px-2 text-right"><span data-testid="schedule-total-principal">{formatMoney(schedule.totals.principal)}</span></td>
                         <td className="px-2 text-right">{formatMoney(schedule.totals.income)}</td>
                         <td className="px-2 text-right">{formatMoney(schedule.totals.vat)}</td>
+                        {insurance > 0 && <td className="px-2 text-right">{formatMoney(insurance)}</td>}
                         <td className="px-2 text-right">{formatMoney(schedule.totals.total)}</td>
                         <td className="pr-3" />
+                        {charges && <td />}
                     </tr>
                 </tfoot>
             </Table>
@@ -134,7 +144,7 @@ export function ScheduleLines({ schedule, items, seasonalCoefficients }: { sched
     );
 }
 
-function Line({ line }: { line: ScheduleLine }) {
+function Line({ line, charge, withStatus, withInsurance }: { line: ScheduleLine; charge?: ChargeView; withStatus: boolean; withInsurance: boolean }) {
     const moved = line.date !== line.plannedDate;
     const label = line.kind === "Advance" ? "Аванс" : line.kind === "Buyout" ? "Выкуп" : String(line.number);
     return (
@@ -147,8 +157,14 @@ function Line({ line }: { line: ScheduleLine }) {
             <TableCell className="text-right">{formatMoney(line.principal)}</TableCell>
             <TableCell className="text-right">{formatMoney(line.income)}</TableCell>
             <TableCell className="text-right text-zinc-700">{formatMoney(line.vat)}</TableCell>
+            {withInsurance && <TableCell className="text-right">{formatMoney(line.insurance ?? 0)}</TableCell>}
             <TableCell className="text-right font-medium">{formatMoney(line.total)}</TableCell>
             <TableCell className="text-right text-zinc-700">{formatMoney(line.balance)}</TableCell>
+            {withStatus && <TableCell>
+                {charge ? <Badge className={cn(charge.state === "Paid" && "bg-green-50 text-green-800",
+                    charge.state === "Overdue" && "bg-red-50 text-red-800")}>{chargeStateLabels[charge.state]}</Badge> : "—"}
+                {charge && charge.paid > 0 && charge.outstanding > 0 && <div className="text-xs text-muted-foreground">Оплачено {formatMoney(charge.paid)}</div>}
+            </TableCell>}
         </TableRow>
     );
 }

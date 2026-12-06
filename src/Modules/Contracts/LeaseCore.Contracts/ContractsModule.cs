@@ -1,5 +1,6 @@
 using JasperFx.Events;
 using JasperFx.Events.Projections;
+using LeaseCore.Contracts.Assets;
 using LeaseCore.Contracts.Conclusion;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
@@ -63,8 +64,10 @@ public static class ContractsModule
 
                 options.Events.AddEventTypes([
                     typeof(Concluded), typeof(RevisionRecorded), typeof(StatusMoved), typeof(ComplianceFollowed), typeof(DraftOpened), typeof(DraftSaved),
-                    typeof(DraftRenumbered), typeof(DraftDiscarded), typeof(DocumentPrinted), typeof(PrintedDocumentsExpired), typeof(OwnerMoved)]);
+                    typeof(DraftRenumbered), typeof(DraftDiscarded), typeof(DocumentPrinted), typeof(PrintedDocumentsExpired), typeof(OwnerMoved),
+                    typeof(AssetOperationRecorded)]);
                 options.Projections.Snapshot<Contract>(SnapshotLifecycle.Inline);
+                options.Projections.Snapshot<LeasedAsset>(SnapshotLifecycle.Inline);
                 options.Projections.Add(new ContractPartsProjection(), ProjectionLifecycle.Inline);
 
                 // CTR-1: one contract per application, also when two managers conclude it at the same moment.
@@ -126,17 +129,17 @@ internal sealed partial class ContractPartsProjection : EventProjection
     {
         ArgumentNullException.ThrowIfNull(operations);
         ArgumentNullException.ThrowIfNull(e);
-        var contractId = long.Parse(e.StreamKey!, System.Globalization.CultureInfo.InvariantCulture);
+        long ContractId() => long.Parse(e.StreamKey!, System.Globalization.CultureInfo.InvariantCulture);
         switch (e.Data)
         {
             case RevisionRecorded revision:
-                operations.Store(Revision.From(contractId, revision));
+                operations.Store(Revision.From(ContractId(), revision));
                 break;
             case DraftSaved version:
-                operations.Store(DraftVersion.From(contractId, version));
+                operations.Store(DraftVersion.From(ContractId(), version));
                 break;
             case DocumentPrinted printed:
-                operations.Store(PrintedDocument.From(contractId, printed));
+                operations.Store(PrintedDocument.From(ContractId(), printed));
                 break;
             case PrintedDocumentsExpired expired:
                 foreach (var id in expired.DocumentIds)

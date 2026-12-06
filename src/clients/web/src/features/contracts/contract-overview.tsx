@@ -8,22 +8,15 @@ import { ApiError, download } from "@/api/client";
 import { useContractDocumentList } from "@/api/generated/contracts/contracts";
 import type { ContractDto as Contract } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { EMPTY, formatDate, formatMoment, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { formatCharacteristic } from "./api";
-import { useAccount, type AccountView } from "@/features/billing/api";
+import type { AccountView } from "@/features/billing/api";
 import { useContractPayment } from "@/features/payments/api";
 import { HowToPay } from "@/features/payments/how-to-pay";
 
 /** A day as a number, for positions on the contract's path and «in N days». */
 const day = (iso: string) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) / 86_400_000;
-
-function pluralDays(n: number): string {
-    const mod10 = n % 10;
-    const mod100 = n % 100;
-    return `${n} ${mod10 === 1 && mod100 !== 11 ? "день" : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? "дня" : "дней"}`;
-}
 
 interface Row {
     key: string;
@@ -47,14 +40,7 @@ const tones = {
  * to buyout, the nearest payments, the documents and what happened last. Staff see the account; a partner sees the
  * schedule only.
  */
-export function OverviewTab({ contract, withAccount, today }: { contract: Contract; withAccount: boolean; today: string }) {
-    const account = useAccount(contract.id, null, null, withAccount);
-    if (withAccount && account.isLoading) return <Skeleton className="h-96" />;
-    const view = withAccount ? (account.data ?? null) : null;
-    return <Overview contract={contract} account={view} today={today} />;
-}
-
-function Overview({ contract, account, today }: { contract: Contract; account: AccountView | null; today: string }) {
+export function OverviewTab({ contract, account, today }: { contract: Contract; account: AccountView | null; today: string }) {
     const { currency } = contract;
     const lines = contract.schedule.lines;
     const charges = (account?.charges ?? []).filter((c) => c.kind !== "Penalty").sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : a.id - b.id));
@@ -84,60 +70,17 @@ function Overview({ contract, account, today }: { contract: Contract; account: A
           }));
     const nextIndex = rows.findIndex((r) => r.date >= today && r.status !== "Оплачен");
     const upcoming = nextIndex < 0 ? rows.slice(-4) : rows.slice(Math.max(0, nextIndex - 1), Math.max(0, nextIndex - 1) + 4);
-    const next = nextIndex < 0 ? null : rows[nextIndex];
-    const nextCharge = account && next ? charges.find((c) => `c${c.id}` === next.key) : undefined;
-
-    const remaining = account ? charges.reduce((sum, c) => sum + c.outstanding, 0) : lines.filter((l) => l.date >= today).reduce((sum, l) => sum + l.total, 0);
-    const remainingCount = account ? charges.filter((c) => c.outstanding > 0).length : lines.filter((l) => l.date >= today).length;
     const planned = lines.reduce((sum, l) => sum + l.total, 0);
-    const paid = account ? Math.max(0, account.balance.paid - account.balance.advance) : lines.filter((l) => l.date < today).reduce((sum, l) => sum + l.total, 0);
-    const paidCount = account ? charges.filter((c) => c.outstanding === 0).length : lines.filter((l) => l.date < today).length;
+    const scheduled = charges.filter((c) => c.kind !== "Commission");
+    const paid = scheduled.reduce((sum, c) => sum + c.paid, 0);
+    const paidCount = scheduled.filter((c) => c.outstanding === 0).length;
     const lastDate = lines.length ? lines[lines.length - 1].date : contract.signedOn;
-
-    const kpis: { label: string; value: string; hint: string; testId: string; hintTone?: string }[] = [
-        {
-            label: "Следующий платёж",
-            value: next ? formatMoney(nextCharge ? nextCharge.outstanding : next.amount) : EMPTY,
-            hint: next
-                ? `${formatDate(next.date)}${day(next.date) > day(today) ? ` · через ${pluralDays(day(next.date) - day(today))}` : " · сегодня"}`
-                : "платежей по графику больше нет",
-            testId: "overview-next",
-        },
-        { label: "Осталось по графику", value: formatMoney(remaining), hint: `${remainingCount} ${remainingCount === 1 ? "платёж" : "платежей"} до ${formatDate(lastDate)}`, testId: "overview-remaining" },
-    ];
-    if (account) {
-        const { balance } = account;
-        kpis.push(
-            {
-                label: "Просрочено",
-                value: formatMoney(balance.overdue),
-                hint: balance.overdue > 0 ? `с ${formatDate(balance.overdueSince)}` : "нет просрочки",
-                testId: "overview-overdue",
-                hintTone: balance.overdue > 0 ? "text-red-700" : "text-green-700",
-            },
-            {
-                label: "Аванс на лицевом счёте",
-                value: formatMoney(balance.advance),
-                hint: balance.advance > 0 && next ? `зачтётся ${formatDate(next.date)}` : "переплаты нет",
-                testId: "overview-advance",
-            },
-        );
-    }
 
     return (
         <div className="flex flex-col gap-5">
-            <div className={cn("grid border bg-border gap-px", kpis.length === 4 ? "grid-cols-4" : "grid-cols-2")}>
-                {kpis.map((k) => (
-                    <div key={k.label} className="flex min-w-0 flex-col gap-1 bg-card px-4 py-3" data-testid={k.testId}>
-                        <span className="text-xs text-muted-foreground">{k.label}</span>
-                        <span className="mono text-[17px] font-medium">{k.value}</span>
-                        <span className={cn("tabular text-xs text-muted-foreground", k.hintTone)}>{k.hint}</span>
-                    </div>
-                ))}
-            </div>
-
             <ContractPath contract={contract} today={today} end={lastDate} share={planned > 0 ? paid / planned : 0}>
-                оплачено {paidCount} из {rows.length} платежей · {formatMoney(paid)} из {formatMoney(planned)} {currency}
+                {account ? `оплачено ${paidCount} из ${scheduled.length} платежей · ${formatMoney(paid)} ${currency}`
+                    : `по графику ${rows.length} платежей · ${formatMoney(planned)} ${currency}`}
             </ContractPath>
 
             <div className="flex items-start gap-5">

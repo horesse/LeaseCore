@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using LeaseCore.Products.Contracts;
+using LeaseCore.Origination.Contracts;
 
 namespace LeaseCore.Origination.Domain;
 
@@ -18,9 +20,17 @@ public sealed record ClientRef(long? PartyId);
 
 /// <param name="SchemaVersionId">CHR-3: the asset type schema version the characteristics were filled in by.</param>
 /// <param name="Characteristics">Values keyed by characteristic code (CHR-4 shapes).</param>
-public sealed record LeaseItem(long? AssetTypeId, long? SchemaVersionId, decimal? Cost, long? SupplierId, JsonObject? Characteristics);
+public sealed record LeaseItem(
+    long? AssetTypeId, long? SchemaVersionId, decimal? Cost, long? SupplierId, JsonObject? Characteristics,
+    decimal? ManufacturerSubsidy = null, string? SubsidyBasis = null)
+{
+    [JsonIgnore]
+    public decimal? NetCost => Cost - (ManufacturerSubsidy ?? 0);
+}
 
-public sealed record LeaseTerms(string? Currency, int? TermMonths, decimal? AdvancePercent, ScheduleType? ScheduleType, int? PaymentDay);
+public sealed record LeaseTerms(
+    string? Currency, int? TermMonths, decimal? AdvancePercent, ScheduleType? ScheduleType, int? PaymentDay, bool BynSettlement = false,
+    decimal? MonthlyInsurancePremium = null);
 
 public sealed record Participant(ParticipantRole? Role, long? PartyId);
 
@@ -34,7 +44,9 @@ public sealed record ApplicationDocument(
     LeaseTerms? Terms,
     IReadOnlyList<Participant>? Participants,
     IReadOnlyList<FileLink>? Files,
-    JsonObject? Extra)
+    JsonObject? Extra,
+    LeasebackDetails? Leaseback = null,
+    IReadOnlyList<PledgedAsset>? Collateral = null)
 {
     public static readonly ApplicationDocument Empty = new(null, [], null, [], [], null);
 
@@ -45,5 +57,5 @@ public sealed record ApplicationDocument(
     public IReadOnlyList<FileLink> FileList => Files ?? [];
 
     /// <summary>Sum of the item costs entered so far; <c>null</c> while no item has a cost.</summary>
-    public decimal? TotalCost => ItemList.Any(i => i.Cost is not null) ? ItemList.Sum(i => i.Cost ?? 0) : null;
+    public decimal? TotalCost => ItemList.Any(i => i.Cost is not null) ? ItemList.Sum(i => i.NetCost ?? 0) : null;
 }

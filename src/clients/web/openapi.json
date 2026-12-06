@@ -8241,6 +8241,775 @@
         ]
       }
     },
+    "/api/credit/queue": {
+      "get": {
+        "tags": [
+          "Credit"
+        ],
+        "operationId": "creditQueue",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resolved",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditQueue"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/credit/routes": {
+      "get": {
+        "tags": [
+          "Credit"
+        ],
+        "operationId": "creditRoutes",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CreditRoute"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Credit"
+        ],
+        "operationId": "creditPublishRoute",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditRouteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditRoute"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/credit/applications/{id}": {
+      "get": {
+        "tags": [
+          "Credit"
+        ],
+        "operationId": "creditGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditDossier"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/credit/applications/{id}/assessment": {
+      "post": {
+        "tags": [
+          "Credit"
+        ],
+        "operationId": "creditAssess",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditAssessment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditDossier"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/credit/applications/{id}/voting": {
+      "post": {
+        "tags": [
+          "Credit"
+        ],
+        "operationId": "creditOpenVote",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenCreditVoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditDossier"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/credit/applications/{id}/votes": {
+      "post": {
+        "tags": [
+          "Credit"
+        ],
+        "operationId": "creditVote",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditVoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditDossier"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/credit/applications/{id}/resolution": {
+      "post": {
+        "tags": [
+          "Credit"
+        ],
+        "operationId": "creditResolve",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditResolutionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditDossier"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/leasing-assets": {
+      "get": {
+        "tags": [
+          "LeasingAssets"
+        ],
+        "operationId": "assetList",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "section",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AssetSection"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AssetStatus"
+            }
+          },
+          {
+            "name": "coverage",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/CoverageFilter"
+            }
+          },
+          {
+            "name": "assetType",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "supplier",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "openSupplies",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "insurer",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "policyPayer",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InsurancePayer"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeasedAssetPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/leasing-assets/export": {
+      "get": {
+        "tags": [
+          "LeasingAssets"
+        ],
+        "operationId": "assetExport",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "section",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AssetSection"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AssetStatus"
+            }
+          },
+          {
+            "name": "coverage",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/CoverageFilter"
+            }
+          },
+          {
+            "name": "assetType",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "supplier",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "openSupplies",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "insurer",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "policyPayer",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InsurancePayer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/leasing-assets/{contractId}/{index}": {
+      "get": {
+        "tags": [
+          "LeasingAssets"
+        ],
+        "operationId": "assetGet",
+        "parameters": [
+          {
+            "name": "contractId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeasedAssetView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/leasing-assets/{contractId}/{index}/operations": {
+      "post": {
+        "tags": [
+          "LeasingAssets"
+        ],
+        "operationId": "assetRecord",
+        "parameters": [
+          {
+            "name": "contractId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetOperationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeasedAssetView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/leasing-assets/{contractId}/{index}/inspections": {
+      "post": {
+        "tags": [
+          "LeasingAssets"
+        ],
+        "operationId": "assetRecordInspection",
+        "parameters": [
+          {
+            "name": "contractId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeasedAssetView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/leasing-assets/{contractId}/{index}/photos/{photoId}": {
+      "get": {
+        "tags": [
+          "LeasingAssets"
+        ],
+        "operationId": "assetDownloadPhoto",
+        "parameters": [
+          {
+            "name": "contractId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "photoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/contracts/{id}/documents": {
       "get": {
         "tags": [
@@ -8980,6 +9749,77 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ContractDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/contracts/{id}/lease-cash-flow": {
+      "get": {
+        "tags": [
+          "Contracts"
+        ],
+        "operationId": "leaseCashFlowPreview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "on",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "rate",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "residual",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "residualOn",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaseCashFlowReport"
                 }
               }
             }
@@ -9820,6 +10660,34 @@
         ]
       }
     },
+    "/api/payments/import/preview": {
+      "post": {
+        "tags": [
+          "Payments"
+        ],
+        "operationId": "billingPreviewImport",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementPreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/payments/{id}/bind": {
       "post": {
         "tags": [
@@ -10124,6 +10992,202 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HomeBillingDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/billing/overdue": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "operationId": "overdueQueue",
+        "parameters": [
+          {
+            "name": "band",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverdueQueue"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/billing/contracts/{contractId}/contacts": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "operationId": "overdueContacts",
+        "parameters": [
+          {
+            "name": "contractId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CollectionContactView"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "operationId": "overdueRecordContact",
+        "parameters": [
+          {
+            "name": "contractId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordContactRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionContactView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/billing/portfolio": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "operationId": "portfolioSummary",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioReport"
                 }
               }
             }
@@ -12603,7 +13667,8 @@
           "replays",
           "fxDifferences",
           "refunds",
-          "actions"
+          "actions",
+          "currencyClause"
         ],
         "type": "object",
         "properties": {
@@ -12689,6 +13754,15 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AccountAction"
+            }
+          },
+          "currencyClause": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CurrencyClauseCharge"
             }
           }
         }
@@ -13063,6 +14137,25 @@
                 "$ref": "#/components/schemas/JsonObject"
               }
             ]
+          },
+          "leaseback": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LeasebackDetails"
+              }
+            ]
+          },
+          "collateral": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PledgedAsset"
+            }
           },
           "itemList": {
             "type": "array",
@@ -13500,6 +14593,198 @@
             "type": "string"
           }
         }
+      },
+      "AssetCurrencyTotal": {
+        "required": [
+          "currency",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "AssetHistoryRow": {
+        "required": [
+          "details",
+          "recordedAt",
+          "recordedBy",
+          "checklist",
+          "photos"
+        ],
+        "type": "object",
+        "properties": {
+          "details": {
+            "$ref": "#/components/schemas/AssetOperationRequest"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checklist": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InspectionChecklist"
+              }
+            ]
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InspectionPhoto"
+            }
+          }
+        }
+      },
+      "AssetOperation": {
+        "enum": [
+          "Inspection",
+          "Policy",
+          "Claim",
+          "SupplierInvoice",
+          "SupplierPaid",
+          "Delivered",
+          "Handover",
+          "Registration",
+          "Deregistration",
+          "RecoveryStarted",
+          "RecoveryVisit",
+          "Recovered",
+          "Storage",
+          "Valuation",
+          "Sale",
+          "SupplyOrder",
+          "RecoveryExpense"
+        ]
+      },
+      "AssetOperationRequest": {
+        "required": [
+          "operation",
+          "on",
+          "reference",
+          "party",
+          "location",
+          "note",
+          "amount",
+          "until",
+          "mileage",
+          "condition",
+          "currency"
+        ],
+        "type": "object",
+        "properties": {
+          "operation": {
+            "$ref": "#/components/schemas/AssetOperation"
+          },
+          "on": {
+            "type": "string",
+            "format": "date"
+          },
+          "reference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "party": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "location": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "until": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "mileage": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "condition": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "currency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "insurancePayer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InsurancePayer"
+              }
+            ]
+          }
+        }
+      },
+      "AssetSection": {
+        "enum": [
+          "Register",
+          "Supplies",
+          "Insurance",
+          "Registration",
+          "Recovery"
+        ],
+        "type": "string"
+      },
+      "AssetStatus": {
+        "enum": [
+          "AwaitingDelivery",
+          "ReadyForHandover",
+          "OnLease",
+          "Recovery",
+          "Stored",
+          "Sold",
+          "BoughtOut",
+          "Closed"
+        ]
       },
       "AssetTypeDto": {
         "required": [
@@ -14888,6 +16173,69 @@
           }
         }
       },
+      "CollectionContactView": {
+        "required": [
+          "id",
+          "recordedAt",
+          "recordedByName",
+          "method",
+          "note",
+          "promiseOn",
+          "promiseAmount",
+          "nextOn",
+          "nextStep"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "method": {
+            "$ref": "#/components/schemas/ContactMethod"
+          },
+          "note": {
+            "type": "string"
+          },
+          "promiseOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "promiseAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "nextOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "nextStep": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CommissionBase": {
         "enum": [
           "AssetCost",
@@ -15127,6 +16475,14 @@
           "Phone",
           "Email",
           "Website"
+        ]
+      },
+      "ContactMethod": {
+        "enum": [
+          "Call",
+          "Letter",
+          "Meeting",
+          "Other"
         ]
       },
       "ContactSnapshot": {
@@ -15841,6 +17197,14 @@
           }
         }
       },
+      "CoverageFilter": {
+        "enum": [
+          "Active",
+          "Expired",
+          "Missing"
+        ],
+        "type": "string"
+      },
       "CreateAccountRequest": {
         "required": [
           "kind",
@@ -16126,6 +17490,399 @@
           }
         }
       },
+      "CreditAssessment": {
+        "required": [
+          "groupExposure",
+          "solvency",
+          "paymentHistory",
+          "collateral",
+          "businessRisk",
+          "rationale"
+        ],
+        "type": "object",
+        "properties": {
+          "groupExposure": {
+            "type": "number",
+            "format": "double"
+          },
+          "solvency": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "paymentHistory": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "collateral": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "businessRisk": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CreditDossier": {
+        "required": [
+          "application",
+          "route",
+          "assessment",
+          "quorum",
+          "remote",
+          "votes",
+          "canAssess",
+          "canOpen",
+          "canVote",
+          "canResolve"
+        ],
+        "type": "object",
+        "properties": {
+          "application": {
+            "$ref": "#/components/schemas/CreditQueueRow"
+          },
+          "route": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CreditRoute"
+              }
+            ]
+          },
+          "assessment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CreditAssessment"
+              }
+            ]
+          },
+          "quorum": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "remote": {
+            "type": "boolean"
+          },
+          "votes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreditVoteView"
+            }
+          },
+          "canAssess": {
+            "type": "boolean"
+          },
+          "canOpen": {
+            "type": "boolean"
+          },
+          "canVote": {
+            "type": "boolean"
+          },
+          "canResolve": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CreditQueue": {
+        "required": [
+          "items",
+          "page",
+          "total",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreditQueueRow"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CreditQueueRow": {
+        "required": [
+          "applicationId",
+          "number",
+          "client",
+          "product",
+          "currency",
+          "financing",
+          "score",
+          "exposure",
+          "requiresVote",
+          "votes",
+          "closesAt",
+          "protocol",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "applicationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "number": {
+            "type": "string"
+          },
+          "client": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "product": {
+            "type": "string"
+          },
+          "currency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "financing": {
+            "type": "number",
+            "format": "double"
+          },
+          "score": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "exposure": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "requiresVote": {
+            "type": "boolean"
+          },
+          "votes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "closesAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "protocol": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ApplicationStatus"
+          }
+        }
+      },
+      "CreditResolutionRequest": {
+        "required": [
+          "protocol",
+          "conditionsVerified"
+        ],
+        "type": "object",
+        "properties": {
+          "protocol": {
+            "type": "string"
+          },
+          "conditionsVerified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CreditRoute": {
+        "required": [
+          "id",
+          "productId",
+          "effectiveFrom",
+          "currency",
+          "managerLimit",
+          "groupLimit",
+          "minimumScore",
+          "quorum",
+          "publishedBy",
+          "publishedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "productId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "managerLimit": {
+            "type": "number",
+            "format": "double"
+          },
+          "groupLimit": {
+            "type": "number",
+            "format": "double"
+          },
+          "minimumScore": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "quorum": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "publishedBy": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CreditRouteRequest": {
+        "required": [
+          "productId",
+          "effectiveFrom",
+          "currency",
+          "managerLimit",
+          "groupLimit",
+          "minimumScore",
+          "quorum"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "managerLimit": {
+            "type": "number",
+            "format": "double"
+          },
+          "groupLimit": {
+            "type": "number",
+            "format": "double"
+          },
+          "minimumScore": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "quorum": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CreditVoteChoice": {
+        "enum": [
+          "Approve",
+          "Conditional",
+          "Reject"
+        ]
+      },
+      "CreditVoteRequest": {
+        "required": [
+          "choice",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "choice": {
+            "$ref": "#/components/schemas/CreditVoteChoice"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "conditions": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CreditVoteView": {
+        "required": [
+          "choice",
+          "reason",
+          "conditions",
+          "member",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "choice": {
+            "$ref": "#/components/schemas/CreditVoteChoice"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "conditions": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "member": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CurrencyAmount": {
         "required": [
           "currency",
@@ -16138,6 +17895,50 @@
           },
           "amount": {
             "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "CurrencyClauseCharge": {
+        "required": [
+          "chargeId",
+          "dueRate",
+          "bynAtDue",
+          "bynOutstanding",
+          "bynRemeasurement"
+        ],
+        "type": "object",
+        "properties": {
+          "chargeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "bynAtDue": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "bynOutstanding": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "bynRemeasurement": {
+            "type": [
+              "null",
+              "number"
+            ],
             "format": "double"
           }
         }
@@ -18810,6 +20611,87 @@
           "ContractEnds"
         ]
       },
+      "InspectionChecklist": {
+        "required": [
+          "reason",
+          "exteriorIntact",
+          "interiorIntact",
+          "serialMatches",
+          "usedAsIntended"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/InspectionReason"
+          },
+          "exteriorIntact": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "interiorIntact": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "serialMatches": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "usedAsIntended": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "InspectionPhoto": {
+        "required": [
+          "id",
+          "view",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "view": {
+            "$ref": "#/components/schemas/InspectionPhotoView"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FileKind"
+          }
+        }
+      },
+      "InspectionPhotoView": {
+        "enum": [
+          "Front",
+          "Rear",
+          "Interior",
+          "Odometer"
+        ]
+      },
+      "InspectionReason": {
+        "enum": [
+          "Handover",
+          "Scheduled",
+          "Return"
+        ]
+      },
+      "InsurancePayer": {
+        "enum": [
+          "Lessee",
+          "Lessor"
+        ],
+        "type": "string"
+      },
       "IResult": {
         "type": "object"
       },
@@ -18827,7 +20709,9 @@
           "values",
           "rate",
           "minAdvance",
-          "commission"
+          "commission",
+          "manufacturerSubsidy",
+          "subsidyBasis"
         ],
         "type": "object",
         "properties": {
@@ -18881,6 +20765,19 @@
           },
           "commission": {
             "$ref": "#/components/schemas/EvaluatedFormula"
+          },
+          "manufacturerSubsidy": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "subsidyBasis": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -18911,6 +20808,489 @@
       "JsonNode": { },
       "JsonObject": {
         "type": "object"
+      },
+      "LeasebackBasis": {
+        "enum": [
+          "BookValue",
+          "MarketDiscount",
+          "AgreedPrice"
+        ]
+      },
+      "LeasebackDetails": {
+        "required": [
+          "valuations",
+          "ownershipFileId",
+          "encumbranceFileId",
+          "approvalRequired",
+          "approvalFileId"
+        ],
+        "type": "object",
+        "properties": {
+          "valuations": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/LeasebackValuation"
+            }
+          },
+          "ownershipFileId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "encumbranceFileId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "approvalRequired": {
+            "type": "boolean"
+          },
+          "approvalFileId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "LeasebackValuation": {
+        "required": [
+          "itemIndex",
+          "inventoryNumber",
+          "bookValue",
+          "marketValue",
+          "valuer",
+          "valuedOn",
+          "basis",
+          "marketPercent"
+        ],
+        "type": "object",
+        "properties": {
+          "itemIndex": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inventoryNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bookValue": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "marketValue": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "valuer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "valuedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/LeasebackBasis"
+          },
+          "marketPercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "LeaseCashFlowReport": {
+        "required": [
+          "currency",
+          "on",
+          "revision",
+          "rate",
+          "scheduledPayments",
+          "discountedPayments",
+          "unearnedFinanceIncome",
+          "residual",
+          "discountedResidual",
+          "discountedTotal",
+          "maturities"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "on": {
+            "type": "string",
+            "format": "date"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rate": {
+            "type": "number",
+            "format": "double"
+          },
+          "scheduledPayments": {
+            "type": "number",
+            "format": "double"
+          },
+          "discountedPayments": {
+            "type": "number",
+            "format": "double"
+          },
+          "unearnedFinanceIncome": {
+            "type": "number",
+            "format": "double"
+          },
+          "residual": {
+            "type": "number",
+            "format": "double"
+          },
+          "discountedResidual": {
+            "type": "number",
+            "format": "double"
+          },
+          "discountedTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "maturities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaseCashFlowYear"
+            }
+          }
+        }
+      },
+      "LeaseCashFlowYear": {
+        "required": [
+          "firstYear",
+          "lastYear",
+          "undiscounted",
+          "presentValue"
+        ],
+        "type": "object",
+        "properties": {
+          "firstYear": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastYear": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "undiscounted": {
+            "type": "number",
+            "format": "double"
+          },
+          "presentValue": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "LeasedAssetPage": {
+        "required": [
+          "items",
+          "page",
+          "total",
+          "pageSize",
+          "onLease",
+          "withoutPolicy",
+          "inspectionOverdue",
+          "residuals",
+          "assetTypes",
+          "units"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeasedAssetRow"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "onLease": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "withoutPolicy": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inspectionOverdue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "residuals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetCurrencyTotal"
+            }
+          },
+          "assetTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "LeasedAssetRow": {
+        "required": [
+          "contractId",
+          "index",
+          "contractNumber",
+          "clientName",
+          "assetType",
+          "identifier",
+          "supplier",
+          "cost",
+          "currency",
+          "status",
+          "location",
+          "lastInspectionOn",
+          "insuredThrough",
+          "deliveryDue",
+          "deliveredOn",
+          "supplierPaidOn",
+          "registrationNumber",
+          "ownerUnitPath",
+          "nextInspectionOn",
+          "remainingPrincipal",
+          "insurer",
+          "policyType",
+          "policyPayer",
+          "supplyReference",
+          "supplyAmount",
+          "supplyCurrency",
+          "supplyPaid"
+        ],
+        "type": "object",
+        "properties": {
+          "contractId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contractNumber": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "assetType": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "supplier": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cost": {
+            "type": "number",
+            "format": "double"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AssetStatus"
+          },
+          "location": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastInspectionOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "insuredThrough": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "deliveryDue": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "deliveredOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "supplierPaidOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "registrationNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ownerUnitPath": {
+            "type": "string"
+          },
+          "nextInspectionOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "remainingPrincipal": {
+            "type": "number",
+            "format": "double"
+          },
+          "insurer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "policyType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "policyPayer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InsurancePayer"
+              }
+            ]
+          },
+          "supplyReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "supplyAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "supplyCurrency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "supplyPaid": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "LeasedAssetView": {
+        "required": [
+          "asset",
+          "characteristics",
+          "history",
+          "actions"
+        ],
+        "type": "object",
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/LeasedAssetRow"
+          },
+          "characteristics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CharacteristicValue"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetHistoryRow"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetOperation"
+            }
+          }
+        }
       },
       "LeaseItem": {
         "required": [
@@ -18958,6 +21338,19 @@
               {
                 "$ref": "#/components/schemas/JsonObject"
               }
+            ]
+          },
+          "manufacturerSubsidy": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "subsidyBasis": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
@@ -19008,6 +21401,16 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "bynSettlement": {
+            "type": "boolean"
+          },
+          "monthlyInsurancePremium": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -19655,6 +22058,29 @@
           }
         }
       },
+      "OpenCreditVoteRequest": {
+        "required": [
+          "closesAt",
+          "remote"
+        ],
+        "type": "object",
+        "properties": {
+          "closesAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "quorum": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "remote": {
+            "type": "boolean"
+          }
+        }
+      },
       "OpenDraftRequest": {
         "required": [
           "kind"
@@ -19897,6 +22323,115 @@
           }
         }
       },
+      "OverdueBand": {
+        "required": [
+          "minDays",
+          "maxDays",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "minDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "OverdueQueue": {
+        "required": [
+          "queue",
+          "bands",
+          "totals"
+        ],
+        "type": "object",
+        "properties": {
+          "queue": {
+            "$ref": "#/components/schemas/PagedResultOfOverdueRow"
+          },
+          "bands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverdueBand"
+            }
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurrencyAmount"
+            }
+          }
+        }
+      },
+      "OverdueRow": {
+        "required": [
+          "contractId",
+          "contractNumber",
+          "clientName",
+          "amount",
+          "currency",
+          "since",
+          "days",
+          "penalty",
+          "lastContact",
+          "canRecordContact"
+        ],
+        "type": "object",
+        "properties": {
+          "contractId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "contractNumber": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string",
+            "format": "date"
+          },
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "penalty": {
+            "type": "number",
+            "format": "double"
+          },
+          "lastContact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionContactView"
+              }
+            ]
+          },
+          "canRecordContact": {
+            "type": "boolean"
+          }
+        }
+      },
       "OverviewBatch": {
         "required": [
           "at",
@@ -20125,6 +22660,35 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ContractListItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedResultOfOverdueRow": {
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverdueRow"
             }
           },
           "total": {
@@ -21697,6 +24261,178 @@
           }
         }
       },
+      "PledgedAsset": {
+        "required": [
+          "name",
+          "identifier",
+          "value",
+          "currency",
+          "documentFileId"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "value": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "currency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "documentFileId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "PortfolioBalance": {
+        "required": [
+          "currency",
+          "contracts",
+          "outstanding",
+          "overdueContracts",
+          "overdue",
+          "advance"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "contracts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "outstanding": {
+            "type": "number",
+            "format": "double"
+          },
+          "overdueContracts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overdue": {
+            "type": "number",
+            "format": "double"
+          },
+          "advance": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PortfolioCash": {
+        "required": [
+          "currency",
+          "received",
+          "refunded",
+          "net"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "received": {
+            "type": "number",
+            "format": "double"
+          },
+          "refunded": {
+            "type": "number",
+            "format": "double"
+          },
+          "net": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PortfolioMaturity": {
+        "required": [
+          "from",
+          "currency",
+          "charges",
+          "outstanding"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "charges": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "outstanding": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PortfolioReport": {
+        "required": [
+          "date",
+          "from",
+          "to",
+          "balances",
+          "cash",
+          "maturities"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "balances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioBalance"
+            }
+          },
+          "cash": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioCash"
+            }
+          },
+          "maturities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioMaturity"
+            }
+          }
+        }
+      },
       "PowerOfAttorney": {
         "required": [
           "number",
@@ -22968,6 +25704,48 @@
           }
         }
       },
+      "RecordContactRequest": {
+        "required": [
+          "method",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/ContactMethod"
+          },
+          "note": {
+            "type": "string"
+          },
+          "promiseOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "promiseAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "nextOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "nextStep": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "RecordPrivacyConsent": {
         "required": [
           "purpose",
@@ -23348,7 +26126,9 @@
           "financed",
           "extra",
           "files",
-          "dictionaries"
+          "dictionaries",
+          "leaseback",
+          "collateral"
         ],
         "type": "object",
         "properties": {
@@ -23402,6 +26182,25 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DictionaryValue"
+            }
+          },
+          "leaseback": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LeasebackDetails"
+              }
+            ]
+          },
+          "collateral": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PledgedAsset"
             }
           }
         }
@@ -23987,7 +26786,8 @@
           "income",
           "vat",
           "total",
-          "balance"
+          "balance",
+          "insurance"
         ],
         "type": "object",
         "properties": {
@@ -24023,6 +26823,10 @@
             "format": "double"
           },
           "balance": {
+            "type": "number",
+            "format": "double"
+          },
+          "insurance": {
             "type": "number",
             "format": "double"
           }
@@ -24637,6 +27441,90 @@
             "format": "int32"
           }
         }
+      },
+      "StatementPreview": {
+        "required": [
+          "fileName",
+          "rows",
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementPreviewRow"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "StatementPreviewRow": {
+        "required": [
+          "line",
+          "date",
+          "payer",
+          "amount",
+          "currency",
+          "status",
+          "contractNumber",
+          "matchedBy"
+        ],
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "payer": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StatementRowStatus"
+          },
+          "contractNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "matchedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PaymentMatch"
+              }
+            ]
+          }
+        }
+      },
+      "StatementRowStatus": {
+        "enum": [
+          "Matched",
+          "Unmatched",
+          "Duplicate"
+        ]
       },
       "StatusChange": {
         "required": [
@@ -25375,7 +28263,9 @@
           "penaltyRatePerDay",
           "agentFeePercent",
           "agentFee",
-          "manualPrincipal"
+          "manualPrincipal",
+          "bynSettlement",
+          "monthlyInsurancePremium"
         ],
         "type": "object",
         "properties": {
@@ -25449,6 +28339,16 @@
             "items": {
               "$ref": "#/components/schemas/ManualPrincipal"
             }
+          },
+          "bynSettlement": {
+            "type": "boolean"
+          },
+          "monthlyInsurancePremium": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -26046,6 +28946,9 @@
       "name": "Contracts"
     },
     {
+      "name": "Credit"
+    },
+    {
       "name": "Deals"
     },
     {
@@ -26059,6 +28962,9 @@
     },
     {
       "name": "Informing"
+    },
+    {
+      "name": "LeasingAssets"
     },
     {
       "name": "Notifications"

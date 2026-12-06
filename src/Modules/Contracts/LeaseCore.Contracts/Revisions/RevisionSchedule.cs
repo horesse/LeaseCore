@@ -101,7 +101,8 @@ public static class RevisionSchedule
                 buyout * 100m / remaining,
                 vatPercent,
                 terms.SeasonalCoefficients,
-                items),
+                items,
+                previous.Lines.FirstOrDefault(l => l.Kind == ScheduleLineKind.Lease)?.Insurance ?? 0),
             calendar);
         var lines = rest.Lines.Select(l => l.Kind == ScheduleLineKind.Lease ? l with { Number = l.Number + paid } : l).ToList();
         return Assemble(previous, inherited, lines, rest.Buyout, rest.RoundingAdjustment) with { Type = terms.Type };

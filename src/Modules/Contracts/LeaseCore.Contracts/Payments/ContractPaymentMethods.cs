@@ -36,17 +36,22 @@ public sealed class ContractPaymentResolver(IMessageBus bus)
         ArgumentNullException.ThrowIfNull(contract);
         var unit = await bus.InvokeAsync<UnitPaymentSettingsResult>(new GetUnitPaymentSettings(contract.OwnerUnitPath), ct);
         var product = await bus.InvokeAsync<ProductPaymentRules>(new GetProductPaymentRules(contract.ProductId), ct);
+        var currency = contract.BynSettlement ? "BYN" : contract.Currency;
+        if (contract.BynSettlement)
+        {
+            product = product with { ForeignCurrency = ForeignCurrencyRule.ContractCurrencyOnly };
+        }
         return new ContractPaymentMethods(
             contract.Id,
             contract.Number,
-            contract.Currency,
+            currency,
             unit.SourceUnitId,
             unit.SourceUnitName,
             unit.Recipient,
             unit.RecipientUnp,
             PaymentPurpose.Render(unit.PurposeTemplate, contract.Number, contract.SignedOn),
             product.ForeignCurrency,
-            PaymentMethodResolver.Resolve(unit.Methods, product, contract.Currency));
+            PaymentMethodResolver.Resolve(unit.Methods, product, currency));
     }
 }
 

@@ -405,6 +405,7 @@ export const FormulaEditor = React.forwardRef<
                     onDoubleClick={() => !readOnly && setMode("code")}
                     aria-label={`${label}: в названиях`}
                 >
+                    <div className="text-xs font-medium text-muted-foreground">Читается так</div>
                     <FormulaText expression={value} catalog={catalog} selected={selected} onSelect={onSelect} />
                 </div>
             ) : (

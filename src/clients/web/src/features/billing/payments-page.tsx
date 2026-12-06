@@ -29,6 +29,7 @@ import { useDebounced } from "@/lib/use-debounced";
 import type { AccountRef, PaymentRow, PaymentState, StatementImport } from "@/api/generated/model";
 import { useEntries } from "@/features/reference/api";
 import { exportPayments, matchLabels, paymentStateLabels, useAccountLookup, usePaymentMutations, usePayments, type PaymentSort, type PaymentsSearch } from "./api";
+import { StatementPreviewDialog } from "./statement-preview";
 
 const stateTones: Record<PaymentState, string> = {
     Unmatched: "bg-zinc-100 text-zinc-700",
@@ -86,18 +87,17 @@ function DateRangeForm({ from, to, onApply }: { from?: string; to?: string; onAp
  * manual entry. Filters above and in the headers, sorting by the headers, 50 rows to a page.
  */
 export function PaymentsPage() {
-    const toast = useToast();
     const search = useSearch({ from: "/payments" }) as PaymentsSearch;
     const navigate = useNavigate();
     const { has } = useSession();
     const accountant = has(Permissions.PaymentAllocate);
     const currencies = useEntries("currencies");
     const payments = usePayments(search);
-    const { importStatement } = usePaymentMutations();
     const [entering, setEntering] = React.useState(false);
     const [binding, setBinding] = React.useState<PaymentRow | null>(null);
     const [splitting, setSplitting] = React.useState<PaymentRow | null>(null);
     const [imported, setImported] = React.useState<StatementImport | null>(null);
+    const [statement, setStatement] = React.useState<{ file: File; version: number } | null>(null);
     const file = React.useRef<HTMLInputElement>(null);
     const setSearch = (patch: Partial<PaymentsSearch>) =>
         void navigate({ to: ".", search: ((s: PaymentsSearch) => ({ ...s, page: undefined, ...patch })) as never, replace: true });
@@ -108,23 +108,21 @@ export function PaymentsPage() {
         const chosen = e.target.files?.[0];
         e.target.value = "";
         if (!chosen) return;
-        importStatement.mutate(chosen, {
-            onSuccess: (r) => setImported(r),
-            onError: (error) => toast.error(error instanceof ApiError ? error.summary : "Не удалось загрузить выписку"),
-        });
+        setStatement((previous) => ({ file: chosen, version: (previous?.version ?? 0) + 1 }));
     };
 
     return (
         <>
             <Breadcrumbs items={[{ label: "Работа" }, { label: "Платежи" }]} />
             <PageTitle title="Платежи">
+                <Link to="/payments/overdue" className="text-sm font-medium hover:underline">Просрочка</Link>
                 <ExportButton onExport={() => exportPayments(search)} />
                 {accountant && (
                     <>
                         <Button variant="outline" onClick={() => setEntering(true)}>
                             Ввести платёж
                         </Button>
-                        <Button pending={importStatement.isPending} onClick={() => file.current?.click()}>
+                        <Button onClick={() => file.current?.click()}>
                             Импорт выписки CSV
                         </Button>
                         <input ref={file} type="file" accept=".csv,text/csv" className="hidden" aria-label="Файл выписки" data-testid="statement-file" onChange={onFile} />
@@ -282,6 +280,9 @@ export function PaymentsPage() {
             <ManualPaymentSheet open={entering} onOpenChange={setEntering} currencies={(currencies.data ?? []).map((c) => c.code)} />
             <BindDialog payment={binding} onClose={() => setBinding(null)} />
             <SplitDialog payment={splitting} onClose={() => setSplitting(null)} />
+            {statement && <StatementPreviewDialog key={statement.version} file={statement.file}
+                onReplace={() => file.current?.click()} onClose={() => setStatement(null)}
+                onImported={(result) => { setImported(result); setStatement(null); }} />}
         </>
     );
 }

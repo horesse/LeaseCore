@@ -72,6 +72,9 @@ public sealed class E5PaymentsScenario(ApiFixture api, Browser browser)
         });
 
         // PAY-2: four matched (by the number in the purpose or by the client's UNP), one waits for manual binding.
+        await page.GetByRole(AriaRole.Button, new() { Name = "Проверить строки" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Dialog)).ToContainTextAsync("В очередь");
+        await page.GetByTestId("confirm-statement").ClickAsync();
         await Expect(page.GetByTestId("import-result")).ToContainTextAsync("5 платежей.");
         await Expect(page.GetByTestId("import-result")).ToContainTextAsync("разнесено: 4, ждёт ручной привязки: 1");
         await page.Locator("[aria-label='Фильтры']").GetByRole(AriaRole.Button, new() { Name = "Дата" }).ClickAsync();

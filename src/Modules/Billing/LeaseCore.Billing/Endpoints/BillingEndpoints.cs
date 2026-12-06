@@ -224,6 +224,21 @@ public static class BillingEndpoints
     [Tags("Payments")]
     public static async Task<(StatementImport, OutgoingMessages)> Import(HttpRequest http, PaymentIntake intake, CancellationToken ct)
     {
+        var (name, text) = await ReadStatementAsync(http, ct);
+        return (await intake.ImportAsync(name, text, Author(http.HttpContext.User), ct), intake.Outgoing);
+    }
+
+    [WolverinePost("/api/payments/import/preview")]
+    [Authorize(Policy = Policies.PaymentAllocate)]
+    [Tags("Payments")]
+    public static async Task<StatementPreview> PreviewImport(HttpRequest http, PaymentIntake intake, CancellationToken ct)
+    {
+        var (name, text) = await ReadStatementAsync(http, ct);
+        return await intake.PreviewAsync(name, text, ct);
+    }
+
+    private static async Task<(string Name, string Text)> ReadStatementAsync(HttpRequest http, CancellationToken ct)
+    {
         if (!http.HasFormContentType)
         {
             throw new DomainException("Загрузите файл выписки CSV.");
@@ -255,7 +270,7 @@ public static class BillingEndpoints
             }
         }
 
-        return (await intake.ImportAsync(Path.GetFileName(file.FileName), text, Author(http.HttpContext.User), ct), intake.Outgoing);
+        return (Path.GetFileName(file.FileName), text);
     }
 
     [WolverinePost("/api/payments/{id:long}/bind")]
@@ -416,7 +431,12 @@ internal static class AccountViews
         var fxRates = new Dictionary<DateOnly, decimal?>();
         if (!string.Equals(account.Currency, "BYN", StringComparison.OrdinalIgnoreCase))
         {
-            foreach (var day in FxDifferences.Dates(fxAllocations))
+            var rateDays = FxDifferences.Dates(fxAllocations).ToHashSet();
+            if (account.BynSettlement)
+            {
+                rateDays.UnionWith(charges.Where(c => c.Kind != ChargeKind.Penalty && c.DueDate <= date).Select(c => c.DueDate));
+            }
+            foreach (var day in rateDays)
             {
                 try
                 {
@@ -480,7 +500,19 @@ internal static class AccountViews
             replays.Select(ReplayView.Of).ToList(),
             FxDifferences.Compute(account.Currency, fxAllocations, d => fxRates.GetValueOrDefault(d)),
             refunds.Select(BillingEndpoints.ToView).ToList(),
-            RecordActions.Of((AccountAction.Refund, knownBefore is null && RecordActions.May(http, Policies.PaymentAllocate, account.OwnerUnitPath.ToString()))));
+            RecordActions.Of((AccountAction.Refund, knownBefore is null && RecordActions.May(http, Policies.PaymentAllocate, account.OwnerUnitPath.ToString()))),
+            account.BynSettlement
+                ? charges.Where(c => c.Kind != ChargeKind.Penalty).OrderBy(c => c.DueDate).ThenBy(c => c.Id)
+                    .Select(c => Clause(c, onDate[c.Id], fxRates.GetValueOrDefault(c.DueDate), rate?.PerUnit)).ToList()
+                : null);
+    }
+
+    private static CurrencyClauseCharge Clause(Charge charge, ChargeOnDate balance, decimal? dueRate, decimal? currentRate)
+    {
+        static decimal Byn(decimal value, decimal at) => Math.Round(value * at, 2, MidpointRounding.AwayFromZero);
+        var outstanding = currentRate is { } current ? Byn(balance.Outstanding, current) : (decimal?)null;
+        var original = dueRate is { } due ? Byn(balance.Outstanding, due) : (decimal?)null;
+        return new(charge.Id, dueRate, dueRate is { } at ? Byn(charge.Amount, at) : null, outstanding, outstanding - original);
     }
 
     /// <summary>What the register said of a payment before <c>knownBefore</c>: from the allocations recorded by then.</summary>

@@ -18,7 +18,7 @@ namespace LeaseCore.Billing.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("billing")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "ltree");
@@ -36,6 +36,10 @@ namespace LeaseCore.Billing.Persistence.Migrations
                     b.Property<decimal>("Advance")
                         .HasColumnType("numeric")
                         .HasColumnName("advance");
+
+                    b.Property<bool>("BynSettlement")
+                        .HasColumnType("boolean")
+                        .HasColumnName("byn_settlement");
 
                     b.Property<long>("ClientId")
                         .HasColumnType("bigint")
@@ -297,6 +301,70 @@ namespace LeaseCore.Billing.Persistence.Migrations
                         .HasFilter("kind = 'Penalty' and cancelled_at is null");
 
                     b.ToTable("charges", "billing");
+                });
+
+            modelBuilder.Entity("LeaseCore.Billing.Domain.CollectionContact", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AccountId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("method");
+
+                    b.Property<DateOnly?>("NextOn")
+                        .HasColumnType("date")
+                        .HasColumnName("next_on");
+
+                    b.Property<string>("NextStep")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("next_step");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("note");
+
+                    b.Property<decimal?>("PromiseAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("promise_amount");
+
+                    b.Property<DateOnly?>("PromiseOn")
+                        .HasColumnType("date")
+                        .HasColumnName("promise_on");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("RecordedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("recorded_by");
+
+                    b.Property<string>("RecordedByName")
+                        .HasColumnType("text")
+                        .HasColumnName("recorded_by_name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_collection_contacts");
+
+                    b.HasIndex("AccountId", "Id")
+                        .HasDatabaseName("ix_collection_contacts_account_id_id");
+
+                    b.ToTable("collection_contacts", "billing");
                 });
 
             modelBuilder.Entity("LeaseCore.Billing.Domain.LedgerReplay", b =>
@@ -686,6 +754,16 @@ namespace LeaseCore.Billing.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_charges_accounts_account_id");
+                });
+
+            modelBuilder.Entity("LeaseCore.Billing.Domain.CollectionContact", b =>
+                {
+                    b.HasOne("LeaseCore.Billing.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_collection_contacts_accounts_account_id");
                 });
 
             modelBuilder.Entity("LeaseCore.Billing.Domain.LedgerReplay", b =>

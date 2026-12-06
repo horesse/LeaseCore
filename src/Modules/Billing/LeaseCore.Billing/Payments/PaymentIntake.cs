@@ -23,6 +23,15 @@ public sealed record Actor(string? Subject, string? Name);
 /// <param name="Unmatched">PAY-2: lines left in the queue for manual binding.</param>
 public sealed record StatementImport(string FileName, int Imported, int Duplicates, int Matched, int Unmatched);
 
+public enum StatementRowStatus { Matched, Unmatched, Duplicate }
+
+public sealed record StatementPreviewRow(
+    int Line, DateOnly Date, string Payer, decimal Amount, string Currency, StatementRowStatus Status,
+    string? ContractNumber, PaymentMatch? MatchedBy);
+
+public sealed record StatementPreview(
+    string FileName, IReadOnlyList<StatementPreviewRow> Rows, IReadOnlyList<string> Errors);
+
 /// <summary>PAY-2: a payment entered by hand, for a contract or to be matched like a statement line.</summary>
 /// <param name="TargetChargeId">PAY-4 «по назначению»: the charge the payer named.</param>
 /// <summary>PAY-10: a part of a split payment, in the payment currency.</summary>
@@ -50,21 +59,43 @@ public sealed partial class PaymentIntake(
     /// <summary>The events and notifications of the changes made so far, for the endpoint to cascade.</summary>
     public OutgoingMessages Outgoing => _outgoing;
 
+    public async Task<StatementPreview> PreviewAsync(string fileName, string text, CancellationToken ct)
+    {
+        var parsed = StatementCsv.Parse(text);
+        var today = Today();
+        var known = await KnownLinesAsync(parsed.Lines, ct);
+        // Matching is tenant-wide, but the preview must not reveal a contract outside the caller's scope.
+        var visible = await db.Accounts.AsNoTracking().Select(a => a.Id).ToHashSetAsync(ct);
+        var rows = new List<StatementPreviewRow>(parsed.Lines.Count);
+        foreach (var line in parsed.Lines)
+        {
+            var duplicate = !known.Add(line.ExternalId);
+            var match = !duplicate && line.Date <= today ? await MatchAsync(db, line.Purpose, line.PayerUnp, ct) : null;
+            if (match is { } target && !await CanAutoBindAsync(target.Account, line.Date, line.Currency, ct))
+            {
+                match = null;
+            }
+
+            var showContract = match is { } candidate && visible.Contains(candidate.Account.Id);
+            rows.Add(new(line.Line, line.Date, line.Payer, line.Amount, line.Currency,
+                duplicate ? StatementRowStatus.Duplicate : match is null ? StatementRowStatus.Unmatched : StatementRowStatus.Matched,
+                showContract ? match!.Value.Account.ContractNumber : null, showContract ? match!.Value.How : null));
+        }
+
+        return new(fileName, rows, StatementErrors(parsed, today));
+    }
+
     public async Task<StatementImport> ImportAsync(string fileName, string text, Actor actor, CancellationToken ct)
     {
         var parsed = StatementCsv.Parse(text);
         var today = Today();
-        var errors = parsed.Errors
-            .Concat(parsed.Lines.Where(l => l.Date > today).Select(l => $"Строка {l.Line}: дата {l.Date:dd.MM.yyyy} ещё не наступила."))
-            .ToList();
+        var errors = StatementErrors(parsed, today);
         if (errors.Count > 0)
         {
             throw new DomainValidationException($"Выписка {fileName} не загружена: {string.Join(" ", errors)}", new Dictionary<string, string[]> { ["file"] = [.. errors] });
         }
 
-        var ids = parsed.Lines.Select(l => l.ExternalId).Distinct().ToList();
-        var known = (await db.Payments.IgnoreQueryFilters().Where(p => p.ExternalId != null && ids.Contains(p.ExternalId)).Select(p => p.ExternalId!).ToListAsync(ct))
-            .ToHashSet(StringComparer.Ordinal);
+        var known = await KnownLinesAsync(parsed.Lines, ct);
         var fresh = parsed.Lines.Where(l => known.Add(l.ExternalId)).ToList();
 
         var (unitId, unitPath) = scope.RequireUnit();
@@ -80,7 +111,7 @@ public sealed partial class PaymentIntake(
         var accounts = new Dictionary<long, Account>();
         foreach (var payment in payments)
         {
-            if (await MatchAsync(db, payment, ct) is { } match && await AutoBindAsync(payment, match.Account, match.How, ct))
+            if (await MatchAsync(db, payment.Purpose, payment.PayerUnp, ct) is { } match && await AutoBindAsync(payment, match.Account, match.How, ct))
             {
                 accounts.TryAdd(match.Account.Id, match.Account);
             }
@@ -108,9 +139,10 @@ public sealed partial class PaymentIntake(
         if (request.ContractId is { } contractId)
         {
             account = await VisibleAccountAsync(db, contractId, ct);
+            EnsureSettlementCurrency(account, payment.Currency);
             payment.Bind(account, PaymentMatch.Manual, await TargetAsync(db, account, request.TargetChargeId, ct));
         }
-        else if (await MatchAsync(db, payment, ct) is { } match && await AutoBindAsync(payment, match.Account, match.How, ct))
+        else if (await MatchAsync(db, payment.Purpose, payment.PayerUnp, ct) is { } match && await AutoBindAsync(payment, match.Account, match.How, ct))
         {
             account = match.Account;
         }
@@ -125,6 +157,7 @@ public sealed partial class PaymentIntake(
     {
         var payment = await db.Payments.SingleOrDefaultAsync(p => p.Id == paymentId, ct) ?? throw new NotFoundException($"Платёж {paymentId} не найден.");
         var account = await VisibleAccountAsync(db, contractId, ct);
+        EnsureSettlementCurrency(account, payment.Currency);
         payment.Bind(account, PaymentMatch.Manual, await TargetAsync(db, account, targetChargeId, ct));
         await SaveAsync([account], [payment], Today(), clock.GetUtcNow(), new ReplayReason(ReplayCause.Payment, PaymentId: payment.Id), ct);
         BillingLog.Assigned(logger, payment.Id, account.ContractNumber);
@@ -154,7 +187,9 @@ public sealed partial class PaymentIntake(
         var accounts = new List<(Account Account, decimal Amount)>();
         foreach (var part in parts)
         {
-            accounts.Add((await VisibleAccountAsync(db, part.ContractId, ct), part.Amount));
+            var account = await VisibleAccountAsync(db, part.ContractId, ct);
+            EnsureSettlementCurrency(account, payment.Currency);
+            accounts.Add((account, part.Amount));
         }
 
         if (accounts.FirstOrDefault(a => payment.ValueDate < a.Account.OpenedOn) is { Account: { } early })
@@ -226,9 +261,19 @@ public sealed partial class PaymentIntake(
         return refund;
     }
 
-    private static async Task<(Account Account, PaymentMatch How)?> MatchAsync(BillingDbContext db, Payment payment, CancellationToken ct)
+    private static List<string> StatementErrors(StatementParseResult parsed, DateOnly today) =>
+        [.. parsed.Errors, .. parsed.Lines.Where(l => l.Date > today).Select(l => $"Строка {l.Line}: дата {l.Date:dd.MM.yyyy} ещё не наступила.")];
+
+    private async Task<HashSet<string>> KnownLinesAsync(IReadOnlyList<StatementLine> lines, CancellationToken ct)
     {
-        var tokens = ContractNumberLike().Matches(payment.Purpose).Select(m => m.Value.ToUpperInvariant()).Distinct().ToList();
+        var ids = lines.Select(l => l.ExternalId).Distinct().ToList();
+        return (await db.Payments.IgnoreQueryFilters().Where(p => p.ExternalId != null && ids.Contains(p.ExternalId))
+            .Select(p => p.ExternalId!).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+    }
+
+    private static async Task<(Account Account, PaymentMatch How)?> MatchAsync(BillingDbContext db, string purpose, string? payerUnp, CancellationToken ct)
+    {
+        var tokens = ContractNumberLike().Matches(purpose).Select(m => m.Value.ToUpperInvariant()).Distinct().ToList();
         if (tokens.Count > 0)
         {
             var byNumber = await db.Accounts.IgnoreQueryFilters().Where(a => tokens.Contains(a.ContractNumber.ToUpper())).ToListAsync(ct);
@@ -243,7 +288,7 @@ public sealed partial class PaymentIntake(
             }
         }
 
-        if (payment.PayerUnp is { } unp)
+        if (payerUnp is { } unp)
         {
             var byUnp = await db.Accounts.IgnoreQueryFilters().Where(a => a.ClientUnp == unp).OrderBy(a => a.Id).Take(2).ToListAsync(ct);
             if (byUnp.Count == 1)
@@ -261,14 +306,28 @@ public sealed partial class PaymentIntake(
     /// </summary>
     private async Task<bool> AutoBindAsync(Payment payment, Account account, PaymentMatch how, CancellationToken ct)
     {
-        if (payment.Currency != account.Currency
-            && (await bus.InvokeAsync<ContractForeignCurrencyRule>(new GetContractForeignCurrencyRule(account.ContractId), ct)).Rule == ForeignCurrencyRule.ContractCurrencyOnly)
+        if (!await CanAutoBindAsync(account, payment.ValueDate, payment.Currency, ct))
         {
-            BillingLog.ForeignCurrencyNotAccepted(logger, payment.Id, payment.Currency, account.ContractNumber);
+            if (payment.ValueDate >= account.OpenedOn)
+            {
+                BillingLog.ForeignCurrencyNotAccepted(logger, payment.Id, payment.Currency, account.ContractNumber);
+            }
             return false;
         }
 
         return TryBind(payment, account, how, null);
+    }
+
+    private async Task<bool> CanAutoBindAsync(Account account, DateOnly date, string currency, CancellationToken ct) =>
+        date >= account.OpenedOn && (account.BynSettlement ? currency == "BYN" : currency == account.Currency
+            || (await bus.InvokeAsync<ContractForeignCurrencyRule>(new GetContractForeignCurrencyRule(account.ContractId), ct)).Rule != ForeignCurrencyRule.ContractCurrencyOnly);
+
+    private static void EnsureSettlementCurrency(Account account, string currency)
+    {
+        if (account.BynSettlement && currency != "BYN")
+        {
+            throw new DomainException("По валютной оговорке принимаются платежи в BYN.");
+        }
     }
 
     /// <summary>A payment older than the contract stays in the queue: it cannot be for it.</summary>

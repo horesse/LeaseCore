@@ -81,7 +81,8 @@ public static class RevisionSignedHandler
             revision.PenaltyRatePerDay,
             revision.OwnerUnitId,
             new LTree(revision.OwnerUnitPath),
-            now);
+            now,
+            revision.BynSettlement);
         db.Accounts.Add(account);
         await db.SaveChangesAsync(ct);
 

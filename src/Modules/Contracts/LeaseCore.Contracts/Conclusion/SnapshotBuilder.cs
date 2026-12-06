@@ -177,7 +177,8 @@ public static class SnapshotBuilder
             product.Schedule.BuyoutPercent,
             product.Schedule.VatPercent,
             terms.ScheduleType == ScheduleType.Seasonal ? product.Schedule.SeasonalCoefficients : null,
-            items);
+            items,
+            terms.MonthlyInsurancePremium ?? 0);
     }
 
     public static RevisionSnapshot Build(ConclusionInputs inputs, PaymentSchedule schedule, DateOnly signedOn)
@@ -256,7 +257,7 @@ public static class SnapshotBuilder
                 ?? throw new DomainException($"Продукт не рассчитал условия предмета {i + 1}.");
             items.Add(new ItemSnapshot(
                 i, schema.AssetTypeId, schema.Code, schema.Name, item.SchemaVersionId, schema.SchemaVersion ?? 0, item.Cost, item.SupplierId,
-                characteristics, values, itemTerms.Rate, itemTerms.MinAdvance, itemTerms.Commission));
+                characteristics, values, itemTerms.Rate, itemTerms.MinAdvance, itemTerms.Commission, item.ManufacturerSubsidy, item.SubsidyBasis));
         }
 
         var product = inputs.Product;
@@ -277,15 +278,19 @@ public static class SnapshotBuilder
                 product.Schedule.VatPercent,
                 product.Schedule.BuyoutPercent,
                 terms.ScheduleType == ScheduleType.Seasonal ? product.Schedule.SeasonalCoefficients : null,
-                product.Contract.ExchangeRateMarkupPercent,
+                terms.BynSettlement ? 0 : product.Contract.ExchangeRateMarkupPercent,
                 product.Contract.AllocationStrategy,
                 product.Contract.PenaltyRatePerDay,
                 product.Contract.AgentFeePercent,
-                AgentFee(participants, schedule.Financed, product.Contract.AgentFeePercent)),
+                AgentFee(participants, schedule.Financed, product.Contract.AgentFeePercent),
+                BynSettlement: terms.BynSettlement,
+                MonthlyInsurancePremium: terms.MonthlyInsurancePremium),
             schedule.Financed,
             (application.Extra ?? []).Select(e => new ExtraValue(e.Key, e.Value?.DeepClone())).ToList(),
             application.Files.Select(f => new FileRef(f.FileId, f.Name, f.Internal)).ToList(),
-            used);
+            used,
+            application.Leaseback,
+            application.Collateral);
     }
 
     /// <summary>PRD-7: the agent's fee in the contract currency, rounded once to 0.01; none without an agent.</summary>

@@ -66,7 +66,11 @@ public sealed record AccountView(
     IReadOnlyList<ReplayView> Replays,
     IReadOnlyList<FxDifference> FxDifferences,
     IReadOnlyList<RefundView> Refunds,
-    IReadOnlyList<AccountAction> Actions);
+    IReadOnlyList<AccountAction> Actions,
+    IReadOnlyList<CurrencyClauseCharge>? CurrencyClause = null);
+
+public sealed record CurrencyClauseCharge(
+    long ChargeId, decimal? DueRate, decimal? BynAtDue, decimal? BynOutstanding, decimal? BynRemeasurement);
 
 /// <summary>ORG-20: a step the caller may take on a contract's account; none on the ledger as it stood (PAY-6).</summary>
 public enum AccountAction

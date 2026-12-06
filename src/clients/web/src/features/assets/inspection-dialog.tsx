@@ -1,0 +1,87 @@
+import { useId, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { api } from "@/api/client";
+import { getAssetRecordInspectionUrl } from "@/api/generated/leasing-assets/leasing-assets";
+import type { InspectionChecklist, InspectionPhotoView, InspectionReason, LeasedAssetRow, LeasedAssetView } from "@/api/generated/model";
+import { useInvalidate } from "@/api/query";
+import { DateInput } from "@/components/common/date-input";
+import { ErrorBanner } from "@/components/common/error-banner";
+import { Field } from "@/components/common/field";
+import { Modal } from "@/components/common/modal";
+import { NumberInput } from "@/components/common/number-input";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { Textarea } from "@/components/ui/textarea";
+import { today } from "@/lib/format";
+
+export const inspectionReasons: Record<InspectionReason, string> = {
+    Handover: "Передача клиенту", Scheduled: "Плановый осмотр", Return: "Возврат или изъятие",
+};
+export const inspectionPhotoNames: Record<InspectionPhotoView, string> = {
+    Front: "Перед", Rear: "Задняя часть", Interior: "Салон", Odometer: "Одометр",
+};
+
+const checks = [
+    { key: "exteriorIntact", label: "Кузов и стёкла", yes: "В порядке", no: "Есть повреждения" },
+    { key: "interiorIntact", label: "Салон", yes: "В порядке", no: "Есть повреждения" },
+    { key: "serialMatches", label: "VIN и номера совпадают", yes: "Да", no: "Нет" },
+    { key: "usedAsIntended", label: "Используется по назначению", yes: "Да", no: "Вопрос" },
+] as const;
+
+export function InspectionDialog({ asset, onClose }: { asset: LeasedAssetRow; onClose: () => void }) {
+    const id = useId();
+    const [on, setOn] = useState<string | null>(today());
+    const [location, setLocation] = useState(asset.location ?? "");
+    const [mileage, setMileage] = useState<number | null>(null);
+    const [note, setNote] = useState("");
+    const [checklist, setChecklist] = useState<InspectionChecklist>({
+        reason: "Scheduled", exteriorIntact: null, interiorIntact: null, serialMatches: null, usedAsIntended: null,
+    });
+    const [files, setFiles] = useState<Partial<Record<InspectionPhotoView, File>>>({});
+    const slots = Object.entries(inspectionPhotoNames) as [InspectionPhotoView, string][];
+    const ready = !!on && !!location.trim() && (mileage === null || (Number.isInteger(mileage) && mileage >= 0))
+        && checks.every(({ key }) => checklist[key] != null) && slots.every(([view]) => !!files[view] && files[view]!.size <= 5 * 1024 * 1024);
+    const invalidate = useInvalidate();
+    const save = useMutation({
+        mutationFn: () => {
+            const body = new FormData();
+            body.append("inspection", JSON.stringify({ on, location, mileage, note, checklist }));
+            for (const [view] of slots) body.append(view, files[view]!);
+            return api<LeasedAssetView>(getAssetRecordInspectionUrl(asset.contractId, asset.index), { method: "POST", body });
+        },
+        onSuccess: () => { void invalidate("/api/leasing-assets"); onClose(); },
+    });
+
+    return <Modal open onClose={() => !save.isPending && onClose()} size="wide" title="Записать осмотр" onSubmit={() => { if (ready) save.mutate(); }}
+        description={`${asset.assetType} · ${asset.identifier ?? asset.contractNumber} · ${asset.clientName}`}
+        footer={<><Button type="button" variant="outline" disabled={save.isPending} onClick={onClose}>Отмена</Button>
+            <Button type="submit" pending={save.isPending} disabled={!ready}>Сохранить осмотр</Button></>}>
+        <ErrorBanner error={save.error} />
+        <div className="grid grid-cols-2 gap-3">
+            <Field label="Повод" htmlFor={`${id}-reason`}><SelectField id={`${id}-reason`} value={checklist.reason}
+                onChange={(value) => setChecklist((current) => ({ ...current, reason: value as InspectionReason }))}>
+                {Object.entries(inspectionReasons).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </SelectField></Field>
+            <Field label="Дата" htmlFor={`${id}-on`}><DateInput id={`${id}-on`} required value={on} onValueChange={setOn} /></Field>
+            <Field label="Место осмотра" htmlFor={`${id}-location`}><Input id={`${id}-location`} required value={location} maxLength={350}
+                onChange={(e) => setLocation(e.target.value)} /></Field>
+            <Field label="Пробег, км" htmlFor={`${id}-mileage`}><NumberInput id={`${id}-mileage`} value={mileage} onValueChange={setMileage} /></Field>
+            {checks.map(({ key, label, yes, no }) => <Field key={key} label={label} htmlFor={`${id}-${key}`}>
+                <SelectField id={`${id}-${key}`} value={checklist[key] == null ? "" : String(checklist[key])}
+                    onChange={(value) => setChecklist((current) => ({ ...current, [key]: value === "" ? null : value === "true" }))}>
+                    <option value="">Выберите</option><option value="true">{yes}</option><option value="false">{no}</option>
+                </SelectField>
+            </Field>)}
+        </div>
+        <fieldset className="grid grid-cols-2 gap-3">
+            <legend className="mb-1 font-medium">Фото · {slots.filter(([view]) => files[view]).length} из {slots.length}</legend>
+            {slots.map(([view, label]) => <Field key={view} label={label} htmlFor={`${id}-${view}`}
+                error={files[view] && files[view]!.size > 5 * 1024 * 1024 ? "Фото должно быть не больше 5 МБ" : undefined}>
+                <input id={`${id}-${view}`} className="max-w-full text-sm" required type="file" accept="image/jpeg,image/png"
+                    onChange={(e) => { const file = e.target.files?.[0]; setFiles((current) => ({ ...current, [view]: file })); }} />
+            </Field>)}
+        </fieldset>
+        <Field label="Что заметили" htmlFor={`${id}-note`}><Textarea id={`${id}-note`} maxLength={1500} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+    </Modal>;
+}

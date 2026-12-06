@@ -15,6 +15,7 @@ using LeaseCore.Origination.Checking;
 using LeaseCore.Origination.Contracts;
 using LeaseCore.Origination.Domain;
 using LeaseCore.Origination.Domain.Events;
+using LeaseCore.Origination.Credit;
 using LeaseCore.Origination.Files;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.Products.Contracts;
@@ -213,6 +214,11 @@ public static class ApplicationEndpoints
 
         if (request.Document is { } document)
         {
+            if (!SensitiveDataMasking.CanReadSensitive(http, unitPath.ToString())
+                && (document.Leaseback is not null || document.Collateral is { Count: > 0 }))
+            {
+                throw new ForbiddenException("У сотрудника нет доступа к сведениям об обеспечении.");
+            }
             var saved = application.Save(await ResolveDocumentAsync(bus, application, document, ct), await ClientNameAsync(bus, scope, document, ct), actor, now);
             events.Add(saved);
             application = application.After(saved);
@@ -245,9 +251,10 @@ public static class ApplicationEndpoints
         await locks.EnsureNotLockedByOtherAsync(ApplicationLock(id), http.HttpContext.User.FindFirst("sub")?.Value, now, ct);
         application.EnsureVersion(ExpectedVersion(http, required: true)!.Value);
         var document = request.Document ?? ApplicationDocument.Empty;
-        if (!SensitiveDataMasking.CanReadSensitive(http.HttpContext))
+        if (!SensitiveDataMasking.CanReadSensitive(http.HttpContext, application.OwnerUnitPath))
         {
             document = await SensitiveCharacteristics.KeepStoredAsync(bus, application.Document, document, ct);
+            document = document with { Leaseback = application.Document.Leaseback, Collateral = application.Document.Collateral };
         }
 
         var actor = Author(http.HttpContext.User);
@@ -383,7 +390,11 @@ public static class ApplicationEndpoints
                     throw new DomainValidationException($"Нельзя передать на рассмотрение: ошибок {count}.", check.Errors);
                 }
 
-                return (submitted, new ApplicationSubmitted(
+                var today = Today(clock);
+                var creditRoute = await session.Query<CreditRoute>()
+                    .Where(r => r.ProductId == application.ProductId && r.Currency == application.Currency && r.EffectiveFrom <= today)
+                    .OrderByDescending(r => r.EffectiveFrom).FirstOrDefaultAsync(ct);
+                return (submitted with { CreditRoute = creditRoute }, new ApplicationSubmitted(
                     application.Id, application.Number, application.ClientId, application.ClientName, application.TotalCost, application.Currency,
                     application.OwnerUnitPath, actor.Subject, actor.Name, now));
             });
@@ -400,6 +411,10 @@ public static class ApplicationEndpoints
             // ORG-21: the one who prepared the application does not approve it.
             SeparationOfDuties.Of(http.HttpContext).Ensure(
                 actor.Subject, application.Authors, "Заявление одобряет не тот, кто его готовил: попросите другого менеджера по сделкам.");
+            if (application.Credit.RequiresVote(application))
+            {
+                throw new ConflictException("Заявление требует оценки риска или решения кредитного комитета.");
+            }
             return Task.FromResult<(object, object)>((
                 application.Approve(actor, request?.Comment, now),
                 new ApplicationApproved(application.Id, application.Number, application.ClientId, application.OwnerUnitId, now, actor.Subject, actor.Name)));
@@ -415,6 +430,10 @@ public static class ApplicationEndpoints
         var request = await OptionalBody.ReadAsync<StatusActionRequest>(http, ct);
         return await ChangeStatusAsync(id, http, session, scope, clock, ct, (application, actor, now) =>
             {
+                if (application.Credit.Voting is not null)
+                {
+                    throw new ConflictException("Голосование открыто. Оформите решение через кредитный комитет.");
+                }
                 var rejected = application.Reject(actor, request?.Comment, now);
                 return Task.FromResult<(object, object)>((
                     rejected,
@@ -515,6 +534,10 @@ public static class ApplicationEndpoints
     private static async Task<ApplicationDocument> ResolveDocumentAsync(
         IMessageBus bus, Application application, ApplicationDocument document, CancellationToken ct)
     {
+        if (application.CreatedByPartnerId is not null && (document.Leaseback is not null || document.Collateral is { Count: > 0 }))
+        {
+            throw new ForbiddenException("Возвратный лизинг и залоги оформляет сотрудник.");
+        }
         var byId = application.Files.ToDictionary(f => f.Id);
         var links = new List<FileLink>();
         foreach (var link in document.FileList.DistinctBy(f => f.FileId))
@@ -628,7 +651,8 @@ public static class ApplicationEndpoints
         // ORG-9: values of sensitive characteristics are masked without pii.read.
         return SensitiveDataMasking.CanReadSensitive(http, application.OwnerUnitPath)
             ? dto
-            : dto with { Document = await SensitiveCharacteristics.MaskAsync(http.RequestServices.GetRequiredService<IMessageBus>(), dto.Document, ct) };
+            : dto with { Document = await SensitiveCharacteristics.MaskAsync(http.RequestServices.GetRequiredService<IMessageBus>(),
+                dto.Document with { Leaseback = null, Collateral = null }, ct) };
     }
 
     /// <summary>ORG-20: the steps the endpoints below would accept from the caller now.</summary>
@@ -644,9 +668,9 @@ public static class ApplicationEndpoints
         return RecordActions.Of(
             (ApplicationAction.Edit, editable),
             (ApplicationAction.Submit, editable),
-            (ApplicationAction.Approve, deciding && status == ApplicationStatus.UnderReview
+            (ApplicationAction.Approve, deciding && status == ApplicationStatus.UnderReview && !application.Credit.RequiresVote(application)
                 && SeparationOfDuties.Of(http).Allows(CallerAccess.Of(http).Subject, application.Authors)),
-            (ApplicationAction.Reject, deciding && status == ApplicationStatus.UnderReview),
+            (ApplicationAction.Reject, deciding && status == ApplicationStatus.UnderReview && application.Credit.Voting is null),
             (ApplicationAction.Withdraw, withdrawing && status is ApplicationStatus.Draft or ApplicationStatus.UnderReview or ApplicationStatus.Approved),
             (ApplicationAction.Conclude, concluding && status == ApplicationStatus.Approved));
     }

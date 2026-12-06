@@ -3,6 +3,7 @@ using LeaseCore.Infrastructure.Files;
 using LeaseCore.Infrastructure.Locks;
 using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Origination.Checking;
+using LeaseCore.Origination.Credit;
 using LeaseCore.Origination.Contracts;
 using LeaseCore.Origination.Domain;
 using LeaseCore.Origination.Domain.Events;
@@ -35,6 +36,7 @@ public static class OriginationModule
     internal const string NumberSequence = "application_numbers";
 
     internal const string FileIdSequence = "application_file_ids";
+    internal const string CreditRouteIds = "credit_route_ids";
 
     public static IHostApplicationBuilder AddOriginationModule(this IHostApplicationBuilder builder)
     {
@@ -44,9 +46,11 @@ public static class OriginationModule
                 options.AddIdSequence(IdSequence);
                 options.AddIdSequence(NumberSequence);
                 options.AddIdSequence(FileIdSequence);
+                options.AddIdSequence(CreditRouteIds);
                 options.Events.AddEventTypes([
                     typeof(Opened), typeof(DocumentSaved), typeof(FileAttached), typeof(FilesRemoved), typeof(SentToReview), typeof(Approved),
-                    typeof(Rejected), typeof(Withdrawn), typeof(Expired), typeof(Contracted), typeof(OwnerMoved)]);
+                    typeof(Rejected), typeof(Withdrawn), typeof(Expired), typeof(Contracted), typeof(OwnerMoved),
+                    typeof(CreditAssessed), typeof(CreditVotingOpened), typeof(CreditVoteCast), typeof(CreditResolved)]);
                 options.Projections.Snapshot<Application>(JasperFx.Events.Projections.SnapshotLifecycle.Inline);
                 options.Schema.For<Application>()
                     .UniqueIndex(a => a.Number)
@@ -54,6 +58,7 @@ public static class OriginationModule
                     .Index(a => a.ClientId)
                     .Index(a => a.UpdatedAt)
                     .GinIndexJsonData();
+                options.Schema.For<CreditRoute>().UniqueIndex(r => r.ProductId, r => r.Currency, r => r.EffectiveFrom);
             })
             .FollowUnitMoves<IOriginationStore, Application>(a => a.StreamKey, (a, path) => new OwnerMoved(path, DateTimeOffset.UtcNow));
         builder.AddIntegrationTopic("origination", partitions: 3, topic => topic
