@@ -1,5 +1,5 @@
 import { FileText } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError, download } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,7 +12,7 @@ import type { PrintedDocumentDto as PrintedDocument } from "@/api/generated/mode
 import { usePrintDocument } from "./api";
 
 // DOC-4: the PDF is converted from the stored docx on request.
-const save = (contractId: number, d: PrintedDocument, format: "docx" | "pdf" = "docx") =>
+const save = (contractId: number, d: PrintedDocument, toast: ReturnType<typeof useToast>, format: "docx" | "pdf" = "docx") =>
     download(
         format === "pdf" ? getContractDocumentDownloadPdfUrl(contractId, d.id) : getContractDocumentDownloadFileUrl(contractId, d.id),
         format === "pdf" ? d.fileName.replace(/\.docx$/i, "") + ".pdf" : d.fileName,
@@ -20,6 +20,7 @@ const save = (contractId: number, d: PrintedDocument, format: "docx" | "pdf" = "
 
 /** DOC-3: the contract's «Документы» tab (design «E3: печать docx»): what can be printed now and what was printed. */
 export function ContractDocuments({ contractId }: { contractId: number }) {
+    const toast = useToast();
     const documents = useContractDocumentList(contractId);
     const print = usePrintDocument();
 
@@ -33,7 +34,7 @@ export function ContractDocuments({ contractId }: { contractId: number }) {
                 {documents.data?.available.map((d) => {
                     const disabled = d.reason !== null || print.isPending;
                     return (
-                        <div key={d.type} className="flex items-center gap-3 rounded-lg border px-4 py-3.5" data-testid={`print-${d.type}`}>
+                        <div key={d.type} className="flex items-center gap-3 border px-4 py-3.5" data-testid={`print-${d.type}`}>
                             <FileText className="size-7 shrink-0 text-muted-foreground" strokeWidth={1.6} aria-hidden />
                             <div className="flex grow flex-col gap-0.5">
                                 <span className="font-medium">
@@ -51,7 +52,7 @@ export function ContractDocuments({ contractId }: { contractId: number }) {
                                 onClick={() =>
                                     print.mutate({ id: contractId, data: { type: d.type } }, {
                                         onSuccess: (printed) =>
-                                            toast.success(`${printed.name} сформирован`, { action: { label: "Скачать", onClick: () => void save(contractId, printed) } }),
+                                            toast.success(`${printed.name} сформирован`, { action: { label: "Скачать", onClick: () => void save(contractId, printed, toast) } }),
                                     })
                                 }
                             >
@@ -93,10 +94,10 @@ export function ContractDocuments({ contractId }: { contractId: number }) {
                                     <TableCell className="tabular">{formatMoment(d.printedAt)}</TableCell>
                                     <TableCell>{d.printedByName ?? EMPTY}</TableCell>
                                     <TableCell className="text-right">
-                                        <Button variant="ghost" size="sm" onClick={() => void save(contractId, d)}>
+                                        <Button variant="ghost" size="sm" onClick={() => void save(contractId, d, toast)}>
                                             DOCX
                                         </Button>
-                                        <Button variant="ghost" size="sm" onClick={() => void save(contractId, d, "pdf")}>
+                                        <Button variant="ghost" size="sm" onClick={() => void save(contractId, d, toast, "pdf")}>
                                             PDF
                                         </Button>
                                     </TableCell>

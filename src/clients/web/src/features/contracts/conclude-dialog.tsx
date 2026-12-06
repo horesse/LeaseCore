@@ -1,10 +1,10 @@
+import { Modal } from "@/components/common/modal";
 import * as React from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { AlertCircle } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import type { ApplicationDto } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DateInput } from "@/components/common/date-input";
@@ -21,6 +21,7 @@ import { labelOf, useConcludeContract, useConclusionPreview } from "./api";
  * shows with its counter hidden: the counter is taken only when the contract is saved, so numbers have no gaps.
  */
 export function ConcludeDialog({ application, open, onOpenChange }: { application: Pick<ApplicationDto, "id" | "clientName" | "document">; open: boolean; onOpenChange: (open: boolean) => void }) {
+    const toast = useToast();
     const navigate = useNavigate();
     const [signedOn, setSignedOn] = React.useState<string | null>(today());
     const preview = useConclusionPreview(application.id, signedOn, open);
@@ -52,18 +53,24 @@ export function ConcludeDialog({ application, open, onOpenChange }: { applicatio
     };
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[560px]">
-                <DialogHeader>
-                    <DialogTitle>Заключить договор?</DialogTitle>
-                    <DialogDescription>
+        <Modal
+            open={open} onOpenChange={onOpenChange}
+            title="Заключить договор?"
+            description={<>
                         Будет создана первая редакция. В неё скопируются заявление, клиент, участники, предметы и значения справочников на дату подписания. Дальнейшие правки в карточках её не
                         изменят.
-                    </DialogDescription>
-                </DialogHeader>
+                    </>}
+            size="short"
+            footer={<><Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Отмена
+                    </Button>
+                    <Button disabled={!signedOn || !preview.data || problems.length > 0 || conclude.isPending} onClick={() => void confirm()}>
+                        Заключить и построить график
+                    </Button></>}
+        >
                 <ErrorBanner error={conclude.error ?? preview.error} />
                 {problems.length > 0 && (
-                    <div role="alert" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-900">
+                    <div role="alert" className="flex items-start gap-2 border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-900">
                         <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
                         <span className="flex flex-col gap-0.5">
                             {problems.map((p) => (
@@ -128,16 +135,7 @@ export function ConcludeDialog({ application, open, onOpenChange }: { applicatio
                         {terms?.scheduleType && ` · ${scheduleTypeLabels[terms.scheduleType].toLowerCase()}`}
                     </dd>
                 </dl>
-                <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>
-                        Отмена
-                    </Button>
-                    <Button disabled={!signedOn || !preview.data || problems.length > 0 || conclude.isPending} onClick={() => void confirm()}>
-                        Заключить и построить график
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        </Modal>
     );
 }
 

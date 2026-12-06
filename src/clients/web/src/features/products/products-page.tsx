@@ -1,28 +1,23 @@
-import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { toast } from "sonner";
-import { ApiError } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { LinkButton } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
-import { Field } from "@/components/common/field";
 import { Breadcrumbs, PageTitle } from "@/components/common/page";
-import { Pagination, paginate } from "@/components/common/pagination";
+import { REGISTER_PAGE_SIZE, Pagination, paginate } from "@/components/common/pagination";
 import { SearchInput } from "@/components/common/search-input";
 import type { Pricing } from "@/api/generated/model";
 import { EMPTY, formatDate, formatNumber } from "@/lib/format";
 import { Permissions, useSession } from "@/lib/session";
 import { useAssetTypeList } from "@/api/generated/catalog/catalog";
-import { clientTypeLabels, completeTerms, useProductMutations, useProducts, type Terms as ProductTerms } from "./api";
+import { clientTypeLabels, completeTerms, useProducts, type Terms as ProductTerms } from "./api";
 
 interface ProductsSearch {
     q?: string;
     page?: number;
+    size?: number;
 }
 
 /**
@@ -36,7 +31,6 @@ export function ProductsPage() {
     const products = useProducts();
     const types = useAssetTypeList();
     const typeNames = new Map((types.data ?? []).map((t) => [t.id, t.name]));
-    const [creating, setCreating] = React.useState(false);
     const term = (search.q ?? "").trim().toLowerCase();
     const rows = (products.data ?? [])
         .map((p) => ({ ...p, terms: p.terms ? completeTerms(p.terms) : null }))
@@ -48,7 +42,7 @@ export function ProductsPage() {
     return (
         <>
             <Breadcrumbs items={[{ label: "Каталог" }, { label: "Продукты" }]} />
-            <PageTitle title="Продукты">{has(Permissions.ProductWrite) && <Button onClick={() => setCreating(true)}>Новый продукт</Button>}</PageTitle>
+            <PageTitle title="Продукты">{has(Permissions.ProductWrite) && <LinkButton to="/catalog/products/new" search={{ source: undefined, version: undefined }}>Новый продукт</LinkButton>}</PageTitle>
             <div className="flex flex-col gap-3 px-6 pb-6">
                 <SearchInput
                     className="w-[300px]"
@@ -80,7 +74,7 @@ export function ProductsPage() {
                                           </TableCell>
                                       </TableRow>
                                   ))
-                                : paginate(rows, page).map((p) => (
+                                : paginate(rows, page, search.size ?? REGISTER_PAGE_SIZE).map((p) => (
                                       <TableRow
                                           key={p.id}
                                           className="cursor-pointer hover:bg-zinc-50"
@@ -131,9 +125,8 @@ export function ProductsPage() {
                         {!term && has(Permissions.ProductWrite) && <span>Создайте продукт: версия 1 откроется черновиком.</span>}
                     </EmptyState>
                 )}
-                <Pagination total={rows.length} page={page} onPage={(p) => setSearch({ page: p > 1 ? p : undefined })} />
+                <Pagination total={rows.length} size={search.size ?? REGISTER_PAGE_SIZE} onSize={(size) => setSearch({ size: size === REGISTER_PAGE_SIZE ? undefined : size })} page={page} onPage={(p) => setSearch({ page: p > 1 ? p : undefined })} />
             </div>
-            <CreateProductSheet open={creating} onOpenChange={setCreating} />
         </>
     );
 }
@@ -157,60 +150,5 @@ function Terms({ terms }: { terms: ProductTerms }) {
                 {terms.termMonths.min}–{terms.termMonths.max} мес. · аванс от {formatNumber(terms.advancePercent.min)} %
             </span>
         </div>
-    );
-}
-
-function CreateProductSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-    const navigate = useNavigate();
-    const { create } = useProductMutations();
-    const [form, setForm] = React.useState({ code: "", name: "" });
-    const errors = create.error instanceof ApiError ? create.error.fieldErrors : {};
-
-    React.useEffect(() => {
-        if (open) {
-            setForm({ code: "", name: "" });
-            create.reset();
-        }
-    }, [open]);
-
-    const submit = (e: React.FormEvent) => {
-        e.preventDefault();
-        create.mutate({ data: form }, {
-            onSuccess: (p) => {
-                toast.success(`Продукт «${p.name}» создан, версия 1 в черновике`);
-                onOpenChange(false);
-                void navigate({ to: "/catalog/products/$productId", params: { productId: String(p.id) } });
-            },
-        });
-    };
-
-    return (
-        <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetContent>
-                <form onSubmit={submit} className="flex h-full flex-col">
-                    <SheetHeader>
-                        <SheetTitle>Новый продукт</SheetTitle>
-                        <SheetDescription>Что финансируем, цену, правила и форму заявления вы зададите в версии 1 на странице продукта.</SheetDescription>
-                    </SheetHeader>
-                    <SheetBody>
-                        <ErrorBanner error={create.error instanceof ApiError && create.error.status === 400 ? null : create.error} />
-                        <Field label="Наименование" htmlFor="product-name" error={errors.name}>
-                            <Input id="product-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus />
-                        </Field>
-                        <Field label="Код" htmlFor="product-code" error={errors.code} hint="Латиница; в формулах [product.code]">
-                            <Input id="product-code" className="font-mono" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
-                        </Field>
-                    </SheetBody>
-                    <SheetFooter>
-                        <Button variant="outline" onClick={() => onOpenChange(false)}>
-                            Отмена
-                        </Button>
-                        <Button type="submit" pending={create.isPending}>
-                            Создать
-                        </Button>
-                    </SheetFooter>
-                </form>
-            </SheetContent>
-        </Sheet>
     );
 }

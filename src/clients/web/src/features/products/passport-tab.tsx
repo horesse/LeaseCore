@@ -4,7 +4,7 @@ import type { ApplicationTerms as ApplicationTermsInput, ClientType, EvaluatedFo
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { NumberInput } from "@/components/common/number-input";
 import { formatNumber, today } from "@/lib/format";
 import { useDebounced } from "@/lib/use-debounced";
@@ -29,7 +29,7 @@ function Card({ title, tab, onOpen, changes, children, className }: {
     className?: string;
 }) {
     return (
-        <section aria-label={title} className={cn("flex flex-col gap-3 rounded-xl border p-4", className)}>
+        <section aria-label={title} className={cn("flex flex-col gap-3  border p-4", className)}>
             <div className="flex items-center justify-between gap-2">
                 <h2 className="text-[15px] font-semibold">{title}</h2>
                 <button type="button" className="text-[13px] text-zinc-700 underline underline-offset-2 hover:text-foreground" onClick={() => onOpen(tab)}>
@@ -41,7 +41,7 @@ function Card({ title, tab, onOpen, changes, children, className }: {
                 <ul aria-label="Что изменилось" className="flex flex-col gap-1 border-t pt-2 text-xs">
                     {changes.map((c) => (
                         <li key={c.path} className="flex flex-wrap items-baseline gap-1.5">
-                            <span className="rounded bg-yellow-100 px-1.5 text-yellow-900">изменено</span>
+                            <span className="bg-amber-100 px-1.5 text-amber-900">изменено</span>
                             <span className="text-zinc-700">{pathLabel(c.path)}:</span>
                             <s className="text-muted-foreground">{showValue(c.before)}</s>
                             <span aria-hidden>→</span>
@@ -103,11 +103,11 @@ export function PassportTab({
                     <div
                         role="status"
                         className={cn(
-                            "flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-[13px]",
-                            problems > 0 ? "border-orange-200 bg-orange-50 text-orange-900" : "border-yellow-200 bg-yellow-50 text-yellow-900",
+                            "flex items-center gap-2.5  border px-3.5 py-2.5 text-[13px]",
+                            problems > 0 ? "border-amber-200 bg-amber-50 text-amber-900" : "border-amber-200 bg-amber-50 text-amber-900",
                         )}
                     >
-                        <span className={cn("size-2 shrink-0 rounded-full", problems > 0 ? "bg-orange-600" : "bg-amber-500")} aria-hidden />
+                        <span className={cn("size-2 shrink-0 ", problems > 0 ? "bg-amber-600" : "bg-amber-500")} aria-hidden />
                         <span>
                             Черновик версии {version.number}
                             {previous ? ` из версии ${previous.number} · изменено параметров: ${changes.length}` : ""}
@@ -140,7 +140,7 @@ export function PassportTab({
                             return (
                                 <div key={id} className="flex flex-col gap-2">
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <span className="inline-flex h-6 items-center rounded-md border border-violet-200 bg-violet-50 px-2 text-[13px] font-medium text-violet-800">
+                                        <span className="inline-flex h-6 items-center border border-blue-200 bg-blue-50 px-2 text-[13px] font-medium text-blue-800">
                                             {nameOf(id)}
                                         </span>
                                         <span className="text-xs text-muted-foreground">
@@ -155,8 +155,8 @@ export function PassportTab({
                                                     key={i.characteristicId}
                                                     title={used ? `Используется: ${usage.get(`item.chr.${i.code}`)!.join(", ")}` : typeLabels[i.type]}
                                                     className={cn(
-                                                        "inline-flex h-6 items-center rounded-md border px-2 text-xs",
-                                                        used ? "border-violet-300 bg-violet-100 font-medium text-violet-900" : "text-zinc-700",
+                                                        "inline-flex h-6 items-center  border px-2 text-xs",
+                                                        used ? "border-blue-300 bg-blue-100 font-medium text-blue-900" : "text-zinc-700",
                                                     )}
                                                 >
                                                     {i.name}
@@ -356,13 +356,13 @@ function SampleCheck({
             <Label htmlFor={id} className="text-xs font-normal text-zinc-700">
                 {label}
             </Label>
-            <NativeSelect id={id} value={selected ?? ""} onChange={(e) => onPick(e.target.value as T)}>
+            <SelectField id={id} value={selected ?? ""} onChange={(selection) => onPick(selection as T)}>
                 {options.map((o) => (
                     <option key={o} value={o}>
                         {labels ? labels[o] : o}
                     </option>
                 ))}
-            </NativeSelect>
+            </SelectField>
         </div>
     );
 
@@ -382,7 +382,7 @@ function SampleCheck({
     );
 
     return (
-        <aside aria-label="Проверка на примере" className="flex flex-col gap-3.5 self-start rounded-xl border bg-zinc-50/70 p-4">
+        <aside aria-label="Проверка на примере" className="flex flex-col gap-3.5 self-start border bg-zinc-50/70 p-4">
             <div className="flex flex-col gap-1">
                 <h2 className="text-[15px] font-semibold">Проверка на примере</h2>
                 <span className="text-xs text-muted-foreground">Типовое заявление: что получит клиент по этой версии. Меняйте значения, цена пересчитается.</span>
@@ -431,7 +431,7 @@ function SampleCheck({
                             );
                         })}
                     </div>
-                    <div aria-live="polite" className={cn("flex flex-col rounded-lg border bg-background", current.isFetching && "opacity-70")}>
+                    <div aria-live="polite" className={cn("flex flex-col  border bg-background", current.isFetching && "opacity-70")}>
                         {row("Ставка", item?.rate, was?.rate, "sample-rate")}
                         {row("Минимальный аванс", item?.minAdvance, was?.minAdvance, "sample-advance-min")}
                         {row("Комиссия", item?.commission, was?.commission, "sample-commission")}
@@ -459,12 +459,12 @@ function percent(f: EvaluatedFormula | undefined): string {
 function Verdict({ result }: { result?: ProductTermsEvaluation }) {
     if (!result) return null;
     return result.isEligible ? (
-        <div className="flex items-center gap-2 rounded-b-lg bg-green-50 px-3 py-2.5 text-[13px] font-medium text-green-800">
+        <div className="flex items-center gap-2 bg-green-50 px-3 py-2.5 text-[13px] font-medium text-green-800">
             <CheckCircle2 className="size-4" aria-hidden />
             Все условия и правила выполнены
         </div>
     ) : (
-        <ul className="flex flex-col gap-1 rounded-b-lg bg-orange-50 px-3 py-2.5 text-[13px] text-orange-900">
+        <ul className="flex flex-col gap-1 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900">
             {result.violations.map((v, i) => (
                 <li key={i} className="flex gap-2">
                     <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />

@@ -1,20 +1,20 @@
+import { EditDrawer, Modal } from "@/components/common/modal";
 import * as React from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Lock, Plus, X } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import type { DictionaryDto as Dictionary, DictionaryField, DictionaryFieldInput, DictionaryFieldType, EntryDto as DictionaryEntry } from "@/api/generated/model";
 import { useDictionaryEntryUsage, useDictionaryList, useDictionaryUsage } from "@/api/generated/reference-data/reference-data";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { DateInput } from "@/components/common/date-input";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
-import { Modal } from "@/components/common/modal";
 import { NumberInput } from "@/components/common/number-input";
 import { formatDate, today } from "@/lib/format";
 import { Note } from "@/components/common/detail-ui";
@@ -49,26 +49,26 @@ function FieldsEditor({ value, onChange, self, errors }: { value: FieldRow[]; on
                     {value.map((r, i) => (
                         <React.Fragment key={r.id}>
                             <Input aria-label={`Название поля ${i + 1}`} value={r.name} onChange={(e) => set(r.id, { name: e.target.value })} aria-invalid={!!errors[`fields[${i}].name`]} />
-                            <NativeSelect aria-label={`Тип поля ${i + 1}`} value={r.type} onChange={(e) => set(r.id, { type: e.target.value as DictionaryFieldType })}>
+                            <SelectField aria-label={`Тип поля ${i + 1}`} value={r.type} onChange={(selection) => set(r.id, { type: selection as DictionaryFieldType })}>
                                 {(Object.keys(fieldTypeLabels) as DictionaryFieldType[]).map((t) => (
                                     <option key={t} value={t}>
                                         {fieldTypeLabels[t]}
                                     </option>
                                 ))}
-                            </NativeSelect>
+                            </SelectField>
                             <span className="flex justify-center">
                                 <Checkbox aria-label={`Обязательное поле ${i + 1}`} checked={r.required} onCheckedChange={(c) => set(r.id, { required: c === true })} />
                             </span>
-                            <button type="button" aria-label={`Удалить поле ${i + 1}`} className="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-zinc-100" onClick={() => onChange(value.filter((x) => x.id !== r.id))}>
+                            <button type="button" aria-label={`Удалить поле ${i + 1}`} className="flex size-6 items-center justify-center text-muted-foreground hover:bg-zinc-100" onClick={() => onChange(value.filter((x) => x.id !== r.id))}>
                                 <X className="size-3.5" aria-hidden />
                             </button>
                             {r.type === "Dictionary" && (
-                                <NativeSelect
+                                <SelectField
                                     aria-label={`Справочник поля ${i + 1}`}
                                     className="col-span-2"
                                     dense
                                     value={r.dictionaryCode ?? ""}
-                                    onChange={(e) => set(r.id, { dictionaryCode: e.target.value || null })}
+                                    onChange={(selection) => set(r.id, { dictionaryCode: selection || null })}
                                     aria-invalid={!!errors[`fields[${i}].dictionaryCode`]}
                                 >
                                     <option value="">Выберите справочник…</option>
@@ -79,7 +79,7 @@ function FieldsEditor({ value, onChange, self, errors }: { value: FieldRow[]; on
                                                 {d.name}
                                             </option>
                                         ))}
-                                </NativeSelect>
+                                </SelectField>
                             )}
                             {r.type === "Dictionary" && <span className="col-span-2" />}
                             {[errors[`fields[${i}].name`], errors[`fields[${i}].dictionaryCode`]].filter(Boolean).map((m, k) => (
@@ -113,6 +113,7 @@ const toInput = (rows: FieldRow[]): DictionaryFieldInput[] =>
 
 /** Design R4NewDictModal «Новый справочник»: code, name, whether entries form a tree, the fields beyond code and name. */
 export function NewDictionaryModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+    const toast = useToast();
     const navigate = useNavigate();
     const { create } = useDictionaryMutations();
     const [form, setForm] = React.useState({ code: "", name: "", isHierarchical: false });
@@ -140,7 +141,7 @@ export function NewDictionaryModal({ open, onClose }: { open: boolean; onClose: 
         );
 
     return (
-        <Modal
+        <EditDrawer
             open={open}
             onClose={onClose}
             size="card"
@@ -172,7 +173,7 @@ export function NewDictionaryModal({ open, onClose }: { open: boolean; onClose: 
                 Записи образуют дерево (у записи может быть родитель)
             </label>
             <FieldsEditor value={fields} onChange={setFields} errors={errors} />
-        </Modal>
+        </EditDrawer>
     );
 }
 
@@ -181,6 +182,7 @@ export function NewDictionaryModal({ open, onClose }: { open: boolean; onClose: 
  * formulas refer to it) and the fields of its entries; a system dictionary changes only its fields.
  */
 export function EditDictionaryModal({ dictionary, open, onClose }: { dictionary: Dictionary; open: boolean; onClose: () => void }) {
+    const toast = useToast();
     const { update } = useDictionaryMutations();
     const [form, setForm] = React.useState({ name: dictionary.name, description: dictionary.description ?? "" });
     const [fields, setFields] = React.useState<FieldRow[]>([]);
@@ -202,7 +204,7 @@ export function EditDictionaryModal({ dictionary, open, onClose }: { dictionary:
         );
 
     return (
-        <Modal
+        <EditDrawer
             open={open}
             onClose={onClose}
             size="card"
@@ -225,7 +227,7 @@ export function EditDictionaryModal({ dictionary, open, onClose }: { dictionary:
                 <>
                     <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-3.5">
                         <Field label="Код" hint="Не меняется: по нему справочник связан с характеристиками и формулами">
-                            <div className="flex h-9 items-center gap-2 rounded-md border bg-zinc-50 px-3 font-mono text-xs text-zinc-600">
+                            <div className="flex h-9 items-center gap-2 border bg-zinc-50 px-3 font-mono text-xs text-zinc-600">
                                 <Lock className="size-3.5 text-zinc-400" aria-hidden />
                                 {dictionary.code}
                             </div>
@@ -241,7 +243,7 @@ export function EditDictionaryModal({ dictionary, open, onClose }: { dictionary:
             )}
             <FieldsEditor value={fields} onChange={setFields} self={dictionary.code} errors={errors} />
             {dictionary.fields.some((f) => !fields.some((r) => r.key === f.key)) && <Note>Убранное поле пропадёт из таблицы и формы записи; его значения в записях сохранятся.</Note>}
-        </Modal>
+        </EditDrawer>
     );
 }
 
@@ -250,7 +252,7 @@ export function DictionaryUsageModal({ dictionary, open, onClose }: { dictionary
     const usage = useDictionaryUsage(dictionary.code, { query: { enabled: open } });
     const data = usage.data;
     return (
-        <Modal
+        <EditDrawer
             open={open}
             onClose={onClose}
             title="Где используется"
@@ -267,7 +269,7 @@ export function DictionaryUsageModal({ dictionary, open, onClose }: { dictionary
             ) : data.characteristics.length + data.products.length === 0 ? (
                 <p className="text-[13px] text-muted-foreground">Нигде: ни в характеристиках, ни в формулах продуктов.</p>
             ) : (
-                <div className="divide-y rounded-md border text-[13px]">
+                <div className="divide-y border text-[13px]">
                     {data.characteristics.map((c) => (
                         <Link key={`c${c.id}`} to="/catalog/characteristics" search={{ q: c.code, archived: c.isArchived || undefined }} className="flex justify-between gap-3 px-3 py-2.5 hover:bg-zinc-50">
                             <span>
@@ -286,12 +288,13 @@ export function DictionaryUsageModal({ dictionary, open, onClose }: { dictionary
                     ))}
                 </div>
             )}
-        </Modal>
+        </EditDrawer>
     );
 }
 
 /** Deleting cannot be undone, so the code is typed to confirm it. */
 export function DeleteDictionaryModal({ dictionary, entryCount, open, onClose }: { dictionary: Dictionary; entryCount: number; open: boolean; onClose: () => void }) {
+    const toast = useToast();
     const navigate = useNavigate();
     const { remove } = useDictionaryMutations();
     const [typed, setTyped] = React.useState("");
@@ -354,7 +357,7 @@ export function DeleteDictionaryModal({ dictionary, entryCount, open, onClose }:
 function EntrySelect({ id, code, value, onChange }: { id: string; code: string; value: string; onChange: (v: string) => void }) {
     const entries = useEntries(code, today());
     return (
-        <NativeSelect id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        <SelectField id={id} value={value} onChange={(selection) => onChange(selection)}>
             <option value="">—</option>
             {(entries.data ?? []).map((e) => (
                 <option key={e.id} value={e.code}>
@@ -362,7 +365,7 @@ function EntrySelect({ id, code, value, onChange }: { id: string; code: string; 
                 </option>
             ))}
             {value && entries.data && !entries.data.some((e) => e.code === value) && <option value={value}>{value}</option>}
-        </NativeSelect>
+        </SelectField>
     );
 }
 
@@ -387,6 +390,7 @@ export function EntryModal({
     open: boolean;
     onClose: () => void;
 }) {
+    const toast = useToast();
     const { create, update, close, reopen } = useEntryMutations();
     const isNew = entry === null;
     const save = isNew ? create : update;
@@ -454,7 +458,7 @@ export function EntryModal({
 
     const parents = entries.filter((e) => e.id !== entry?.id && isActiveOn(e, today()));
     return (
-        <Modal
+        <EditDrawer
             open={open}
             onClose={onClose}
             title={isNew ? "Новая запись" : entry.name}
@@ -521,14 +525,14 @@ export function EntryModal({
                 </Field>
                 {dictionary.isHierarchical && (
                     <Field label="Родитель" htmlFor="entry-parent" error={errors.parentId}>
-                        <NativeSelect id="entry-parent" value={form.parentId} disabled={!isNew} onChange={(e) => setForm({ ...form, parentId: e.target.value })}>
+                        <SelectField id="entry-parent" value={form.parentId} disabled={!isNew} onChange={(selection) => setForm({ ...form, parentId: selection })}>
                             <option value="">Без родителя</option>
                             {parents.map((e) => (
                                 <option key={e.id} value={e.id}>
                                     {e.name}
                                 </option>
                             ))}
-                        </NativeSelect>
+                        </SelectField>
                     </Field>
                 )}
                 {coefficient && (
@@ -541,7 +545,7 @@ export function EntryModal({
                 </Field>
             </div>
             {!isNew && (
-                <div className="flex items-center justify-between rounded-[10px] bg-zinc-100 px-3.5 py-3 text-[13px]">
+                <div className="flex items-center justify-between bg-zinc-100 px-3.5 py-3 text-[13px]">
                     {usage.data ? (
                         <span>{usage.data.contracts > 0 ? `Используется в ${contracts(usage.data.contracts)}` : "В действующих договорах не используется"}</span>
                     ) : (
@@ -550,6 +554,6 @@ export function EntryModal({
                     {entry.validTo && <span className="text-muted-foreground">В архиве с {formatDate(entry.validTo)}</span>}
                 </div>
             )}
-        </Modal>
+        </EditDrawer>
     );
 }

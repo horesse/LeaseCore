@@ -2,8 +2,8 @@ import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/native-select";
+import { Button, LinkButton } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -83,21 +83,19 @@ export function ProductInformingTab({ productId }: { productId: number }) {
             )}
             {canManage && (
                 <div className="flex items-center gap-2">
-                    <Button variant="outline" asChild>
-                        <Link to="/informing/subscriptions/new" search={{ product: productId }}>
+                    <LinkButton variant="outline" to="/informing/subscriptions/new" search={{ product: productId }}>
                             <Plus aria-hidden /> Новая подписка для продукта
-                        </Link>
-                    </Button>
+                        </LinkButton>
                     {others.length > 0 && (
                         <>
-                            <NativeSelect aria-label="Подписка для привязки" className="w-72" value={binding} onChange={(e) => setBinding(e.target.value)}>
+                            <SelectField aria-label="Подписка для привязки" className="w-72" value={binding} onChange={(selection) => setBinding(selection)}>
                                 <option value="">Привязать существующую…</option>
                                 {others.map((s) => (
                                     <option key={s.id} value={s.id}>
                                         {s.name}
                                     </option>
                                 ))}
-                            </NativeSelect>
+                            </SelectField>
                             <Button variant="outline" disabled={!binding} pending={bind.isPending} onClick={() => bind.mutate({ productId, id: Number(binding) }, { onSuccess: () => setBinding("") })}>
                                 Привязать
                             </Button>

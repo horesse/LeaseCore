@@ -35,7 +35,7 @@ public sealed class EmployeesScenario(ApiFixture api, Browser browser)
         await page.GetByRole(AriaRole.Tab, new() { Name = "Назначение" }).ClickAsync();
         await page.Locator("#hire-number").FillAsync(number);
         await page.Locator("#hire-position").FillAsync("Менеджр");
-        await Expect(page.Locator("#hire-unit")).ToHaveValueAsync(minsk1.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        await Expect(page.Locator(".ant-select").Filter(new() { Has = page.Locator("#hire-unit") })).ToContainTextAsync(minsk1.Name);
         await ScreenshotAsync(page, "hire.png");
         await page.GetByRole(AriaRole.Button, new() { Name = "Принять", Exact = true }).ClickAsync();
 

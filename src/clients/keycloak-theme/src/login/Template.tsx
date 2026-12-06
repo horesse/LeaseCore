@@ -6,12 +6,8 @@ import { useSetClassName } from "keycloakify/tools/useSetClassName";
 import { useInitialize } from "keycloakify/login/Template.useInitialize";
 import type { I18n } from "./i18n";
 import type { KcContext } from "./KcContext";
-import { AlertCircleIcon, ClockIcon, InfoIcon, Logo, ScheduleChart } from "./icons";
+import { AlertCircleIcon, ClockIcon, InfoIcon, Logo } from "./icons";
 
-/**
- * Split layout from the design: a dark brand panel on the left and a 380px form column on the right.
- * Every Keycloak page renders inside it, so first-login password change, errors and logout look the same.
- */
 export default function Template(props: TemplateProps<KcContext, I18n> & { subtitleNode?: ReactNode }) {
     const {
         displayInfo = false,
@@ -51,20 +47,12 @@ export default function Template(props: TemplateProps<KcContext, I18n> & { subti
 
     return (
         <div className="lc-page">
-            <aside className="lc-brand">
+            <header className="lc-brand">
                 <div className="lc-brand-logo">
                     <Logo />
                     <span>{realm.displayName || "LeaseCore"}</span>
                 </div>
-                <div className="lc-brand-body">
-                    <ScheduleChart />
-                    <div className="lc-brand-tagline">
-                        <p className="lc-brand-title">{msg("leasecoreTagline")}</p>
-                        <p className="lc-brand-subtitle">{msg("leasecoreTaglineSub")}</p>
-                    </div>
-                </div>
-                <div className="lc-brand-footer">© {realm.displayName || "LeaseCore"}</div>
-            </aside>
+            </header>
             <main className="lc-main">
                 <div className="lc-card">
                     <header className="lc-header">

@@ -1,11 +1,11 @@
 import * as React from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { MoreHorizontal } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import type { DictionaryDto as Dictionary, EntryDto as DictionaryEntry } from "@/api/generated/model";
 import { useDictionaryList, useDictionaryUsage } from "@/api/generated/reference-data/reference-data";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dropdown } from "antd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/common/empty-state";
@@ -73,6 +73,7 @@ export function DictionaryPage({ code }: { code: string }) {
 }
 
 function DictionaryView({ dictionary }: { dictionary: Dictionary }) {
+    const toast = useToast();
     const search = useSearch({ strict: false }) as DictionarySearch;
     const navigate = useNavigate();
     const { has } = useSession();
@@ -148,7 +149,7 @@ function DictionaryView({ dictionary }: { dictionary: Dictionary }) {
                 title={
                     <span className="flex flex-wrap items-center gap-2.5">
                         {dictionary.name}
-                        <span className="rounded-md border bg-card px-[7px] py-0.5 font-mono text-xs font-normal tracking-normal text-muted-foreground">{dictionary.code}</span>
+                        <span className="border bg-card px-[7px] py-0.5 font-mono text-xs font-normal tracking-normal text-muted-foreground">{dictionary.code}</span>
                         {dictionary.isSystem && <Badge>Системный</Badge>}
                         {dictionary.isArchived && <Badge className="border-transparent bg-zinc-100 text-zinc-600">В архиве</Badge>}
                     </span>
@@ -159,28 +160,17 @@ function DictionaryView({ dictionary }: { dictionary: Dictionary }) {
                             <Button variant="outline" onClick={() => setModal("edit")}>
                                 {dictionary.isSystem ? "Поля" : "Переименовать"}
                             </Button>
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button variant="outline" size="icon" className="size-9" aria-label="Действия со справочником">
-                                        <MoreHorizontal />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-[280px]">
-                                    <DropdownMenuItem onSelect={() => setModal("usage")}>Где используется</DropdownMenuItem>
-                                    {!dictionary.isSystem && (
-                                        <>
-                                            <DropdownMenuSeparator />
-                                            <DropdownMenuItem onSelect={() => setArchived(!dictionary.isArchived)}>{dictionary.isArchived ? "Вернуть из архива" : "Перенести в архив"}</DropdownMenuItem>
-                                            <DropdownMenuItem disabled={!usage.data?.canDelete} onSelect={() => setModal("delete")} className="flex-col items-start gap-0.5">
-                                                Удалить
+                            <Dropdown trigger={["click"]} placement="bottomRight" menu={{ className: "w-[280px]", items: [
+                                { key: "1", label: "Где используется", onClick: () => setModal("usage") },
+                                ...(!dictionary.isSystem ? [{ type: "divider" as const }, { key: "2", label: dictionary.isArchived ? "Вернуть из архива" : "Перенести в архив", onClick: () => setArchived(!dictionary.isArchived) }, { key: "3", label: <span className="flex-col items-start gap-0.5"><>Удалить
                                                 {usage.data && !usage.data.canDelete && (
                                                     <span className="text-xs leading-snug text-muted-foreground">Нельзя: справочник используется. Уберите его из характеристик и формул или перенесите в архив</span>
-                                                )}
-                                            </DropdownMenuItem>
-                                        </>
-                                    )}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
+                                                )}</></span>, onClick: () => setModal("delete"), disabled: !usage.data?.canDelete }] : []),
+                            ] }}>
+                                <Button variant="outline" size="icon" className="size-9" aria-label="Действия со справочником">
+                                        <MoreHorizontal />
+                                    </Button>
+                            </Dropdown>
                             <Button onClick={() => setEditing({ entry: null })}>Добавить запись</Button>
                         </>
                     )
@@ -232,7 +222,7 @@ function DictionaryView({ dictionary }: { dictionary: Dictionary }) {
             ) : rows.length === 0 ? (
                 <EmptyState title={find || search.state ? "Ничего не нашлось" : "Записей пока нет"}>{!find && !search.state && admin && "Добавьте первую запись или загрузите их из Excel."}</EmptyState>
             ) : (
-                <div className="overflow-x-auto rounded-xl border bg-card">
+                <div className="overflow-x-auto border bg-card">
                     <Table aria-label="Записи справочника">
                         <TableHeader>
                             <TableRow>
@@ -276,17 +266,14 @@ function DictionaryView({ dictionary }: { dictionary: Dictionary }) {
                                         </TableCell>
                                         {admin && (
                                             <TableCell>
-                                                <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild>
-                                                        <Button variant="ghost" size="icon" className="size-7 text-zinc-600" aria-label={`Действия с записью ${e.name}`}>
+                                                <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
+                                                    { key: "1", label: "Изменить", onClick: () => setEditing({ entry: e }) },
+                                                    { key: "2", label: state === "archived" ? "Вернуть из архива" : "В архив", onClick: () => entryArchive(e) },
+                                                ] }}>
+                                                    <Button variant="ghost" size="icon" className="size-7 text-zinc-600" aria-label={`Действия с записью ${e.name}`}>
                                                             <MoreHorizontal />
                                                         </Button>
-                                                    </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end">
-                                                        <DropdownMenuItem onSelect={() => setEditing({ entry: e })}>Изменить</DropdownMenuItem>
-                                                        <DropdownMenuItem onSelect={() => entryArchive(e)}>{state === "archived" ? "Вернуть из архива" : "В архив"}</DropdownMenuItem>
-                                                    </DropdownMenuContent>
-                                                </DropdownMenu>
+                                                </Dropdown>
                                             </TableCell>
                                         )}
                                     </TableRow>

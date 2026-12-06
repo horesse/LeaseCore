@@ -1,7 +1,7 @@
 import type { VariableDto as Variable } from "@/api/generated/model";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { DateInput } from "@/components/common/date-input";
 import { NumberInput } from "@/components/common/number-input";
 
@@ -36,14 +36,14 @@ export function VariableInput({
     }
     if (variable?.type === "String" && variable.dictionaryCode && entries && Object.keys(entries).length > 0) {
         return (
-            <NativeSelect id={id} value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value || null)}>
+            <SelectField id={id} value={(value as string) ?? ""} onChange={(selection) => onChange(selection || null)}>
                 <option value="">не выбрано</option>
                 {Object.entries(entries).map(([code, name]) => (
                     <option key={code} value={code}>
                         {name}
                     </option>
                 ))}
-            </NativeSelect>
+            </SelectField>
         );
     }
     if (variable?.type === "String") {

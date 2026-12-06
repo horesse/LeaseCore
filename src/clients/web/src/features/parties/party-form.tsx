@@ -1,3 +1,5 @@
+import { Card, Descriptions } from "antd";
+import { MaskedValue } from "@/components/common/masked-value";
 import * as React from "react";
 import type { PartyDto as Party } from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
@@ -17,27 +19,15 @@ export function useNames(code: string) {
 
 export function Section({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
     return (
-        <section className="flex flex-col gap-4 rounded-xl border px-5 py-4">
-            <div className="flex items-center justify-between">
-                <h2 className="text-[15px] font-semibold">{title}</h2>
-                {action}
-            </div>
-            {children}
-        </section>
+        <Card variant="outlined" title={<h2 className="text-sm font-semibold">{title}</h2>} extra={action}>
+            <div className="flex flex-col gap-4">{children}</div>
+        </Card>
     );
 }
 
 export function Facts({ items }: { items: [string, React.ReactNode][] }) {
-    return (
-        <dl className="grid grid-cols-[200px_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[13px]">
-            {items.map(([label, value]) => (
-                <React.Fragment key={label}>
-                    <dt className="text-muted-foreground">{label}</dt>
-                    <dd>{value || EMPTY}</dd>
-                </React.Fragment>
-            ))}
-        </dl>
-    );
+    return <Descriptions className="aegis-descriptions" size="small" column={1} colon={false}
+        items={items.map(([label, value], key) => ({ key, label, children: value ?? EMPTY }))} />;
 }
 
 /** PER-1: the requisites tab (and the whole card before the redesign). */
@@ -77,7 +67,7 @@ export function PartyDetails({ party }: { party: Party }) {
                             ? ([
                                   ["ФИО", [p.lastName, p.firstName, p.middleName].filter(Boolean).join(" ")],
                                   ["Дата рождения", formatDate(p.birthDate)],
-                                  ["Документ", `${documents.name(p.documentType)}, ${p.documentNumber}`],
+                                  ["Документ", <span>{documents.name(p.documentType)} · <MaskedValue value={p.documentNumber} mono /></span>],
                               ] as [string, React.ReactNode][])
                             : []),
                         ...(party.kind !== "Individual" ? ([["УНП", <span className="tabular font-mono">{party.unp}</span>]] as [string, React.ReactNode][]) : []),
@@ -141,7 +131,7 @@ export function PartyDetails({ party }: { party: Party }) {
                                           .join(", ")
                                     : EMPTY,
                             ],
-                            ["Счёт для выплат", party.partner.payoutIban ? <span className="font-mono">{party.partner.payoutIban}</span> : EMPTY],
+                            ["Счёт для выплат", party.partner.payoutIban ? <MaskedValue value={party.partner.payoutIban} mono /> : EMPTY],
                         ]}
                     />
                 </Section>
@@ -150,7 +140,7 @@ export function PartyDetails({ party }: { party: Party }) {
                 {party.contacts.length === 0 ? (
                     <p className="text-[13px] text-muted-foreground">Контактов нет</p>
                 ) : (
-                    <Facts items={party.contacts.map((c, i) => [`${contactKindLabels[c.kind]}${i > 0 ? ` ${i + 1}` : ""}`, `${c.value}${c.note ? ` · ${c.note}` : ""}`])} />
+                    <Facts items={party.contacts.map((c, i) => [`${contactKindLabels[c.kind]}${i > 0 ? ` ${i + 1}` : ""}`, <span><MaskedValue value={c.value} mono={c.kind === "Phone"} />{c.note && ` · ${c.note}`}</span>])} />
                 )}
             </Section>
             <Section title="Адреса">
@@ -169,7 +159,7 @@ export function PartyDetails({ party }: { party: Party }) {
                 {party.bankAccounts.length === 0 ? (
                     <p className="text-[13px] text-muted-foreground">Счетов нет</p>
                 ) : (
-                    <Facts items={party.bankAccounts.map((b) => [`${b.currencyCode}`, <span><span className="font-mono">{b.iban}</span> · {banks.name(b.bankBic)}{b.primary && " · основной"}</span>])} />
+                    <Facts items={party.bankAccounts.map((b) => [`${b.currencyCode}`, <span><MaskedValue value={b.iban} mono /> · {banks.name(b.bankBic)}{b.primary && " · основной"}</span>])} />
                 )}
             </Section>
         </>

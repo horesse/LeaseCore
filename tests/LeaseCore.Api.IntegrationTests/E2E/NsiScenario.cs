@@ -22,7 +22,7 @@ public sealed class NsiScenario(ApiFixture api, Browser browser)
         await page.GotoAsync("/reference");
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Курсы валют", Level = 1 })).ToBeVisibleAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Ввести курс" }).ClickAsync();
-        await page.Locator("#rate-currency").SelectOptionAsync("CHF");
+        await page.Locator("#rate-currency").ChooseAsync("CHF");
         await page.Locator("#rate-date").FillAsync("02.06.2032");
         await page.Locator("#rate-value").FillAsync("3,6702");
         await page.Locator("#rate-note").FillAsync($"Курс по договору {suffix}");
@@ -56,8 +56,8 @@ public sealed class NsiScenario(ApiFixture api, Browser browser)
         await page.Locator("#dict-name").FillAsync($"Производители {suffix}");
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Добавить поле" }).ClickAsync();
         await dialog.GetByLabel("Название поля 1").FillAsync("Страна");
-        await dialog.GetByLabel("Тип поля 1").SelectOptionAsync("Dictionary");
-        await dialog.GetByLabel("Справочник поля 1").SelectOptionAsync("countries");
+        await dialog.GetByLabel("Тип поля 1").ChooseAsync("Dictionary");
+        await dialog.GetByLabel("Справочник поля 1").ChooseAsync("countries");
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Создать справочник" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = $"Производители {suffix}", Level = 1 })).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Complementary, new() { Name = "Разделы НСИ" }).GetByRole(AriaRole.Link, new() { Name = $"Производители {suffix}" })).ToBeVisibleAsync();
@@ -65,7 +65,7 @@ public sealed class NsiScenario(ApiFixture api, Browser browser)
         await page.GetByRole(AriaRole.Button, new() { Name = "Добавить запись" }).ClickAsync();
         await page.Locator("#entry-code").FillAsync("SHACMAN");
         await page.Locator("#entry-name").FillAsync("Shacman");
-        await page.Locator("#entry-field-f1").SelectOptionAsync("CN");
+        await page.Locator("#entry-field-f1").ChooseAsync("CN");
         await page.Locator("#entry-synonyms").FillAsync("Шакман, Shaanxi");
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Добавить", Exact = true }).ClickAsync();
         var entry = page.GetByTestId("entry-row").Filter(new() { HasText = "SHACMAN" });

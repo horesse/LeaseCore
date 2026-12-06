@@ -1,15 +1,15 @@
+import { EditDrawer } from "@/components/common/modal";
 import * as React from "react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { useAccessRoleGet } from "@/api/generated/access/access";
 import { ApiError } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { DateInput } from "@/components/common/date-input";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
-import { Modal } from "@/components/common/modal";
 import { today } from "@/lib/format";
 import { isWorking, shortName, unitLabel, useEmployees } from "@/features/structure/api";
 import { useAccessMutations, useOrgUnits, usePermissionCatalog, useRoles } from "./api";
@@ -21,6 +21,7 @@ import { ChoiceCard, Note } from "@/components/common/detail-ui";
  * for the whole company.
  */
 export function AssignDialog({ open, onClose, employee }: { open: boolean; onClose: () => void; employee?: { id: number; name: string } }) {
+    const toast = useToast();
     const { assign } = useAccessMutations();
     const roles = useRoles();
     const units = useOrgUnits();
@@ -90,7 +91,7 @@ export function AssignDialog({ open, onClose, employee }: { open: boolean; onClo
     };
 
     return (
-        <Modal
+        <EditDrawer
             open={open}
             onClose={onClose}
             size="card"
@@ -113,18 +114,18 @@ export function AssignDialog({ open, onClose, employee }: { open: boolean; onClo
                     {employee ? (
                         <Input id="assign-employee" readOnly value={shortName(employee.name)} />
                     ) : (
-                        <NativeSelect id="assign-employee" value={employeeId} onChange={(e) => (setEmployeeId(e.target.value), setUnitId(""))}>
+                        <SelectField id="assign-employee" value={employeeId} onChange={(selection) => (setEmployeeId(selection), setUnitId(""))}>
                             <option value="">Выберите сотрудника</option>
                             {staff.map((e) => (
                                 <option key={e.id} value={e.id}>
                                     {e.personnelNumber} – {shortName(e.fullName)}
                                 </option>
                             ))}
-                        </NativeSelect>
+                        </SelectField>
                     )}
                 </Field>
                 <Field label="Роль" htmlFor="assign-role" error={errors.roleId}>
-                    <NativeSelect id="assign-role" value={roleId} onChange={(e) => setRoleId(e.target.value)}>
+                    <SelectField id="assign-role" value={roleId} onChange={(selection) => setRoleId(selection)}>
                         <option value="">Выберите роль</option>
                         {assignable.map((r) => (
                             <option key={r.id} value={r.id}>
@@ -132,7 +133,7 @@ export function AssignDialog({ open, onClose, employee }: { open: boolean; onClo
                                 {r.companyOnly ? " · вся компания" : ""}
                             </option>
                         ))}
-                    </NativeSelect>
+                    </SelectField>
                 </Field>
             </div>
             <fieldset className="flex flex-col gap-2">
@@ -146,12 +147,12 @@ export function AssignDialog({ open, onClose, employee }: { open: boolean; onClo
                     >
                         <span className="flex items-center gap-1.5">
                             Подразделение:
-                            <NativeSelect
+                            <SelectField
                                 dense
                                 aria-label="Подразделение"
                                 className="h-7 max-w-[220px] border-0 bg-transparent px-1 font-semibold shadow-none"
                                 value={unitId}
-                                onChange={(e) => (setUnitId(e.target.value), setCompany(false))}
+                                onChange={(selection) => (setUnitId(selection), setCompany(false))}
                             >
                                 <option value="">выберите</option>
                                 {all.map((u) => (
@@ -159,7 +160,7 @@ export function AssignDialog({ open, onClose, employee }: { open: boolean; onClo
                                         {unitLabel(u, all) || u.name}
                                     </option>
                                 ))}
-                            </NativeSelect>
+                            </SelectField>
                         </span>
                     </ChoiceCard>
                     <ChoiceCard name="assign-where" checked={company} onSelect={() => setCompany(true)} className="items-center">
@@ -191,6 +192,6 @@ export function AssignDialog({ open, onClose, employee }: { open: boolean; onClo
                     {!details.data?.permissions.includes("party.pii") && " Персональные данные будут скрыты."}
                 </Note>
             )}
-        </Modal>
+        </EditDrawer>
     );
 }

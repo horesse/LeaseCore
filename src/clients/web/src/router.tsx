@@ -1,3 +1,5 @@
+import { registerPageSize } from "@/components/common/pagination";
+import { ProductFormPage } from "@/features/products/product-form-page";
 import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 import { AppShell, Home, NotFound } from "@/components/layout/app-shell";
 import { AccountsPage, type AccountsSearch } from "@/features/admin/accounts-page";
@@ -14,7 +16,7 @@ import { NsiHome } from "@/features/reference/nsi-layout";
 import { ExchangeRatesPage } from "@/features/reference/exchange-rates-page";
 import { CalendarPage } from "@/features/reference/calendar-page";
 import { RateIndexesPage } from "@/features/reference/rate-indexes-page";
-import { CharacteristicsPage } from "@/features/catalog/characteristics-page";
+import { CharacteristicFormPage, CharacteristicsPage } from "@/features/catalog/characteristics-page";
 import { AssetTypesPage } from "@/features/catalog/asset-types-page";
 import { ProductsPage } from "@/features/products/products-page";
 import { ProductPage, type ProductTab } from "@/features/products/product-page";
@@ -129,6 +131,21 @@ const characteristicsRoute = createRoute({
     component: CharacteristicsPage,
 });
 
+const newCharacteristicRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/catalog/characteristics/new",
+    component: CharacteristicFormPage,
+});
+
+const characteristicRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/catalog/characteristics/$characteristicId",
+    component: function CharacteristicRoute() {
+        const { characteristicId } = characteristicRoute.useParams();
+        return <CharacteristicFormPage key={characteristicId} characteristicId={Number(characteristicId)} />;
+    },
+});
+
 const assetTypesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/catalog/asset-types",
@@ -152,8 +169,18 @@ const assetTypeRoute = createRoute({
 const productsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/catalog/products",
-    validateSearch: (s: Record<string, unknown>): { q?: string; page?: number } => ({ q: text(s.q), page: page(s.page) }),
+    validateSearch: (s: Record<string, unknown>) => ({ q: text(s.q), page: page(s.page), size: registerPageSize(s.size) }),
     component: ProductsPage,
+});
+
+const newProductRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/catalog/products/new",
+    validateSearch: (s: Record<string, unknown>) => ({ source: id(s.source), version: id(s.version) }),
+    component: function NewProductRoute() {
+        const { source, version } = newProductRoute.useSearch();
+        return <ProductFormPage key={source ?? "new"} source={source} version={version} />;
+    },
 });
 
 const productTabs: ProductTab[] = ["passport", "assets", "pricing", "rules", "form", "versions", "informing", "payment"];
@@ -299,6 +326,7 @@ const applicationsRoute = createRoute({
         sort: applicationSorts.includes(s.sort as ApplicationSort) ? (s.sort as ApplicationSort) : undefined,
         asc: s.asc === true || s.asc === "true" ? true : undefined,
         page: page(s.page),
+        size: registerPageSize(s.size),
     }),
     component: ApplicationsPage,
 });
@@ -365,6 +393,7 @@ const contractsRoute = createRoute({
         sort: contractSorts.includes(s.sort as ContractSort) ? (s.sort as ContractSort) : undefined,
         asc: s.asc === true || s.asc === "true" ? true : undefined,
         page: page(s.page),
+        size: registerPageSize(s.size),
     }),
     component: ContractsPage,
 });
@@ -409,6 +438,7 @@ const paymentsRoute = createRoute({
         sort: paymentSorts.includes(s.sort as PaymentSort) ? (s.sort as PaymentSort) : undefined,
         asc: s.asc === true || s.asc === "true" ? true : undefined,
         page: page(s.page),
+        size: registerPageSize(s.size),
     }),
     component: PaymentsPage,
 });
@@ -662,9 +692,12 @@ const routeTree = rootRoute.addChildren([
     calendarRoute,
     rateIndexesRoute,
     characteristicsRoute,
+    newCharacteristicRoute,
+    characteristicRoute,
     assetTypesRoute,
     assetTypeRoute,
     productsRoute,
+    newProductRoute,
     productRoute,
     templatesRoute,
     partiesRoute,

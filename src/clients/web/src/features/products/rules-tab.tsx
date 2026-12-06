@@ -60,7 +60,7 @@ export function RulesTab({ version, value, onChange, readOnly, problems }: Edito
                             type="button"
                             onClick={() => setSelected(i)}
                             className={cn(
-                                "flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left",
+                                "flex flex-col items-start gap-0.5  border px-3 py-2 text-left",
                                 i === selected ? "border-zinc-400 bg-zinc-50" : "hover:bg-zinc-50",
                             )}
                         >
@@ -257,7 +257,7 @@ function Sandbox({ versionId, rule, variables }: { versionId: number; rule?: Eli
     }
 
     return (
-        <section aria-label="Проверка на примере" className="flex flex-col gap-3 rounded-lg border bg-zinc-50/70 p-4">
+        <section aria-label="Проверка на примере" className="flex flex-col gap-3 border bg-zinc-50/70 p-4">
             <div className="flex items-baseline justify-between gap-2">
                 <h3 className="text-sm font-semibold">Проверка на примере</h3>
                 <span className="text-xs text-muted-foreground">поля — только переменные этого правила</span>
@@ -290,9 +290,9 @@ function Sandbox({ versionId, rule, variables }: { versionId: number; rule?: Eli
                 data-testid="sandbox-result"
                 aria-live="polite"
                 className={cn(
-                    "flex flex-col gap-1.5 rounded-lg border px-3.5 py-3",
+                    "flex flex-col gap-1.5  border px-3.5 py-3",
                     tone === "ok" && "border-green-200 bg-green-50 text-green-800",
-                    tone === "bad" && "border-orange-200 bg-orange-50 text-orange-900",
+                    tone === "bad" && "border-amber-200 bg-amber-50 text-amber-900",
                     tone === "idle" && "bg-background text-zinc-700",
                     loading && "opacity-70",
                 )}

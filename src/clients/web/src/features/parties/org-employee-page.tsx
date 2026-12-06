@@ -1,7 +1,8 @@
+import { useUnsavedForm } from "@/lib/use-unsaved-form";
 import * as React from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Search, Upload } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import { useOrgEmployeeCreate, useOrgEmployeeGet, useOrgEmployeeUpdate, usePartyFileList } from "@/api/generated/parties/parties";
 import type { OrgEmployeeDto, PartyDto, PartyListItem, PersonDto, SaveOrgEmployeeRequest, SigningAuthority } from "@/api/generated/model";
@@ -9,7 +10,7 @@ import { useInvalidate } from "@/api/query";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DateInput } from "@/components/common/date-input";
 import { ErrorBanner } from "@/components/common/error-banner";
@@ -195,6 +196,7 @@ function EmployeePage({ partyId, employeeId }: { partyId: number; employeeId?: n
 }
 
 function EmployeeEditor({ party, initial }: { party: PartyDto; initial: OrgEmployeeDto | null }) {
+    const toast = useToast();
     const navigate = useNavigate();
     const invalidate = useInvalidate();
     const isNew = initial === null;
@@ -209,11 +211,12 @@ function EmployeeEditor({ party, initial }: { party: PartyDto; initial: OrgEmplo
     const done = completeness(form, isNew);
     // ORG-20: the server offers editing the organization (a deal manager with pii.read); its employees go with it.
     const canEdit = party.actions.includes("Edit");
+    useUnsavedForm(canEdit && JSON.stringify(form) !== JSON.stringify(initial ? fromEmployee(initial) : blank));
     const ready = done.human && done.work && done.authority;
 
     const set = (patch: Partial<EmployeeForm>) => setForm((f) => ({ ...f, ...patch }));
     const setPerson = (patch: Partial<PersonDto>) => setForm((f) => ({ ...f, person: { ...f.person, ...patch } }));
-    const back = () => void navigate({ to: "/parties/$partyId", params: { partyId: String(party.id) }, search: { tab: "employees" } as never });
+    const back = (saved = false) => void navigate({ to: "/parties/$partyId", params: { partyId: String(party.id) }, search: { tab: "employees" } as never, ignoreBlocker: saved });
 
     const sections: { key: SectionKey; label: string }[] = [
         { key: "human", label: "Человек" },
@@ -227,7 +230,7 @@ function EmployeeEditor({ party, initial }: { party: PartyDto; initial: OrgEmplo
         const handlers = {
             onSuccess: (e: OrgEmployeeDto) => {
                 toast.success(isNew ? `Сотрудник «${e.name}» добавлен` : "Изменения сохранены");
-                back();
+                back(true);
             },
             onError: (error: unknown) => {
                 const first = error instanceof ApiError ? Object.keys(error.fieldErrors)[0] : undefined;
@@ -247,7 +250,7 @@ function EmployeeEditor({ party, initial }: { party: PartyDto; initial: OrgEmplo
                 <>
                     <span />
                     <span className="flex gap-2">
-                        <Button variant="outline" onClick={back}>
+                        <Button variant="outline" onClick={() => back()}>
                             Отмена
                         </Button>
                         {canEdit && (
@@ -302,7 +305,7 @@ function EmployeeEditor({ party, initial }: { party: PartyDto; initial: OrgEmplo
 
                 {current === "human" && initial && (
                     <FormSection title="Человек" hint="Сотрудник привязан к физлицу из базы. Чтобы указать другого человека, добавьте нового сотрудника.">
-                        <div className="flex items-center justify-between gap-3 rounded-[10px] border-[1.5px] border-selected px-4 py-3 text-[13px]">
+                        <div className="flex items-center justify-between gap-3 border-[1.5px] border-selected px-4 py-3 text-[13px]">
                             <span className="font-medium">{initial.name}</span>
                             <Link
                                 to="/parties/$partyId"
@@ -437,7 +440,7 @@ function PowerOfAttorneyFields({
             </div>
             <div className="flex flex-col gap-2">
                 <span className="text-sm font-medium">Скан доверенности</span>
-                <div className="flex items-center gap-3 rounded-lg border px-3.5 py-2.5 text-[13px]">
+                <div className="flex items-center gap-3 border px-3.5 py-2.5 text-[13px]">
                     <span className={cn("grow truncate", !linked && "text-muted-foreground")}>
                         {linked ? linked.name : form.poaFileId !== null ? "Файл прикреплён" : "Скан не загружен"}
                     </span>
@@ -456,13 +459,13 @@ function PowerOfAttorneyFields({
 function DocumentTypeSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
     const documents = useNames("document-types");
     return (
-        <NativeSelect id="oe-doc-type" value={value} onChange={(e) => onChange(e.target.value)}>
+        <SelectField id="oe-doc-type" value={value} onChange={(selection) => onChange(selection)}>
             {documents.entries.map((x) => (
                 <option key={x.code} value={x.code}>
                     {x.name}
                 </option>
             ))}
-        </NativeSelect>
+        </SelectField>
     );
 }
 
@@ -494,7 +497,7 @@ function People({ items, working, selected, onSelect }: { items?: PartyListItem[
     if (!items) return <Skeleton className="h-32" />;
     if (items.length === 0) return <p className="py-2 text-[13px] text-muted-foreground">Никого не нашли.</p>;
     return (
-        <div role="radiogroup" aria-label="Найденные люди" className="flex flex-col divide-y rounded-lg border">
+        <div role="radiogroup" aria-label="Найденные люди" className="flex flex-col divide-y border">
             {items.slice(0, 8).map((p) => {
                 const already = working.has(p.id);
                 return (
@@ -505,11 +508,11 @@ function People({ items, working, selected, onSelect }: { items?: PartyListItem[
                         aria-checked={selected === p.id}
                         disabled={already}
                         onClick={() => onSelect(p.id)}
-                        className={cn("flex items-center gap-3 px-3.5 py-2.5 text-left disabled:opacity-60", selected === p.id ? "bg-orange-50" : "hover:bg-zinc-50")}
+                        className={cn("flex items-center gap-3 px-3.5 py-2.5 text-left disabled:opacity-60", selected === p.id ? "bg-amber-50" : "hover:bg-zinc-50")}
                     >
                         <span
                             aria-hidden
-                            className={cn("size-4 shrink-0 rounded-full border-[1.5px]", selected === p.id ? "border-[5px] border-orange-600" : "border-zinc-300")}
+                            className={cn("size-4 shrink-0 border-[1.5px]", selected === p.id ? "border-[5px] border-amber-600" : "border-zinc-300")}
                         />
                         <span className="grow text-sm font-medium">{p.displayName}</span>
                         {already && <Pill>уже сотрудник</Pill>}

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, Bell, FileClock, AlarmClock, CircleX, FileWarning, ShieldCheck } from "lucide-react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Badge, Button, Popover } from "antd";
 import { formatMoment } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { NotificationKind, NotificationView as AppNotification } from "@/api/generated/model";
@@ -33,24 +33,8 @@ export function NotificationBell() {
         void navigate({ href: n.link });
     };
 
-    return (
-        <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger
-                data-testid="notifications"
-                aria-label={unread > 0 ? `Уведомления: непрочитанных ${unread}` : "Уведомления"}
-                className="relative flex size-9 items-center justify-center rounded-lg text-zinc-600 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-accent"
-            >
-                <Bell className="size-[18px]" aria-hidden />
-                {unread > 0 && (
-                    <span
-                        data-testid="notifications-unread"
-                        className="absolute top-1 right-1 flex h-4 min-w-4 ring-2 ring-card items-center justify-center rounded-full bg-orange-600 px-1 text-[10px] font-semibold leading-none text-white tabular-nums"
-                    >
-                        {unread > 99 ? "99+" : unread}
-                    </span>
-                )}
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-[380px] p-0">
+    const content = (
+        <div className="w-[360px]">
                 <div className="flex items-center justify-between border-b px-3 py-2.5">
                     <span className="text-sm font-semibold">Уведомления</span>
                     {unread > 0 && (
@@ -64,16 +48,16 @@ export function NotificationBell() {
                 ) : (
                     <ul className="max-h-[420px] overflow-auto">
                         {items.map((n) => {
-                            const { Icon, tone } = kinds[n.kind] ?? kinds.ApplicationUnderReview;
+                            const { tone } = kinds[n.kind] ?? kinds.ApplicationUnderReview;
                             return (
                                 <li key={n.id} className="border-b last:border-b-0">
                                     <button
                                         type="button"
                                         data-testid="notification"
                                         onClick={() => openItem(n)}
-                                        className={cn("flex w-full gap-3 px-3 py-2.5 text-left hover:bg-zinc-50", !n.read && "bg-orange-50/60")}
+                                        className={cn("flex w-full gap-3 px-3 py-2.5 text-left hover:bg-zinc-50", !n.read && "bg-accent")}
                                     >
-                                        <Icon className={cn("mt-0.5 size-4 shrink-0", tone)} aria-hidden />
+                                        <span className={cn("mt-1.5 size-2 shrink-0 bg-current", tone)} aria-hidden />
                                         <span className="flex min-w-0 flex-col gap-0.5">
                                             <span className={cn("text-sm", !n.read && "font-medium")}>{n.title}</span>
                                             <span className="truncate text-xs text-muted-foreground">{n.text}</span>
@@ -85,7 +69,14 @@ export function NotificationBell() {
                         })}
                     </ul>
                 )}
-            </PopoverContent>
+        </div>
+    );
+    return (
+        <Popover open={open} onOpenChange={setOpen} trigger="click" placement="bottomRight" content={content}>
+            <Button className="aegis-header-button" type="text" data-testid="notifications" aria-expanded={open}
+                aria-label={unread > 0 ? `Уведомления: непрочитанных ${unread}` : "Уведомления"}
+                ><Badge count={unread > 0 ? <span className="aegis-unread-count mono" data-testid="notifications-unread">{unread > 99 ? "99+" : unread}</span> : 0}
+                    offset={[3, -1]}><Bell size={17} aria-hidden /></Badge></Button>
         </Popover>
     );
 }

@@ -3,7 +3,7 @@ import type { FormSection, FormSectionSettings } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { SchemaForm } from "@/components/schema-form/schema-form";
@@ -24,7 +24,7 @@ const modeLabels: Record<Mode, string> = { hidden: "Скрыта", optional: "Н
  */
 function SectionMode({ label, value, disabled, onChange }: { label: string; value: Mode; disabled: boolean; onChange: (mode: Mode) => void }) {
     return (
-        <div role="radiogroup" aria-label={`Секция «${label}»`} className="flex shrink-0 gap-0.5 rounded-md bg-zinc-100 p-0.5">
+        <div role="radiogroup" aria-label={`Секция «${label}»`} className="flex shrink-0 gap-0.5 bg-zinc-100 p-0.5">
             {(Object.keys(modeLabels) as Mode[]).map((mode) => (
                 <button
                     key={mode}
@@ -34,8 +34,8 @@ function SectionMode({ label, value, disabled, onChange }: { label: string; valu
                     disabled={disabled && value !== mode}
                     onClick={() => onChange(mode)}
                     className={cn(
-                        "h-7 rounded px-2 text-xs disabled:opacity-40",
-                        value === mode ? (mode === "hidden" ? "bg-background text-muted-foreground shadow-sm" : "bg-background font-medium shadow-sm") : "text-muted-foreground enabled:hover:text-foreground",
+                        "h-7 px-2 text-xs disabled:opacity-40",
+                        value === mode ? (mode === "hidden" ? "bg-background text-muted-foreground " : "bg-background font-medium ") : "text-muted-foreground enabled:hover:text-foreground",
                         disabled && value === mode && "pointer-events-none",
                     )}
                 >
@@ -78,7 +78,7 @@ export function FormTab({ version, value, onChange, readOnly, problems }: Editor
                 {sections.map((s, index) => {
                     const locked = mandatory.includes(s.section);
                     return (
-                        <div key={s.section} className={cn("flex flex-col gap-3 rounded-lg border px-3.5 py-3", !s.enabled && "bg-zinc-50 opacity-80")}>
+                        <div key={s.section} className={cn("flex flex-col gap-3  border px-3.5 py-3", !s.enabled && "bg-zinc-50 opacity-80")}>
                             <div className="flex items-center gap-2" data-testid={`section-${s.section}`}>
                                 {!readOnly && (
                                     <div className="flex">
@@ -151,11 +151,11 @@ export function FormTab({ version, value, onChange, readOnly, problems }: Editor
                                         );
                                     })}
                                     {!readOnly && (
-                                        <NativeSelect
+                                        <SelectField
                                             aria-label="Поле из характеристик"
                                             value=""
-                                            onChange={(e) => {
-                                                const c = available.find((x) => x.id === Number(e.target.value));
+                                            onChange={(selection) => {
+                                                const c = available.find((x) => x.id === Number(selection));
                                                 if (c)
                                                     setForm({
                                                         extraFields: [...form.extraFields, { characteristicId: c.id, code: c.code, order: form.extraFields.length + 1, required: false, group: null }],
@@ -168,7 +168,7 @@ export function FormTab({ version, value, onChange, readOnly, problems }: Editor
                                                     {c.name} ({typeLabels[c.type]})
                                                 </option>
                                             ))}
-                                        </NativeSelect>
+                                        </SelectField>
                                     )}
                                 </div>
                             )}

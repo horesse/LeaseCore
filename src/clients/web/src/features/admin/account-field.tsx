@@ -1,9 +1,9 @@
+import { EditDrawer } from "@/components/common/modal";
 import * as React from "react";
 import { Check, Copy } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/common/field";
 import type { NewAccountRequest } from "@/api/generated/model";
@@ -67,10 +67,10 @@ export function AccountField({
     const set = (patch: Partial<NewAccount>) => onChange({ ...value, account: { ...value.account, ...patch } });
 
     return (
-        <div className="col-span-2 flex flex-col gap-3 rounded-lg border p-3">
+        <div className="col-span-2 flex flex-col gap-3 border p-3">
             <div className="flex items-center justify-between">
                 <span className="text-sm font-medium">Учётная запись Keycloak</span>
-                <div role="radiogroup" aria-label="Учётная запись" className="flex gap-1 rounded-lg bg-zinc-100 p-1">
+                <div role="radiogroup" aria-label="Учётная запись" className="flex gap-1 bg-zinc-100 p-1">
                     {(["existing", "new"] as const).map((m) => (
                         <button
                             key={m}
@@ -78,7 +78,7 @@ export function AccountField({
                             role="radio"
                             aria-checked={value.mode === m}
                             onClick={() => onChange({ ...value, mode: m })}
-                            className={value.mode === m ? "h-7 rounded-md bg-background px-3 text-[13px] font-medium shadow-sm" : "h-7 rounded-md px-3 text-[13px] text-muted-foreground"}
+                            className={value.mode === m ? "h-7 bg-background px-3 text-[13px] font-medium " : "h-7 px-3 text-[13px] text-muted-foreground"}
                         >
                             {m === "existing" ? "Существующая" : "Создать новую"}
                         </button>
@@ -113,7 +113,7 @@ export function AccountField({
                             <label
                                 key={String(link)}
                                 className={cn(
-                                    "flex cursor-pointer items-center gap-3 rounded-[10px] border px-3.5 py-2.5 text-[13px]",
+                                    "flex cursor-pointer items-center gap-3  border px-3.5 py-2.5 text-[13px]",
                                     value.account.sendLink === link && "border-selected ring-1 ring-selected",
                                 )}
                             >
@@ -173,7 +173,7 @@ function AccountStatus({
             </p>
         );
     return (
-        <p role="status" className="flex items-center gap-1 text-xs text-emerald-700">
+        <p role="status" className="flex items-center gap-1 text-xs text-green-700">
             <Check className="size-3.5" />
             Найдена: {[account.fullName, account.email].filter(Boolean).join(" · ") || account.login}
         </p>
@@ -182,15 +182,16 @@ function AccountStatus({
 
 /** Shown once after an account was created: the administrator hands the password over. */
 export function TemporaryPasswordDialog({ login, password, onClose }: { login: string; password: string | null; onClose: () => void }) {
+    const toast = useToast();
     return (
-        <Dialog open={password !== null} onOpenChange={(o) => !o && onClose()}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Учётная запись создана</DialogTitle>
-                    <DialogDescription>
+        <EditDrawer
+            open={password !== null} onOpenChange={(o) => !o && onClose()}
+            title="Учётная запись создана"
+            description={<>
                         Передайте сотруднику логин и временный пароль. Пароль показывается один раз, при первом входе Keycloak попросит задать свой.
-                    </DialogDescription>
-                </DialogHeader>
+                    </>}
+            footer={<><Button onClick={onClose}>Готово</Button></>}
+        >
                 <dl className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-x-4 gap-y-2 text-[13px]">
                     <dt className="text-muted-foreground">Логин</dt>
                     <dd className="font-mono">{login}</dd>
@@ -209,10 +210,6 @@ export function TemporaryPasswordDialog({ login, password, onClose }: { login: s
                         </Button>
                     </dd>
                 </dl>
-                <DialogFooter>
-                    <Button onClick={onClose}>Готово</Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        </EditDrawer>
     );
 }

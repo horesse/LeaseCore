@@ -1,3 +1,4 @@
+import { MaskedValue } from "@/components/common/masked-value";
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueries, useQuery } from "@tanstack/react-query";
@@ -134,7 +135,7 @@ export function OverviewTab({
                     <ContactsCard party={party} />
                     {isClient && isStaff && <ComplianceCard partyId={party.id} />}
                     {versions && (
-                        <section className="flex flex-col gap-2.5 rounded-lg border p-4 text-[13px]" aria-label="Последние изменения">
+                        <section className="flex flex-col gap-2.5 border p-4 text-[13px]" aria-label="Последние изменения">
                             <div className="flex items-baseline justify-between">
                                 <h2 className="text-sm font-semibold">Последние изменения</h2>
                                 <TabLink onClick={() => onTab("history")}>История</TabLink>
@@ -216,7 +217,7 @@ function ContractsTable({ contracts, accounts, showMoney }: { contracts?: Contra
                                 <Badge variant={live(c) ? "secondary" : "outline"}>{contractStatusLabel(c.status)}</Badge>
                             </TableCell>
                             {showMoney && <TableCell className="tabular text-right">{account ? `${formatMoney(account.balance.debt)} ${c.currency}` : EMPTY}</TableCell>}
-                            <TableCell className={`tabular text-right ${(c.overdue ?? 0) > 0 ? "font-medium text-orange-700" : ""}`}>
+                            <TableCell className={`tabular text-right ${(c.overdue ?? 0) > 0 ? "font-medium text-amber-700" : ""}`}>
                                 {c.overdue === null ? EMPTY : `${formatMoney(c.overdue)} ${c.currency}`}
                             </TableCell>
                             {showMoney && <TableCell className="tabular">{nextPayment(account)}</TableCell>}
@@ -261,7 +262,7 @@ function RequisitesSummary({ party }: { party: Party }) {
     const legal = party.addresses.find((a) => a.kind === "Legal");
     const account = party.bankAccounts[0];
     return (
-        <div className="rounded-lg border p-4">
+        <div className="border p-4">
             <Facts
                 items={[
                     ["Наименование", party.organization?.name],
@@ -286,7 +287,7 @@ function PersonPanels({ party }: { party: Party }) {
     const employee = isStaff && party.roles.some((r) => r.kind === "Employee") ? employees.data?.find((e) => e.partyId === party.id) : undefined;
     return (
         <div className="grid grid-cols-2 items-start gap-5">
-            <section className="flex flex-col gap-3 rounded-lg border px-5 py-4" aria-label="Личные данные">
+            <section className="flex flex-col gap-3 border px-5 py-4" aria-label="Личные данные">
                 <h2 className="text-[15px] font-semibold">Личные данные</h2>
                 <Facts
                     items={[
@@ -298,14 +299,14 @@ function PersonPanels({ party }: { party: Party }) {
                     ]}
                 />
                 {!has(Permissions.PartyPii) && (
-                    <div className="flex items-center gap-2 rounded-md bg-zinc-100 px-2.5 py-2 text-xs text-zinc-700">
+                    <div className="flex items-center gap-2 bg-zinc-100 px-2.5 py-2 text-xs text-zinc-700">
                         <Lock className="size-3.5 shrink-0" aria-hidden />
                         Скрыто: нет права pii.read. Маскирует сервер, полные данные в браузер не приходят.
                     </div>
                 )}
             </section>
             {employee && (
-                <section className="flex flex-col gap-3 rounded-lg border px-5 py-4" aria-label="Работник">
+                <section className="flex flex-col gap-3 border px-5 py-4" aria-label="Работник">
                     <h2 className="text-[15px] font-semibold">Работник</h2>
                     <Facts
                         items={[
@@ -324,13 +325,13 @@ function PersonPanels({ party }: { party: Party }) {
 
 function ContactsCard({ party }: { party: Party }) {
     return (
-        <section className="flex flex-col gap-2.5 rounded-lg border p-4 text-[13px]" aria-label="Контакты">
+        <section className="flex flex-col gap-2.5 border p-4 text-[13px]" aria-label="Контакты">
             <h2 className="text-sm font-semibold">Контакты</h2>
             {party.contacts.length === 0 && <span className="text-muted-foreground">Контактов нет</span>}
             {party.contacts.map((c, i) => (
                 <div key={i} className="flex items-center gap-2.5">
                     {c.kind === "Phone" ? <Phone className="size-3.5 text-muted-foreground" aria-label={contactKindLabels.Phone} /> : <Mail className="size-3.5 text-muted-foreground" aria-label={contactKindLabels.Email} />}
-                    <span>{c.value}</span>
+                    <MaskedValue value={c.value} mono={c.kind === "Phone"} />
                     {c.note && <span className="text-muted-foreground">{c.note}</span>}
                 </div>
             ))}
@@ -352,7 +353,7 @@ function ComplianceCard({ partyId }: { partyId: number }) {
     const last = compliance.data?.decisions[0];
     const status = compliance.data?.status;
     return (
-        <section className="flex flex-col gap-2 rounded-lg border p-4 text-[13px]" aria-label="Комплаенс">
+        <section className="flex flex-col gap-2 border p-4 text-[13px]" aria-label="Комплаенс">
             <h2 className="text-sm font-semibold">Комплаенс</h2>
             {!compliance.data ? (
                 <Skeleton className="h-10" />
@@ -373,7 +374,7 @@ function ComplianceCard({ partyId }: { partyId: number }) {
 
 function MaskNote() {
     return (
-        <div className="flex items-start gap-2 rounded-md bg-zinc-100 px-2.5 py-2 text-xs text-zinc-700">
+        <div className="flex items-start gap-2 bg-zinc-100 px-2.5 py-2 text-xs text-zinc-700">
             <Lock className="mt-px size-3.5 shrink-0" aria-hidden />
             Документы, счета, телефоны и комплаенс скрыты: нет права pii.read.
         </div>

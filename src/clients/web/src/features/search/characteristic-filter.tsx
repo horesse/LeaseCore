@@ -1,9 +1,9 @@
+import { EditDrawer } from "@/components/common/modal";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { DateInput } from "@/components/common/date-input";
 import { Field } from "@/components/common/field";
 import { formatDate, parseNumber } from "@/lib/format";
@@ -102,31 +102,36 @@ export function CharacteristicFilterDialog({
     );
 
     return (
-        <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-w-lg" aria-describedby={undefined}>
-                <DialogHeader>
-                    <DialogTitle>Фильтр по характеристике</DialogTitle>
-                </DialogHeader>
+        <EditDrawer
+            open={open} onOpenChange={(o) => !o && onClose()}
+            title="Фильтр по характеристике"
+            footer={<><Button variant="outline" onClick={onClose}>
+                        Отмена
+                    </Button>
+                    <Button disabled={!filter} onClick={() => filter && onAdd(filter)}>
+                        Добавить
+                    </Button></>}
+        >
                 <div className="flex flex-col gap-4">
                     <Field label="Характеристика" htmlFor="filter-characteristic">
-                        <NativeSelect id="filter-characteristic" value={code} onChange={(e) => setCode(e.target.value)}>
+                        <SelectField id="filter-characteristic" value={code} onChange={(selection) => setCode(selection)}>
                             <option value="">Выберите</option>
                             {characteristics.map((c) => (
                                 <option key={c.code} value={c.code}>
                                     {c.name} ({c.code})
                                 </option>
                             ))}
-                        </NativeSelect>
+                        </SelectField>
                     </Field>
                     {characteristic && (
                         <Field label="Условие" htmlFor="filter-operator">
-                            <NativeSelect id="filter-operator" value={operator} onChange={(e) => setOperator(e.target.value as FilterOperator)}>
+                            <SelectField id="filter-operator" value={operator} onChange={(selection) => setOperator(selection as FilterOperator)}>
                                 {characteristic.operators.map((o) => (
                                     <option key={o} value={o}>
                                         {operatorLabels[o]}
                                     </option>
                                 ))}
-                            </NativeSelect>
+                            </SelectField>
                         </Field>
                     )}
                     {characteristic && operator === "Range" && (
@@ -150,7 +155,7 @@ export function CharacteristicFilterDialog({
                     )}
                     {characteristic && operator !== "Range" && isDictionary(characteristic) && (
                         operator === "In" ? (
-                            <div className="flex max-h-60 flex-col gap-1.5 overflow-auto rounded-lg border p-3" role="group" aria-label="Значения">
+                            <div className="flex max-h-60 flex-col gap-1.5 overflow-auto border p-3" role="group" aria-label="Значения">
                                 {(entries.data ?? []).map((e) => (
                                     <label key={e.code} className="flex items-center gap-2 text-sm">
                                         <Checkbox
@@ -163,23 +168,23 @@ export function CharacteristicFilterDialog({
                             </div>
                         ) : (
                             <Field label="Значение" htmlFor="filter-value">
-                                <NativeSelect id="filter-value" value={value} onChange={(e) => setValue(e.target.value)}>
+                                <SelectField id="filter-value" value={value} onChange={(selection) => setValue(selection)}>
                                     <option value="">Выберите</option>
                                     {(entries.data ?? []).map((e) => (
                                         <option key={e.code} value={e.code}>
                                             {e.name}
                                         </option>
                                     ))}
-                                </NativeSelect>
+                                </SelectField>
                             </Field>
                         )
                     )}
                     {characteristic && operator !== "Range" && characteristic.type === "Boolean" && (
                         <Field label="Значение" htmlFor="filter-value">
-                            <NativeSelect id="filter-value" value={value} onChange={(e) => setValue(e.target.value)}>
+                            <SelectField id="filter-value" value={value} onChange={(selection) => setValue(selection)}>
                                 <option value="true">Да</option>
                                 <option value="false">Нет</option>
-                            </NativeSelect>
+                            </SelectField>
                         </Field>
                     )}
                     {characteristic && operator !== "Range" && characteristic.type === "Date" && dateInput("Значение", value, setValue)}
@@ -189,15 +194,6 @@ export function CharacteristicFilterDialog({
                         </Field>
                     )}
                 </div>
-                <DialogFooter>
-                    <Button variant="outline" onClick={onClose}>
-                        Отмена
-                    </Button>
-                    <Button disabled={!filter} onClick={() => filter && onAdd(filter)}>
-                        Добавить
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        </EditDrawer>
     );
 }

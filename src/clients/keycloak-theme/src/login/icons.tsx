@@ -9,7 +9,7 @@ function Icon(props: SVGProps<SVGSVGElement>) {
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.75"
             strokeLinecap="round"
             strokeLinejoin="round"
             aria-hidden="true"
@@ -67,14 +67,6 @@ export function InfoIcon() {
     );
 }
 
-export function SpinnerIcon() {
-    return (
-        <Icon className="lc-spinner">
-            <path d="M21 12a9 9 0 1 1-6.2-8.6" />
-        </Icon>
-    );
-}
-
 export function ArrowLeftIcon() {
     return (
         <Icon>
@@ -84,30 +76,4 @@ export function ArrowLeftIcon() {
     );
 }
 
-export function Logo() {
-    return (
-        <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-            <rect x="0.5" y="0.5" width="31" height="31" rx="7.5" stroke="#52525b" />
-            <path d="M10 9v14h12" stroke="#fafafa" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M15 18l3-3 2 2 3-4" stroke="var(--lc-accent)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-    );
-}
-
-/** Amortization bars: the first four (paid) are in the accent colour. */
-export function ScheduleChart() {
-    const heights = [160, 136, 124, 112, 102, 92, 82, 74, 64, 56, 48, 40];
-    return (
-        <svg width="524" height="220" viewBox="0 0 524 220" fill="none" aria-hidden="true">
-            <g stroke="#3f3f46" strokeWidth="1">
-                <line x1="0" y1="219.5" x2="524" y2="219.5" />
-                <line x1="0" y1="164.5" x2="524" y2="164.5" strokeDasharray="3 5" />
-                <line x1="0" y1="109.5" x2="524" y2="109.5" strokeDasharray="3 5" />
-                <line x1="0" y1="54.5" x2="524" y2="54.5" strokeDasharray="3 5" />
-            </g>
-            {heights.map((h, i) => (
-                <rect key={i} x={4 + i * 44} y={220 - h} width="28" height={h} rx="3" fill={i < 4 ? "var(--lc-accent)" : "#3f3f46"} />
-            ))}
-        </svg>
-    );
-}
+export function Logo() { return <Icon><path d="M12 22c5-2 8-5.5 8-10V5l-8-3-8 3v7c0 4.5 3 8 8 10Z" /></Icon>; }

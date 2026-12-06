@@ -7,7 +7,7 @@ import type { BankAccount, ClientProfile, ClientSource, CommissionBase, Commissi
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { DateInput } from "@/components/common/date-input";
 import { Field } from "@/components/common/field";
 import { FormSection } from "@/components/common/form-tabs";
@@ -64,14 +64,14 @@ export function ServiceSection({ unitId, managerId, onChange }: { unitId?: numbe
                     <Input id="service-unit" readOnly value={unitName ?? ""} />
                 </Field>
                 <Field label="Ответственный" htmlFor="service-manager">
-                    <NativeSelect id="service-manager" value={managerId ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+                    <SelectField id="service-manager" value={managerId ?? ""} onChange={(selection) => onChange(selection ? Number(selection) : null)}>
                         <option value="">Не назначен</option>
                         {managers.map((m) => (
                             <option key={m.id} value={m.id}>
                                 {m.fullName} · {m.position}
                             </option>
                         ))}
-                    </NativeSelect>
+                    </SelectField>
                 </Field>
             </div>
         </FormSection>
@@ -103,20 +103,20 @@ export function ClientSection({
         <FormSection title="Клиент" hint="Данные роли клиента: попадают в отчёты и в письма Информирования.">
             <div className="grid grid-cols-2 gap-3.5">
                 <Field label="Сегмент" htmlFor="client-segment">
-                    <NativeSelect id="client-segment" value={value.segment ?? ""} onChange={(e) => set({ segment: e.target.value || null })}>
+                    <SelectField id="client-segment" value={value.segment ?? ""} onChange={(selection) => set({ segment: selection || null })}>
                         <option value="">Не указан</option>
                         {Object.entries(segmentLabels).map(([code, label]) => (
                             <option key={code} value={code}>
                                 {label}
                             </option>
                         ))}
-                    </NativeSelect>
+                    </SelectField>
                 </Field>
                 <Field label="Откуда пришёл" htmlFor="client-source">
-                    <NativeSelect
+                    <SelectField
                         id="client-source"
                         value={value.source ?? ""}
-                        onChange={(e) => set({ source: (e.target.value || null) as ClientSource | null, sourcePartnerId: null })}
+                        onChange={(selection) => set({ source: (selection || null) as ClientSource | null, sourcePartnerId: null })}
                     >
                         <option value="">Не указано</option>
                         {Object.entries(sourceLabels).map(([code, label]) => (
@@ -124,18 +124,18 @@ export function ClientSection({
                                 {label}
                             </option>
                         ))}
-                    </NativeSelect>
+                    </SelectField>
                 </Field>
                 {value.source === "Partner" && (
                     <Field label="Партнёр" htmlFor="client-partner" hint="Партнёр будет видеть этого клиента">
-                        <NativeSelect id="client-partner" value={value.sourcePartnerId ?? ""} onChange={(e) => set({ sourcePartnerId: e.target.value ? Number(e.target.value) : null })}>
+                        <SelectField id="client-partner" value={value.sourcePartnerId ?? ""} onChange={(selection) => set({ sourcePartnerId: selection ? Number(selection) : null })}>
                             <option value="">Выберите партнёра</option>
                             {partners.data?.items.map((p) => (
                                 <option key={p.id} value={p.id}>
                                     {p.displayName}
                                 </option>
                             ))}
-                        </NativeSelect>
+                        </SelectField>
                     </Field>
                 )}
                 <Field label="Клиент с" htmlFor="client-since" hint="Сегодня, если не указать">
@@ -143,7 +143,7 @@ export function ClientSection({
                 </Field>
                 {organizationId ? (
                     <Field label="Контактное лицо" htmlFor="client-contact" hint="Кто от клиента ведёт сделку">
-                        <NativeSelect id="client-contact" value={value.contactPersonId ?? ""} onChange={(e) => set({ contactPersonId: e.target.value ? Number(e.target.value) : null })}>
+                        <SelectField id="client-contact" value={value.contactPersonId ?? ""} onChange={(selection) => set({ contactPersonId: selection ? Number(selection) : null })}>
                             <option value="">Не выбрано</option>
                             {people.data
                                 ?.filter((p) => !p.leftOn)
@@ -152,7 +152,7 @@ export function ClientSection({
                                         {p.name} · {p.position}
                                     </option>
                                 ))}
-                        </NativeSelect>
+                        </SelectField>
                     </Field>
                 ) : null}
             </div>
@@ -231,10 +231,10 @@ export function PartnerSection({
                         />
                     </Field>
                     <Field label="Считается от" htmlFor="partner-commission-base">
-                        <NativeSelect
+                        <SelectField
                             id="partner-commission-base"
                             value={value.commissionBase ?? ""}
-                            onChange={(e) => set({ commissionBase: (e.target.value || null) as CommissionBase | null })}
+                            onChange={(selection) => set({ commissionBase: (selection || null) as CommissionBase | null })}
                         >
                             <option value="">Не указано</option>
                             {Object.entries(commissionBaseLabels).map(([code, label]) => (
@@ -242,13 +242,13 @@ export function PartnerSection({
                                     {label}
                                 </option>
                             ))}
-                        </NativeSelect>
+                        </SelectField>
                     </Field>
                     <Field label="Выплачивается" htmlFor="partner-commission-payout">
-                        <NativeSelect
+                        <SelectField
                             id="partner-commission-payout"
                             value={value.commissionPayout ?? ""}
-                            onChange={(e) => set({ commissionPayout: (e.target.value || null) as CommissionPayout | null })}
+                            onChange={(selection) => set({ commissionPayout: (selection || null) as CommissionPayout | null })}
                         >
                             <option value="">Не указано</option>
                             {Object.entries(commissionPayoutLabels).map(([code, label]) => (
@@ -256,10 +256,10 @@ export function PartnerSection({
                                     {label}
                                 </option>
                             ))}
-                        </NativeSelect>
+                        </SelectField>
                     </Field>
                     <Field label="Счёт для выплат" htmlFor="partner-payout-account" className="col-span-3" hint={accounts.length === 0 ? "Сначала добавьте счёт лица" : undefined}>
-                        <NativeSelect id="partner-payout-account" value={value.payoutIban ?? ""} onChange={(e) => set({ payoutIban: e.target.value || null })}>
+                        <SelectField id="partner-payout-account" value={value.payoutIban ?? ""} onChange={(selection) => set({ payoutIban: selection || null })}>
                             <option value="">Не выбран</option>
                             {accounts
                                 .filter((a) => a.iban.trim().length > 0)
@@ -268,7 +268,7 @@ export function PartnerSection({
                                         {a.iban} · {a.currencyCode}
                                     </option>
                                 ))}
-                        </NativeSelect>
+                        </SelectField>
                     </Field>
                 </div>
             </FormSection>

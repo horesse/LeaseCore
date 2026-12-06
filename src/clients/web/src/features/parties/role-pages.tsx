@@ -1,9 +1,9 @@
 import * as React from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Search } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import type { PartnerKind, PartyListItem, PartyRole } from "@/api/generated/model";
-import { Button } from "@/components/ui/button";
+import { Button, LinkButton } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -34,6 +34,7 @@ function hasTarget(roles: PartyRole[], target: Target, kinds: PartnerKind[] = pa
 }
 
 function RolePage({ target }: { target: Target }) {
+    const toast = useToast();
     const navigate = useNavigate();
     const isClient = target === "Client";
     const [q, setQ] = React.useState("");
@@ -124,9 +125,7 @@ function RolePage({ target }: { target: Target }) {
                             {data ? (already ? (isClient ? "Это лицо уже клиент" : "Это лицо уже партнёр этого вида") : `Выбрано: ${data.displayName}`) : "Выберите лицо"}
                         </span>
                         <div className="flex gap-2">
-                            <Button variant="outline" asChild>
-                                <Link to={register.to}>Отмена</Link>
-                            </Button>
+                            <LinkButton variant="outline" to={register.to}>Отмена</LinkButton>
                             <Button disabled={!ready || update.isPending} onClick={submit}>
                                 {isClient ? "Сделать клиентом" : "Сделать партнёром"}
                             </Button>
@@ -210,7 +209,7 @@ function Candidates({ items, target, selected, onSelect }: { items?: PartyListIt
     if (items.length === 0) return <p className="py-2 text-[13px] text-muted-foreground">Никого не нашли.</p>;
     const label = target === "Client" ? ["уже клиент", "пока не клиент"] : ["уже партнёр", "пока не партнёр"];
     return (
-        <div role="radiogroup" aria-label="Найденные лица" className="flex flex-col divide-y rounded-lg border">
+        <div role="radiogroup" aria-label="Найденные лица" className="flex flex-col divide-y border">
             {items.slice(0, 8).map((p) => {
                 const has = hasTarget(p.roles, target);
                 return (
@@ -220,11 +219,11 @@ function Candidates({ items, target, selected, onSelect }: { items?: PartyListIt
                         role="radio"
                         aria-checked={selected === p.id}
                         onClick={() => onSelect(p.id)}
-                        className={cn("flex items-center gap-3 px-3.5 py-2.5 text-left", selected === p.id ? "bg-orange-50" : "hover:bg-zinc-50")}
+                        className={cn("flex items-center gap-3 px-3.5 py-2.5 text-left", selected === p.id ? "bg-amber-50" : "hover:bg-zinc-50")}
                     >
                         <span
                             aria-hidden
-                            className={cn("size-4 shrink-0 rounded-full border-[1.5px]", selected === p.id ? "border-[5px] border-orange-600" : "border-zinc-300")}
+                            className={cn("size-4 shrink-0 border-[1.5px]", selected === p.id ? "border-[5px] border-amber-600" : "border-zinc-300")}
                         />
                         <span className="flex grow flex-col">
                             <span className="text-sm font-medium">{p.displayName}</span>

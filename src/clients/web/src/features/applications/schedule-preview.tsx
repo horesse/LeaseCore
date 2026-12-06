@@ -34,7 +34,7 @@ export function SchedulePreviewSection({
     const rates = [...new Set(preview.rates)];
 
     return (
-        <section id="schedule-preview" aria-label="Предварительный график" className="flex scroll-mt-4 flex-col gap-4 rounded-lg border p-5">
+        <section id="schedule-preview" aria-label="Предварительный график" className="flex scroll-mt-4 flex-col gap-4 border p-5">
             <div className="flex items-start justify-between gap-4">
                 <div className="flex flex-col gap-1">
                     <h2 className="text-[15px] font-semibold">Предварительный график, {schedule.currency}</h2>
@@ -46,7 +46,7 @@ export function SchedulePreviewSection({
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                     <Button variant="outline" size="sm" disabled={busy} onClick={onRefresh}>
-                        <RefreshCw className={cn(busy && "animate-spin")} />
+                        <RefreshCw className={cn(busy && "")} />
                         Пересчитать
                     </Button>
                     <Button variant="ghost" size="icon" aria-label="Скрыть график" onClick={onClose}>
@@ -56,13 +56,13 @@ export function SchedulePreviewSection({
             </div>
 
             {stale && (
-                <div role="status" className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
+                <div role="status" className="flex items-center gap-2 border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
                     <AlertTriangle className="size-4 shrink-0" aria-hidden />
                     Форма изменилась после расчёта. Нажмите «Пересчитать».
                 </div>
             )}
             {preview.warnings.length > 0 && (
-                <div role="status" className="flex flex-col gap-1 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
+                <div role="status" className="flex flex-col gap-1 border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
                     <span className="font-medium">График построен, но на рассмотрение заявление не пройдёт:</span>
                     {preview.warnings.map((w) => (
                         <span key={w}>{w}</span>
@@ -115,9 +115,7 @@ export function ScheduleLines({ schedule, items, seasonalCoefficients }: { sched
                     <tr className="h-10 border-t bg-zinc-50 font-semibold whitespace-nowrap tabular">
                         <td />
                         <td className="px-2">Итого по графику · платежей: {lease.length}</td>
-                        <td className="px-2 text-right" data-testid="schedule-total-principal">
-                            {formatMoney(schedule.totals.principal)}
-                        </td>
+                        <td className="px-2 text-right"><span data-testid="schedule-total-principal">{formatMoney(schedule.totals.principal)}</span></td>
                         <td className="px-2 text-right">{formatMoney(schedule.totals.income)}</td>
                         <td className="px-2 text-right">{formatMoney(schedule.totals.vat)}</td>
                         <td className="px-2 text-right">{formatMoney(schedule.totals.total)}</td>
@@ -148,7 +146,7 @@ function Line({ line }: { line: ScheduleLine }) {
             <TableCell className="text-right text-muted-foreground">{label}</TableCell>
             <TableCell>
                 {formatDate(line.date)}
-                {moved && <span className="ml-2 rounded-full bg-zinc-100 px-1.5 py-px text-[11px] text-zinc-600">перенесено с {formatDate(line.plannedDate).slice(0, 5)}</span>}
+                {moved && <span className="ml-2 bg-zinc-100 px-1.5 py-px text-[11px] text-zinc-600">перенесено с {formatDate(line.plannedDate).slice(0, 5)}</span>}
             </TableCell>
             <TableCell className="text-right">{formatMoney(line.principal)}</TableCell>
             <TableCell className="text-right">{formatMoney(line.income)}</TableCell>
@@ -161,7 +159,7 @@ function Line({ line }: { line: ScheduleLine }) {
 
 function Card({ label, value, hint }: { label: string; value: string; hint: string }) {
     return (
-        <div className="flex flex-col gap-1 rounded-lg border px-3.5 py-3">
+        <div className="flex flex-col gap-1 border px-3.5 py-3">
             <span className="text-xs text-muted-foreground">{label}</span>
             <span className="tabular text-lg font-semibold whitespace-nowrap">{value}</span>
             <span className="text-xs text-muted-foreground">{hint}</span>
@@ -172,13 +170,13 @@ function Card({ label, value, hint }: { label: string; value: string; hint: stri
 function Seasons({ coefficients }: { coefficients: number[] }) {
     const max = Math.max(...coefficients, 1);
     return (
-        <div className="flex flex-col gap-2 rounded-lg border px-3.5 py-3">
+        <div className="flex flex-col gap-2 border px-3.5 py-3">
             <span className="text-xs text-muted-foreground">Сезонные коэффициенты возмещения</span>
             <div className="flex h-11 items-end gap-1" aria-label="Коэффициенты по месяцам">
                 {coefficients.map((k, i) => (
                     <div key={i} className="flex flex-1 flex-col items-center gap-0.5" title={`Коэффициент ${formatNumber(k)}`}>
                         <div
-                            className={cn("w-full rounded-sm", k > 1 ? "bg-zinc-900" : k < 1 ? "bg-zinc-300" : "bg-zinc-400")}
+                            className={cn("w-full ", k > 1 ? "bg-zinc-900" : k < 1 ? "bg-zinc-300" : "bg-zinc-400")}
                             style={{ height: `${Math.max(2, (k / max) * 28)}px` }}
                         />
                         <span className="text-[10px] text-muted-foreground">{months[i]}</span>

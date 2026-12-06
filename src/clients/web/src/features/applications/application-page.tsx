@@ -1,8 +1,9 @@
+import { Modal } from "@/components/common/modal";
 import * as React from "react";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, ArrowRight, Check, CircleCheck, Download, Paperclip, X } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError, download } from "@/api/client";
 import type {
     ApplicationAction,
@@ -18,7 +19,6 @@ import { getApplicationGetQueryKey, useApplicationGet } from "@/api/generated/or
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
@@ -77,6 +77,7 @@ export function ApplicationPage({ applicationId }: { applicationId: number }) {
 }
 
 function ApplicationEditor({ application }: { application: Application }) {
+    const toast = useToast();
     const schema = useFormSchema(application.productVersionId);
     const mutations = useApplicationMutations(application.id);
     const queryClient = useQueryClient();
@@ -280,11 +281,11 @@ function ApplicationEditor({ application }: { application: Application }) {
                         const known = errors ?? check.data?.errors;
                         const count = known ? countErrors(known, s.key) : 0;
                         return (
-                            <a key={s.key} href={`#section-${s.key}`} className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-foreground">
+                            <a key={s.key} href={`#section-${s.key}`} className="flex items-center gap-2 px-2.5 py-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-foreground">
                                 <span
                                     aria-hidden
                                     className={cn(
-                                        "flex size-[18px] shrink-0 items-center justify-center rounded-full text-[11px] font-semibold",
+                                        "flex size-[18px] shrink-0 items-center justify-center text-[11px] font-semibold",
                                         !known ? "border border-zinc-200" : count > 0 ? "bg-red-100 text-red-700" : "bg-green-100 text-green-800",
                                     )}
                                 >
@@ -299,7 +300,7 @@ function ApplicationEditor({ application }: { application: Application }) {
 
                 <div className="flex min-w-0 grow flex-col gap-4">
                     {conflict ? (
-                        <div role="alert" className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
+                        <div role="alert" className="flex items-center gap-3 border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
                             <AlertCircle className="size-4 shrink-0" aria-hidden />
                             <span className="grow">{(actionError as ApiError).summary}</span>
                             <Button variant="outline" size="sm" onClick={() => void reload()}>
@@ -310,7 +311,7 @@ function ApplicationEditor({ application }: { application: Application }) {
                         <ErrorBanner error={actionError ?? schema.error} />
                     )}
                     {errors && errorCount > 0 && schema.data && (
-                        <div id="application-errors" role="alert" className="flex scroll-mt-4 gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-800">
+                        <div id="application-errors" role="alert" className="flex scroll-mt-4 gap-3 border border-red-200 bg-red-50 px-4 py-3 text-red-800">
                             <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
                             <div className="flex flex-col gap-1.5 text-[13px]">
                                 <span className="text-sm font-medium">Нельзя передать на рассмотрение: {pluralErrors(errorCount)}</span>
@@ -480,7 +481,7 @@ function Stepper({ application }: { application: Application }) {
                         <li className={cn("flex w-[92px] flex-col items-center gap-1 text-center", i === current && "font-medium text-foreground")} aria-current={i === current ? "step" : undefined}>
                             <span
                                 className={cn(
-                                    "flex size-[26px] items-center justify-center rounded-full border-[1.5px] border-zinc-200 bg-background text-xs font-semibold text-zinc-400",
+                                    "flex size-[26px] items-center justify-center border-[1.5px] border-zinc-200 bg-background text-xs font-semibold text-zinc-400",
                                     i < current && "border-zinc-900 text-zinc-900",
                                     i === current && "border-selected bg-selected text-white",
                                 )}
@@ -534,7 +535,7 @@ function Estimate({
     const monthly = payments.length ? Math.round((payments.reduce((sum, l) => sum + l.total, 0) / payments.length) * 100) / 100 : null;
     const peak = Math.max(...payments.map((l) => l.total), 0);
     return (
-        <section aria-label="Предварительный расчёт" className="flex flex-col gap-2.5 rounded-lg border p-4 text-[13px]">
+        <section aria-label="Предварительный расчёт" className="flex flex-col gap-2.5 border p-4 text-[13px]">
             <div className="flex items-baseline justify-between">
                 <h2 className="text-sm font-semibold">Сделка в цифрах</h2>
                 <span className="text-xs text-muted-foreground">{currency}</span>
@@ -550,7 +551,7 @@ function Estimate({
                     {payments.slice(0, 36).map((l) => (
                         <span
                             key={l.number}
-                            className={cn("grow rounded-t-[2px]", l.total > monthly! * 1.15 ? "bg-indigo-500" : "bg-indigo-200")}
+                            className={cn("grow ", l.total > monthly! * 1.15 ? "bg-blue-500" : "bg-blue-200")}
                             style={{ height: `${Math.max(8, (l.total / peak) * 100)}%` }}
                             title={`${formatDate(l.date)}: ${formatMoney(l.total)}`}
                         />
@@ -598,7 +599,7 @@ function Trace({ terms }: { terms: ItemTerms[] | null }) {
     );
     if (lines.length === 0) return null;
     return (
-        <details className="rounded-md border bg-zinc-50/60 px-2.5 py-1.5">
+        <details className="border bg-zinc-50/60 px-2.5 py-1.5">
             <summary className="cursor-pointer text-xs text-muted-foreground">Как посчитано</summary>
             <div className="mt-2 flex flex-col gap-3" aria-label="Трассировка формул">
                 {lines.map(({ key, label, formula }) => (
@@ -628,7 +629,7 @@ function ScheduleErrors({ id, error, schema, value, onClose }: { id: string; err
         );
     }
     return (
-        <div id={id} role="alert" className="flex scroll-mt-4 gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-800">
+        <div id={id} role="alert" className="flex scroll-mt-4 gap-3 border border-red-200 bg-red-50 px-4 py-3 text-red-800">
             <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
             <div className="flex grow flex-col gap-1.5 text-[13px]">
                 <span className="text-sm font-medium">{(error as ApiError).summary}</span>
@@ -658,12 +659,12 @@ function ScheduleErrors({ id, error, schema, value, onClose }: { id: string; err
 
 function History({ application }: { application: Application }) {
     return (
-        <section aria-label="История" className="flex flex-col gap-2.5 rounded-lg border p-4 text-[13px]">
+        <section aria-label="История" className="flex flex-col gap-2.5 border p-4 text-[13px]">
             <h2 className="text-sm font-semibold">История</h2>
             <ol className="flex flex-col gap-2.5" data-testid="application-history">
                 {[...application.history].reverse().map((h, i) => (
                     <li key={i} className="flex gap-2.5">
-                        <span aria-hidden className={cn("mt-1.5 size-[7px] shrink-0 rounded-full", i === 0 ? "bg-zinc-900" : "bg-zinc-300")} />
+                        <span aria-hidden className={cn("mt-1.5 size-[7px] shrink-0 ", i === 0 ? "bg-zinc-900" : "bg-zinc-300")} />
                         <div className="flex flex-col gap-0.5">
                             <span className="font-medium">{statusLabels[h.status]}</span>
                             <span className="text-xs text-muted-foreground">
@@ -706,7 +707,7 @@ function FilesSection({
         <div className="flex flex-col gap-3">
             {links.length === 0 && <p className="text-[13px] text-muted-foreground">Файлов нет</p>}
             {links.length > 0 && (
-                <ul className="flex flex-col divide-y rounded-md border" aria-label="Файлы заявления">
+                <ul className="flex flex-col divide-y border" aria-label="Файлы заявления">
                     {links.map((link) => {
                         const file = files.find((f) => f.id === link.fileId);
                         return (
@@ -795,26 +796,22 @@ function ReasonDialog({
     const [reason, setReason] = React.useState("");
     React.useEffect(() => setReason(""), [open]);
     return (
-        <Dialog open={open} onOpenChange={(o) => !o && onCancel()}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>{title}</DialogTitle>
-                    <DialogDescription>{description}</DialogDescription>
-                </DialogHeader>
-                <div className="flex flex-col gap-2">
-                    <Label htmlFor="status-reason">{required ? "Причина" : "Причина (необязательно)"}</Label>
-                    <Textarea id="status-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
-                </div>
-                <DialogFooter>
-                    <Button variant="outline" onClick={onCancel}>
+        <Modal
+            open={open} onOpenChange={(o) => !o && onCancel()}
+            title={title}
+            description={description}
+            footer={<><Button variant="outline" onClick={onCancel}>
                         Отмена
                     </Button>
                     <Button variant={required ? "destructive" : "default"} disabled={busy || (required && reason.trim() === "")} onClick={() => onConfirm(reason.trim())}>
                         {confirm}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+                    </Button></>}
+        >
+                <div className="flex flex-col gap-2">
+                    <Label htmlFor="status-reason">{required ? "Причина" : "Причина (необязательно)"}</Label>
+                    <Textarea id="status-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+                </div>
+        </Modal>
     );
 }
 
@@ -902,7 +899,7 @@ function NextStep({
 }) {
     const tones = {
         todo: "border-amber-200 bg-amber-50 text-amber-950 [&_[data-icon]]:bg-amber-100 [&_[data-icon]]:text-amber-700",
-        next: "border-indigo-200 bg-indigo-50 text-indigo-950 [&_[data-icon]]:bg-indigo-100 [&_[data-icon]]:text-indigo-700",
+        next: "border-blue-200 bg-blue-50 text-blue-950 [&_[data-icon]]:bg-blue-100 [&_[data-icon]]:text-blue-700",
         done: "border-green-200 bg-green-50 text-green-950 [&_[data-icon]]:bg-green-100 [&_[data-icon]]:text-green-700",
         closed: "border-zinc-200 bg-zinc-50 text-zinc-800 [&_[data-icon]]:bg-zinc-100 [&_[data-icon]]:text-zinc-500",
     };
@@ -956,8 +953,8 @@ function NextStep({
             text = "Договором оно уже не станет. Для новой сделки создайте новое заявление.";
     }
     return (
-        <section aria-label="Следующий шаг" data-testid="next-step" className={cn("mx-8 mt-4 flex items-center gap-3.5 rounded-[10px] border px-4 py-3", tones[tone])}>
-            <span data-icon aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-lg">
+        <section aria-label="Следующий шаг" data-testid="next-step" className={cn("mx-8 mt-4 flex items-center gap-3.5  border px-4 py-3", tones[tone])}>
+            <span data-icon aria-hidden className="flex size-8 shrink-0 items-center justify-center">
                 {tone === "done" ? <CircleCheck className="size-[18px]" /> : <ArrowRight className="size-[18px]" />}
             </span>
             <div className="flex grow flex-col gap-0.5">

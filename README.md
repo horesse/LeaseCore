@@ -41,7 +41,7 @@ Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трё
 
 ### Веб-приложение
 
-[`src/clients/web`](src/clients/web): React, TypeScript, Vite, TanStack Query и Router, компоненты в стиле shadcn/ui. Вход через Keycloak по коду с PKCE (клиент `leasecore-web`), адрес Keycloak приходит из `/config.json`, так что одна сборка работает с любым стендом. Только десктоп.
+[`src/clients/web`](src/clients/web): React, TypeScript, Vite, TanStack Query и Router, Ant Design 5 и [дизайн-система Aegis](docs/design-system.md). Вход через Keycloak по коду с PKCE (клиент `leasecore-web`), адрес Keycloak приходит из `/config.json`, так что одна сборка работает с любым стендом. Только десктоп.
 
 Фронтенды лежат в `src/clients`: это workspace pnpm (`pnpm-workspace.yaml`, один `pnpm-lock.yaml` на все клиенты), `.csproj` у них нет. AppHost сам ставит пакеты (`pnpm install`) и запускает Vite. Без Aspire: запустите API и Keycloak, затем `pnpm install` в `src/clients` и `pnpm dev` в `src/clients/web`. Vite слушает порт 5173 (на него настроен redirect в realm) и проксирует `/api` на `http://localhost:5080` (или на `API_HTTP`).
 

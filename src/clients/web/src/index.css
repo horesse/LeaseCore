@@ -1,297 +1,189 @@
+@layer theme, base, antd, components, utilities;
 @import "tailwindcss";
-@import "@fontsource-variable/onest";
-@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 
-/*
- * Стилистика «Графит» (design canvas «LeaseCore · новая навигация», доски «Стилистика» и «Тёмная тема · палитра»).
- * Desktop only (from 1280 px). Components take colours by token name; the theme only changes the values, so every
- * page gets the dark theme at once. The zinc scale is the product's neutral scale: it is redefined warm in the light
- * theme and inverted in the dark one, status hues (red, green, amber…) turn into deep tints with light text there.
- */
-@custom-variant dark (&:where(.dark, .dark *));
-
-:root {
-    color-scheme: light;
-    --radius: 0.5rem;
-    --background: #f5f4f0;
-    --foreground: #1c1d21;
-    --card: #ffffff;
-    --card-foreground: #1c1d21;
-    --popover: #ffffff;
-    --popover-foreground: #1c1d21;
-    --primary: #1c1d21;
-    --primary-foreground: #ffffff;
-    --secondary: #f0eee9;
-    --secondary-foreground: #1c1d21;
-    --muted: #f0eee9;
-    --muted-foreground: #6b6a65;
-    --accent: #f0eee9;
-    --accent-foreground: #1c1d21;
-    --destructive: #b91c1c;
-    --border: #e7e5e0;
-    --input: #d6d3cc;
-    --ring: #ea580c;
-    /* The border of a chosen card, option or tab: ink in the light theme, the accent in the dark one. */
-    --selected: #1c1d21;
-    --attention: #ea580c;
-    --success: #15803d;
-    --sidebar: #17181c;
-    --sidebar-foreground: #c9cad0;
-    --sidebar-muted: #8b8d96;
-    --sidebar-hover: #25272d;
-    --sidebar-active: #2c2e35;
-    --sidebar-border: #2c2e35;
-    --scrollbar: #cfccc4;
-    --scrollbar-hover: #a3a19a;
-}
-
-:root.dark {
-    color-scheme: dark;
-    --background: #111214;
-    --foreground: #ececee;
-    --card: #1a1b1f;
-    --card-foreground: #ececee;
-    --popover: #1f2025;
-    --popover-foreground: #ececee;
-    /* White fills and outlines are too harsh on a dark page: the main button and focus take the accent. */
-    --primary: #ea580c;
-    --primary-foreground: #ffffff;
-    --secondary: #24262b;
-    --secondary-foreground: #ececee;
-    --muted: #24262b;
-    --muted-foreground: #9a9ca3;
-    --accent: #24262b;
-    --accent-foreground: #ececee;
-    --destructive: #f87171;
-    --border: #2a2c32;
-    --input: #3a3c43;
-    --ring: #f97316;
-    --selected: #f97316;
-    --attention: #f97316;
-    --success: #4ade80;
-    --sidebar: #0c0d10;
-    --sidebar-hover: #1c1d22;
-    --sidebar-active: #25272d;
-    --sidebar-border: #1f2126;
-    --scrollbar: #3a3c43;
-    --scrollbar-hover: #5b5d65;
-    /* The palette scales below turn over in the dark theme, so a class like bg-orange-50 already reads right in both.
-       Never add a dark: colour variant on top (dark:bg-orange-950 turns light again). */
-    --color-zinc-50: #1f2025;
-    --color-zinc-100: #25272c;
-    --color-zinc-200: #2c2e34;
-    --color-zinc-300: #3a3c43;
-    --color-zinc-400: #5b5d65;
-    --color-zinc-500: #7b7d85;
-    --color-zinc-600: #9a9ca3;
-    --color-zinc-700: #b0b2b8;
-    --color-zinc-800: #c9cad0;
-    --color-zinc-900: #ececee;
-    --color-zinc-950: #f4f4f5;
-    --color-red-50: color-mix(in oklab, oklch(63.7% 0.237 25.331) 12%, #1a1b1f);
-    --color-red-100: color-mix(in oklab, oklch(63.7% 0.237 25.331) 20%, #1a1b1f);
-    --color-red-200: color-mix(in oklab, oklch(63.7% 0.237 25.331) 36%, #1a1b1f);
-    --color-red-300: color-mix(in oklab, oklch(63.7% 0.237 25.331) 52%, #1a1b1f);
-    --color-red-600: oklch(63.7% 0.237 25.331);
-    --color-red-700: oklch(70.4% 0.191 22.216);
-    --color-red-800: oklch(80.8% 0.114 19.571);
-    --color-red-900: oklch(88.5% 0.062 18.334);
-    --color-red-950: oklch(93.6% 0.032 17.717);
-    --color-green-50: color-mix(in oklab, oklch(72.3% 0.219 149.579) 12%, #1a1b1f);
-    --color-green-100: color-mix(in oklab, oklch(72.3% 0.219 149.579) 20%, #1a1b1f);
-    --color-green-200: color-mix(in oklab, oklch(72.3% 0.219 149.579) 36%, #1a1b1f);
-    --color-green-300: color-mix(in oklab, oklch(72.3% 0.219 149.579) 52%, #1a1b1f);
-    --color-green-600: oklch(72.3% 0.219 149.579);
-    --color-green-700: oklch(79.2% 0.209 151.711);
-    --color-green-800: oklch(87.1% 0.15 154.449);
-    --color-green-900: oklch(92.5% 0.084 155.995);
-    --color-green-950: oklch(96.2% 0.044 156.743);
-    --color-emerald-50: color-mix(in oklab, oklch(69.6% 0.17 162.48) 12%, #1a1b1f);
-    --color-emerald-100: color-mix(in oklab, oklch(69.6% 0.17 162.48) 20%, #1a1b1f);
-    --color-emerald-200: color-mix(in oklab, oklch(69.6% 0.17 162.48) 36%, #1a1b1f);
-    --color-emerald-300: color-mix(in oklab, oklch(69.6% 0.17 162.48) 52%, #1a1b1f);
-    --color-emerald-600: oklch(69.6% 0.17 162.48);
-    --color-emerald-700: oklch(76.5% 0.177 163.223);
-    --color-emerald-800: oklch(84.5% 0.143 164.978);
-    --color-emerald-900: oklch(90.5% 0.093 164.15);
-    --color-emerald-950: oklch(95% 0.052 163.051);
-    --color-amber-50: color-mix(in oklab, oklch(76.9% 0.188 70.08) 12%, #1a1b1f);
-    --color-amber-100: color-mix(in oklab, oklch(76.9% 0.188 70.08) 20%, #1a1b1f);
-    --color-amber-200: color-mix(in oklab, oklch(76.9% 0.188 70.08) 36%, #1a1b1f);
-    --color-amber-300: color-mix(in oklab, oklch(76.9% 0.188 70.08) 52%, #1a1b1f);
-    --color-amber-600: oklch(76.9% 0.188 70.08);
-    --color-amber-700: oklch(82.8% 0.189 84.429);
-    --color-amber-800: oklch(87.9% 0.169 91.605);
-    --color-amber-900: oklch(92.4% 0.12 95.746);
-    --color-amber-950: oklch(96.2% 0.059 95.617);
-    --color-orange-50: color-mix(in oklab, oklch(70.5% 0.213 47.604) 12%, #1a1b1f);
-    --color-orange-100: color-mix(in oklab, oklch(70.5% 0.213 47.604) 20%, #1a1b1f);
-    --color-orange-200: color-mix(in oklab, oklch(70.5% 0.213 47.604) 36%, #1a1b1f);
-    --color-orange-300: color-mix(in oklab, oklch(70.5% 0.213 47.604) 52%, #1a1b1f);
-    --color-orange-600: oklch(70.5% 0.213 47.604);
-    --color-orange-700: oklch(75% 0.183 55.934);
-    --color-orange-800: oklch(83.7% 0.128 66.29);
-    --color-orange-900: oklch(90.1% 0.076 70.697);
-    --color-orange-950: oklch(95.4% 0.038 75.164);
-    --color-yellow-50: color-mix(in oklab, oklch(79.5% 0.184 86.047) 12%, #1a1b1f);
-    --color-yellow-100: color-mix(in oklab, oklch(79.5% 0.184 86.047) 20%, #1a1b1f);
-    --color-yellow-200: color-mix(in oklab, oklch(79.5% 0.184 86.047) 36%, #1a1b1f);
-    --color-yellow-300: color-mix(in oklab, oklch(79.5% 0.184 86.047) 52%, #1a1b1f);
-    --color-yellow-600: oklch(79.5% 0.184 86.047);
-    --color-yellow-700: oklch(85.2% 0.199 91.936);
-    --color-yellow-800: oklch(90.5% 0.182 98.111);
-    --color-yellow-900: oklch(94.5% 0.129 101.54);
-    --color-yellow-950: oklch(97.3% 0.071 103.193);
-    --color-blue-50: color-mix(in oklab, oklch(62.3% 0.214 259.815) 12%, #1a1b1f);
-    --color-blue-100: color-mix(in oklab, oklch(62.3% 0.214 259.815) 20%, #1a1b1f);
-    --color-blue-200: color-mix(in oklab, oklch(62.3% 0.214 259.815) 36%, #1a1b1f);
-    --color-blue-300: color-mix(in oklab, oklch(62.3% 0.214 259.815) 52%, #1a1b1f);
-    --color-blue-600: oklch(62.3% 0.214 259.815);
-    --color-blue-700: oklch(70.7% 0.165 254.624);
-    --color-blue-800: oklch(80.9% 0.105 251.813);
-    --color-blue-900: oklch(88.2% 0.059 254.128);
-    --color-blue-950: oklch(93.2% 0.032 255.585);
-    --color-sky-50: color-mix(in oklab, oklch(68.5% 0.169 237.323) 12%, #1a1b1f);
-    --color-sky-100: color-mix(in oklab, oklch(68.5% 0.169 237.323) 20%, #1a1b1f);
-    --color-sky-200: color-mix(in oklab, oklch(68.5% 0.169 237.323) 36%, #1a1b1f);
-    --color-sky-300: color-mix(in oklab, oklch(68.5% 0.169 237.323) 52%, #1a1b1f);
-    --color-sky-600: oklch(68.5% 0.169 237.323);
-    --color-sky-700: oklch(74.6% 0.16 232.661);
-    --color-sky-800: oklch(82.8% 0.111 230.318);
-    --color-sky-900: oklch(90.1% 0.058 230.902);
-    --color-sky-950: oklch(95.1% 0.026 236.824);
-    --color-rose-50: color-mix(in oklab, oklch(64.5% 0.246 16.439) 12%, #1a1b1f);
-    --color-rose-100: color-mix(in oklab, oklch(64.5% 0.246 16.439) 20%, #1a1b1f);
-    --color-rose-200: color-mix(in oklab, oklch(64.5% 0.246 16.439) 36%, #1a1b1f);
-    --color-rose-300: color-mix(in oklab, oklch(64.5% 0.246 16.439) 52%, #1a1b1f);
-    --color-rose-600: oklch(64.5% 0.246 16.439);
-    --color-rose-700: oklch(71.2% 0.194 13.428);
-    --color-rose-800: oklch(81% 0.117 11.638);
-    --color-rose-900: oklch(89.2% 0.058 10.001);
-    --color-rose-950: oklch(94.1% 0.03 12.58);
-    --color-indigo-50: color-mix(in oklab, oklch(58.5% 0.233 277.117) 12%, #1a1b1f);
-    --color-indigo-100: color-mix(in oklab, oklch(58.5% 0.233 277.117) 20%, #1a1b1f);
-    --color-indigo-200: color-mix(in oklab, oklch(58.5% 0.233 277.117) 36%, #1a1b1f);
-    --color-indigo-300: color-mix(in oklab, oklch(58.5% 0.233 277.117) 52%, #1a1b1f);
-    --color-indigo-600: oklch(58.5% 0.233 277.117);
-    --color-indigo-700: oklch(67.3% 0.182 276.935);
-    --color-indigo-800: oklch(78.5% 0.115 274.713);
-    --color-indigo-900: oklch(87% 0.065 274.039);
-    --color-indigo-950: oklch(93% 0.034 272.788);
-    --color-violet-50: color-mix(in oklab, oklch(60.6% 0.25 292.717) 12%, #1a1b1f);
-    --color-violet-100: color-mix(in oklab, oklch(60.6% 0.25 292.717) 20%, #1a1b1f);
-    --color-violet-200: color-mix(in oklab, oklch(60.6% 0.25 292.717) 36%, #1a1b1f);
-    --color-violet-300: color-mix(in oklab, oklch(60.6% 0.25 292.717) 52%, #1a1b1f);
-    --color-violet-600: oklch(60.6% 0.25 292.717);
-    --color-violet-700: oklch(70.2% 0.183 293.541);
-    --color-violet-800: oklch(81.1% 0.111 293.571);
-    --color-violet-900: oklch(89.4% 0.057 293.283);
-    --color-violet-950: oklch(94.3% 0.029 294.588);
-    --color-purple-50: color-mix(in oklab, oklch(62.7% 0.265 303.9) 12%, #1a1b1f);
-    --color-purple-100: color-mix(in oklab, oklch(62.7% 0.265 303.9) 20%, #1a1b1f);
-    --color-purple-200: color-mix(in oklab, oklch(62.7% 0.265 303.9) 36%, #1a1b1f);
-    --color-purple-300: color-mix(in oklab, oklch(62.7% 0.265 303.9) 52%, #1a1b1f);
-    --color-purple-600: oklch(62.7% 0.265 303.9);
-    --color-purple-700: oklch(71.4% 0.203 305.504);
-    --color-purple-800: oklch(82.7% 0.119 306.383);
-    --color-purple-900: oklch(90.2% 0.063 306.703);
-    --color-purple-950: oklch(94.6% 0.033 307.174);
-}
-
+/* Layout and domain markup share the Aegis palette with ConfigProvider. */
 @theme {
-    --color-zinc-50: #faf9f6;
-    --color-zinc-100: #f0eee9;
-    --color-zinc-200: #e7e5e0;
-    --color-zinc-300: #d6d3cc;
-    --color-zinc-400: #a3a19a;
-    --color-zinc-500: #85837d;
-    --color-zinc-600: #6b6a65;
-    --color-zinc-700: #55544f;
-    --color-zinc-800: #403f3b;
-    --color-zinc-900: #1c1d21;
-    --color-zinc-950: #111214;
-}
-
-@theme inline {
-    --font-sans: "Onest Variable", system-ui, sans-serif;
-    --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
-    --radius-sm: calc(var(--radius) - 4px);
-    --radius-md: calc(var(--radius) - 2px);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) + 4px);
-    --color-background: var(--background);
-    --color-foreground: var(--foreground);
-    --color-card: var(--card);
-    --color-card-foreground: var(--card-foreground);
-    --color-popover: var(--popover);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-primary: var(--primary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-secondary: var(--secondary);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-muted: var(--muted);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-accent: var(--accent);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-destructive: var(--destructive);
-    --color-border: var(--border);
-    --color-input: var(--input);
-    --color-ring: var(--ring);
-    --color-selected: var(--selected);
-    --color-attention: var(--attention);
-    --color-success: var(--success);
-    --color-sidebar: var(--sidebar);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar-muted: var(--sidebar-muted);
-    --color-sidebar-hover: var(--sidebar-hover);
-    --color-sidebar-active: var(--sidebar-active);
-    --color-sidebar-border: var(--sidebar-border);
+    --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", monospace;
+    --color-background: #f2f4f7;
+    --color-foreground: #161a21;
+    --color-card: #ffffff;
+    --color-popover: #ffffff;
+    --color-popover-foreground: #161a21;
+    --color-primary: #1f5fcc;
+    --color-primary-foreground: #ffffff;
+    --color-secondary: #e8effb;
+    --color-secondary-foreground: #123f8c;
+    --color-muted: #f2f4f7;
+    --color-muted-foreground: #525a66;
+    --color-accent: #e8effb;
+    --color-accent-foreground: #123f8c;
+    --color-destructive: #b42318;
+    --color-border: #dde1e6;
+    --color-input: #8d96a3;
+    --color-ring: #1f5fcc;
+    --color-selected: #1f5fcc;
+    --color-attention: #e5a000;
+    --color-success: #1e8e3e;
+    --color-zinc-50: #f7f8fa;
+    --color-zinc-100: #f2f4f7;
+    --color-zinc-200: #dde1e6;
+    --color-zinc-300: #cdd2d9;
+    --color-zinc-400: #8d96a3;
+    --color-zinc-500: #5b6573;
+    --color-zinc-600: #525a66;
+    --color-zinc-700: #2b313b;
+    --color-zinc-800: #262b34;
+    --color-zinc-900: #161a21;
+    --color-zinc-950: #161a21;
+    --color-green-50: #e7f4ea;
+    --color-green-100: #e7f4ea;
+    --color-green-200: #a6d4b1;
+    --color-green-600: #1e8e3e;
+    --color-green-700: #17602a;
+    --color-green-800: #17602a;
+    --color-red-50: #fdecea;
+    --color-red-100: #fdecea;
+    --color-red-200: #f1b0aa;
+    --color-red-300: #f1b0aa;
+    --color-red-600: #c62828;
+    --color-red-700: #9b1c1c;
+    --color-red-800: #9b1c1c;
+    --color-amber-50: #fff6e5;
+    --color-amber-100: #fff6e5;
+    --color-amber-200: #f0c36d;
+    --color-amber-600: #b86e00;
+    --color-amber-700: #6b4000;
+    --color-amber-800: #6b4000;
+    --color-orange-*: initial;
+    --color-orange-50: #fff6e5;
+    --color-orange-100: #fff6e5;
+    --color-orange-200: #f0c36d;
+    --color-orange-600: #b86e00;
+    --color-orange-700: #6b4000;
+    --color-orange-800: #6b4000;
+    --color-blue-50: #e8effb;
+    --color-blue-100: #e8effb;
+    --color-blue-200: #b5c9ee;
+    --color-blue-600: #1f5fcc;
+    --color-blue-700: #123f8c;
+    --color-blue-800: #123f8c;
 }
 
 @layer base {
-    * {
-        @apply border-border outline-ring/50;
-        scrollbar-width: thin;
-        scrollbar-color: var(--scrollbar) transparent;
-    }
-
-    *::-webkit-scrollbar {
-        width: 10px;
-        height: 10px;
-    }
-
-    *::-webkit-scrollbar-track {
-        background: transparent;
-    }
-
-    *::-webkit-scrollbar-thumb {
-        background-color: var(--scrollbar);
-        border: 2px solid transparent;
-        border-radius: 10px;
-        background-clip: content-box;
-    }
-
-    *::-webkit-scrollbar-thumb:hover {
-        background-color: var(--scrollbar-hover);
-    }
-
-    html,
-    body,
-    #root {
-        height: 100%;
-    }
-
-    body {
-        @apply bg-background text-foreground font-sans text-sm antialiased;
-        min-width: 1280px;
-    }
-
-    input[type="checkbox"],
-    input[type="radio"] {
-        accent-color: var(--primary);
-    }
-
-    .tabular {
-        font-variant-numeric: tabular-nums;
-    }
+    html, body, #root { height: 100%; }
+    html { color-scheme: light; }
+    body { @apply bg-background text-foreground font-sans text-sm; min-width: 1280px; }
+    * { @apply border-border; }
+    input[type="checkbox"], input[type="radio"] { accent-color: var(--color-primary); }
+    button:not(:disabled) { cursor: pointer; }
+    svg.lucide { stroke-width: 1.75; }
+    a:focus-visible, button:focus-visible { outline: 2px solid #1f5fcc; outline-offset: 2px; }
 }
+
+.mono, .tabular, .tabular-nums { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.ant-switch, .ant-switch .ant-switch-handle::before, .ant-tag, .ant-badge-count { border-radius: 0; }
+.ant-menu-light .ant-menu-item-selected, .ant-table-wrapper .ant-table-row-selected > td:first-child {
+    box-shadow: inset 3px 0 #1f5fcc;
+}
+.ant-btn:not(.aegis-header-button) svg.lucide { width: 14px; height: 14px; flex: none; }
+.ant-btn.ant-btn-dangerous.ant-btn-default:not(:disabled) { color: #9b1c1c; }
+.ant-input[readonly], .ant-input-affix-wrapper-readonly, .ant-input-number-readonly { background: #f2f4f7; }
+.ant-input[aria-invalid="true"], .ant-input-status-error, .ant-input-affix-wrapper-status-error,
+.ant-input-number-status-error, .aegis-native-select[aria-invalid="true"] { border-color: #b42318; box-shadow: inset 0 0 0 1px #b42318; }
+.aegis-native-select:focus-visible { outline: 0; border-color: #1f5fcc; box-shadow: inset 0 0 0 1px #1f5fcc; }
+.ant-breadcrumb a:hover { color: #123f8c; background: transparent; }
+.ant-tabs .ant-tabs-tab { min-height: 36px; }
+.aegis-tabs [role="tablist"] { overflow: visible; }
+.ant-modal .ant-modal-content, .ant-drawer .ant-drawer-content, .ant-popover .ant-popover-inner,
+.ant-dropdown .ant-dropdown-menu { border: 1px solid #dde1e6; }
+.ant-notification .ant-notification-notice { background: #161a21; border-left: 4px solid #1f5fcc; }
+.ant-notification .ant-notification-notice-success { border-left-color: #1e8e3e; }
+.ant-notification .ant-notification-notice-warning { border-left-color: #e5a000; }
+.ant-notification .ant-notification-notice-error { border-left-color: #c62828; }
+.ant-notification .ant-notification-notice-message { color: #fff; font-weight: 600; }
+.ant-notification .ant-notification-notice-description { color: #c9ced6; }
+.ant-notification .ant-notification-notice-close { color: #8d96a3; }
+.ant-tag.aegis-tag { margin: 0; padding: 1px 8px; line-height: 16px; }
+.aegis-header .ant-btn.aegis-header-button { height: 48px; color: #e6e9ee; border-radius: 0; }
+.aegis-header .ant-btn.aegis-header-button:not(:disabled):hover,
+.aegis-header .ant-btn.aegis-header-button[aria-expanded="true"] { background: #262b34; color: #fff; }
+.aegis-header .ant-input-affix-wrapper { background: #262b34; border: 0; color: #e6e9ee; }
+.aegis-header .ant-input::placeholder { color: #8a93a0; }
+.aegis-sidebar .ant-menu { border-inline-end: 0; }
+.aegis-sidebar .ant-menu-item-group-title { padding: 12px 16px 4px; font-weight: 600; }
+.aegis-sidebar .ant-menu-item svg { color: #5b6573; }
+.aegis-sidebar .ant-menu-item-selected svg { color: #123f8c; }
+.aegis-sidebar .ant-layout-sider-children { display: flex; flex-direction: column; }
+.aegis-page-header { padding: 16px 24px; background: #fff; border-bottom: 1px solid #dde1e6; }
+.aegis-table .ant-table-thead > tr > th { padding-block: 7px; }
+.aegis-table :is(th, td):first-child { padding-inline-start: 16px; }
+.aegis-table :is(th, td):last-child { padding-inline-end: 16px; }
+.aegis-table .ant-table-summary td { background: #f7f8fa; font-weight: 600; }
+.aegis-table td a.font-mono, .aegis-table td a.mono { color: #1f5fcc; font-size: 12px; }
+.aegis-table td a.font-mono:hover, .aegis-table td a.mono:hover { color: #123f8c; }
+.aegis-masked { background: repeating-linear-gradient(135deg, #f2f4f7 0 6px, #e6e9ee 6px 12px); }
+.aegis-kpi .ant-statistic-content { font-family: var(--font-mono); font-weight: 500; }
+.aegis-descriptions .ant-descriptions-item-content { justify-content: flex-end; text-align: right; }
+.aegis-skeleton.ant-skeleton .ant-skeleton-input { display: block; width: 100%; height: 100%; min-width: 0; }
+.aegis-page-body > .aegis-page-header { margin: -16px -24px 0; }
+.aegis-page-header { margin: 0; }
+.aegis-breadcrumb.ant-breadcrumb { padding: 16px 24px 0; }
+.aegis-breadcrumb + .aegis-page-title { padding-top: 4px; }
+.aegis-page-title + div:not(.aegis-page-body), .aegis-page-title + nav + div { padding-top: 16px; }
+.aegis-page-body > .aegis-form-actions { margin-inline: -24px; }
+.aegis-header .aegis-avatar { background: #3b4452; color: #e6e9ee; font-weight: 600; }
+.aegis-header .aegis-environment { margin: 0; color: #ffc266; background: transparent; border-color: #b86e00; font-size: 11px; font-weight: 600; line-height: 16px; padding-inline: 5px; }
+.aegis-header .aegis-global-search { cursor: pointer; }
+.aegis-header .aegis-global-search input { cursor: pointer; }
+.aegis-header .ant-badge-count { background: #d92d20; min-width: 16px; height: 16px; line-height: 16px; box-shadow: none; font-family: var(--font-mono); }
+.ant-btn.aegis-icon-button { width: 32px; height: 32px; padding: 0; }
+.ant-btn.aegis-icon-button.ant-btn-text { color: #525a66; }
+.aegis-table .ant-table-container table { border-collapse: collapse; }
+.aegis-table .ant-table { border: 1px solid #dde1e6; }
+.aegis-table .ant-table-thead > tr > th { color: #525a66; font-weight: 600; background: #f7f8fa; border-bottom: 1px solid #dde1e6; }
+.aegis-table .ant-table-thead > tr:nth-child(n + 2) > th { box-sizing: border-box; padding: 7px 12px; }
+.aegis-table .ant-table-tbody > tr[aria-selected="true"] > td,
+.aegis-table .ant-table-tbody > tr[data-state="selected"] > td { background: #e8effb; }
+.aegis-table .ant-table-tbody > tr[aria-selected="true"] > td:first-child,
+.aegis-table .ant-table-tbody > tr[data-state="selected"] > td:first-child { box-shadow: inset 3px 0 #1f5fcc; }
+.aegis-table td.font-mono a { color: #1f5fcc; font-size: 12px; }
+.aegis-table td.font-mono a:hover { color: #123f8c; }
+.ant-pagination .ant-pagination-item { border-color: #dde1e6; background: #fff; }
+.ant-pagination .ant-pagination-item-active { background: #e8effb; border-color: #b5c9ee; }
+.ant-popover .ant-popover-inner { padding: 12px; }
+.aegis-table-toolbar { margin-bottom: -13px; }
+.aegis-table-toolbar + .aegis-table .ant-table { border-top: 0; }
+.ant-btn.aegis-filter-active, .ant-select.aegis-filter-active .ant-select-selector { color: #1f5fcc; background: #e8effb; border-color: #b5c9ee; }
+.ant-select.aegis-filter-select .ant-select-selector { font-size: 13px; }
+.ant-select-focused .ant-select-selector { box-shadow: inset 0 0 0 1px #1f5fcc; }
+.aegis-unread-count { display: grid; min-width: 16px; height: 16px; padding-inline: 3px; place-items: center; background: #d92d20; color: #fff; font-size: 10px; }
+.aegis-header .ant-btn-icon-only.aegis-header-button { min-width: 40px; }
+.aegis-header .ant-btn-icon-only.aegis-header-button:first-child { width: 48px; }
+.aegis-header .aegis-brand { color: #fff; }
+.aegis-table .ant-table-container table { table-layout: auto; }
+.aegis-header .ant-input-affix-wrapper .ant-input { background: transparent; color: #e6e9ee; }
+.aegis-header-button .ant-badge { display: inline-flex; color: inherit; }
+.aegis-descriptions .ant-descriptions-row:not(:last-child) > td { border-bottom: 1px solid #eceef1; }
+.aegis-descriptions .ant-descriptions-item-container { padding: 7px 0; gap: 12px; }
+.aegis-descriptions .ant-descriptions-item-label, .aegis-descriptions .ant-descriptions-item-content { font-size: 13px; }
+.ant-select-status-error.ant-select-outlined .ant-select-selector { border-color: #b42318; box-shadow: inset 0 0 0 1px #b42318; }
+.aegis-amount input { text-align: right; font-family: var(--font-mono); }
+.ant-notification .ant-notification-notice-wrapper { pointer-events: none; }
+.ant-notification .ant-notification-notice-close, .ant-notification .ant-notification-notice-actions { pointer-events: auto; }
+.aegis-header .ant-input-affix-wrapper .ant-input[readonly] { background: transparent; }
+.aegis-header-button .ant-badge svg.lucide-bell { color: #e6e9ee; display: block; }
+.aegis-form-tabs.ant-tabs .ant-tabs-nav { width: 100%; margin: 0; }
+.aegis-form-tabs.ant-tabs .ant-tabs-tab { margin: 0; padding: 0 12px; }
+.aegis-form-tabs .ant-tabs-tab-btn { width: 100%; text-align: left; }
+.aegis-form-tabs .ant-tabs-tab-active { background: #e8effb; box-shadow: inset 3px 0 #1f5fcc; }
+.aegis-form-tabs .ant-tabs-ink-bar, .aegis-form-tabs .ant-tabs-content-holder { display: none; }
+[data-season="winter"] .aegis-header { background: #152938; box-shadow: inset 0 -2px #1f5fcc; }
+[data-season="winter"] .aegis-brand .lucide-snowflake { color: #b5c9ee; }
+[data-season="winter"] .aegis-header .ant-input-affix-wrapper { background: #253b4d; }
+[data-season="winter"] .aegis-sidebar footer { background: #f7f8fa; }

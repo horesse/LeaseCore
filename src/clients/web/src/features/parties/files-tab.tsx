@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Trash2, Upload } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError, download, upload } from "@/api/client";
 import { getPartyFileDownloadUrl, getPartyFileUploadUrl, usePartyFileDelete, usePartyFileList } from "@/api/generated/parties/parties";
 import type { PartyDto, PartyFileDto } from "@/api/generated/model";
@@ -31,6 +31,7 @@ export function usePartyFileUpload(partyId: number) {
 
 /** The party's files: scans of powers of attorney, agreements and the like, kept with the party rather than a deal. */
 export function PartyFilesTab({ party }: { party: PartyDto }) {
+    const toast = useToast();
     const files = usePartyFileList(party.id);
     const invalidate = useInvalidate();
     const remove = usePartyFileDelete({ mutation: { onSuccess: () => invalidate(apiKey`/api/parties/${party.id}/files`) } });
@@ -78,7 +79,7 @@ export function PartyFilesTab({ party }: { party: PartyDto }) {
             {files.isLoading ? (
                 <Skeleton className="h-32" />
             ) : !files.data || files.data.length === 0 ? (
-                <div className="rounded-xl border bg-card px-8 py-8 text-center text-[13px] text-muted-foreground">Файлов пока нет.</div>
+                <div className="border bg-card px-8 py-8 text-center text-[13px] text-muted-foreground">Файлов пока нет.</div>
             ) : (
                 <Box>
                     <Table aria-label="Файлы лица">

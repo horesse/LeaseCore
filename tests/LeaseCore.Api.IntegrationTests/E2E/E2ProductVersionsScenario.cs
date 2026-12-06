@@ -26,18 +26,17 @@ public sealed partial class E2ProductVersionsScenario(ApiFixture api, Browser br
 
         // Продукт: вид «Спецтехника», валюта EUR, сезонный график, ставка 14%.
         await page.GotoAsync("/catalog/products");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Новый продукт" }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Новый продукт" }).ClickAsync();
         await page.Locator("#product-name").FillAsync("Спецтехника для агро, EUR, сезонный график");
         await page.Locator("#product-code").FillAsync($"agro_{suffix}");
-        await page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Создать", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Создать", Exact = true }).ClickAsync();
         await page.WaitForURLAsync(ProductUrl());
         var productId = long.Parse(ProductUrl().Match(page.Url).Groups[1].Value, CultureInfo.InvariantCulture);
 
         // Что финансируем: вид выбирается на вкладке «Имущество», его характеристики видны там же с именами для формул.
         await page.GetByRole(AriaRole.Tab, new() { Name = "Имущество" }).ClickAsync();
-        var assetTypes = page.GetByLabel("Добавить вид имущества");
-        var option = assetTypes.Locator("option", new() { HasText = typeName });
-        await assetTypes.SelectOptionAsync(await option.GetAttributeAsync("value") ?? throw new InvalidOperationException("No option value."));
+        var assetTypes = page.GetByRole(AriaRole.Combobox, new() { Name = "Добавить вид имущества" });
+        await assetTypes.ChooseAsync(typeName, byLabel: true);
         await Expect(page.GetByTestId("product-characteristics")).ToContainTextAsync("Возраст");
 
         // Цена и условия: валюта, график, ставка.

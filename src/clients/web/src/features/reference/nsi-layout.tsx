@@ -12,8 +12,8 @@ export type NsiPage = "rates" | "indexes" | "calendar" | { dictionary: string };
 
 const linkClass = (active: boolean) =>
     cn(
-        "flex h-8 items-center justify-between gap-2 rounded-md px-2.5 text-[13px] text-zinc-700 hover:bg-zinc-100",
-        active && "bg-card font-semibold text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:bg-card",
+        "flex h-8 items-center justify-between gap-2 px-2.5 text-[13px] text-zinc-700 hover:bg-zinc-100",
+        active && "bg-card font-semibold text-foreground hover:bg-card",
     );
 
 /**
@@ -36,7 +36,7 @@ function NsiSide({ active }: { active: NsiPage }) {
     return (
         <aside aria-label="Разделы НСИ" className="flex w-60 shrink-0 flex-col gap-3.5 border-r bg-zinc-50 px-3 pt-5 pb-6">
             <h2 className="px-1 text-[15px] font-semibold">НСИ</h2>
-            <label className="flex h-8 items-center gap-2 rounded-md border px-2.5 text-[13px] text-muted-foreground">
+            <label className="flex h-8 items-center gap-2 border px-2.5 text-[13px] text-muted-foreground">
                 <Search className="size-3.5 shrink-0" aria-hidden />
                 <input
                     aria-label="Найти справочник"
@@ -76,7 +76,7 @@ function NsiSide({ active }: { active: NsiPage }) {
                 {summary && dictionaries.length === 0 && <p className="px-2.5 py-1 text-[13px] text-muted-foreground">Не нашлось</p>}
             </div>
             {has(Permissions.ReferenceWrite) && (
-                <button type="button" className="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-zinc-700 hover:bg-zinc-100" onClick={() => setCreating(true)}>
+                <button type="button" className="flex h-8 items-center gap-1.5 px-2.5 text-[13px] font-medium text-zinc-700 hover:bg-zinc-100" onClick={() => setCreating(true)}>
                     <Plus className="size-3.5" aria-hidden />
                     Новый справочник
                 </button>

@@ -1,20 +1,20 @@
+import { useUnsavedForm } from "@/lib/use-unsaved-form";
+import { Modal } from "@/components/common/modal";
 import * as React from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CheckCircle2, CircleAlert, Copy, MoreHorizontal, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import { useProductVersions } from "@/api/generated/products/products";
 import type { ProductVersionDto as ProductVersion } from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dropdown } from "antd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DateInput } from "@/components/common/date-input";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
-import { Input } from "@/components/ui/input";
 import { Breadcrumbs } from "@/components/common/page";
 import { formatDate, today } from "@/lib/format";
 import { Permissions, useSession } from "@/lib/session";
@@ -52,6 +52,7 @@ export interface EditorProps {
  * what the version is in words; the tabs edit what the product finances, its price and terms, rules and form.
  */
 export function ProductPage({ productId }: { productId: number }) {
+    const toast = useToast();
     const search = useSearch({ from: "/catalog/products/$productId" }) as ProductSearch;
     const navigate = useNavigate();
     const { has } = useSession();
@@ -73,7 +74,6 @@ export function ProductPage({ productId }: { productId: number }) {
     const { newDraft, save, publish, deleteDraft } = useProductMutations();
     const [value, setValue] = React.useState<Draft | null>(null);
     const [publishing, setPublishing] = React.useState(false);
-    const [copying, setCopying] = React.useState(false);
     const [deleting, setDeleting] = React.useState(false);
 
     React.useEffect(() => {
@@ -83,6 +83,7 @@ export function ProductPage({ productId }: { productId: number }) {
     const isDraft = version.data?.status === "Draft";
     const readOnly = !canEdit || !isDraft;
     const dirty = !!version.data && !!value && JSON.stringify(value) !== JSON.stringify(draftOf(version.data));
+    useUnsavedForm(!readOnly && dirty, true);
     const problems = version.data?.problems ?? {};
     const problemCount = Object.values(problems).flat().length;
     const tab = search.tab ?? "passport";
@@ -140,7 +141,7 @@ export function ProductPage({ productId }: { productId: number }) {
                         <Badge variant="code">{product.code}</Badge>
                     </div>
                     {list.length > 0 && (
-                        <div role="radiogroup" aria-label="Версия продукта" className="flex w-fit flex-wrap gap-1 rounded-lg bg-zinc-100 p-1">
+                        <div role="radiogroup" aria-label="Версия продукта" className="flex w-fit flex-wrap gap-1 bg-zinc-100 p-1">
                             {[...list]
                                 .sort((a, b) => a.number - b.number)
                                 .map((v) => (
@@ -152,11 +153,11 @@ export function ProductPage({ productId }: { productId: number }) {
                                         aria-label={versionLabel(v)}
                                         onClick={() => setSearch({ v: v.number })}
                                         className={cn(
-                                            "flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px]",
-                                            v.number === number ? "bg-background shadow-sm" : "text-zinc-600 hover:text-foreground",
+                                            "flex h-7 items-center gap-1.5 px-2.5 text-[13px]",
+                                            v.number === number ? "bg-background " : "text-zinc-600 hover:text-foreground",
                                         )}
                                     >
-                                        <span className={cn("size-1.5 rounded-full", statusDot(v, product.activeVersionId))} aria-hidden />
+                                        <span className={cn("size-1.5 ", statusDot(v, product.activeVersionId))} aria-hidden />
                                         <span className="font-medium">Версия {v.number}</span>
                                         <span className="text-muted-foreground">{versionNote(v, product.activeVersionId)}</span>
                                     </button>
@@ -175,28 +176,15 @@ export function ProductPage({ productId }: { productId: number }) {
                                 </Button>
                             )
                         )}
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button variant="outline" size="icon" className="size-9" aria-label="Ещё действия с продуктом">
+                        <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
+                            { key: "1", label: "Копировать в новый продукт", icon: <Copy />, onClick: () => void navigate({ to: "/catalog/products/new", search: { source: productId, version: number } }) },
+                            ...(draft ? [{ type: "divider" as const }, { key: "2", label: <><Trash2 className="text-destructive!" />
+                                            Удалить черновик версии {draft.number}</>, onClick: () => setDeleting(true), danger: true }] : []),
+                        ] }}>
+                            <Button variant="outline" size="icon" className="size-9" aria-label="Ещё действия с продуктом">
                                     <MoreHorizontal />
                                 </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuItem onSelect={() => setCopying(true)}>
-                                    <Copy />
-                                    Копировать в новый продукт
-                                </DropdownMenuItem>
-                                {draft && (
-                                    <>
-                                        <DropdownMenuSeparator />
-                                        <DropdownMenuItem className="text-destructive" onSelect={() => setDeleting(true)}>
-                                            <Trash2 className="text-destructive!" />
-                                            Удалить черновик версии {draft.number}
-                                        </DropdownMenuItem>
-                                    </>
-                                )}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                        </Dropdown>
                     </div>
                 )}
             </div>
@@ -215,7 +203,7 @@ export function ProductPage({ productId }: { productId: number }) {
                         )}
                     >
                         {t.label}
-                        {!!t.count && <span className="rounded-full bg-zinc-100 px-1.5 text-xs text-zinc-600">{t.count}</span>}
+                        {!!t.count && <span className="bg-zinc-100 px-1.5 text-xs text-zinc-600">{t.count}</span>}
                     </button>
                 ))}
             </div>
@@ -268,26 +256,25 @@ export function ProductPage({ productId }: { productId: number }) {
                 )}
             </div>
 
-            {!readOnly && dirty && (
+            {!readOnly && (
                 <div className="sticky bottom-0 z-10 flex items-center gap-2 border-t bg-background px-6 py-3.5">
-                    <span className="size-2 rounded-full bg-amber-500" aria-hidden />
+                    <span className="size-2 bg-amber-500" aria-hidden />
                     <span className="text-[13px] text-muted-foreground">
-                        Есть несохранённые изменения{previous ? ` · сравнение с версией ${previous.number}` : ""}
+                        {dirty ? "Есть несохранённые изменения" : "Черновик сохранён"}{previous ? ` · сравнение с версией ${previous.number}` : ""}
                     </span>
                     <Button
                         variant="outline"
-                        className="ml-auto"
+                        className="ml-auto" disabled={!dirty}
                         onClick={() => version.data && setValue(draftOf(version.data))}
                     >
                         Отменить
                     </Button>
-                    <Button pending={save.isPending} onClick={() => void saveDraft().catch(() => undefined)}>
+                    <Button pending={save.isPending} disabled={!dirty} onClick={() => void saveDraft().catch(() => undefined)}>
                         Сохранить черновик
                     </Button>
                 </div>
             )}
 
-            <CopyDialog productId={productId} productName={product.name} number={number} open={copying} onOpenChange={setCopying} />
 
             {draft && (
                 <DeleteDraftDialog
@@ -336,7 +323,7 @@ export function ProductPage({ productId }: { productId: number }) {
 function statusDot(v: ProductVersion, activeVersionId: number | null): string {
     if (v.status === "Draft") return "bg-amber-500";
     if (v.id === activeVersionId) return "bg-green-600";
-    if (v.status === "Published" && !v.validTo) return "bg-sky-600";
+    if (v.status === "Published" && !v.validTo) return "bg-blue-600";
     return "bg-zinc-400";
 }
 
@@ -374,11 +361,10 @@ function DeleteDraftDialog({
     }, [open]);
     const changes = diff.data?.length;
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent role="alertdialog">
-                <DialogHeader>
-                    <DialogTitle>Удалить черновик версии {draft.number}?</DialogTitle>
-                    <DialogDescription>
+        <Modal
+            open={open} onOpenChange={onOpenChange}
+            title={<>Удалить черновик версии {draft.number}?</>}
+            description={<>
                         {fallback
                             ? changes === undefined
                                 ? `Пропадут правки черновика относительно версии ${fallback.number}.`
@@ -387,20 +373,17 @@ function DeleteDraftDialog({
                                   : `Пропадут изменения черновика относительно версии ${fallback.number}: ${changes}.`
                             : "Пропадут параметры, форма и правила черновика."}{" "}
                         Опубликованные версии, заявления и договоры не затрагиваются.
-                    </DialogDescription>
-                </DialogHeader>
-                <ErrorBanner error={error} />
-                <p className="text-[13px] text-muted-foreground">Отменить удаление нельзя. Понадобится черновик — создайте новую версию из действующей.</p>
-                <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                    </>}
+            footer={<><Button variant="outline" onClick={() => onOpenChange(false)}>
                         Отмена
                     </Button>
                     <Button variant="destructive" pending={pending} onClick={() => void onDelete().catch(setError)}>
                         Удалить черновик
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+                    </Button></>}
+        >
+                <ErrorBanner error={error} />
+                <p className="text-[13px] text-muted-foreground">Отменить удаление нельзя. Понадобится черновик — создайте новую версию из действующей.</p>
+        </Modal>
     );
 }
 
@@ -420,7 +403,7 @@ export function previousDay(iso: string): string {
 function ProblemsBanner({ problems }: { problems: Record<string, string[]> }) {
     const entries = Object.entries(problems);
     return (
-        <div role="alert" className="flex flex-col gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3.5 py-2.5 text-[13px] text-orange-900">
+        <div role="alert" className="flex flex-col gap-1.5 border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-900">
             <div className="flex items-center gap-2 font-medium">
                 <CircleAlert className="size-4" aria-hidden />
                 Версию нельзя опубликовать, пока есть ошибки
@@ -437,73 +420,6 @@ function ProblemsBanner({ problems }: { problems: Record<string, string[]> }) {
 }
 
 /** PRD-6: a new product as a draft copy of the version on screen. */
-function CopyDialog({
-    productId,
-    productName,
-    number,
-    open,
-    onOpenChange,
-}: {
-    productId: number;
-    productName: string;
-    number: number | undefined;
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-}) {
-    const navigate = useNavigate();
-    const { copy } = useProductMutations();
-    const [form, setForm] = React.useState({ code: "", name: "" });
-    const errors = copy.error instanceof ApiError ? copy.error.fieldErrors : {};
-    React.useEffect(() => {
-        if (open) {
-            setForm({ code: "", name: `${productName} (копия)` });
-            copy.reset();
-        }
-    }, [open]);
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent>
-                <form
-                    className="flex flex-col gap-4"
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        copy.mutate(
-                            { id: productId, data: { ...form, fromVersion: number ?? null } },
-                            {
-                                onSuccess: (p) => {
-                                    toast.success(`Продукт «${p.name}» создан из версии ${number}: версия 1 в черновике`);
-                                    onOpenChange(false);
-                                    void navigate({ to: "/catalog/products/$productId", params: { productId: String(p.id) } });
-                                },
-                            },
-                        );
-                    }}
-                >
-                    <DialogHeader>
-                        <DialogTitle>Копировать продукт</DialogTitle>
-                        <DialogDescription>Новый продукт получит параметры, форму и правила версии {number} как черновик версии 1.</DialogDescription>
-                    </DialogHeader>
-                    <ErrorBanner error={copy.error instanceof ApiError && [400, 422].includes(copy.error.status) ? null : copy.error} />
-                    <Field label="Наименование" htmlFor="copy-name" error={errors.name}>
-                        <Input id="copy-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-                    </Field>
-                    <Field label="Код" htmlFor="copy-code" error={errors.code}>
-                        <Input id="copy-code" className="font-mono" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} autoFocus />
-                    </Field>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => onOpenChange(false)}>
-                            Отмена
-                        </Button>
-                        <Button type="submit" pending={copy.isPending}>
-                            Копировать
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
-    );
-}
-
 function PublishDialog({
     open,
     onOpenChange,
@@ -555,12 +471,17 @@ function PublishDialog({
     };
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Опубликовать версию {version.number}?</DialogTitle>
-                    <DialogDescription>После публикации версию нельзя изменить. Для правок создаётся версия {version.number + 1}.</DialogDescription>
-                </DialogHeader>
+        <Modal
+            open={open} onOpenChange={onOpenChange}
+            title={<>Опубликовать версию {version.number}?</>}
+            description={<>После публикации версию нельзя изменить. Для правок создаётся версия {version.number + 1}.</>}
+            footer={<><Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Отмена
+                    </Button>
+                    <Button pending={pending} disabled={!validFrom || (problems > 0 && !dirty)} onClick={() => void submit()}>
+                        Опубликовать
+                    </Button></>}
+        >
                 <ErrorBanner error={error} />
                 <Field
                     label="Действует с"
@@ -574,11 +495,11 @@ function PublishDialog({
                 >
                     <DateInput id="publish-from" value={validFrom} onValueChange={setValidFrom} />
                 </Field>
-                <div className="flex flex-col gap-2 rounded-lg border px-4 py-3">
+                <div className="flex flex-col gap-2 border px-4 py-3">
                     <span className="text-[13px] font-medium">Проверки</span>
                     {dirty && <span className="text-[13px] text-muted-foreground">Несохранённые изменения будут сохранены и проверены перед публикацией.</span>}
                     {problems > 0 && !dirty ? (
-                        <div className="flex items-center gap-2 text-[13px] text-orange-800">
+                        <div className="flex items-center gap-2 text-[13px] text-amber-800">
                             <CircleAlert className="size-4" aria-hidden />
                             Есть ошибки: {problems}. Исправьте их в черновике.
                         </div>
@@ -591,15 +512,6 @@ function PublishDialog({
                         ))
                     )}
                 </div>
-                <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>
-                        Отмена
-                    </Button>
-                    <Button pending={pending} disabled={!validFrom || (problems > 0 && !dirty)} onClick={() => void submit()}>
-                        Опубликовать
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        </Modal>
     );
 }

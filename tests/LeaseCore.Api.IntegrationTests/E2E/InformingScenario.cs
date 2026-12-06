@@ -26,7 +26,7 @@ public sealed class InformingScenario(ApiFixture api, Browser browser)
         await page.Locator("#name").FillAsync($"Договор заключён {suffix}");
         await page.Locator("#subject").FillAsync("Договор {{contract.number}} заключён");
         await page.Locator("#body").FillAsync("Здравствуйте, {{client.contactName}}!\n\nДоговор {{contract.number}} от {{contract.date}} заключён.");
-        await page.GetByRole(AriaRole.Combobox, new() { Name = "Событие" }).SelectOptionAsync("ContractConcluded");
+        await page.GetByRole(AriaRole.Combobox, new() { Name = "Событие" }).ChooseAsync("ContractConcluded");
         await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Проверка тегов" })).ToContainTextAsync("3 из 3");
         await page.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
         await page.WaitForURLAsync(url => System.Text.RegularExpressions.Regex.IsMatch(url, @"/informing/templates/\d+$"));
@@ -35,15 +35,13 @@ public sealed class InformingScenario(ApiFixture api, Browser browser)
         await page.GotoAsync($"/catalog/products/{setup.ProductId}?tab=informing");
         await page.GetByRole(AriaRole.Link, new() { Name = "Новая подписка для продукта" }).ClickAsync();
         await page.Locator("#name").FillAsync($"Договор заключён {suffix}");
-        await page.Locator("#event").SelectOptionAsync("ContractConcluded");
-        await page.Locator("#template").SelectOptionAsync(new SelectOptionValue { Label = $"Договор заключён {suffix}" });
-        await page.Locator("#mode").SelectOptionAsync("Urgent");
+        await page.Locator("#event").ChooseAsync("ContractConcluded");
+        await page.Locator("#template").ChooseAsync($"Договор заключён {suffix}", byLabel: true);
+        await page.Locator("#mode").ChooseAsync("Urgent");
         var readout = page.GetByTestId("readout");
         await Expect(readout).ToContainTextAsync($"Сразу при событии, по договорам продуктов «{setup.ProductName}»");
         await Expect(readout).ToContainTextAsync($"сразу отправить письмо клиенту «Договор заключён {suffix}»");
-        var dialog = page.GetByRole(AriaRole.Dialog);
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
-        await Expect(dialog).ToBeHiddenAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Сохранить" }).ClickAsync();
         var subscription = page.GetByTestId("subscription-row").Filter(new() { HasText = $"Договор заключён {suffix}" });
         await Expect(subscription).ToContainTextAsync("Срочно");
 
@@ -55,9 +53,9 @@ public sealed class InformingScenario(ApiFixture api, Browser browser)
 
         // «Проверить на договоре»: the letter as it would go now.
         await subscription.GetByRole(AriaRole.Link, new() { Name = $"Договор заключён {suffix}" }).ClickAsync();
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Проверить на договоре" }).ClickAsync();
-        await dialog.GetByRole(AriaRole.Textbox, new() { Name = "Номер договора" }).FillAsync(contract.Number);
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Проверить", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Проверить на договоре" }).ClickAsync();
+        await page.GetByRole(AriaRole.Textbox, new() { Name = "Номер договора" }).FillAsync(contract.Number);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Проверить", Exact = true }).ClickAsync();
         var preview = page.GetByTestId("preview");
         await Expect(preview).ToContainTextAsync("Условие выполняется: письмо уйдёт.");
         await Expect(preview).ToContainTextAsync($"Договор {contract.Number} заключён");

@@ -5,7 +5,7 @@ import { MoreHorizontal } from "lucide-react";
 import { useAccountAdminList } from "@/api/generated/access/access";
 import type { AccountKind, AccountRow, AccountStatus } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dropdown } from "antd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/common/empty-state";
@@ -125,7 +125,7 @@ export function AccountsPage() {
             {list.isLoading ? (
                 <Skeleton className="h-80" />
             ) : data && data.items.length > 0 ? (
-                <div className="overflow-hidden rounded-xl border bg-card">
+                <div className="overflow-hidden border bg-card">
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -159,7 +159,7 @@ export function AccountsPage() {
                                             </>
                                         ) : (
                                             <span className="flex items-center gap-2">
-                                                <span className="inline-flex h-5 items-center rounded-full border border-orange-200 bg-orange-50 px-2 text-xs font-medium text-orange-800">
+                                                <span className="inline-flex h-5 items-center border border-amber-200 bg-amber-50 px-2 text-xs font-medium text-amber-800">
                                                     Не связана
                                                 </span>
                                                 <button type="button" className="text-[13px] underline underline-offset-4" onClick={() => setLinking(a)}>
@@ -175,21 +175,16 @@ export function AccountsPage() {
                                     <TableCell className={a.twoFactor ? undefined : "text-muted-foreground"}>{a.twoFactor ? "Включена" : "Нет"}</TableCell>
                                     <TableCell className="text-muted-foreground tabular-nums">{a.lastSignIn ? formatMoment(a.lastSignIn) : EMPTY}</TableCell>
                                     <TableCell>
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <Button variant="ghost" size="icon" aria-label={`Действия с ${a.login}`}>
+                                        <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
+                                            { key: "1", label: <Link to="/admin/accounts/$subject" params={{ subject: a.subject }}>
+                                                        Открыть
+                                                    </Link> },
+                                            { key: "2", label: a.partyName ? "Изменить связь" : "Связать с лицом", onClick: () => setLinking(a) },
+                                        ] }}>
+                                            <Button variant="ghost" size="icon" aria-label={`Действия с ${a.login}`}>
                                                     <MoreHorizontal />
                                                 </Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end">
-                                                <DropdownMenuItem asChild>
-                                                    <Link to="/admin/accounts/$subject" params={{ subject: a.subject }}>
-                                                        Открыть
-                                                    </Link>
-                                                </DropdownMenuItem>
-                                                <DropdownMenuItem onSelect={() => setLinking(a)}>{a.partyName ? "Изменить связь" : "Связать с лицом"}</DropdownMenuItem>
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
+                                        </Dropdown>
                                     </TableCell>
                                 </TableRow>
                             ))}

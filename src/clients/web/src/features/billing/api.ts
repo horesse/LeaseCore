@@ -4,7 +4,7 @@ import { orNull, useInvalidate } from "@/api/query";
 import { billingGetContract, getBillingGetContractQueryKey, useBillingAccounts, useBillingRefund, useReconciliationGet } from "@/api/generated/billing/billing";
 import { getBillingExportUrl, getBillingImportUrl, useBillingBind, useBillingCreate, useBillingList, useBillingReverse, useBillingSplit } from "@/api/generated/payments/payments";
 import type { BillingExportParams, ChargeKind, ChargeState, PaymentMatch, PaymentState, StatementImport } from "@/api/generated/model";
-import { PAGE_SIZE } from "@/components/common/pagination";
+import { REGISTER_PAGE_SIZE } from "@/components/common/pagination";
 
 export type { AccountView, PaymentState } from "@/api/generated/model";
 
@@ -38,6 +38,7 @@ export interface PaymentsSearch {
     sort?: PaymentSort;
     asc?: boolean;
     page?: number;
+    size?: number;
 }
 
 /** «Платёж № 3», «Аванс», «Пеня за 16.10.2026». */
@@ -74,7 +75,7 @@ function paymentFilter(search: PaymentsSearch): BillingExportParams {
 export const exportPayments = (search: PaymentsSearch) => download(getBillingExportUrl(paymentFilter(search)));
 
 export function usePayments(search: PaymentsSearch) {
-    return useBillingList({ ...paymentFilter(search), page: search.page ?? 1, pageSize: PAGE_SIZE }, { query: { placeholderData: keepPreviousData } });
+    return useBillingList({ ...paymentFilter(search), page: search.page ?? 1, pageSize: search.size ?? REGISTER_PAGE_SIZE }, { query: { placeholderData: keepPreviousData } });
 }
 
 /**

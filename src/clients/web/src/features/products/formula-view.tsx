@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import { getDictionaryEntriesQueryOptions } from "@/api/generated/reference-data/reference-data";
 import type { LookupTableDto as LookupTable, VariableDto as Variable, VariableCatalogDto as VariableCatalog } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover } from "antd";
 import { SearchInput } from "@/components/common/search-input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatNumber } from "@/lib/format";
@@ -36,7 +36,7 @@ export function VariableChip({ variable, name, selected, onClick }: { variable?:
     const tone = variable ? groupChip[variable.group] : groupChip.Unknown;
     const title = variable ? `${variable.label}\n${variable.source}\n[${variable.name}]` : `Переменной [${name}] нет в этой версии`;
     const className = cn(
-        "mx-0.5 inline-flex h-6 items-center rounded-md border px-1.5 align-middle font-sans text-[13px] font-medium whitespace-nowrap",
+        "mx-0.5 inline-flex h-6 items-center  border px-1.5 align-middle font-sans text-[13px] font-medium whitespace-nowrap",
         tone,
         selected && "ring-2 ring-zinc-400",
         onClick && "cursor-pointer hover:brightness-95",
@@ -54,7 +54,7 @@ export function VariableChip({ variable, name, selected, onClick }: { variable?:
 
 function TableChip({ table, code, onClick }: { table?: LookupTable; code: string; onClick?: () => void }) {
     const className = cn(
-        "mx-0.5 inline-flex h-6 items-center rounded-md border px-1.5 align-middle font-sans text-[13px] font-medium whitespace-nowrap",
+        "mx-0.5 inline-flex h-6 items-center  border px-1.5 align-middle font-sans text-[13px] font-medium whitespace-nowrap",
         table ? groupChip.Table : groupChip.Unknown,
         onClick && "cursor-pointer hover:brightness-95",
     );
@@ -122,7 +122,7 @@ export function FormulaText({
                         const dictionary = t.variable ? byName.get(t.variable)?.dictionaryCode : null;
                         const label = dictionary ? names[dictionary]?.[t.value] : undefined;
                         return (
-                            <span key={i} title={label ? `код ${t.value}` : undefined} className="rounded bg-zinc-100 px-1 font-sans text-foreground">
+                            <span key={i} title={label ? `код ${t.value}` : undefined} className="bg-zinc-100 px-1 font-sans text-foreground">
                                 {label ?? `«${t.value}»`}
                             </span>
                         );
@@ -202,7 +202,7 @@ export function VariableList({
                     return (
                         <div key={group} role="group" aria-label={groupLabels[group]} className="flex flex-col gap-px">
                             <div className="flex items-center gap-2 px-2 pt-1 pb-1">
-                                <span className={cn("size-2.5 rounded-sm border", groupChip[group])} aria-hidden />
+                                <span className={cn("size-2.5  border", groupChip[group])} aria-hidden />
                                 <span className="text-xs font-semibold text-zinc-800">{groupLabels[group]}</span>
                                 <span className="truncate text-xs text-muted-foreground">{groupNotes[group]}</span>
                             </div>
@@ -212,7 +212,7 @@ export function VariableList({
                                     type="button"
                                     onClick={r.pick}
                                     className={cn(
-                                        "flex h-8 items-center justify-between gap-2 rounded-md px-2 text-left text-[13px] hover:bg-zinc-100",
+                                        "flex h-8 items-center justify-between gap-2 px-2 text-left text-[13px] hover:bg-zinc-100",
                                         r.active && "bg-zinc-100 ring-1 ring-zinc-300",
                                     )}
                                 >
@@ -241,10 +241,10 @@ export function VariableDetails({ catalog, selection }: { catalog?: VariableCata
     const names = useEntryNames([variable?.dictionaryCode, table?.code]);
 
     if (!selection) {
-        return <p className="rounded-lg border border-dashed px-3 py-2.5 text-[13px] text-muted-foreground">Нажмите на переменную в формуле или в списке: здесь будет видно, откуда берётся её значение.</p>;
+        return <p className="border border-dashed px-3 py-2.5 text-[13px] text-muted-foreground">Нажмите на переменную в формуле или в списке: здесь будет видно, откуда берётся её значение.</p>;
     }
     if (!variable && !table) {
-        return <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-800">Этой переменной нет в версии: проверьте виды имущества и дополнительные поля.</p>;
+        return <p className="border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-800">Этой переменной нет в версии: проверьте виды имущества и дополнительные поля.</p>;
     }
     const sample = variable?.dictionaryCode
         ? Object.entries(names[variable.dictionaryCode] ?? {})
@@ -253,7 +253,7 @@ export function VariableDetails({ catalog, selection }: { catalog?: VariableCata
               .join(", ")
         : null;
     return (
-        <div aria-label="Откуда берётся" className="flex flex-col gap-2 rounded-lg border bg-zinc-50 px-3 py-2.5">
+        <div aria-label="Откуда берётся" className="flex flex-col gap-2 border bg-zinc-50 px-3 py-2.5">
             <div className="flex items-center justify-between gap-2">
                 {variable ? <VariableChip variable={variable} name={variable.name} /> : <TableChip table={table} code={table!.code} />}
                 <span className="text-xs text-muted-foreground">{variable ? typeLabel(variable) : "таблица"}</span>
@@ -349,50 +349,48 @@ export const FormulaEditor = React.forwardRef<
         });
     };
 
-    const segment = (on: boolean) => cn("h-6 rounded px-2 text-xs", on ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground");
+    const segment = (on: boolean) => cn("h-6 px-2 text-xs", on ? "bg-background font-medium " : "text-muted-foreground hover:text-foreground");
 
     return (
-        <div className={cn("flex flex-col rounded-lg border", error ? "border-destructive/60" : "focus-within:border-zinc-500")}>
-            <div className="flex flex-wrap items-center gap-1.5 rounded-t-lg border-b bg-zinc-50 px-2 py-1.5">
+        <div className={cn("flex flex-col  border", error ? "border-destructive/60" : "focus-within:border-zinc-500")}>
+            <div className="flex flex-wrap items-center gap-1.5 border-b bg-zinc-50 px-2 py-1.5">
                 <label htmlFor={mode === "code" ? id : undefined} className="mr-1 text-[13px] font-medium">
                     {label}
                 </label>
                 {!readOnly && (
                     <>
-                        <Popover>
-                            <PopoverTrigger asChild>
+                        <Popover trigger="click" placement="bottomLeft" content={
+                            <div className="flex h-[420px] w-[360px] flex-col">
+                                <VariableList catalog={catalog} onSelect={onSelect} onInsert={(text) => insertAt(text, caret)} />
+                                </div>
+                        }>
                                 <Button variant="outline" size="xs">
                                     <Plus />
                                     Переменная
                                 </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="flex h-[420px] w-[360px] flex-col">
-                                <VariableList catalog={catalog} onSelect={onSelect} onInsert={(text) => insertAt(text, caret)} />
-                            </PopoverContent>
                         </Popover>
-                        <Popover>
-                            <PopoverTrigger asChild>
-                                <Button variant="outline" size="xs">
-                                    ƒ Функция
-                                </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-[360px] p-1">
+                        <Popover trigger="click" placement="bottomLeft" content={
+                            <div className="w-[360px] p-1">
                                 {Object.entries(functionHints).map(([name, hint]) => (
                                     <button
                                         key={name}
                                         type="button"
                                         onClick={() => insertAt(`${name}(`, caret)}
-                                        className="flex w-full flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-zinc-100"
+                                        className="flex w-full flex-col items-start gap-0.5 px-2 py-1.5 text-left hover:bg-zinc-100"
                                     >
                                         <span className="text-[13px] font-medium">{functionLabels[name]}</span>
                                         <span className="font-mono text-[11px] text-muted-foreground">{hint}</span>
                                     </button>
                                 ))}
-                            </PopoverContent>
+                                </div>
+                        }>
+                                <Button variant="outline" size="xs">
+                                    ƒ Функция
+                                </Button>
                         </Popover>
                     </>
                 )}
-                <div role="radiogroup" aria-label={`${label}: вид`} className="ml-auto flex gap-0.5 rounded-md bg-zinc-200/70 p-0.5">
+                <div role="radiogroup" aria-label={`${label}: вид`} className="ml-auto flex gap-0.5 bg-zinc-200/70 p-0.5">
                     <button type="button" role="radio" aria-checked={mode === "names"} className={segment(mode === "names")} onClick={() => setMode("names")}>
                         Названия
                     </button>
@@ -417,7 +415,7 @@ export const FormulaEditor = React.forwardRef<
                         rows={Math.min(8, Math.max(2, value.split("\n").length))}
                         readOnly={readOnly}
                         placeholder={placeholder}
-                        className="rounded-none border-0 font-mono text-[13px] shadow-none focus-visible:ring-0"
+                        className="border-0 font-mono text-[13px] shadow-none focus-visible:ring-0"
                         value={value}
                         aria-invalid={!!error}
                         onChange={(e) => {
@@ -445,7 +443,7 @@ export const FormulaEditor = React.forwardRef<
                         }}
                     />
                     {showList && (
-                        <div role="listbox" aria-label="Переменные" className="absolute top-full left-2 z-20 mt-1 w-[460px] rounded-lg border bg-popover p-1 shadow-md">
+                        <div role="listbox" aria-label="Переменные" className="absolute top-full left-2 z-20 mt-1 w-[460px] border bg-popover p-1">
                             {suggestions.map((v, i) => (
                                 <div
                                     key={v.name}
@@ -455,7 +453,7 @@ export const FormulaEditor = React.forwardRef<
                                         e.preventDefault();
                                         pickSuggestion(v);
                                     }}
-                                    className={cn("flex h-9 cursor-pointer items-center justify-between gap-3 rounded-md px-2 text-[13px]", i === active && "bg-zinc-100")}
+                                    className={cn("flex h-9 cursor-pointer items-center justify-between gap-3 px-2 text-[13px]", i === active && "bg-zinc-100")}
                                 >
                                     <VariableChip variable={v} name={v.name} />
                                     <span className="truncate font-mono text-[11px] text-muted-foreground">[{v.name}]</span>
@@ -467,12 +465,12 @@ export const FormulaEditor = React.forwardRef<
                 </div>
             )}
             {error ? (
-                <p role="alert" className="rounded-b-lg border-t bg-red-50 px-3 py-1.5 text-xs text-destructive">
+                <p role="alert" className="border-t bg-red-50 px-3 py-1.5 text-xs text-destructive">
                     {error.join(" ")}
                 </p>
             ) : (
                 ok &&
-                value.trim() && <div className="rounded-b-lg border-t bg-green-50 px-3 py-1.5 text-xs text-green-800">{ok}</div>
+                value.trim() && <div className="border-t bg-green-50 px-3 py-1.5 text-xs text-green-800">{ok}</div>
             )}
         </div>
     );

@@ -1,13 +1,13 @@
+import { EditDrawer } from "@/components/common/modal";
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { getComplianceGetQueryKey, useComplianceDecide, useComplianceGet } from "@/api/generated/parties/parties";
 import type { ComplianceDto, ComplianceStatus } from "@/api/generated/model";
 import { useInvalidate } from "@/api/query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ErrorBanner } from "@/components/common/error-banner";
@@ -62,6 +62,7 @@ export function CompliancePanel({
     open: boolean;
     onOpenChange: (open: boolean) => void;
 }) {
+    const toast = useToast();
     const client = useQueryClient();
     const invalidate = useInvalidate();
     const compliance = useCompliance(partyId, open);
@@ -89,13 +90,17 @@ export function CompliancePanel({
     const needsReason = status !== "Approved" && comment.trim() === "";
 
     return (
-        <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetContent aria-describedby="compliance-description">
-                <SheetHeader>
-                    <SheetTitle>Комплаенс-проверка</SheetTitle>
-                    <SheetDescription id="compliance-description">{partyName} · статус клиента, не заявления</SheetDescription>
-                </SheetHeader>
-                <SheetBody>
+        <EditDrawer
+            open={open} onOpenChange={onOpenChange}
+            title="Комплаенс-проверка"
+            description={<>{partyName} · статус клиента, не заявления</>}
+            footer={<><Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Отмена
+                    </Button>
+                    <Button disabled={decide.isPending || needsReason} title={needsReason ? "Укажите причину" : undefined} onClick={() => decide.mutate({ id: partyId, data: { status, comment: comment.trim() || null } })}>
+                        Сохранить решение
+                    </Button></>}
+        >
                     <ErrorBanner error={decide.error ?? compliance.error} />
                     <fieldset className="flex flex-col gap-2">
                         <legend className="pb-2 text-sm font-medium">Решение</legend>
@@ -103,7 +108,7 @@ export function CompliancePanel({
                             <label
                                 key={o.status}
                                 className={cn(
-                                    "flex cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-3",
+                                    "flex cursor-pointer items-center gap-3  border px-3.5 py-3",
                                     status === o.status ? "border-selected ring-1 ring-selected" : "border-zinc-200",
                                 )}
                             >
@@ -138,16 +143,6 @@ export function CompliancePanel({
                             </ol>
                         )}
                     </div>
-                </SheetBody>
-                <SheetFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>
-                        Отмена
-                    </Button>
-                    <Button disabled={decide.isPending || needsReason} title={needsReason ? "Укажите причину" : undefined} onClick={() => decide.mutate({ id: partyId, data: { status, comment: comment.trim() || null } })}>
-                        Сохранить решение
-                    </Button>
-                </SheetFooter>
-            </SheetContent>
-        </Sheet>
+        </EditDrawer>
     );
 }

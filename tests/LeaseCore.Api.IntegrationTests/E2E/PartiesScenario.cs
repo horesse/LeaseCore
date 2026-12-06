@@ -68,7 +68,7 @@ public sealed class PartiesScenario(ApiFixture api, Browser browser)
         await found.ClickAsync();
         await Expect(page.Locator("#service-manager")).ToBeVisibleAsync();
         await sections.GetByRole(AriaRole.Tab, new() { Name = "Клиент" }).ClickAsync();
-        await page.Locator("#client-segment").SelectOptionAsync("medium");
+        await page.Locator("#client-segment").ChooseAsync("medium");
         await ScreenshotAsync(page, "new-client.png");
         await page.GetByRole(AriaRole.Button, new() { Name = "Сделать клиентом" }).ClickAsync();
         await Expect(page.GetByTestId("party-name")).ToHaveTextAsync(name);

@@ -1,14 +1,17 @@
+import { Select } from "antd";
+import { ChevronDown } from "lucide-react";
+import { TableToolbar } from "@/components/common/table-toolbar";
+import { EditDrawer } from "@/components/common/modal";
 import * as React from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { AlertCircle, Check, FileText } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError, download } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
-import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DateInput } from "@/components/common/date-input";
@@ -44,6 +47,7 @@ function addDays(iso: string, days: number) {
 
 /** DOC-1: print templates by document type and product, with their periods; a new template closes the previous one. */
 export function TemplatesPage() {
+    const toast = useToast();
     const search = useSearch({ from: "/catalog/templates" }) as TemplatesFilter;
     const navigate = useNavigate();
     const { has } = useSession();
@@ -62,6 +66,16 @@ export function TemplatesPage() {
             </PageTitle>
             <div className="flex flex-col gap-3 px-6 pb-6">
                 <ErrorBanner error={templates.error} />
+                <TableToolbar label="Фильтры шаблонов">
+                <Select aria-label="Фильтр: документ" size="small" className="aegis-filter-select w-44" suffixIcon={<ChevronDown size={14} />}
+                        value={search.type ?? ""} onChange={(value) => setSearch({ type: (value || undefined) as DocumentType | undefined })}
+                        options={[{ value: "", label: "Все документы" }, ...Object.entries(documentTypeLabels).map(([value, label]) => ({ value, label }))]} popupMatchSelectWidth={false}
+                        classNames={{ root: search.type ? "aegis-filter-active" : undefined }} title="Документ" />
+                <Select aria-label="Фильтр: продукт" size="small" className="aegis-filter-select w-44" suffixIcon={<ChevronDown size={14} />}
+                        value={search.product ?? ""} onChange={(value) => setSearch({ product: typeof value === "number" ? value : undefined })}
+                        options={[{ value: "", label: "Все продукты" }, ...(products.data ?? []).map((p) => ({ value: p.id, label: p.name }))]} popupMatchSelectWidth={false}
+                        classNames={{ root: search.product ? "aegis-filter-active" : undefined }} title="Продукт" />
+                </TableToolbar>
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -72,35 +86,6 @@ export function TemplatesPage() {
                             <TableHead className="w-32">Партнёрам</TableHead>
                             <TableHead className="w-28">Тегов</TableHead>
                             <TableHead className="w-28" />
-                        </TableRow>
-                        <TableRow className="bg-background">
-                            <TableHead className="py-1.5" />
-                            <TableHead className="py-1.5">
-                                <NativeSelect aria-label="Фильтр: документ" dense value={search.type ?? ""} onChange={(e) => setSearch({ type: (e.target.value || undefined) as DocumentType | undefined })}>
-                                    <option value="">Все</option>
-                                    {Object.entries(documentTypeLabels).map(([k, label]) => (
-                                        <option key={k} value={k}>
-                                            {label}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
-                            </TableHead>
-                            <TableHead className="py-1.5">
-                                <NativeSelect
-                                    aria-label="Фильтр: продукт"
-                                    dense
-                                    value={search.product ? String(search.product) : ""}
-                                    onChange={(e) => setSearch({ product: e.target.value ? Number(e.target.value) : undefined })}
-                                >
-                                    <option value="">Все</option>
-                                    {(products.data ?? []).map((p) => (
-                                        <option key={p.id} value={p.id}>
-                                            {p.name}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
-                            </TableHead>
-                            <TableHead className="py-1.5" colSpan={4} />
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -160,6 +145,7 @@ export function TemplatesPage() {
 
 /** DOC-3: the file is checked as soon as it is picked; saving is possible only when every tag is known and placed right. */
 function UploadSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+    const toast = useToast();
     const products = useProducts();
     const templates = useDocumentTemplates({});
     const uploadTemplate = useUploadTemplate();
@@ -218,12 +204,17 @@ function UploadSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
     };
 
     return (
-        <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-            <SheetContent width={560} aria-describedby={undefined}>
-                <SheetHeader>
-                    <SheetTitle>Новый шаблон</SheetTitle>
-                </SheetHeader>
-                <SheetBody>
+        <EditDrawer
+            open={open} onOpenChange={(o) => !o && onClose()}
+            title="Новый шаблон"
+            width={560}
+            footer={<><Button variant="outline" onClick={onClose}>
+                        Отмена
+                    </Button>
+                    <Button onClick={save} disabled={!canSave}>
+                        Сохранить
+                    </Button></>}
+        >
                     <ErrorBanner error={error} />
                     <input
                         ref={input}
@@ -240,7 +231,7 @@ function UploadSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
                         }}
                     />
                     {file ? (
-                        <div className="flex items-center gap-3 rounded-lg border px-3.5 py-3">
+                        <div className="flex items-center gap-3 border px-3.5 py-3">
                             <FileText className="size-6 text-muted-foreground" aria-hidden />
                             <div className="flex grow flex-col">
                                 <span className="font-medium">{file.name}</span>
@@ -260,23 +251,23 @@ function UploadSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
                     )}
                     <div className="grid grid-cols-2 gap-3">
                         <Field label="Документ" htmlFor="template-type">
-                            <NativeSelect id="template-type" value={type} onChange={(e) => setType(e.target.value as DocumentType)}>
+                            <SelectField id="template-type" value={type} onChange={(selection) => setType(selection as DocumentType)}>
                                 {Object.entries(documentTypeLabels).map(([k, label]) => (
                                     <option key={k} value={k}>
                                         {label}
                                     </option>
                                 ))}
-                            </NativeSelect>
+                            </SelectField>
                         </Field>
                         <Field label="Продукт" htmlFor="template-product">
-                            <NativeSelect id="template-product" value={productId ? String(productId) : ""} onChange={(e) => setProductId(e.target.value ? Number(e.target.value) : null)}>
+                            <SelectField id="template-product" value={productId ? String(productId) : ""} onChange={(selection) => setProductId(selection ? Number(selection) : null)}>
                                 <option value="">Все продукты</option>
                                 {(products.data ?? []).map((p) => (
                                     <option key={p.id} value={p.id}>
                                         {p.name}
                                     </option>
                                 ))}
-                            </NativeSelect>
+                            </SelectField>
                         </Field>
                         <Field label="Действует с" htmlFor="template-from">
                             <DateInput id="template-from" value={validFrom ?? undefined} onValueChange={setValidFrom} />
@@ -302,7 +293,7 @@ function UploadSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
                                 Проверка тегов · {known} из {check.tags.length} найдены
                             </h3>
                             {check.problems.length > 0 && (
-                                <div className="flex flex-col gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-800" role="alert">
+                                <div className="flex flex-col gap-1.5 border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-800" role="alert">
                                     {check.problems.map((p, i) => (
                                         <div key={i} className="flex gap-2">
                                             <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -318,7 +309,7 @@ function UploadSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
                                     ))}
                                 </div>
                             )}
-                            <div className="max-h-72 overflow-auto rounded-lg border">
+                            <div className="max-h-72 overflow-auto border">
                                 {check.tags.map((t) => (
                                     <div key={t.code} className="flex h-[34px] items-center gap-2.5 border-b border-zinc-100 px-3 text-[13px] last:border-b-0">
                                         {t.known ? <Check className="size-3.5 text-green-600" aria-label="найден" /> : <AlertCircle className="size-3.5 text-red-600" aria-label="не найден" />}
@@ -330,17 +321,7 @@ function UploadSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
                             {check.problems.length > 0 && <span className="text-xs text-muted-foreground">Сохранить шаблон с ошибками в тегах нельзя: исправьте файл и загрузите его снова.</span>}
                         </div>
                     )}
-                </SheetBody>
-                <SheetFooter>
-                    <Button variant="outline" onClick={onClose}>
-                        Отмена
-                    </Button>
-                    <Button onClick={save} disabled={!canSave}>
-                        Сохранить
-                    </Button>
-                </SheetFooter>
-            </SheetContent>
-        </Sheet>
+        </EditDrawer>
     );
 }
 
@@ -357,12 +338,20 @@ function EditSheet({ template, onClose }: { template: DocumentTemplate | null; o
     }, [template]);
 
     return (
-        <Sheet open={template !== null} onOpenChange={(o) => !o && onClose()}>
-            <SheetContent width={520} aria-describedby={undefined}>
-                <SheetHeader>
-                    <SheetTitle>{template?.name}</SheetTitle>
-                </SheetHeader>
-                <SheetBody>
+        <EditDrawer
+            open={template !== null} onOpenChange={(o) => !o && onClose()}
+            title={template?.name}
+            width={520}
+            footer={<><Button variant="outline" onClick={onClose}>
+                        Отмена
+                    </Button>
+                    <Button
+                        disabled={!template || !name.trim() || update.isPending}
+                        onClick={() => template && update.mutate({ id: template.id, data: { name: name.trim(), forPartner } }, { onSuccess: onClose })}
+                    >
+                        Сохранить
+                    </Button></>}
+        >
                     <ErrorBanner error={update.error} />
                     {template && (
                         <div className="grid grid-cols-2 gap-y-2 text-[13px]">
@@ -386,26 +375,13 @@ function EditSheet({ template, onClose }: { template: DocumentTemplate | null; o
                     {template && (
                         <div className="flex flex-wrap gap-1.5">
                             {template.tags.map((t) => (
-                                <span key={t} className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs">
+                                <span key={t} className="bg-zinc-100 px-1.5 py-0.5 font-mono text-xs">
                                     {t}
                                 </span>
                             ))}
                         </div>
                     )}
-                </SheetBody>
-                <SheetFooter>
-                    <Button variant="outline" onClick={onClose}>
-                        Отмена
-                    </Button>
-                    <Button
-                        disabled={!template || !name.trim() || update.isPending}
-                        onClick={() => template && update.mutate({ id: template.id, data: { name: name.trim(), forPartner } }, { onSuccess: onClose })}
-                    >
-                        Сохранить
-                    </Button>
-                </SheetFooter>
-            </SheetContent>
-        </Sheet>
+        </EditDrawer>
     );
 }
 

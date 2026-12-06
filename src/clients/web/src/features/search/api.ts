@@ -3,7 +3,7 @@ import { download } from "@/api/client";
 import { searchSearchContracts, useSearchCharacteristics, useSearchSearch } from "@/api/generated/search/search";
 import type { CharacteristicFilter, ContractSearchRequest, ContractStatus, FilterOperator } from "@/api/generated/model";
 import { apiKey } from "@/api/query";
-import { PAGE_SIZE } from "@/components/common/pagination";
+import { REGISTER_PAGE_SIZE } from "@/components/common/pagination";
 
 /** SRC-2: a filter on a characteristic, values in invariant form (2024-05-01, 125.5, true); SRC-1: a hit of the register. */
 export type { CharacteristicFilter, ContractHit } from "@/api/generated/model";
@@ -24,6 +24,7 @@ export interface ContractSearch {
     sort?: ContractSort;
     asc?: boolean;
     page?: number;
+    size?: number;
 }
 
 /** SRC-1, SRC-2, SRC-3: the contract register from Elasticsearch; the server adds the unit filter (ORG-6). */
@@ -39,7 +40,7 @@ function contractSearchBody(search: ContractSearch): ContractSearchRequest {
         sort: search.sort ?? null,
         descending: !search.asc,
         page: search.page ?? 1,
-        pageSize: PAGE_SIZE,
+        pageSize: search.size ?? REGISTER_PAGE_SIZE,
     };
 }
 

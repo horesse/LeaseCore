@@ -3,8 +3,8 @@ import { keepPreviousData } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { AlarmClock, CircleCheck, CircleX, Clock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/native-select";
+import { Button, LinkButton } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/common/empty-state";
@@ -23,8 +23,8 @@ import { elapsed, outcomeLabels, relative, stageHints, stageLabels, type DealsFi
 const columns: { key: string; title: string; hint: string; stages: DealStage[]; dot: string }[] = [
     { key: "Draft", title: stageLabels.Draft, hint: stageHints.Draft, stages: ["Draft"], dot: "bg-zinc-400" },
     { key: "Review", title: stageLabels.Review, hint: stageHints.Review, stages: ["Review"], dot: "bg-amber-500" },
-    { key: "Approved", title: stageLabels.Approved, hint: stageHints.Approved, stages: ["Approved"], dot: "bg-indigo-600" },
-    { key: "Contracted", title: stageLabels.Contracted, hint: stageHints.Contracted, stages: ["Contracted"], dot: "bg-sky-600" },
+    { key: "Approved", title: stageLabels.Approved, hint: stageHints.Approved, stages: ["Approved"], dot: "bg-blue-600" },
+    { key: "Contracted", title: stageLabels.Contracted, hint: stageHints.Contracted, stages: ["Contracted"], dot: "bg-blue-600" },
     { key: "Closed", title: "Итог", hint: "за 30 дней", stages: ["Won", "Lost"], dot: "bg-green-600" },
 ];
 
@@ -54,19 +54,17 @@ export function DealsPage() {
         <div className="flex min-h-full flex-col">
             <Breadcrumbs items={[{ label: "Работа" }, { label: "Сделки" }]} />
             <PageTitle title="Сделки">
-                <Button asChild variant="outline">
-                    <Link to="/applications">Реестр заявлений</Link>
-                </Button>
+                <LinkButton variant="outline" to="/applications">Реестр заявлений</LinkButton>
             </PageTitle>
             <div className="flex flex-col gap-4 px-6 pb-6">
                 <div className="flex flex-wrap items-center gap-3">
                     <SearchInput aria-label="Поиск сделки" placeholder="Номер заявления, договора или клиент" className="w-80" value={q} onChange={(e) => setQ(e.target.value)} />
-                    <NativeSelect
+                    <SelectField
                         aria-label="Продукт"
                         dense
                         className="w-64"
                         value={search.product ? String(search.product) : ""}
-                        onChange={(e) => setSearch({ product: e.target.value ? Number(e.target.value) : undefined })}
+                        onChange={(selection) => setSearch({ product: selection ? Number(selection) : undefined })}
                     >
                         <option value="">Все продукты</option>
                         {(products.data ?? []).map((p) => (
@@ -74,7 +72,7 @@ export function DealsPage() {
                                 {p.name}
                             </option>
                         ))}
-                    </NativeSelect>
+                    </SelectField>
                     <label className="flex items-center gap-2 text-[13px]">
                         <Switch checked={!!search.stalled} onCheckedChange={(v) => setSearch({ stalled: v || undefined })} aria-label="Только зависшие" />
                         Только зависшие
@@ -93,7 +91,7 @@ export function DealsPage() {
                 {board.isLoading ? (
                     <div className="grid grid-cols-5 gap-3">
                         {columns.map((c) => (
-                            <Skeleton key={c.key} className="h-64 rounded-xl" />
+                            <Skeleton key={c.key} className="h-64" />
                         ))}
                     </div>
                 ) : items.length === 0 ? (
@@ -119,9 +117,9 @@ export function DealsPage() {
                             const deals = items.filter((d) => c.stages.includes(d.stage));
                             const stalledHere = board.data?.columns.filter((x) => c.stages.includes(x.stage)).reduce((n, x) => n + x.stalled, 0) ?? 0;
                             return (
-                                <section key={c.key} role="listitem" aria-label={c.title} data-testid={`deal-column-${c.key}`} className="flex min-w-0 flex-col gap-2 rounded-xl bg-zinc-50 p-2">
+                                <section key={c.key} role="listitem" aria-label={c.title} data-testid={`deal-column-${c.key}`} className="flex min-w-0 flex-col gap-2 bg-zinc-50 p-2">
                                     <header className="flex items-center gap-2 px-1.5 pt-1">
-                                        <span aria-hidden className={cn("size-2 rounded-full", c.dot)} />
+                                        <span aria-hidden className={cn("size-2 ", c.dot)} />
                                         <h2 className="text-[13px] font-semibold">{c.title}</h2>
                                         <span className="text-xs text-muted-foreground tabular-nums">{deals.length}</span>
                                         {stalledHere > 0 && (
@@ -176,7 +174,7 @@ function Card({ deal }: { deal: DealCard }) {
             params={{ applicationId: String(deal.id) }}
             data-testid="deal-card"
             className={cn(
-                "flex flex-col gap-1.5 rounded-lg border bg-background p-3 text-[13px] shadow-xs transition-colors hover:border-zinc-400 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
+                "flex flex-col gap-1.5  border bg-background p-3 text-[13px] shadow-xs hover:border-zinc-400 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
                 deal.stalled && !closed && "border-amber-300 bg-amber-50/40",
             )}
         >

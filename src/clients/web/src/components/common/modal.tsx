@@ -1,77 +1,66 @@
-import * as React from "react";
+import { Drawer, Modal as AntModal } from "antd";
 import { X } from "lucide-react";
-import { Dialog as DialogPrimitive } from "radix-ui";
-import { cn } from "@/lib/utils";
+import type { FormEvent, ReactNode } from "react";
 
-const widths = { confirm: "w-[440px]", short: "w-[560px]", card: "w-[720px]", wide: "w-[880px]" } as const;
+const widths = { confirm: 440, short: 560, card: 720, wide: 880 };
 
-/**
- * Design canvas «LeaseCore · новая навигация»: a modal for a short action in one of three widths (440 confirm, 560 short,
- * 720 small card): title and subtitle with a cross, the body, and the buttons under a line.
- */
-export function Modal({
-    open,
-    onClose,
-    title,
-    description,
-    size = "short",
-    footer,
-    children,
-    onSubmit,
-}: {
+interface OverlayProps {
     open: boolean;
-    onClose: () => void;
-    title: React.ReactNode;
-    description?: React.ReactNode;
+    onClose?: () => void;
+    onOpenChange?: (open: boolean) => void;
+    title: ReactNode;
+    description?: ReactNode;
     size?: keyof typeof widths;
-    footer: React.ReactNode;
-    children: React.ReactNode;
-    /** The body and the buttons are a form: Enter submits it. */
+    footer: ReactNode;
+    children?: ReactNode;
     onSubmit?: () => void;
-}) {
-    const Body = onSubmit ? "form" : "div";
+    formSubmit?: (event: FormEvent<HTMLFormElement>) => void;
+}
+
+function formHandler(onSubmit?: OverlayProps["onSubmit"], formSubmit?: OverlayProps["formSubmit"]) {
+    if (formSubmit) return formSubmit;
+    return onSubmit ? (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        onSubmit();
+    } : undefined;
+}
+
+export function Modal({ open, onClose, onOpenChange, title, description, size = "short", footer, children, onSubmit, formSubmit }: OverlayProps) {
+    const submit = formHandler(onSubmit, formSubmit);
+    const body = (
+        <>
+            {description && <p className="mb-4 text-[13px] text-muted-foreground">{description}</p>}
+            <div className="flex flex-col gap-4">{children}</div>
+            {footer && <div className="-mx-5.5 -mb-5 mt-4 flex justify-end gap-2 border-t bg-zinc-50 px-5.5 py-3">{footer}</div>}
+        </>
+    );
+
     return (
-        <DialogPrimitive.Root open={open} onOpenChange={(o) => !o && onClose()}>
-            <DialogPrimitive.Portal>
-                <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-zinc-950/40 dark:bg-black/60" />
-                <DialogPrimitive.Content
-                    className={cn(
-                        "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-48px)] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border bg-background shadow-2xl outline-none",
-                        widths[size],
-                    )}
-                >
-                    <Body
-                        className="flex min-h-0 flex-col"
-                        onSubmit={
-                            onSubmit
-                                ? (e: React.FormEvent) => {
-                                      e.preventDefault();
-                                      onSubmit();
-                                  }
-                                : undefined
-                        }
-                    >
-                        <div className="flex items-start justify-between gap-4 px-6 pt-6 pb-4">
-                            <div className="flex min-w-0 flex-col gap-1">
-                                <DialogPrimitive.Title className="text-lg font-semibold tracking-tight">{title}</DialogPrimitive.Title>
-                                {description ? (
-                                    <DialogPrimitive.Description className="text-[13px] text-muted-foreground">{description}</DialogPrimitive.Description>
-                                ) : (
-                                    <DialogPrimitive.Description className="sr-only">{typeof title === "string" ? title : ""}</DialogPrimitive.Description>
-                                )}
-                            </div>
-                            <DialogPrimitive.Close
-                                aria-label="Закрыть"
-                                className="-mr-1.5 flex size-8 shrink-0 items-center justify-center rounded-md text-zinc-600 outline-none hover:bg-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                            >
-                                <X className="size-[18px]" aria-hidden />
-                            </DialogPrimitive.Close>
-                        </div>
-                        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pb-5">{children}</div>
-                        <div className="flex items-center justify-end gap-2 border-t px-6 py-4">{footer}</div>
-                    </Body>
-                </DialogPrimitive.Content>
-            </DialogPrimitive.Portal>
-        </DialogPrimitive.Root>
+        <AntModal open={open} onCancel={() => { onClose?.(); onOpenChange?.(false); }} title={title} width={widths[size]} centered footer={null} destroyOnHidden
+            closeIcon={<X size={16} aria-label="Закрыть" />}>
+            {submit ? <form onSubmit={submit}>{body}</form> : body}
+        </AntModal>
+    );
+}
+
+export function EditDrawer({ open, onClose, onOpenChange, title, description, width, size, footer, children, onSubmit, formSubmit }: OverlayProps & { width?: number }) {
+    const submit = formHandler(onSubmit, formSubmit);
+    const body = (
+        <>
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
+                {description && <p className="text-[13px] text-muted-foreground">{description}</p>}
+                {children}
+            </div>
+            {footer && <div className="flex shrink-0 justify-end gap-2 border-t bg-zinc-50 px-4 py-3">{footer}</div>}
+        </>
+    );
+
+    return (
+        <Drawer open={open} onClose={() => { onClose?.(); onOpenChange?.(false); }} title={title}
+            width={width ?? (size ? widths[size] : 520)} destroyOnHidden styles={{ body: { padding: 0, overflow: "hidden" } }}
+            closeIcon={<X size={16} aria-label="Закрыть панель" />}>
+            {submit ? <form className="flex h-full flex-col" onSubmit={submit}>{body}</form>
+                : <div className="flex h-full flex-col">{body}</div>}
+        </Drawer>
     );
 }

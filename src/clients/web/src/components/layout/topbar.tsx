@@ -1,138 +1,120 @@
+import type { useSeasonalAppearance, WinterChoice } from "@/lib/seasonal-appearance";
+import { Avatar, Button, Dropdown, Layout, Popover, Tag, type MenuProps } from "antd";
 import { Link } from "@tanstack/react-router";
 import { useAuth } from "react-oidc-context";
-import { ChevronDown, LogOut, Monitor, Moon, Plus, Sun } from "lucide-react";
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuRadioGroup,
-    DropdownMenuRadioItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Building2, Check, ChevronDown, CircleHelp, Grid3X3, LogOut, Plus, Shield, Snowflake } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/lib/session";
-import { useTheme, type ThemeChoice } from "@/lib/theme";
+import { useOrgUnits } from "@/features/structure/queries";
 import { NotificationBell } from "@/features/notifications/notification-bell";
 import { GlobalSearch } from "./global-search";
 
-const themes: { value: ThemeChoice; label: string; Icon: typeof Sun }[] = [
-    { value: "light", label: "Светлая", Icon: Sun },
-    { value: "dark", label: "Тёмная", Icon: Moon },
-    { value: "system", label: "Как в системе", Icon: Monitor },
+const headerButton = "aegis-header-button";
+
+function CreateMenu({ isStaff }: { isStaff: boolean }) {
+    const items: MenuProps["items"] = [
+        { key: "application", label: <Link to="/applications/new">Заявление</Link> },
+        ...(isStaff ? [
+            { key: "client", label: <Link to="/clients/new">Клиент</Link> },
+            { key: "party", label: <Link to="/parties/new">Лицо</Link> },
+        ] : []),
+    ];
+    return (
+        <Dropdown menu={{ items }} trigger={["click"]}>
+            <Button className={headerButton} type="text" icon={<Plus size={16} />} aria-label="Создать новое">
+                Создать <ChevronDown size={14} aria-hidden />
+            </Button>
+        </Dropdown>
+    );
+}
+
+const winterChoices: { key: WinterChoice; label: string }[] = [
+    { key: "auto", label: "Автоматически · 25 декабря — 7 января" },
+    { key: "on", label: "Включить" },
+    { key: "off", label: "Выключить" },
 ];
 
-const triggerClass =
-    "flex items-center gap-1.5 rounded-lg outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-accent";
-
-/** «+ Создать»: the records people start most often, whatever page they are on. */
-function CreateMenu() {
-    const { isStaff } = useSession();
-
-    return (
-        <DropdownMenu>
-            <DropdownMenuTrigger aria-label="Создать новое" className={`${triggerClass} h-9 border bg-card px-3 text-[13px] font-medium`}>
-                <Plus className="size-4" aria-hidden />
-                Создать
-                <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-                <DropdownMenuItem asChild>
-                    <Link to="/applications/new">Заявление</Link>
-                </DropdownMenuItem>
-                {isStaff && (
-                    <>
-                        <DropdownMenuItem asChild>
-                            <Link to="/clients/new">Клиент</Link>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem asChild>
-                            <Link to="/parties/new">Лицо</Link>
-                        </DropdownMenuItem>
-                    </>
-                )}
-            </DropdownMenuContent>
-        </DropdownMenu>
-    );
-}
-
-function initials(name: string) {
-    return name
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((w) => w[0]?.toUpperCase())
-        .join("");
-}
-
-/** The signed-in user: «табельный – ФИО» and the position; the menu holds the theme and «Выйти» as its last, separated item. */
-function UserMenu() {
+function UserMenu({ winter }: { winter: ReturnType<typeof useSeasonalAppearance> }) {
     const auth = useAuth();
     const { employee, me, isLoading } = useSession();
-    const [theme, setTheme] = useTheme();
     const profile = auth.user?.profile;
     const fallbackName = [profile?.family_name, profile?.given_name].filter(Boolean).join(" ") || me?.userName || "";
-    const name = employee?.shortName ?? fallbackName;
+    const fullName = employee?.fullName ?? fallbackName;
+    const initials = fullName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("");
 
-    if (isLoading) return <Skeleton className="h-10 w-44" />;
+    if (isLoading) return <Skeleton className="h-7 w-28" />;
+
+    const items: MenuProps["items"] = [
+        { key: "profile", type: "group", label: (
+            <div className="flex flex-col gap-0.5">
+                <strong className="text-sm text-foreground">{fullName}</strong>
+                <span>{employee?.position || profile?.email || me?.userName}</span>
+            </div>
+        ) },
+        { type: "divider" },
+        {
+            key: "winter", type: "group", label: "Новогоднее оформление",
+            children: winterChoices.map(({ key, label }) => ({
+                key, label, onClick: () => winter.setChoice(key),
+                icon: winter.choice === key ? <Check size={16} aria-label="Выбрано" /> : <span className="inline-block size-4" aria-hidden />,
+            })),
+        },
+        { type: "divider" },
+        { key: "logout", icon: <LogOut size={16} />, label: "Выйти", onClick: () => void auth.signoutRedirect() },
+    ];
 
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger data-testid="user-menu" className={`${triggerClass} h-11 gap-2.5 py-1 pr-2 pl-1 text-left`}>
-                <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-zinc-50">
-                    {initials(employee?.fullName ?? fallbackName)}
-                </span>
-                <span className="flex max-w-56 min-w-0 flex-col">
-                    <span className="truncate text-[13px] font-medium" title={employee?.fullName ?? fallbackName}>
-                        {employee ? (
-                            <>
-                                <span className="font-mono text-xs text-muted-foreground">{employee.personnelNumber}</span> – {name}
-                            </>
-                        ) : (
-                            name
-                        )}
-                    </span>
-                    <span className="truncate text-xs text-muted-foreground">{employee ? `${employee.position} · ${employee.unitName}` : "Внешний пользователь"}</span>
-                </span>
-                <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-[280px]">
-                <DropdownMenuLabel className="flex flex-col gap-0.5">
-                    <span className="font-medium">{employee?.fullName ?? fallbackName}</span>
-                    <span className="text-xs font-normal text-muted-foreground">{profile?.email ?? me?.userName}</span>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel className="pb-1 text-xs font-medium text-muted-foreground">Тема</DropdownMenuLabel>
-                <DropdownMenuRadioGroup value={theme} onValueChange={(v) => setTheme(v as ThemeChoice)}>
-                    {themes.map(({ value, label, Icon }) => (
-                        <DropdownMenuRadioItem key={value} value={value} onSelect={(e) => e.preventDefault()}>
-                            <Icon aria-hidden />
-                            {label}
-                        </DropdownMenuRadioItem>
-                    ))}
-                </DropdownMenuRadioGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => void auth.signoutRedirect()}>
-                    <LogOut aria-hidden />
-                    Выйти
-                </DropdownMenuItem>
-            </DropdownMenuContent>
-        </DropdownMenu>
+        <Dropdown menu={{ items }} trigger={["click"]} placement="bottomRight">
+            <Button className={headerButton} type="text" data-testid="user-menu" aria-label="Профиль">
+                <Avatar shape="square" size={28} className="aegis-avatar">{initials || "—"}</Avatar>
+                <span className="max-w-40 truncate">{employee?.shortName ?? fallbackName}</span>
+                <ChevronDown size={14} aria-hidden />
+            </Button>
+        </Dropdown>
     );
 }
 
-/** The header over every page: search, «Создать», notifications and the user. */
-export function Topbar() {
+function UnitMenu() {
+    const { employee } = useSession();
+    const units = useOrgUnits();
+    const items = (units.data ?? []).map((unit) => ({
+        key: String(unit.id),
+        label: <Link to="/structure" search={{ unit: unit.id }}>{unit.name}</Link>,
+    }));
+    return (
+        <Dropdown menu={{ items, selectedKeys: items.filter((_, index) => units.data?.[index].name === employee?.unitName).map((item) => item.key), style: { maxHeight: 360, overflow: "auto" } }}
+            trigger={["click"]} placement="bottomRight">
+            <Button className={headerButton} type="text" icon={<Building2 size={16} />} aria-label="Подразделения">
+                <span className="max-w-36 truncate">{employee?.unitName ?? "Подразделения"}</span>
+                <ChevronDown size={14} aria-hidden />
+            </Button>
+        </Dropdown>
+    );
+}
+
+export function Topbar({ menuOpen, onToggleMenu, winter }: { menuOpen: boolean; onToggleMenu: () => void; winter: ReturnType<typeof useSeasonalAppearance> }) {
     const { isStaff, isPartner } = useSession();
     const works = isStaff || isPartner;
     return (
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b bg-card pr-5 pl-8">
-            {works && <GlobalSearch />}
-            <span className="grow" />
-            {works && <CreateMenu />}
-            {isStaff && <NotificationBell />}
-            <span className="mx-1 h-6 w-px bg-border" aria-hidden />
-            <UserMenu />
-        </header>
+        <Layout.Header className="aegis-header flex shrink-0 items-center">
+            <Button className={`${headerButton} w-12`} type="text" aria-label="Разделы" aria-controls="app-navigation"
+                aria-expanded={menuOpen} icon={<Grid3X3 size={18} />} onClick={onToggleMenu} />
+            <Link to="/" className="aegis-brand flex shrink-0 items-center gap-2 pl-1 pr-3 text-white hover:text-white">
+                {winter.active ? <Snowflake size={17} aria-label="Новогоднее оформление включено" /> : <Shield size={17} aria-hidden />}
+                <span className="font-semibold">LeaseCore</span>
+                <span className="text-[13px] text-[#8A93A0]">Лизинговые операции</span>
+            </Link>
+            {import.meta.env.DEV && <Tag className="aegis-environment">ТЕСТ</Tag>}
+            <div className="flex min-w-0 flex-1 justify-center px-4">{works && <GlobalSearch />}</div>
+            <div className="flex shrink-0 items-center">
+                {works && <CreateMenu isStaff={isStaff} />}
+                {isStaff && <UnitMenu />}
+                <Popover trigger="click" placement="bottomRight" title="Справка" content={<p>Глобальный поиск <kbd className="mono ml-2 border bg-background px-1">Ctrl K</kbd></p>}>
+                    <Button className={headerButton} type="text" aria-label="Справка" icon={<CircleHelp size={17} />} />
+                </Popover>
+                {isStaff && <NotificationBell />}
+                <UserMenu winter={winter} />
+            </div>
+        </Layout.Header>
     );
 }

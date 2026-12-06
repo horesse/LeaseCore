@@ -1,18 +1,11 @@
-import * as React from "react";
-import { cn } from "@/lib/utils";
+import { Input as AntInput, type InputProps } from "antd";
+import type { ComponentProps } from "react";
 
-export function Input({ className, type, ...props }: React.ComponentProps<"input">) {
-    return (
-        <input
-            type={type}
-            data-slot="input"
-            className={cn(
-                "flex h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground",
-                "focus-visible:border-zinc-500 focus-visible:ring-[3px] focus-visible:ring-ring/35 disabled:cursor-not-allowed disabled:opacity-50",
-                "aria-invalid:border-destructive aria-invalid:ring-destructive/20",
-                className,
-            )}
-            {...props}
-        />
-    );
+export function Input({ size, ...props }: Omit<ComponentProps<"input">, "size" | "prefix" | "ref"> & {
+    size?: InputProps["size"];
+    prefix?: InputProps["prefix"];
+    suffix?: InputProps["suffix"];
+    addonAfter?: InputProps["addonAfter"];
+}) {
+    return <AntInput {...props} size={size} status={props["aria-invalid"] === true || props["aria-invalid"] === "true" ? "error" : undefined} />;
 }

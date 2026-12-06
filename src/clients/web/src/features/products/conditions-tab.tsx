@@ -2,7 +2,7 @@ import * as React from "react";
 import type { AllocationStrategy, ClientType, NumberRange, ScheduleType } from "@/api/generated/model";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { NumberInput } from "@/components/common/number-input";
 import { formatNumber } from "@/lib/format";
 import { useRateIndexList as useRateIndexes } from "@/api/generated/rate-indexes/rate-indexes";
@@ -12,7 +12,7 @@ import type { EditorProps } from "./product-page";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
     return (
-        <section className="flex flex-col gap-4 rounded-xl border p-5">
+        <section className="flex flex-col gap-4 border p-5">
             <h2 className="text-[15px] font-semibold">{title}</h2>
             {children}
         </section>
@@ -184,18 +184,18 @@ export function ConditionsTab({ section, value, onChange, readOnly, problems }: 
                     </div>
                 </Row>
                 <Row label="Стратегия разнесения">
-                    <NativeSelect
+                    <SelectField
                         aria-label="Стратегия разнесения"
                         className="w-[320px]"
                         value={terms.allocationStrategy}
-                        onChange={(e) => set({ allocationStrategy: e.target.value as AllocationStrategy })}
+                        onChange={(selection) => set({ allocationStrategy: selection as AllocationStrategy })}
                     >
                         {(Object.keys(allocationLabels) as AllocationStrategy[]).map((a) => (
                             <option key={a} value={a}>
                                 {allocationLabels[a]}
                             </option>
                         ))}
-                    </NativeSelect>
+                    </SelectField>
                 </Row>
                 <Row label="Пеня, % в день" error={problems["terms.penaltyRatePerDay"]}>
                     <NumberInput aria-label="Пеня, % в день" className="w-24" value={terms.penaltyRatePerDay} onValueChange={(v) => set({ penaltyRatePerDay: v ?? 0 })} />
@@ -263,7 +263,7 @@ function RangeRow({
 export function IndexSelect({ label, value, onChange }: { label: string; value: string; onChange: (code: string) => void }) {
     const indexes = useRateIndexes();
     return (
-        <NativeSelect aria-label={`${label}: индекс`} className="w-64" value={value} onChange={(e) => onChange(e.target.value)}>
+        <SelectField aria-label={`${label}: индекс`} className="w-64" value={value} onChange={(selection) => onChange(selection)}>
             <option value="">Выберите индекс</option>
             {(indexes.data ?? []).map((i) => (
                 <option key={i.code} value={i.code}>
@@ -271,6 +271,6 @@ export function IndexSelect({ label, value, onChange }: { label: string; value: 
                     {i.current !== null ? ` · ${formatNumber(i.current)} %` : ""}
                 </option>
             ))}
-        </NativeSelect>
+        </SelectField>
     );
 }

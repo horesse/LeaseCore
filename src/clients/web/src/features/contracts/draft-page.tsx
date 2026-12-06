@@ -1,16 +1,17 @@
+import { useUnsavedForm } from "@/lib/use-unsaved-form";
+import { Modal } from "@/components/common/modal";
 import * as React from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AlertCircle, Info, Lock, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import { revisionReleaseDraftLock, revisionTakeDraftLock, useContractGet } from "@/api/generated/contracts/contracts";
 import type { ContractDto as Contract, DraftDto as Draft, DraftInput, FieldChange, ItemSnapshot, ParticipantRole, ScheduleType } from "@/api/generated/model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
@@ -131,6 +132,7 @@ export function DraftPage({ contractId }: { contractId: number }) {
 }
 
 function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) {
+    const toast = useToast();
     const navigate = useNavigate();
     // ORG-20: the draft is worked on by whoever the server lets revise the contract.
     const mayRevise = contract.actions.includes("Revise");
@@ -145,6 +147,7 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
     const [showSchedule, setShowSchedule] = React.useState(false);
     const [dialog, setDialog] = React.useState<"sign" | "discard" | null>(null);
     const dirty = JSON.stringify(form) !== JSON.stringify(saved);
+    const allowNavigation = useUnsavedForm(dirty, true);
     const editable = new Set(draft.editable);
     const busy = mutations.save.isPending || mutations.sign.isPending || mutations.rollback.isPending || mutations.discard.isPending;
     const conflict = error instanceof ApiError && error.status === 409;
@@ -217,6 +220,7 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
 
     const discard = async () => {
         await mutations.discard.mutateAsync({ id: contract.id });
+        allowNavigation();
         toast.success("Черновик удалён");
         void navigate({ to: "/contracts/$contractId", params: { contractId: String(contract.id) }, search: { tab: "revisions" } });
     };
@@ -246,7 +250,7 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                     {sections.map((s) => {
                         const count = Object.keys(errors).filter((p) => sectionOf(p) === s.id).length;
                         return (
-                            <a key={s.id} href={`#${s.id}`} className="flex justify-between rounded-md px-2.5 py-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-foreground">
+                            <a key={s.id} href={`#${s.id}`} className="flex justify-between px-2.5 py-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-foreground">
                                 {s.title}
                                 {count > 0 && <span className="text-red-700">{count}</span>}
                             </a>
@@ -256,7 +260,7 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
 
                 <div className="flex min-w-0 grow flex-col gap-5">
                     {conflict ? (
-                        <div role="alert" className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
+                        <div role="alert" className="flex items-center gap-3 border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
                             <AlertCircle className="size-4 shrink-0" aria-hidden />
                             <span className="grow">{(error as ApiError).summary}</span>
                         </div>
@@ -264,7 +268,7 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                         error !== null && errorCount === 0 && <ErrorBanner error={error} />
                     )}
                     {orphanErrors.length > 0 && (
-                        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-800">
+                        <div role="alert" className="border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-800">
                             {orphanErrors.flatMap(([, m]) => m).join(" ")}
                         </div>
                     )}
@@ -279,7 +283,7 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                             <Fact label="УНП">{draft.snapshot.client.party.unp ?? EMPTY}</Fact>
                         </div>
                         {editable.has("Details") && (
-                            <div className="flex items-center gap-3 rounded-lg bg-zinc-50 px-3.5 py-3 text-[13px] text-zinc-700">
+                            <div className="flex items-center gap-3 bg-zinc-50 px-3.5 py-3 text-[13px] text-zinc-700">
                                 <span className="grow">Реквизиты клиента правятся в его карточке. Допсоглашение берёт их оттуда на дату подписания.</span>
                                 <Button variant="outline" size="sm" disabled={!canEdit || busy} onClick={() => void save(true)}>
                                     <RefreshCw className="size-4" aria-hidden />
@@ -324,13 +328,13 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                                 <NumberInput id="termMonths" value={form.termMonths} onValueChange={(v) => set("termMonths", v)} disabled={!editable.has("Terms") || !canEdit} aria-invalid={!!errors["terms.termMonths"]} />
                             </Field>
                             <Field label="Тип графика" htmlFor="scheduleType" error={errors["terms.scheduleType"]}>
-                                <NativeSelect id="scheduleType" value={form.scheduleType} onChange={(e) => set("scheduleType", e.target.value as ScheduleType)} disabled={!editable.has("Terms") || !canEdit}>
+                                <SelectField id="scheduleType" value={form.scheduleType} onChange={(selection) => set("scheduleType", selection as ScheduleType)} disabled={!editable.has("Terms") || !canEdit}>
                                     {scheduleTypes.map((t) => (
                                         <option key={t.value} value={t.value}>
                                             {t.label}
                                         </option>
                                     ))}
-                                </NativeSelect>
+                                </SelectField>
                             </Field>
                             <Field label="День платежа" htmlFor="paymentDay" error={errors["terms.paymentDay"]}>
                                 <NumberInput id="paymentDay" value={form.paymentDay} onValueChange={(v) => set("paymentDay", v)} disabled={!editable.has("Terms") || !canEdit} aria-invalid={!!errors["terms.paymentDay"]} />
@@ -393,7 +397,7 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                             <Textarea id="basis" rows={2} value={form.basis} onChange={(e) => set("basis", e.target.value)} disabled={!canEdit} placeholder="Письмо клиента, протокол…" />
                         </Field>
                         {retro && (
-                            <div className="flex gap-2.5 rounded-lg bg-zinc-100 px-3.5 py-3 text-[13px] text-zinc-700" data-testid="retro-note">
+                            <div className="flex gap-2.5 bg-zinc-100 px-3.5 py-3 text-[13px] text-zinc-700" data-testid="retro-note">
                                 <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
                                 Редакция действует задним числом. График пересчитывается с {formatDate(form.effectiveFrom)}, строки до этой даты остаются из редакции {draft.base.number}.
                             </div>
@@ -401,7 +405,7 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                     </Section>
 
                     {showSchedule && (
-                        <section id="schedule" aria-label="График редакции" className="flex scroll-mt-4 flex-col gap-3 rounded-xl border p-5">
+                        <section id="schedule" aria-label="График редакции" className="flex scroll-mt-4 flex-col gap-3 border p-5">
                             <h2 className="text-[15px] font-semibold">График редакции {draft.number} (сохранённая версия {draft.version})</h2>
                             <ScheduleLines schedule={draft.schedule} items={draft.snapshot.items.length} seasonalCoefficients={draft.schedule.type === "Seasonal" ? draft.snapshot.terms.seasonalCoefficients : null} />
                         </section>
@@ -418,8 +422,8 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                 </aside>
             </div>
 
-            <div className="sticky bottom-0 flex h-16 shrink-0 items-center gap-2 border-t bg-background px-8 shadow-[0_-4px_16px_rgba(0,0,0,0.04)]">
-                <span className={cn("size-2 rounded-full", dirty ? "bg-orange-500" : "bg-emerald-600")} aria-hidden />
+            <div className="sticky bottom-0 flex h-16 shrink-0 items-center gap-2 border-t bg-background px-8">
+                <span className={cn("size-2 ", dirty ? "bg-amber-500" : "bg-green-600")} aria-hidden />
                 <span className="text-[13px] text-zinc-700" data-testid="save-state">
                     {dirty ? "Есть несохранённые изменения" : `Сохранено: версия ${draft.version}`}
                     {errorCount > 0 && ` · ошибок: ${errorCount}`}
@@ -440,48 +444,40 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                 )}
             </div>
 
-            <Dialog open={dialog === "sign"} onOpenChange={(o) => !o && setDialog(null)}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Подписать редакцию {draft.number}?</DialogTitle>
-                        <DialogDescription>
+            <Modal
+                open={dialog === "sign"} onOpenChange={(o) => !o && setDialog(null)}
+                title={<>Подписать редакцию {draft.number}?</>}
+                description={<>
                             {draft.kindName}, подписана {formatDate(draft.signedOn)}, действует с {formatDate(draft.effectiveFrom)}.{" "}
                             {draft.kind === "Termination" ? "Договор будет расторгнут." : "Подписанная редакция не меняется."} Изменений: {draft.changes.length}.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setDialog(null)}>
+                        </>}
+                footer={<><Button variant="outline" onClick={() => setDialog(null)}>
                             Отмена
                         </Button>
                         <Button variant={draft.kind === "Termination" ? "destructive" : "default"} disabled={busy} onClick={() => void sign()}>
                             Подписать
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-            <Dialog open={dialog === "discard"} onOpenChange={(o) => !o && setDialog(null)}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Удалить черновик?</DialogTitle>
-                        <DialogDescription>Черновик и его {draft.versions.length} верс. уйдут из договора. Подписанные редакции не изменятся.</DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setDialog(null)}>
+                        </Button></>}
+            >
+            </Modal>
+            <Modal
+                open={dialog === "discard"} onOpenChange={(o) => !o && setDialog(null)}
+                title="Удалить черновик?"
+                description={<>Черновик и его {draft.versions.length} верс. уйдут из договора. Подписанные редакции не изменятся.</>}
+                footer={<><Button variant="outline" onClick={() => setDialog(null)}>
                             Отмена
                         </Button>
                         <Button variant="destructive" disabled={busy} onClick={() => void discard()}>
                             Удалить
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+                        </Button></>}
+            >
+            </Modal>
         </div>
     );
 }
 
 function Section({ id, title, locked, children }: { id: string; title: string; locked?: boolean; children: React.ReactNode }) {
     return (
-        <section id={id} aria-label={title} className="flex scroll-mt-4 flex-col gap-4 rounded-xl border p-5">
+        <section id={id} aria-label={title} className="flex scroll-mt-4 flex-col gap-4 border p-5">
             <h2 className="flex items-center gap-2 text-[15px] font-semibold">
                 {title}
                 {locked && (
@@ -521,13 +517,13 @@ function Participants({
             {errors.participants && <p className="text-xs text-destructive">{errors.participants.join(" ")}</p>}
             {value.map((p, i) => (
                 <div key={i} className="grid grid-cols-[200px_1fr_auto] items-start gap-3">
-                    <NativeSelect aria-label={`Роль участника ${i + 1}`} value={p.role} disabled={disabled} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, role: e.target.value } : x)))}>
+                    <SelectField aria-label={`Роль участника ${i + 1}`} value={p.role} disabled={disabled} onChange={(selection) => onChange(value.map((x, j) => (j === i ? { ...x, role: selection } : x)))}>
                         {roles.map((r) => (
                             <option key={r.value} value={r.value}>
                                 {r.label}
                             </option>
                         ))}
-                    </NativeSelect>
+                    </SelectField>
                     <div className="flex flex-col gap-1">
                         <PartyPicker
                             id={`participant-${i}`}
@@ -620,20 +616,20 @@ function ItemFields({
 function DictionarySelect({ id, code, onDate, value, onChange }: { id: string; code: string; onDate: string; value: string; onChange: (value: string) => void }) {
     const entries = useEntries(code, onDate);
     return (
-        <NativeSelect id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        <SelectField id={id} value={value} onChange={(selection) => onChange(selection)}>
             <option value="">—</option>
             {entries.data?.map((e) => (
                 <option key={e.code} value={e.code}>
                     {e.name}
                 </option>
             ))}
-        </NativeSelect>
+        </SelectField>
     );
 }
 
 export function ChangesCard({ title, changes, testId, empty = "Изменений нет." }: { title: string; changes: FieldChange[] | undefined; testId?: string; empty?: string }) {
     return (
-        <div className="flex flex-col gap-3 rounded-xl border p-4" data-testid={testId}>
+        <div className="flex flex-col gap-3 border p-4" data-testid={testId}>
             <h2 className="text-sm font-semibold">{title}</h2>
             {changes === undefined ? (
                 <Skeleton className="h-10" />
@@ -660,7 +656,7 @@ function Estimate({ draft, effectiveFrom, onOpen }: { draft: Draft; effectiveFro
     const rest = draft.schedule.lines.filter((l) => l.kind !== "Advance" && l.date >= effectiveFrom);
     const next = rest[0];
     return (
-        <div className="flex flex-col gap-2 rounded-xl border p-4 text-[13px]">
+        <div className="flex flex-col gap-2 border p-4 text-[13px]">
             <h2 className="text-sm font-semibold">Предварительный расчёт</h2>
             <div className="flex justify-between gap-2">
                 <span className="text-muted-foreground">Первый платёж по редакции</span>
@@ -700,7 +696,7 @@ function Versions({ draft, contractId, canEdit, onRollback }: { draft: Draft; co
     const options = [...draft.versions.map((v) => ({ value: v.number, label: `Версия ${v.number}` })), { value: 0, label: `Редакция ${draft.base.number}` }];
 
     return (
-        <div className="flex flex-col gap-3 rounded-xl border p-4 text-[13px]" data-testid="versions">
+        <div className="flex flex-col gap-3 border p-4 text-[13px]" data-testid="versions">
             <h2 className="text-sm font-semibold">Версии черновика</h2>
             <ul className="flex flex-col gap-1.5">
                 {draft.versions.map((v) => (
@@ -725,20 +721,20 @@ function Versions({ draft, contractId, canEdit, onRollback }: { draft: Draft; co
                 <div className="flex flex-col gap-2 border-t pt-3">
                     <span className="font-medium">Сравнить</span>
                     <div className="grid grid-cols-2 gap-2">
-                        <NativeSelect dense aria-label="Сравнить с" value={from} onChange={(e) => setFrom(Number(e.target.value))}>
+                        <SelectField dense aria-label="Сравнить с" value={from} onChange={(selection) => setFrom(Number(selection))}>
                             {options.map((o) => (
                                 <option key={o.value} value={o.value}>
                                     {o.label}
                                 </option>
                             ))}
-                        </NativeSelect>
-                        <NativeSelect dense aria-label="Сравнить версию" value={to} onChange={(e) => setTo(Number(e.target.value))}>
+                        </SelectField>
+                        <SelectField dense aria-label="Сравнить версию" value={to} onChange={(selection) => setTo(Number(selection))}>
                             {options.map((o) => (
                                 <option key={o.value} value={o.value}>
                                     {o.label}
                                 </option>
                             ))}
-                        </NativeSelect>
+                        </SelectField>
                     </div>
                     {from === to ? (
                         <p className="text-muted-foreground">Выберите две разные версии.</p>
@@ -775,7 +771,7 @@ function ManualSchedule({
     const currency = draft.snapshot.terms.currency;
 
     return (
-        <div className="flex flex-col gap-3 rounded-lg border p-4" data-testid="manual-schedule">
+        <div className="flex flex-col gap-3 border p-4" data-testid="manual-schedule">
             <label className="flex items-center gap-2 text-sm font-medium">
                 <Checkbox
                     checked={value !== null}
@@ -820,7 +816,7 @@ function ManualSchedule({
                     </Table>
                     <div
                         data-testid="manual-total"
-                        className={cn("rounded-md px-3 py-2 text-[13px] tabular", gap === 0 ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-800")}
+                        className={cn("px-3 py-2 text-[13px] tabular", gap === 0 ? "bg-green-50 text-green-900" : "bg-red-50 text-red-800")}
                     >
                         Итого {formatMoney(typed / 100)} из {formatMoney(target / 100)} {currency}
                         {gap === 0 ? " · сходится" : gap > 0 ? ` · осталось распределить ${formatMoney(gap)}` : ` · лишние ${formatMoney(-gap)}`}

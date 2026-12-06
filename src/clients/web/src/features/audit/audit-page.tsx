@@ -196,7 +196,7 @@ export function AuditPage() {
             {journal.isLoading ? (
                 <Skeleton className="h-80" />
             ) : journal.data && journal.data.items.length > 0 ? (
-                <div className="overflow-hidden rounded-xl border bg-card">
+                <div className="overflow-hidden border bg-card">
                     <Table aria-label="Журнал изменений">
                         <TableHeader>
                             <TableRow>

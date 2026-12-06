@@ -1,5 +1,5 @@
 import * as React from "react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import type { OrgUnitDto as OrgUnit } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ const formOf = (data: Payment): SaveUnitPayment => ({
  * drops them and the nearest unit above with its own applies. Units below without their own take these.
  */
 export function UnitPayment({ unit, canEdit, onOpenUnit }: { unit: OrgUnit; canEdit: boolean; onOpenUnit: (id: number) => void }) {
+    const toast = useToast();
     const payment = useUnitPayment(unit.id);
     const { save, inherit } = useUnitPaymentMutations(unit.id);
     const [editing, setEditing] = React.useState(false);
@@ -80,7 +81,7 @@ export function UnitPayment({ unit, canEdit, onOpenUnit }: { unit: OrgUnit; canE
                                 disabled={!editing || (!m.value && isRoot)}
                                 onClick={() => setOwn(m.value)}
                                 className={cn(
-                                    "inline-flex h-[26px] items-center rounded-full border px-3 text-xs font-medium disabled:cursor-default",
+                                    "inline-flex h-[26px] items-center  border px-3 text-xs font-medium disabled:cursor-default",
                                     on ? "border-selected bg-selected text-white" : "bg-card text-zinc-700",
                                     !m.value && isRoot && "opacity-50",
                                 )}

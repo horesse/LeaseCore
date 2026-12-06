@@ -1,14 +1,14 @@
+import { EditDrawer } from "@/components/common/modal";
 import * as React from "react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import { useExchangeRateList } from "@/api/generated/exchange-rates/exchange-rates";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { DateInput } from "@/components/common/date-input";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
-import { Modal } from "@/components/common/modal";
 import { NumberInput } from "@/components/common/number-input";
 import { formatDate, today } from "@/lib/format";
 import { rate4, useEntries, useRateMutations } from "./api";
@@ -19,6 +19,7 @@ import { rate4, useEntries, useRateMutations } from "./api";
  * the history of the rate.
  */
 export function RateModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+    const toast = useToast();
     const empty = { currency: "USD", date: today(), scale: 1 as number | null, rate: null as number | null, note: "" };
     const [form, setForm] = React.useState(empty);
     const currencies = useEntries(open ? "currencies" : undefined, today());
@@ -53,7 +54,7 @@ export function RateModal({ open, onClose }: { open: boolean; onClose: () => voi
     };
 
     return (
-        <Modal
+        <EditDrawer
             open={open}
             onClose={onClose}
             title="Ввести курс вручную"
@@ -73,7 +74,7 @@ export function RateModal({ open, onClose }: { open: boolean; onClose: () => voi
             <ErrorBanner error={set.error instanceof ApiError && [400, 422].includes(set.error.status) && Object.keys(errors).length > 0 ? null : set.error} />
             <div className="grid grid-cols-2 gap-3.5">
                 <Field label="Валюта" htmlFor="rate-currency" error={errors.currencyCode}>
-                    <NativeSelect id="rate-currency" value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
+                    <SelectField id="rate-currency" value={form.currency} onChange={(selection) => setForm({ ...form, currency: selection })}>
                         {(currencies.data ?? [])
                             .filter((c) => c.code !== "BYN")
                             .map((c) => (
@@ -82,7 +83,7 @@ export function RateModal({ open, onClose }: { open: boolean; onClose: () => voi
                                 </option>
                             ))}
                         {!currencies.data && <option value={form.currency}>{form.currency}</option>}
-                    </NativeSelect>
+                    </SelectField>
                 </Field>
                 <Field label="Действует с" htmlFor="rate-date" error={errors.date}>
                     <DateInput id="rate-date" value={form.date} onValueChange={(v) => setForm({ ...form, date: v ?? "" })} />
@@ -95,7 +96,7 @@ export function RateModal({ open, onClose }: { open: boolean; onClose: () => voi
                 </Field>
             </div>
             {existing && (
-                <div role="note" className="rounded-[10px] border border-orange-200 bg-orange-50 px-3.5 py-3 text-[13px] leading-[1.45] text-orange-900">
+                <div role="note" className="border border-amber-200 bg-amber-50 px-3.5 py-3 text-[13px] leading-[1.45] text-amber-900">
                     {existing.source === "Nbrb"
                         ? `На ${formatDate(existing.date)} уже есть курс НБ РБ ${rate4(existing.rate)}. Ручной курс заменит его в расчётах с этой даты, оба останутся в истории.`
                         : `На ${formatDate(existing.date)} уже введён курс ${rate4(existing.rate)}${existing.enteredBy ? ` (${existing.enteredBy})` : ""}. Новый заменит его, прежний останется в истории.`}
@@ -104,6 +105,6 @@ export function RateModal({ open, onClose }: { open: boolean; onClose: () => voi
             <Field label="Основание" htmlFor="rate-note" error={errors.note}>
                 <Input id="rate-note" placeholder="Например: письмо банка, курс по договору" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
             </Field>
-        </Modal>
+        </EditDrawer>
     );
 }

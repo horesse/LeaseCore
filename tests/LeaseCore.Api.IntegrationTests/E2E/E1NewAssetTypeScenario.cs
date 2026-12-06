@@ -31,7 +31,7 @@ public sealed class E1NewAssetTypeScenario(ApiFixture api, Browser browser)
 
         // Характеристики «Цвет» (справочник), «Возраст» (число), «В собственности» (галочка).
         await page.GotoAsync("/catalog/characteristics");
-        await CreateCharacteristicAsync(page, "Цвет", $"color_{suffix}", "Справочник", () => page.Locator("#chr-dictionary").SelectOptionAsync($"color-{suffix}"));
+        await CreateCharacteristicAsync(page, "Цвет", $"color_{suffix}", "Справочник", () => page.Locator("#chr-dictionary").ChooseAsync($"color-{suffix}"));
         await CreateCharacteristicAsync(page, "Возраст", $"age_{suffix}", "Целое", async () =>
         {
             await page.Locator("#chr-min").FillAsync("0");
@@ -61,13 +61,14 @@ public sealed class E1NewAssetTypeScenario(ApiFixture api, Browser browser)
         // Вид сразу доступен в продукте: продуктолог видит его в списке видов имущества черновика.
         var owner = await browser.SignInAsync(api, "product.owner");
         await owner.GotoAsync("/catalog/products");
-        await owner.GetByRole(AriaRole.Button, new() { Name = "Новый продукт" }).ClickAsync();
+        await owner.GetByRole(AriaRole.Link, new() { Name = "Новый продукт" }).ClickAsync();
         await owner.Locator("#product-name").FillAsync($"Проверка вида {suffix}");
         await owner.Locator("#product-code").FillAsync($"check_{suffix}");
-        await owner.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Создать", Exact = true }).ClickAsync();
+        await owner.GetByRole(AriaRole.Button, new() { Name = "Создать", Exact = true }).ClickAsync();
         await owner.GetByRole(AriaRole.Tab, new() { Name = "Имущество" }).ClickAsync();
-        var assetTypes = owner.GetByLabel("Добавить вид имущества");
-        await Expect(assetTypes.Locator("option", new() { HasText = $"Спецтехника {suffix}" })).ToHaveCountAsync(1);
+        var assetTypes = owner.GetByRole(AriaRole.Combobox, new() { Name = "Добавить вид имущества" });
+        await assetTypes.PressAsync("ArrowDown");
+        await Expect(owner.GetByRole(AriaRole.Option, new() { Name = $"Спецтехника {suffix}", Exact = true })).ToHaveCountAsync(1);
     }
 
     private static async Task CreateCharacteristicAsync(IPage page, string name, string code, string type, Func<Task>? details = null)
@@ -81,8 +82,8 @@ public sealed class E1NewAssetTypeScenario(ApiFixture api, Browser browser)
             await details();
         }
 
-        await page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Создать", Exact = true }).ClickAsync();
-        await Expect(page.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Создать", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Характеристики", Exact = true })).ToBeVisibleAsync();
 
         // The register is shared with the other tests (and the demo seed), so the new row may be past the first page.
         await page.GetByRole(AriaRole.Searchbox, new() { Name = "Поиск" }).FillAsync(code);

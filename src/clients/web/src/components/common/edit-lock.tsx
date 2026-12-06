@@ -82,7 +82,7 @@ export function EditLockBanner({ lock, onTakeOver }: { lock: EditLockState | nul
     if (!lock || lock.mine) return null;
     const until = new Date(lock.expiresAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
     return (
-        <div role="status" data-testid="edit-lock" className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
+        <div role="status" data-testid="edit-lock" className="flex items-center gap-3 border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
             <Lock className="size-4 shrink-0" aria-hidden />
             <span className="grow">
                 Сейчас редактирует <span className="font-medium">{lock.holderName}</span>. Форма открыта только на чтение, блокировка действует до {until}, пока коллега не закроет форму.

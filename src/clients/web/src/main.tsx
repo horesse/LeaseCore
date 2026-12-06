@@ -1,15 +1,18 @@
+import { StyleProvider } from "@ant-design/cssinjs";
 import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AuthProvider, useAuth } from "react-oidc-context";
 import type { UserManager } from "oidc-client-ts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { Toaster } from "@/components/ui/sonner";
+import { App as AntApp, ConfigProvider } from "antd";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/api/client";
 import { createUserManager, signIn } from "@/lib/auth";
 import { loadConfig } from "@/lib/config";
 import { createAppRouter } from "@/router";
+import ruRU from "antd/locale/ru_RU";
+import { aegisTheme } from "@/lib/aegis-theme";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -89,9 +92,7 @@ function App({ userManager }: { userManager: UserManager }) {
             }}
         >
             <QueryClientProvider client={queryClient}>
-                {/* The company of the address first: a closed or unknown one has no login page to go to. */}
-                    <AuthGate />
-                <Toaster />
+                <AuthGate />
             </QueryClientProvider>
         </AuthProvider>
     );
@@ -102,7 +103,13 @@ loadConfig()
     .then((config) =>
         root.render(
             <StrictMode>
-                <App userManager={createUserManager(config)} />
+                <StyleProvider layer>
+                <ConfigProvider theme={aegisTheme} locale={ruRU} wave={{ disabled: true }}>
+                    <AntApp className="h-full" notification={{ placement: "bottomRight", bottom: 76 }}>
+                        <App userManager={createUserManager(config)} />
+                    </AntApp>
+                </ConfigProvider>
+                </StyleProvider>
             </StrictMode>,
         ),
     )

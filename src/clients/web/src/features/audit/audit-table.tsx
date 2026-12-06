@@ -9,7 +9,7 @@ const actionTones: Record<AuditAction, string> = {
     Added: "bg-green-100 text-green-800",
     Modified: "bg-zinc-100 text-zinc-700",
     Deleted: "bg-red-100 text-red-800",
-    Recorded: "bg-indigo-50 text-indigo-800",
+    Recorded: "bg-blue-50 text-blue-800",
 };
 
 /** Where the object of an entry opens: its aggregate's card, when there is one. */

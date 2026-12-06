@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { download } from "@/api/client";
 import { getExchangeRateExportRatesUrl, useExchangeRateList, useExchangeRateOnDate } from "@/api/generated/exchange-rates/exchange-rates";
 import type { ExchangeRateRow, RateSource } from "@/api/generated/model";
@@ -57,8 +57,8 @@ function Source({ row }: { row: ExchangeRateRow }) {
         <span className="inline-flex items-center gap-1.5" title={row.note ?? undefined}>
             <span
                 className={cn(
-                    "inline-flex h-[22px] items-center rounded-full border px-2.5 text-xs font-medium",
-                    manual ? "border-orange-200 bg-orange-50 text-orange-800" : "bg-card text-zinc-700",
+                    "inline-flex h-[22px] items-center  border px-2.5 text-xs font-medium",
+                    manual ? "border-amber-200 bg-amber-50 text-amber-800" : "bg-card text-zinc-700",
                 )}
             >
                 {sourceLabels[row.source]}
@@ -90,6 +90,7 @@ function PeriodForm({ from, to, onApply }: { from: string; to: string; onApply: 
  * entered by hand replaces the official one from its date and says who entered it and why.
  */
 export function ExchangeRatesPage() {
+    const toast = useToast();
     const search = useSearch({ from: "/reference/rates" }) as RatesSearch;
     const navigate = useNavigate();
     const { has } = useSession();
@@ -189,7 +190,7 @@ export function ExchangeRatesPage() {
             {loading ? (
                 <Skeleton className="h-80" />
             ) : rows && rows.length > 0 ? (
-                <div className="overflow-x-auto rounded-xl border bg-card">
+                <div className="overflow-x-auto border bg-card">
                     <Table aria-label="Курсы валют">
                         <TableHeader>
                             <TableRow>

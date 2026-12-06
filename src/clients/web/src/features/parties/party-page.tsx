@@ -1,10 +1,10 @@
 import * as React from "react";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { History, MoreHorizontal } from "lucide-react";
 import { usePartyHistory } from "@/api/generated/parties/parties";
 import type { PartyDto } from "@/api/generated/model";
-import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Button, LinkButton } from "@/components/ui/button";
+import { Dropdown } from "antd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { PageBody, PageHeader, UnderlineTabs } from "@/components/common/page-header";
@@ -111,30 +111,23 @@ export function PartyPage({ partyId }: { partyId: number }) {
                 actions={
                     <>
                         {isClient && has(Permissions.ApplicationWrite) && !search.asOf && (
-                            <Button variant="outline" asChild>
-                                <Link to="/applications/new" search={{ client: data.id } as never}>
+                            <LinkButton variant="outline" to="/applications/new" search={{ client: data.id } as never}>
                                     Новое заявление
-                                </Link>
-                            </Button>
+                                </LinkButton>
                         )}
                         {canEdit && (
-                            <Button variant="outline" asChild>
-                                <Link to="/parties/$partyId/edit" params={{ partyId: String(data.id) }}>
+                            <LinkButton variant="outline" to="/parties/$partyId/edit" params={{ partyId: String(data.id) }}>
                                     Изменить
-                                </Link>
-                            </Button>
+                                </LinkButton>
                         )}
                         {isClient && canDecide && (
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button variant="outline" size="icon" className="size-9" aria-label="Ещё действия">
+                            <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
+                                { key: "1", label: "Комплаенс-проверка", onClick: () => setComplianceOpen(true) },
+                            ] }}>
+                                <Button variant="outline" size="icon" className="size-9" aria-label="Ещё действия">
                                         <MoreHorizontal />
                                     </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                    <DropdownMenuItem onSelect={() => setComplianceOpen(true)}>Комплаенс-проверка</DropdownMenuItem>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
+                            </Dropdown>
                         )}
                     </>
                 }
@@ -148,7 +141,7 @@ export function PartyPage({ partyId }: { partyId: number }) {
             {search.asOf && (
                 <div
                     role="status"
-                    className="flex items-center justify-between rounded-[10px] border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-900"
+                    className="flex items-center justify-between border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-900"
                 >
                     <span className="flex items-center gap-2">
                         <History className="size-4" aria-hidden />
@@ -218,7 +211,7 @@ function PartyHeadline({ party, clientSince }: { party: PartyDto; clientSince?: 
                             : party.compliance === "Rejected"
                               ? "border-red-200 bg-red-50 text-red-700"
                               : party.compliance === "ManualReview"
-                                ? "border-orange-200 bg-orange-50 text-orange-800"
+                                ? "border-amber-200 bg-amber-50 text-amber-800"
                                 : undefined
                     }
                 >

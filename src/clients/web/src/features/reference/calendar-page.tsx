@@ -1,7 +1,8 @@
+import { EditDrawer } from "@/components/common/modal";
 import * as React from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import type { CalendarDayDto as CalendarDay, CalendarDayKind } from "@/api/generated/model";
 import { useCalendarList } from "@/api/generated/production-calendar/production-calendar";
@@ -11,7 +12,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DateInput } from "@/components/common/date-input";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
-import { Modal } from "@/components/common/modal";
 import { PageHeader } from "@/components/common/page-header";
 import { formatDate, today } from "@/lib/format";
 import { Permissions, useSession } from "@/lib/session";
@@ -83,7 +83,7 @@ export function CalendarPage() {
                 title={
                     <span className="flex items-center gap-3.5">
                         Производственный календарь
-                        <span className="flex h-8 items-center rounded-md border text-sm">
+                        <span className="flex h-8 items-center border text-sm">
                             <button type="button" aria-label="Предыдущий год" className="flex size-8 items-center justify-center text-zinc-700" onClick={() => setYear(year - 1)}>
                                 <ChevronLeft className="size-4" aria-hidden />
                             </button>
@@ -99,7 +99,7 @@ export function CalendarPage() {
                 actions={admin && <Button onClick={() => setEditing({ date: year === Number(now.slice(0, 4)) ? now : iso(year, 0, 1) })}>Отметить день</Button>}
             />
             <div className="flex flex-wrap items-center gap-6 text-[13px] text-zinc-700">
-                <Legend className="border border-orange-300 bg-orange-100">Праздник или перенесённый выходной</Legend>
+                <Legend className="border border-amber-300 bg-amber-100">Праздник или перенесённый выходной</Legend>
                 <Legend className="border border-blue-300 bg-blue-100">Рабочая суббота</Legend>
                 <Legend className="bg-zinc-100">Выходной</Legend>
                 <Legend className="border-2 border-foreground">Сегодня</Legend>
@@ -134,9 +134,9 @@ export function CalendarPage() {
                                                 disabled={!admin}
                                                 onClick={() => open(c.date)}
                                                 className={cn(
-                                                    "flex h-6 w-[26px] items-center justify-center rounded-[5px] text-xs tabular-nums disabled:cursor-default",
+                                                    "flex h-6 w-[26px] items-center justify-center text-xs tabular-nums disabled:cursor-default",
                                                     c.mark?.kind === "Holiday"
-                                                        ? "bg-orange-100 font-semibold text-orange-800"
+                                                        ? "bg-amber-100 font-semibold text-amber-800"
                                                         : c.mark?.kind === "WorkingDay"
                                                           ? "bg-blue-100 font-semibold text-blue-800"
                                                           : c.weekend
@@ -159,7 +159,7 @@ export function CalendarPage() {
                             <Stat label="Рабочих дней" value={total} />
                             <Stat label="Отмечено дней" value={days.data?.length ?? 0} />
                         </div>
-                        <div className="overflow-hidden rounded-xl border bg-card">
+                        <div className="overflow-hidden border bg-card">
                             <h2 className="border-b px-4 py-3 text-sm font-semibold">Отмеченные дни</h2>
                             <ul aria-label="Отмеченные дни">
                                 {(days.data ?? []).map((d) => (
@@ -168,7 +168,7 @@ export function CalendarPage() {
                                             <span className="w-[46px] shrink-0 text-[13px] font-medium tabular-nums">{formatDate(d.date).slice(0, 5)}</span>
                                             <span className="flex min-w-0 flex-col gap-0.5">
                                                 <span className="text-[13px]">{d.name}</span>
-                                                <span className={cn("text-xs", d.kind === "Holiday" ? "text-orange-800" : "text-blue-800")}>{kindLabel[d.kind]}</span>
+                                                <span className={cn("text-xs", d.kind === "Holiday" ? "text-amber-800" : "text-blue-800")}>{kindLabel[d.kind]}</span>
                                             </span>
                                         </button>
                                     </li>
@@ -188,7 +188,7 @@ export function CalendarPage() {
 function Legend({ className, children }: { className: string; children: React.ReactNode }) {
     return (
         <span className="flex items-center gap-1.5">
-            <span className={cn("size-3.5 rounded", className)} aria-hidden />
+            <span className={cn("size-3.5 ", className)} aria-hidden />
             {children}
         </span>
     );
@@ -196,7 +196,7 @@ function Legend({ className, children }: { className: string; children: React.Re
 
 function Stat({ label, value }: { label: string; value: number }) {
     return (
-        <div className="rounded-xl border bg-card px-3.5 py-3">
+        <div className="border bg-card px-3.5 py-3">
             <div className="text-xs text-muted-foreground">{label}</div>
             <div className="text-[22px] font-semibold tabular-nums">{value}</div>
         </div>
@@ -208,6 +208,7 @@ function Stat({ label, value }: { label: string; value: number }) {
  * with its name. A marked day can be taken out of the calendar, and then follows the week again.
  */
 function DayModal({ day, onClose }: { day: { date: string; mark?: CalendarDay } | null; onClose: () => void }) {
+    const toast = useToast();
     const { set, remove } = useCalendarMutations();
     const [form, setForm] = React.useState({ date: "", kind: "Holiday" as CalendarDayKind, name: "" });
     const errors = set.error instanceof ApiError ? set.error.fieldErrors : {};
@@ -229,7 +230,7 @@ function DayModal({ day, onClose }: { day: { date: string; mark?: CalendarDay } 
     const marked = day?.mark && day.mark.date === form.date;
 
     return (
-        <Modal
+        <EditDrawer
             open={!!day}
             onClose={onClose}
             title={marked ? formatDate(form.date) : "Отметить день"}
@@ -289,6 +290,6 @@ function DayModal({ day, onClose }: { day: { date: string; mark?: CalendarDay } 
                 Графики, которые считаются после сохранения (новые заявления, договоры и допсоглашения), сдвинут платежи с этого дня по правилам своих продуктов. Уже
                 подписанные графики не меняются.
             </Note>
-        </Modal>
+        </EditDrawer>
     );
 }

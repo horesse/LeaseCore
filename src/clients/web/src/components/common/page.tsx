@@ -1,4 +1,5 @@
-import * as React from "react";
+import type { ReactNode } from "react";
+import { Breadcrumb, Typography } from "antd";
 import { Link } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 
@@ -7,57 +8,37 @@ export interface Crumb {
     to?: string;
 }
 
-/** Breadcrumbs bar 56 px high over every page. */
 export function Breadcrumbs({ items }: { items: Crumb[] }) {
     return (
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b px-6 text-[13px] text-muted-foreground">
-            <nav aria-label="Хлебные крошки" className="flex items-center gap-2">
-                {items.map((item, i) => (
-                    <React.Fragment key={i}>
-                        {i > 0 && <span aria-hidden>/</span>}
-                        {i === items.length - 1 ? (
-                            <span className="font-medium text-foreground">{item.label}</span>
-                        ) : item.to ? (
-                            <Link to={item.to} className="hover:text-foreground hover:underline">
-                                {item.label}
-                            </Link>
-                        ) : (
-                            <span>{item.label}</span>
-                        )}
-                    </React.Fragment>
-                ))}
-            </nav>
-        </header>
+        <Breadcrumb className="aegis-breadcrumb bg-card px-6 pt-4" aria-label="Хлебные крошки"
+            items={items.map((item) => ({
+                title: item.to ? <Link to={item.to} search={{}}>{item.label}</Link> : item.label,
+            }))} />
     );
 }
 
-/** Page title with one main action on the right. */
-export function PageTitle({ title, children, className }: { title: React.ReactNode; children?: React.ReactNode; className?: string }) {
+export function PageTitle({ title, children, className }: { title: ReactNode; children?: ReactNode; className?: string }) {
     return (
-        <div className={cn("flex items-end justify-between gap-4 px-6 pt-5 pb-4", className)}>
-            <h1 className="text-[22px] font-semibold tracking-tight">{title}</h1>
+        <div className={cn("aegis-page-title flex items-end justify-between gap-4 border-b bg-card px-6 pt-4 pb-4", className)}>
+            <Typography.Title level={1} className="!m-0">{title}</Typography.Title>
             {children && <div className="flex items-center gap-2">{children}</div>}
         </div>
     );
 }
 
-/** Horizontal tabs as links (each tab has its own address). */
-export function TabLinks({
-    items,
-    label = "Разделы",
-}: {
-    items: { label: React.ReactNode; to: string; params?: Record<string, string>; exact?: boolean }[];
+export function TabLinks({ items, label = "Разделы" }: {
+    items: { label: ReactNode; to: string; params?: Record<string, string>; exact?: boolean }[];
     label?: string;
 }) {
     return (
-        <nav className="flex gap-1 border-b px-6" aria-label={label}>
+        <nav className="flex border-b bg-card px-6" aria-label={label}>
             {items.map((item) => (
                 <Link
                     key={item.to}
                     to={item.to}
                     params={item.params as never}
                     activeOptions={{ exact: item.exact ?? true }}
-                    className="-mb-px flex items-center gap-1.5 border-b-2 border-transparent px-2.5 pt-1 pb-2.5 text-sm text-muted-foreground hover:text-foreground data-[status=active]:border-foreground data-[status=active]:font-medium data-[status=active]:text-foreground"
+                    className="-mb-px flex h-9 items-center gap-1.5 border-b-2 border-transparent px-3.5 text-[13px] text-muted-foreground hover:text-primary data-[status=active]:border-primary data-[status=active]:font-medium data-[status=active]:text-foreground"
                 >
                     {item.label}
                 </Link>

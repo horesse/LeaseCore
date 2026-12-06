@@ -26,7 +26,7 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         // Новое заявление: продукт с действующей версией и клиент.
         await page.GotoAsync("/applications");
         await page.GetByRole(AriaRole.Link, new() { Name = "Новое заявление" }).ClickAsync();
-        await page.Locator("#new-product").SelectOptionAsync(new SelectOptionValue { Label = catalog.ProductName });
+        await page.Locator("#new-product").ChooseAsync(catalog.ProductName, byLabel: true);
         await PickPartyAsync(page, "new-client", catalog.Client.Unp!, catalog.Client.DisplayName);
         await page.GetByRole(AriaRole.Button, new() { Name = "Создать заявление" }).ClickAsync();
         await page.WaitForURLAsync(ApplicationUrl());
@@ -38,15 +38,15 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         await AddTractorAsync(page, 1, catalog, age: "7", color: null);
 
         // Условия: аванс 20% при технике старше 5 лет нарушает правило продукта.
-        await page.Locator("#terms-currency").SelectOptionAsync("EUR");
+        await page.Locator("#terms-currency").ChooseAsync("EUR");
         await FillNumberAsync(page, "terms-termMonths", "36");
         await FillNumberAsync(page, "terms-advancePercent", "20");
-        await page.Locator("#terms-scheduleType").SelectOptionAsync("Seasonal");
+        await page.Locator("#terms-scheduleType").ChooseAsync("Seasonal");
         await FillNumberAsync(page, "terms-paymentDay", "15");
 
         // Поручитель и файл.
         await page.GetByRole(AriaRole.Button, new() { Name = "Добавить участника" }).ClickAsync();
-        await page.Locator("#participants0-role").SelectOptionAsync("Guarantor");
+        await page.Locator("#participants0-role").ChooseAsync("Guarantor");
         await PickPartyAsync(page, "participants0-partyId", catalog.Guarantor.Unp!, catalog.Guarantor.DisplayName);
         await page.GetByLabel("Файл для загрузки").SetInputFilesAsync(new FilePayload { Name = "Анкета.pdf", MimeType = "application/pdf", Buffer = Pdf });
         await Expect(page.GetByRole(AriaRole.List, new() { Name = "Файлы заявления" })).ToContainTextAsync("Анкета.pdf");
@@ -73,7 +73,7 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         await Expect(page.GetByTestId("item-0").GetByRole(AriaRole.Alert)).ToHaveCountAsync(0);
 
         // Исправляем: цвет и аванс 30%. Ошибки уходят, заявление на рассмотрении, затем одобрено.
-        await page.Locator($"#item1-{catalog.Color}").SelectOptionAsync("green");
+        await page.Locator($"#item1-{catalog.Color}").ChooseAsync("green");
         await FillNumberAsync(page, "terms-advancePercent", "30");
         await page.GetByRole(AriaRole.Button, new() { Name = "Передать на рассмотрение" }).ClickAsync();
         await Expect(page.GetByText("На рассмотрении").First).ToBeVisibleAsync();
@@ -151,7 +151,7 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         var owner = await browser.SignInAsync(api, "product.owner");
         await owner.GotoAsync("/catalog/templates");
         await owner.GetByRole(AriaRole.Button, new() { Name = "Загрузить шаблон" }).ClickAsync();
-        await owner.Locator("#template-product").SelectOptionAsync(new SelectOptionValue { Label = catalog.ProductName });
+        await owner.Locator("#template-product").ChooseAsync(catalog.ProductName, byLabel: true);
         await owner.GetByTestId("template-file").SetInputFilesAsync(Docx("contract-typo.docx", "{{contract.numbr}}", catalog));
         await Expect(owner.GetByTestId("template-check")).ToContainTextAsync("{{contract.number}}");
         await Expect(owner.GetByRole(AriaRole.Button, new() { Name = "Сохранить" })).ToBeDisabledAsync();
@@ -196,13 +196,13 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
             await page.GetByRole(AriaRole.Button, new() { Name = "Добавить предмет" }).ClickAsync();
         }
 
-        await page.Locator($"#{prefix}-type").SelectOptionAsync(catalog.TypeId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        await page.Locator($"#{prefix}-type").ChooseAsync(catalog.TypeId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         await FillNumberAsync(page, $"{prefix}-cost", "85000");
         await PickPartyAsync(page, $"{prefix}-supplier", catalog.Supplier.Unp!, catalog.Supplier.DisplayName);
         await FillNumberAsync(page, $"{prefix}-{catalog.Age}", age);
         if (color is not null)
         {
-            await page.Locator($"#{prefix}-{catalog.Color}").SelectOptionAsync(color);
+            await page.Locator($"#{prefix}-{catalog.Color}").ChooseAsync(color);
         }
     }
 

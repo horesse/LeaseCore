@@ -1,11 +1,16 @@
-import * as React from "react";
+import type { ReactNode } from "react";
+import { Empty } from "antd";
+import { Inbox } from "lucide-react";
 
-/** An empty list says why it is empty and offers an action. */
-export function EmptyState({ title, children }: { title: string; children?: React.ReactNode }) {
+export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
     return (
-        <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center">
-            <p className="text-sm font-medium">{title}</p>
-            {children && <div className="flex flex-col items-center gap-3 text-[13px] text-muted-foreground">{children}</div>}
-        </div>
+        <Empty
+            className="m-0 border bg-card px-6 py-8"
+            image={<Inbox size={28} className="mx-auto text-zinc-400" aria-hidden />}
+            styles={{ image: { height: 28 } }}
+            description={title}
+        >
+            {children}
+        </Empty>
     );
 }

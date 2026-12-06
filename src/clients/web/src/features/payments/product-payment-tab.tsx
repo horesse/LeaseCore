@@ -1,9 +1,9 @@
 import * as React from "react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
@@ -22,6 +22,7 @@ const uses: PaymentUse[] = ["Erip", "Transfer", "ConvertedTransfer"];
  * the product only supplements: turns a use off, adds its own account, and decides on other currencies. Not per version.
  */
 export function ProductPaymentTab({ productId, canEdit }: { productId: number; canEdit: boolean }) {
+    const toast = useToast();
     const saved = useProductPaymentGet(productId);
     const save = useProductPaymentMutation(productId);
     const [value, setValue] = React.useState<ProductPaymentRules | null>(null);
@@ -45,7 +46,7 @@ export function ProductPaymentTab({ productId, canEdit }: { productId: number; c
                 <ErrorBanner error={save.error} />
                 <section className="flex flex-col gap-2.5">
                     <h2 className="text-[15px] font-semibold">Способы подразделения</h2>
-                    <div className="overflow-hidden rounded-[10px] border">
+                    <div className="overflow-hidden border">
                         {uses.map((u, i) => {
                             const on = !value.disabledUses.includes(u);
                             return (
@@ -73,7 +74,7 @@ export function ProductPaymentTab({ productId, canEdit }: { productId: number; c
                     <span className="text-xs text-muted-foreground">Эти способы действуют для договоров продукта во всех подразделениях.</span>
                     <PaymentMethodsEditor id="extra" field="extras" value={value.extras} onChange={(extras) => setValue({ ...value, extras })} errors={errors} readOnly={readOnly} />
                 </section>
-                <section role="radiogroup" aria-label="Платёж не в валюте договора" className="flex flex-col gap-2.5 rounded-[10px] border p-4 text-[13px]">
+                <section role="radiogroup" aria-label="Платёж не в валюте договора" className="flex flex-col gap-2.5 border p-4 text-[13px]">
                     <h2 className="text-[15px] font-semibold">Платёж не в валюте договора</h2>
                     {(
                         [
@@ -131,18 +132,18 @@ function ContractCheck({ productId, dirty }: { productId: number; dirty: boolean
             ) : (
                 <>
                     <Field label="Договор" htmlFor="check-contract" hint={dirty ? "По сохранённым настройкам: сохраните изменения, чтобы их проверить" : undefined}>
-                        <NativeSelect id="check-contract" value={chosen} onChange={(e) => setContractId(Number(e.target.value))}>
+                        <SelectField id="check-contract" value={chosen} onChange={(selection) => setContractId(Number(selection))}>
                             {items.map((c) => (
                                 <option key={c.id} value={c.id}>
                                     {c.number} · {c.clientName} · {c.currency}
                                 </option>
                             ))}
-                        </NativeSelect>
+                        </SelectField>
                     </Field>
                     <ErrorBanner error={payment.error} />
                     {payment.data && (
                         <>
-                            <ol aria-label="Способы на договоре" className="flex list-decimal flex-col gap-1 rounded-[10px] border bg-zinc-50 py-3 pr-3 pl-8 text-[13px] text-zinc-700">
+                            <ol aria-label="Способы на договоре" className="flex list-decimal flex-col gap-1 border bg-zinc-50 py-3 pr-3 pl-8 text-[13px] text-zinc-700">
                                 {payment.data.methods.length === 0 && <li className="list-none">Ни подразделение, ни продукт способов не задали.</li>}
                                 {payment.data.methods.map((m, i) => (
                                     <li key={i} className={cn(m.excluded && "text-muted-foreground")}>
@@ -154,7 +155,7 @@ function ContractCheck({ productId, dirty }: { productId: number; dirty: boolean
                                 ))}
                             </ol>
                             <span className="text-[13px] font-medium">Так увидит клиент</span>
-                            <HowToPay payment={payment.data} className="shadow-[0_8px_24px_rgba(0,0,0,0.06)]" />
+                            <HowToPay payment={payment.data} className="" />
                         </>
                     )}
                 </>

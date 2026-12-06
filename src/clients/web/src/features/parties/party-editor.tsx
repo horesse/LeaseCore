@@ -1,14 +1,17 @@
+import { List, Select } from "antd";
+import { EditDrawer } from "@/components/common/modal";
+import { useUnsavedForm } from "@/lib/use-unsaved-form";
 import * as React from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Plus, X } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import { egrFind, usePartyCheckDuplicate, usePartyHistory } from "@/api/generated/parties/parties";
 import type { Address, BankAccount, Contact, EgrRecord, PartyDto as Party, PartyKind, PartyRole, PersonDto as Person } from "@/api/generated/model";
-import { Button } from "@/components/ui/button";
+import { Button, LinkButton } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DateInput } from "@/components/common/date-input";
 import { ErrorBanner } from "@/components/common/error-banner";
@@ -168,12 +171,11 @@ export function NewPartyPage() {
                 role={role}
                 onKind={(k) => void navigate({ to: "/parties/new", search: { kind: k, role } as never, replace: true })}
                 onCancel={() => {
-                    saveDraft(kind, role, null);
                     void navigate({ to: role === "Client" ? "/clients" : role ? "/partners" : "/parties" });
                 }}
                 onSaved={(p) => {
                     saveDraft(kind, role, null);
-                    void navigate({ to: "/parties/$partyId", params: { partyId: String(p.id) } });
+                    void navigate({ to: "/parties/$partyId", params: { partyId: String(p.id) }, ignoreBlocker: true });
                 }}
             />
         </PageBody>
@@ -184,7 +186,7 @@ export function NewPartyPage() {
 export function EditPartyPage({ partyId }: { partyId: number }) {
     const navigate = useNavigate();
     const party = useParty(partyId);
-    const back = () => void navigate({ to: "/parties/$partyId", params: { partyId: String(partyId) } });
+    const back = (saved = false) => void navigate({ to: "/parties/$partyId", params: { partyId: String(partyId) }, ignoreBlocker: saved });
     if (party.error) {
         return (
             <PageBody>
@@ -205,7 +207,7 @@ export function EditPartyPage({ partyId }: { partyId: number }) {
             ) : !data.actions.includes("Edit") ? (
                 <SideNote tone="warn">Изменять это лицо вам нельзя: нужны роль менеджера по сделкам и доступ к персональным данным.</SideNote>
             ) : (
-                <PartyEditor initial={data} start={fromParty(data)} onCancel={back} onSaved={back} />
+                <PartyEditor initial={data} start={fromParty(data)} onCancel={() => back()} onSaved={() => back(true)} />
             )}
         </PageBody>
     );
@@ -229,6 +231,7 @@ function PartyEditor({
     onCancel: () => void;
     onSaved: (party: Party) => void;
 }) {
+    const toast = useToast();
     const [form, setForm] = React.useState<SaveParty>(start);
     const [current, setCurrent] = React.useState<SectionKey>("main");
     const { create, update } = usePartyMutations();
@@ -238,6 +241,7 @@ function PartyEditor({
     const kind = form.kind;
     const done = completeness(form);
     const duplicate = useDuplicate(initial ? null : form);
+    useUnsavedForm(JSON.stringify(form) !== JSON.stringify(start), true);
 
     const set = (patch: Partial<SaveParty>) => setForm((f) => ({ ...f, ...patch }));
     const setPerson = (patch: Partial<Person>) => setForm((f) => ({ ...f, person: { ...(f.person ?? emptyPerson), ...patch } }));
@@ -317,6 +321,7 @@ function PartyEditor({
         const handlers = {
             onSuccess: (party: Party) => {
                 toast.success(initial ? "Изменения сохранены" : `Лицо «${party.displayName}» создано`);
+
                 onSaved(party);
             },
             onError: (error: unknown) => {
@@ -334,7 +339,7 @@ function PartyEditor({
             doneLabel={initial ? "изменено" : undefined}
             banner={
                 initial && (
-                    <div className="flex flex-col gap-2.5 rounded-xl border border-orange-200 bg-orange-50 px-5 py-4">
+                    <div className="flex flex-col gap-2.5 border border-amber-200 bg-amber-50 px-5 py-4">
                         <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-3.5">
                             <Field label="Изменения действуют с" htmlFor="change-from" error={errors.effectiveFrom}>
                                 <DateInput id="change-from" className="w-full bg-card" value={form.effectiveFrom ?? null} onValueChange={(v) => set({ effectiveFrom: v })} />
@@ -349,7 +354,7 @@ function PartyEditor({
                                 />
                             </Field>
                         </div>
-                        <p className="text-xs text-orange-800">
+                        <p className="text-xs text-amber-800">
                             Без даты изменения действуют с сегодня. Старые значения останутся в истории, документы, подписанные до этой даты, печатаются со
                             старыми данными.
                         </p>
@@ -386,7 +391,7 @@ function PartyEditor({
                     <>
                         {draft?.restored && (
                             <SideNote tone="box" title="Черновик">
-                                Форма восстановлена из черновика. «Отмена» его удаляет.
+                                Форма восстановлена из черновика.
                             </SideNote>
                         )}
                         {egr && <EgrNote record={egr} />}
@@ -501,14 +506,14 @@ function PartyEditor({
                             />
                         </Field>
                         <Field label="Действует на основании" htmlFor="org-head-basis">
-                            <NativeSelect
+                            <SelectField
                                 id="org-head-basis"
                                 value={form.organization.headBasis ?? "charter"}
-                                onChange={(e) => set({ organization: { ...form.organization!, headBasis: e.target.value } })}
+                                onChange={(selection) => set({ organization: { ...form.organization!, headBasis: selection } })}
                             >
                                 <option value="charter">Устава</option>
                                 <option value="poa">Доверенности</option>
-                            </NativeSelect>
+                            </SelectField>
                         </Field>
                     </div>
                 </FormSection>
@@ -536,6 +541,7 @@ function PartyEditor({
 
 /** Design P7 «Заполнить из ЕГР»: the register's card fills the name, the registration and the legal address. */
 function EgrButton({ unp, onFound }: { unp: string | null | undefined; onFound: (record: EgrRecord) => void }) {
+    const toast = useToast();
     const [pending, setPending] = React.useState(false);
     const value = (unp ?? "").trim().toUpperCase();
     const run = async () => {
@@ -601,26 +607,26 @@ function UnpField({ form, fixed, onChange, error }: { form: SaveParty; fixed: bo
 function LegalFormSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
     const forms = useNames("legal-forms");
     return (
-        <NativeSelect id="org-form" value={value} onChange={(e) => onChange(e.target.value)}>
+        <SelectField id="org-form" value={value} onChange={(selection) => onChange(selection)}>
             {forms.entries.map((x) => (
                 <option key={x.code} value={x.code}>
                     {x.name}
                 </option>
             ))}
-        </NativeSelect>
+        </SelectField>
     );
 }
 
 function DocumentTypeSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
     const documents = useNames("document-types");
     return (
-        <NativeSelect id="person-doc-type" value={value} onChange={(e) => onChange(e.target.value)}>
+        <SelectField id="person-doc-type" value={value} onChange={(selection) => onChange(selection)}>
             {documents.entries.map((x) => (
                 <option key={x.code} value={x.code}>
                     {x.name}
                 </option>
             ))}
-        </NativeSelect>
+        </SelectField>
     );
 }
 
@@ -667,13 +673,13 @@ function AddressFields({ id, title, address, onChange }: { id: string; title: st
                 <Input id={`${id}-postal`} value={address.postalCode ?? ""} onChange={(e) => onChange({ postalCode: e.target.value || null })} />
             </Field>
             <Field label="Страна" htmlFor={`${id}-country`}>
-                <NativeSelect id={`${id}-country`} value={address.countryCode} onChange={(e) => onChange({ countryCode: e.target.value })}>
+                <SelectField id={`${id}-country`} value={address.countryCode} onChange={(selection) => onChange({ countryCode: selection })}>
                     {countries.entries.map((x) => (
                         <option key={x.code} value={x.code}>
                             {x.name}
                         </option>
                     ))}
-                </NativeSelect>
+                </SelectField>
             </Field>
             <Field label="Город" htmlFor={`${id}-city`}>
                 <Input id={`${id}-city`} value={address.city} onChange={(e) => onChange({ city: e.target.value })} />
@@ -685,60 +691,55 @@ function AddressFields({ id, title, address, onChange }: { id: string; title: st
     );
 }
 
-/** The phone and the e-mail first, more contacts under them. */
+type ChildEdit<T> = { index: number | null; value: T };
+
 function ContactsSection({ form, errors, onChange }: { form: SaveParty; errors: Record<string, string[]>; onChange: (contacts: Contact[]) => void }) {
-    const phone = form.contacts.findIndex((c) => c.kind === "Phone");
-    const email = form.contacts.findIndex((c) => c.kind === "Email");
-    const website = form.contacts.findIndex((c) => c.kind === "Website");
-    const put = (index: number, kind: Contact["kind"], value: string) =>
-        onChange(index >= 0 ? form.contacts.map((c, i) => (i === index ? { ...c, value } : c)) : [...form.contacts, { kind, value, note: null }]);
-    const others = form.contacts.map((c, i) => ({ c, i })).filter(({ i }) => i !== phone && i !== email && i !== website);
-    const error = (i: number) => errors[`contacts[${i}]`];
+    const [edit, setEdit] = React.useState<ChildEdit<Contact> | null>(null);
+    const close = () => setEdit(null);
+    const update = (patch: Partial<Contact>) => setEdit((current) => current && { ...current, value: { ...current.value, ...patch } });
     return (
-        <FormSection
-            title="Контакты"
-            action={
-                <Button variant="outline" size="xs" onClick={() => onChange([...form.contacts, { kind: "Phone", value: "", note: null }])}>
-                    <Plus />
-                    Ещё контакт
-                </Button>
-            }
-        >
-            <div className="grid grid-cols-3 gap-3.5">
-                <Field label="Телефон" htmlFor="contact-phone" error={phone >= 0 ? error(phone) : null}>
-                    <Input id="contact-phone" type="tel" placeholder="+375 29 000-00-00" value={phone >= 0 ? form.contacts[phone].value : ""} onChange={(e) => put(phone, "Phone", e.target.value)} />
-                </Field>
-                <Field label="Почта" htmlFor="contact-email" error={email >= 0 ? error(email) : null} hint="На неё уходят письма Информирования">
-                    <Input id="contact-email" type="email" value={email >= 0 ? form.contacts[email].value : ""} onChange={(e) => put(email, "Email", e.target.value)} />
-                </Field>
-                {form.kind !== "Individual" && (
-                    <Field label="Сайт" htmlFor="contact-website" error={website >= 0 ? error(website) : null}>
-                        <Input id="contact-website" placeholder="example.by" value={website >= 0 ? form.contacts[website].value : ""} onChange={(e) => put(website, "Website", e.target.value)} />
+        <FormSection title="Контакты" action={
+            <Button variant="outline" size="sm" onClick={() => setEdit({ index: null, value: { kind: "Phone", value: "", note: null } })}>
+                <Plus /> Добавить контакт
+            </Button>
+        }>
+            {form.contacts.length === 0 ? <p className="text-muted-foreground">Контактов нет</p> :
+                <List dataSource={form.contacts} renderItem={(contact, index) => (
+                    <List.Item actions={[
+                        <Button key="edit" variant="link" size="sm" onClick={() => setEdit({ index, value: contact })}>Изменить</Button>,
+                        <RemoveButton key="remove" label={`Убрать контакт ${index + 1}`} onClick={() => onChange(form.contacts.filter((_, i) => i !== index))} />,
+                    ]}>
+                        <span className="text-muted-foreground">{contactKindLabels[contact.kind]}</span>
+                        <span className="mono ml-3">{contact.value}</span>
+                        {contact.note && <span className="ml-3 text-muted-foreground">{contact.note}</span>}
+                        {errors[`contacts[${index}]`] && <span className="ml-3 text-destructive">{errors[`contacts[${index}]`].join(" ")}</span>}
+                    </List.Item>
+                )} />}
+            <EditDrawer open={edit !== null} onClose={close} title={edit?.index === null ? "Новый контакт" : "Изменить контакт"}
+                onSubmit={() => {
+                    if (!edit || !edit.value.value.trim()) return;
+                    const value = { ...edit.value, value: edit.value.value.trim(), note: edit.value.note?.trim() || null };
+                    onChange(edit.index === null ? [...form.contacts, value] : form.contacts.map((row, i) => i === edit.index ? value : row));
+                    close();
+                }}
+                footer={<><Button variant="outline" onClick={close}>Отмена</Button><Button type="submit" disabled={!edit?.value.value.trim()}>Сохранить</Button></>}
+            >
+                {edit && <>
+                    <Field label="Вид" htmlFor="contact-kind">
+                        <Select id="contact-kind" value={edit.value.kind} onChange={(kind) => update({ kind })}
+                            options={Object.entries(contactKindLabels).filter(([kind]) => form.kind !== "Individual" || kind !== "Website")
+                                .map(([value, label]) => ({ value: value as Contact["kind"], label }))} />
                     </Field>
-                )}
-            </div>
-            {others.map(({ c, i }) => (
-                <div key={i} className="grid grid-cols-[150px_minmax(0,1fr)_220px_32px] items-start gap-2">
-                    <NativeSelect aria-label={`Контакт ${i + 1}: вид`} value={c.kind} onChange={(e) => onChange(form.contacts.map((x, j) => (j === i ? { ...x, kind: e.target.value as Contact["kind"] } : x)))}>
-                        {Object.entries(contactKindLabels).map(([k, label]) => (
-                            <option key={k} value={k}>
-                                {label}
-                            </option>
-                        ))}
-                    </NativeSelect>
-                    <div className="flex flex-col gap-1">
-                        <Input aria-label={`Контакт ${i + 1}: значение`} value={c.value} onChange={(e) => onChange(form.contacts.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
-                        {error(i) && <span className="text-xs text-destructive">{error(i).join(" ")}</span>}
-                    </div>
-                    <Input
-                        aria-label={`Контакт ${i + 1}: примечание`}
-                        placeholder="Примечание"
-                        value={c.note ?? ""}
-                        onChange={(e) => onChange(form.contacts.map((x, j) => (j === i ? { ...x, note: e.target.value || null } : x)))}
-                    />
-                    <RemoveButton label={`Убрать контакт ${i + 1}`} onClick={() => onChange(form.contacts.filter((_, j) => j !== i))} />
-                </div>
-            ))}
+                    <Field label="Значение" htmlFor="contact-value" error={edit.index === null ? null : errors[`contacts[${edit.index}]`]}
+                        hint={edit.value.kind === "Email" ? "На эту почту приходят письма Информирования." : undefined}>
+                        <Input id="contact-value" required type={edit.value.kind === "Email" ? "email" : edit.value.kind === "Phone" ? "tel" : "text"}
+                            value={edit.value.value} onChange={(event) => update({ value: event.target.value })} />
+                    </Field>
+                    <Field label="Примечание" htmlFor="contact-note">
+                        <Input id="contact-note" value={edit.value.note ?? ""} onChange={(event) => update({ note: event.target.value })} />
+                    </Field>
+                </>}
+            </EditDrawer>
         </FormSection>
     );
 }
@@ -746,65 +747,57 @@ function ContactsSection({ form, errors, onChange }: { form: SaveParty; errors: 
 function AccountsSection({ form, errors, onChange }: { form: SaveParty; errors: Record<string, string[]>; onChange: (accounts: BankAccount[]) => void }) {
     const banks = useNames("banks");
     const currencies = useNames("currencies");
-    const put = (i: number, patch: Partial<BankAccount>) => onChange(form.bankAccounts.map((b, j) => (j === i ? { ...b, ...patch } : b)));
+    const [edit, setEdit] = React.useState<ChildEdit<BankAccount> | null>(null);
+    const close = () => setEdit(null);
+    const update = (patch: Partial<BankAccount>) => setEdit((current) => current && { ...current, value: { ...current.value, ...patch } });
     return (
-        <FormSection
-            title="Счета"
-            action={
-                <Button variant="outline" size="xs" onClick={() => onChange([...form.bankAccounts, { iban: "", currencyCode: "BYN", bankBic: banks.entries[0]?.code ?? "" }])}>
-                    <Plus />
-                    Счёт
-                </Button>
-            }
-        >
-            {form.bankAccounts.length === 0 && <p className="text-[13px] text-muted-foreground">Счетов нет. Для выплат и возвратов нужен хотя бы один.</p>}
-            {form.bankAccounts.length > 0 && (
-                <div className="grid grid-cols-[minmax(0,1fr)_100px_240px_80px_32px] gap-2 text-xs font-medium text-zinc-600">
-                    <span>IBAN</span>
-                    <span>Валюта</span>
-                    <span>Банк</span>
-                    <span>Основной</span>
-                </div>
-            )}
-            {form.bankAccounts.map((b, i) => (
-                <div key={i} className="grid grid-cols-[minmax(0,1fr)_100px_240px_80px_32px] items-start gap-2">
-                    <div className="flex flex-col gap-1">
-                        <Input
-                            aria-label={`Счёт ${i + 1}: IBAN`}
-                            className="font-mono"
-                            placeholder="BY00 XXXX 0000 0000 0000 0000 0000"
-                            value={b.iban}
-                            onChange={(e) => put(i, { iban: e.target.value.toUpperCase() })}
-                        />
-                        {errors[`bankAccounts[${i}]`] && <span className="text-xs text-destructive">{errors[`bankAccounts[${i}]`].join(" ")}</span>}
-                    </div>
-                    <NativeSelect aria-label={`Счёт ${i + 1}: валюта`} value={b.currencyCode} onChange={(e) => put(i, { currencyCode: e.target.value })}>
-                        {currencies.entries.map((x) => (
-                            <option key={x.code} value={x.code}>
-                                {x.code}
-                            </option>
-                        ))}
-                    </NativeSelect>
-                    <NativeSelect aria-label={`Счёт ${i + 1}: банк`} value={b.bankBic} onChange={(e) => put(i, { bankBic: e.target.value })}>
-                        {banks.entries.map((x) => (
-                            <option key={x.code} value={x.code}>
-                                {x.name}
-                            </option>
-                        ))}
-                    </NativeSelect>
-                    <label className="flex h-9 items-center gap-2 text-[13px]" title="Основной счёт в своей валюте: на него идут выплаты и возвраты">
-                        <input
-                            type="radio"
-                            name={`primary-${b.currencyCode}`}
-                            aria-label={`Счёт ${i + 1}: основной`}
-                            className="size-4 accent-orange-600"
-                            checked={b.primary ?? false}
-                            onChange={() => onChange(form.bankAccounts.map((x, j) => (x.currencyCode === b.currencyCode ? { ...x, primary: j === i } : x)))}
-                        />
+        <FormSection title="Счета" action={
+            <Button variant="outline" size="sm" onClick={() => setEdit({ index: null, value: { iban: "", currencyCode: "BYN", bankBic: banks.entries[0]?.code ?? "" } })}>
+                <Plus /> Добавить счёт
+            </Button>
+        }>
+            {form.bankAccounts.length === 0 ? <p className="text-muted-foreground">Счетов нет. Для выплат и возвратов нужен хотя бы один.</p> :
+                <List dataSource={form.bankAccounts} renderItem={(account, index) => (
+                    <List.Item actions={[
+                        <Button key="edit" variant="link" size="sm" onClick={() => setEdit({ index, value: account })}>Изменить</Button>,
+                        <RemoveButton key="remove" label={`Убрать счёт ${index + 1}`} onClick={() => onChange(form.bankAccounts.filter((_, i) => i !== index))} />,
+                    ]}>
+                        <span className="mono">{account.iban} · {account.currencyCode}</span>
+                        <span className="ml-3 text-muted-foreground">{banks.name(account.bankBic)}{account.primary && " · основной"}</span>
+                        {errors[`bankAccounts[${index}]`] && <span className="ml-3 text-destructive">{errors[`bankAccounts[${index}]`].join(" ")}</span>}
+                    </List.Item>
+                )} />}
+            <EditDrawer open={edit !== null} onClose={close} title={edit?.index === null ? "Новый счёт" : "Изменить счёт"}
+                onSubmit={() => {
+                    if (!edit || !edit.value.iban.trim()) return;
+                    const value = { ...edit.value, iban: edit.value.iban.trim().toUpperCase() };
+                    const next = form.bankAccounts.map((account, index) => {
+                        if (index === edit.index) return value;
+                        return value.primary && account.currencyCode === value.currencyCode ? { ...account, primary: false } : account;
+                    });
+                    onChange(edit.index === null ? [...next, value] : next);
+                    close();
+                }}
+                footer={<><Button variant="outline" onClick={close}>Отмена</Button><Button type="submit" disabled={!edit?.value.iban.trim()}>Сохранить</Button></>}
+            >
+                {edit && <>
+                    <Field label="IBAN" htmlFor="account-iban" error={edit.index === null ? null : errors[`bankAccounts[${edit.index}]`]}>
+                        <Input id="account-iban" required className="mono" value={edit.value.iban} onChange={(event) => update({ iban: event.target.value.toUpperCase() })} />
+                    </Field>
+                    <Field label="Валюта" htmlFor="account-currency">
+                        <Select id="account-currency" value={edit.value.currencyCode} onChange={(currencyCode) => update({ currencyCode })}
+                            options={currencies.entries.map((entry) => ({ value: entry.code, label: entry.code }))} />
+                    </Field>
+                    <Field label="Банк" htmlFor="account-bank">
+                        <Select id="account-bank" value={edit.value.bankBic} onChange={(bankBic) => update({ bankBic })}
+                            options={banks.entries.map((entry) => ({ value: entry.code, label: entry.name }))} />
+                    </Field>
+                    <label className="flex items-center gap-2 text-[13px]">
+                        <Checkbox checked={edit.value.primary ?? false} onCheckedChange={(primary) => update({ primary })} />
+                        Основной счёт в этой валюте
                     </label>
-                    <RemoveButton label={`Убрать счёт ${i + 1}`} onClick={() => onChange(form.bankAccounts.filter((_, j) => j !== i))} />
-                </div>
-            ))}
+                </>}
+            </EditDrawer>
         </FormSection>
     );
 }
@@ -888,11 +881,9 @@ function DuplicateNote({ state, kind }: { state: Duplicate; kind: PartyKind }) {
                     {state.roles && state.roles.length > 0 && <>, роли: {state.roles.map((r) => roleLabel(r).toLowerCase()).join(", ")}</>}. Второе лицо с тем же{" "}
                     {kind === "Individual" ? "документом" : "УНП"} создать нельзя.
                     <div className="mt-2.5">
-                        <Button asChild size="xs" variant="outline" className="border-orange-300 bg-card">
-                            <Link to="/parties/$partyId" params={{ partyId: String(state.partyId) }}>
+                        <LinkButton size="xs" variant="outline" className="border-amber-300 bg-card" to="/parties/$partyId" params={{ partyId: String(state.partyId) }}>
                                 Открыть карточку
-                            </Link>
-                        </Button>
+                            </LinkButton>
                     </div>
                 </>
             ) : (

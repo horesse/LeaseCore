@@ -4,7 +4,7 @@ import type { PageProps } from "keycloakify/login/pages/PageProps";
 import type { KcContext } from "../KcContext";
 import type { I18n } from "../i18n";
 import Template from "../Template";
-import { ArrowLeftIcon, SpinnerIcon } from "../icons";
+import { ArrowLeftIcon } from "../icons";
 
 /**
  * login-reset-password.ftl: the user names the account and Keycloak mails a one-time link to its address. The letter
@@ -69,8 +69,7 @@ export default function LoginResetPassword(props: PageProps<Extract<KcContext, {
                         )}
                     </div>
                 </div>
-                <button id="kc-reset-password" type="submit" className="lc-button lc-button-primary" disabled={isSubmitting}>
-                    {isSubmitting && <SpinnerIcon />}
+                <button id="kc-reset-password" type="submit" className="lc-button lc-button-primary" disabled={isSubmitting} aria-busy={isSubmitting}>
                     {isSubmitting ? msg("leasecoreSendingLink") : msg("leasecoreSendLink")}
                 </button>
                 <a id="kc-back-to-login" className="lc-muted-link lc-back-link" href={url.loginUrl}>

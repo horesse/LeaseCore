@@ -1,17 +1,18 @@
+import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { EditDrawer, Modal } from "@/components/common/modal";
 import * as React from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { MoreHorizontal } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/components/ui/notification";
 import { useAccountAdminGet } from "@/api/generated/access/access";
 import type { AccountCardDto, AssignmentRow } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dropdown } from "antd";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
-import { Modal } from "@/components/common/modal";
 import { PageBody, PageHeader } from "@/components/common/page-header";
 import { EMPTY, formatDate, formatMoment } from "@/lib/format";
 import { initials, kindLabels, roleLabel } from "@/features/parties/api";
@@ -32,6 +33,7 @@ const shortMoment = (iso: string) => formatMoment(iso).replace(/\.\d{4}/, "");
 const SESSIONS = 5;
 
 export function AccountPage() {
+    const toast = useToast();
     const { subject } = useParams({ from: "/admin/accounts/$subject" });
     const card = useAccountAdminGet(subject);
     const account = card.data;
@@ -233,7 +235,7 @@ function PersonCard({ account, onLink, onUnlink, canUnlink }: { account: Account
         >
             {person ? (
                 <div className="flex gap-3.5 px-4 pt-4 pb-2">
-                    <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-sm font-semibold text-zinc-700">
+                    <span aria-hidden className="flex size-11 shrink-0 items-center justify-center bg-zinc-100 text-sm font-semibold text-zinc-700">
                         {initials(person.name)}
                     </span>
                     <div className="flex min-w-0 flex-col gap-1 text-[13px]">
@@ -252,7 +254,7 @@ function PersonCard({ account, onLink, onUnlink, canUnlink }: { account: Account
                 </div>
             ) : (
                 <div className="flex items-center gap-2 px-4 pt-4 pb-2 text-[13px]">
-                    <Badge className="border-orange-200 bg-orange-50 text-orange-800">Не связана</Badge>
+                    <Badge className="border-amber-200 bg-amber-50 text-amber-800">Не связана</Badge>
                     <span className="text-muted-foreground">Пока запись не связана с лицом, у неё нет доступа к данным.</span>
                 </div>
             )}
@@ -267,6 +269,7 @@ function PersonCard({ account, onLink, onUnlink, canUnlink }: { account: Account
 
 /** Design A2 «Назначения доступа»: the base role first, then what is in force or to come. */
 function AssignmentsCard({ employeeId, canAssign, onAssign }: { employeeId: number; canAssign: boolean; onAssign: () => void }) {
+    const toast = useToast();
     const access = useEmployeeAccess(employeeId);
     const { close } = useAccessMutations();
     const rows = (access.data?.assignments ?? []).filter((a) => a.state === "Active" || a.state === "Upcoming");
@@ -284,22 +287,22 @@ function AssignmentsCard({ employeeId, canAssign, onAssign }: { employeeId: numb
             {access.isLoading ? (
                 <Skeleton className="m-4 h-24" />
             ) : (
-                <table className="w-full text-[13px]">
-                    <thead>
-                        <tr className="h-[34px] border-b bg-zinc-50 text-left text-muted-foreground">
-                            <th className="px-4 font-medium">Роль</th>
-                            <th className="px-4 font-medium">Где</th>
-                            <th className="px-4 font-medium">До</th>
-                            <th className="px-4 font-medium">Основание</th>
-                            <th className="w-12" />
-                        </tr>
-                    </thead>
-                    <tbody>
+                <Table className="w-full text-[13px]">
+                    <TableHeader>
+                        <TableRow className="h-[34px] border-b bg-zinc-50 text-left text-muted-foreground">
+                            <TableHead className="px-4 font-medium">Роль</TableHead>
+                            <TableHead className="px-4 font-medium">Где</TableHead>
+                            <TableHead className="px-4 font-medium">До</TableHead>
+                            <TableHead className="px-4 font-medium">Основание</TableHead>
+                            <TableHead className="w-12" />
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
                         {rows.map((a) => (
                             <AssignmentLine key={a.id ?? "base"} row={a} onClose={() => a.id && close.mutate({ id: a.id }, { onSuccess: () => toast.success(`Роль «${a.roleName}» закрыта`) })} />
                         ))}
-                    </tbody>
-                </table>
+                    </TableBody>
+                </Table>
             )}
         </Card>
     );
@@ -314,21 +317,18 @@ function AssignmentLine({ row, onClose }: { row: AssignmentRow; onClose: () => v
             <td className="px-4 whitespace-nowrap tabular-nums">
                 {row.state === "Upcoming" ? `с ${formatDate(row.startsOn)}, ` : ""}
                 {untilLabel(row)}
-                {row.expiresSoon && left !== null && <Badge className="ml-2 border-orange-200 bg-orange-50 text-orange-800">{inDays(left)}</Badge>}
+                {row.expiresSoon && left !== null && <Badge className="ml-2 border-amber-200 bg-amber-50 text-amber-800">{inDays(left)}</Badge>}
             </td>
             <td className="px-4 text-muted-foreground">{row.id === null ? "автоматически" : row.basis}</td>
             <td className="pr-2">
                 {row.actions.includes("Close") && (
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" aria-label={`Действия с ролью «${row.roleName}»`}>
+                    <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
+                        { key: "1", label: "Закрыть назначение", onClick: onClose },
+                    ] }}>
+                        <Button variant="ghost" size="icon" aria-label={`Действия с ролью «${row.roleName}»`}>
                                 <MoreHorizontal />
                             </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuItem onSelect={onClose}>Закрыть назначение</DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                    </Dropdown>
                 )}
             </td>
         </tr>
@@ -346,6 +346,7 @@ function ResetPasswordDialog({
     onClose: () => void;
     onPassword: (password: string) => void;
 }) {
+    const toast = useToast();
     const { resetPassword } = useAccessMutations();
     const [link, setLink] = React.useState(true);
     React.useEffect(() => {
@@ -397,6 +398,7 @@ function ResetPasswordDialog({
 }
 
 function ChangeLoginDialog({ open, account, onClose }: { open: boolean; account: AccountCardDto; onClose: () => void }) {
+    const toast = useToast();
     const { changeLogin } = useAccessMutations();
     const [email, setEmail] = React.useState("");
     const [twoFactor, setTwoFactor] = React.useState(false);
@@ -408,7 +410,7 @@ function ChangeLoginDialog({ open, account, onClose }: { open: boolean; account:
         }
     }, [open]);
     return (
-        <Modal
+        <EditDrawer
             open={open}
             onClose={onClose}
             title="Вход"
@@ -435,6 +437,6 @@ function ChangeLoginDialog({ open, account, onClose }: { open: boolean; account:
                 <Checkbox checked={twoFactor} onCheckedChange={(v) => setTwoFactor(v === true)} />
                 Двухфакторный вход обязателен
             </label>
-        </Modal>
+        </EditDrawer>
     );
 }
