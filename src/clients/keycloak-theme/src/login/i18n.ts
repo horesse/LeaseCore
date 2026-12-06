@@ -1,11 +1,20 @@
 import { i18nBuilder } from "keycloakify/login";
 import type { ThemeName } from "../kc.gen";
 
-/** The realm is Russian only (deploy/keycloak/leasecore-realm.json), so only `ru` gets custom texts. */
+/** Login languages configured in deploy/keycloak/leasecore-realm.json. */
 const { useI18n, ofTypeI18n } = i18nBuilder
     .withThemeName<ThemeName>()
     .withCustomTranslations({
         ru: {
+            leasecoreBrandDescription: "Лизинговые операции",
+            leasecoreTestEnvironment: "Тест",
+            leasecoreLanguage: "Язык входа",
+            leasecoreSignInTitle: "Вход в {0}",
+            leasecoreRememberUsername: "Запомнить логин",
+            leasecoreDomainLogin: "Вход через Active Directory",
+            leasecoreDomainLoginHint: "Если ваша организация подключила Active Directory, введите доменный логин и пароль в форму выше.",
+            leasecoreNoAccess: "Нет доступа?",
+            leasecoreRequestAccess: "Запросить у администратора",
             leasecorePrivacy: "Политика конфиденциальности",
             leasecoreFooterLabel: "Информация о LeaseCore",
             leasecoreOperator: "Сведения об операторе",
@@ -46,8 +55,8 @@ const { useI18n, ofTypeI18n } = i18nBuilder
             "recovery-codes-label-default": "Резервные коды",
             loginTitle: "Вход в {0}",
             loginAccountTitle: "Вход в систему",
-            leasecoreLoginSubtitle: "Используйте рабочую учётную запись",
-            usernameOrEmail: "Имя пользователя или e-mail",
+            leasecoreLoginSubtitle: "Рабочее место сотрудника лизинговой компании",
+            usernameOrEmail: "Логин или эл. почта",
             doLogIn: "Войти",
             leasecoreLoggingIn: "Входим…",
             leasecoreInvalidCredentialsTitle: "Неверное имя пользователя или пароль",
@@ -71,6 +80,15 @@ const { useI18n, ofTypeI18n } = i18nBuilder
             leasecoreTaglineSub: "Back-office лизинговой компании"
         },
         en: {
+            leasecoreBrandDescription: "Leasing operations",
+            leasecoreTestEnvironment: "Test",
+            leasecoreLanguage: "Sign-in language",
+            leasecoreSignInTitle: "Sign in to {0}",
+            leasecoreRememberUsername: "Remember username",
+            leasecoreDomainLogin: "Sign in with Active Directory",
+            leasecoreDomainLoginHint: "If your organisation uses Active Directory, enter your domain username and password in the form above.",
+            leasecoreNoAccess: "Need access?",
+            leasecoreRequestAccess: "Ask your administrator",
             leasecorePrivacy: "Privacy policy",
             leasecoreFooterLabel: "About LeaseCore",
             leasecoreOperator: "Data controller",
@@ -113,7 +131,7 @@ const { useI18n, ofTypeI18n } = i18nBuilder
             loginAccountTitle: "Sign in",
             usernameOrEmail: "Username or email",
             doLogIn: "Sign in",
-            leasecoreLoginSubtitle: "Use your work account",
+            leasecoreLoginSubtitle: "Workplace for leasing company staff",
             leasecoreLoggingIn: "Signing in…",
             leasecoreInvalidCredentialsTitle: "Invalid username or password",
             leasecoreInvalidCredentialsHint: "Check the keyboard layout and Caps Lock.",

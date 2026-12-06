@@ -169,6 +169,7 @@ public sealed class ApiFixture : IAsyncLifetime
             .WithNetwork(_network)
             .WithEnvironment("LEASECORE_APP_VERSION", BuildVersion)
             .WithEnvironment("LEASECORE_SUPPORT_EMAIL", SupportEmail)
+            .WithEnvironment("LEASECORE_TEST_ENVIRONMENT", "true")
             .WithEnvironment("LEASECORE_SMTP_HOST", "mailpit")
             .WithEnvironment("LEASECORE_SMTP_PORT", "1025")
             .WithResourceMapping(RealmWithRedirect(WebAddress), FilePath.Of("/opt/keycloak/data/import/leasecore-realm.json"))

@@ -28,6 +28,7 @@ export default defineConfig({
             environmentVariables: [
                 { name: "LEASECORE_APP_VERSION", default: developmentVersion },
                 { name: "LEASECORE_SUPPORT_EMAIL", default: "" },
+                { name: "LEASECORE_TEST_ENVIRONMENT", default: "false" },
             ],
             // Keycloak 26 only: one jar with a fixed name that the AppHost and the tests mount.
             keycloakVersionTargets: {

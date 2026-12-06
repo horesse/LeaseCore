@@ -34,6 +34,12 @@ public sealed partial class PasswordResetScenario(ApiFixture api, Browser browse
         // Ссылка на восстановление со страницы входа.
         await page.GotoAsync("/");
         await page.WaitForURLAsync(url => url.StartsWith(api.Authority, StringComparison.Ordinal));
+        var languages = page.GetByRole(AriaRole.Navigation, new() { Name = "Язык входа" });
+        await languages.GetByRole(AriaRole.Link, new() { Name = "EN", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Sign in to LeaseCore", Exact = true })).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Navigation, new() { Name = "Sign-in language" }).GetByRole(AriaRole.Link, new() { Name = "RU", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Вход в LeaseCore", Exact = true })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Checkbox, new() { Name = "Запомнить логин" })).Not.ToBeCheckedAsync();
         var footer = page.GetByRole(AriaRole.Contentinfo, new() { Name = "Информация о LeaseCore" });
         using var web = await api.CreateClientAsync();
         var config = await web.GetFromJsonAsync<JsonObject>("/config.json", TestContext.Current.CancellationToken);

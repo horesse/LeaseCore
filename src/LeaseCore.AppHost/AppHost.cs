@@ -180,6 +180,7 @@ var keycloak = builder.AddKeycloak("keycloak", 8080)
     .WithEnvironment("KC_DB_PASSWORD", postgres.Resource.PasswordParameter)
     .WithEnvironment("LEASECORE_APP_VERSION", appVersion)
     .WithEnvironment("LEASECORE_SUPPORT_EMAIL", builder.Configuration["Auth:SupportEmail"] ?? "")
+    .WithEnvironment("LEASECORE_TEST_ENVIRONMENT", "true")
     // «Забыли пароль?» mails a reset link: the realm's smtpServer reads these placeholders on import (deploy/keycloak).
     .WithEnvironment("LEASECORE_SMTP_HOST", mailpit.GetEndpoint("smtp").Property(EndpointProperty.Host))
     .WithEnvironment("LEASECORE_SMTP_PORT", mailpit.GetEndpoint("smtp").Property(EndpointProperty.Port))

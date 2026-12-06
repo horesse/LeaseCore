@@ -6,16 +6,17 @@ import type { I18n } from "../i18n";
 import Template, { Alert } from "../Template";
 import { AlertCircleIcon, EyeIcon, EyeOffIcon } from "../icons";
 
-/**
- * login.ftl as drawn in the design. The realm has no registration or "remember me"; «Забыли пароль?» leads to
- * login-reset-password.ftl (a link by email), and a realm without password reset shows a hint to contact the administrator.
- */
+const rememberedLoginKey = "leasecore.remembered-login";
+
 export default function Login(props: PageProps<Extract<KcContext, { pageId: "login.ftl" }>, I18n>) {
     const { kcContext, i18n, doUseDefaultCss, classes } = props;
     const { realm, url, usernameHidden, login, auth, registrationDisabled, messagesPerField } = kcContext;
     const { msg } = i18n;
 
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [rememberedLogin] = useState(() => {
+        try { return window.localStorage.getItem(rememberedLoginKey) ?? ""; } catch { return ""; }
+    });
 
     const hasCredentialsError = messagesPerField.existsError("username", "password");
 
@@ -26,8 +27,16 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
             doUseDefaultCss={doUseDefaultCss}
             classes={classes}
             displayMessage={!hasCredentialsError}
-            headerNode={msg("loginAccountTitle")}
+            headerNode={msg("leasecoreSignInTitle", realm.displayName || "LeaseCore")}
             subtitleNode={msg("leasecoreLoginSubtitle")}
+            footerNode={(!usernameHidden && !realm.registrationAllowed) ? (
+                <>
+                    <span>{msg("leasecoreNoAccess")}</span>
+                    <a href={kcContext.properties.LEASECORE_SUPPORT_EMAIL ? `mailto:${kcContext.properties.LEASECORE_SUPPORT_EMAIL}` : "#lc-support"}>
+                        {msg("leasecoreRequestAccess")}
+                    </a>
+                </>
+            ) : undefined}
             displayInfo={realm.password && realm.registrationAllowed && !registrationDisabled}
             infoNode={
                 <span>
@@ -49,9 +58,18 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
                     className="lc-form"
                     action={url.loginAction}
                     method="post"
-                    onSubmit={() => {
+                    onSubmit={(event) => {
+                        if (!usernameHidden && !realm.rememberMe) {
+                            const fields = new FormData(event.currentTarget);
+                            const username = String(fields.get("username") ?? "").trim();
+                            try {
+                                if (username && fields.has("remember-username")) window.localStorage.setItem(rememberedLoginKey, username);
+                                else window.localStorage.removeItem(rememberedLoginKey);
+                            } catch {
+                                // The login form still works when browser storage is disabled.
+                            }
+                        }
                         setIsSubmitting(true);
-                        return true;
                     }}
                 >
                     <div className="lc-fields">
@@ -69,7 +87,7 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
                                     name="username"
                                     className="lc-input"
                                     type="text"
-                                    defaultValue={login.username ?? ""}
+                                    defaultValue={login.username || (!realm.rememberMe ? rememberedLogin : "")}
                                     placeholder="i.petrova"
                                     autoFocus
                                     autoComplete="username"
@@ -82,23 +100,30 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
                             </label>
                             <PasswordInput i18n={i18n} autoFocus={!!usernameHidden} invalid={hasCredentialsError} />
                         </div>
-                        {realm.rememberMe && !usernameHidden && (
+                    </div>
+                    <div className="lc-login-options">
+                        {!usernameHidden && (realm.rememberMe ? (
                             <label className="lc-checkbox">
                                 <input id="rememberMe" name="rememberMe" type="checkbox" defaultChecked={!!login.rememberMe} />
                                 {msg("rememberMe")}
                             </label>
-                        )}
+                        ) : (
+                            <label className="lc-checkbox">
+                                <input name="remember-username" type="checkbox" defaultChecked={Boolean(rememberedLogin)} />
+                                {msg("leasecoreRememberUsername")}
+                            </label>
+                        ))}
+                        {realm.resetPasswordAllowed && <a href={url.loginResetCredentialsUrl}>{msg("doForgotPassword")}</a>}
                     </div>
                     <input type="hidden" id="id-hidden-input" name="credentialId" value={auth.selectedCredential} />
                     <button id="kc-login" name="login" type="submit" className="lc-button lc-button-primary" disabled={isSubmitting} aria-busy={isSubmitting}>
                         {isSubmitting ? msg("leasecoreLoggingIn") : msg("doLogIn")}
                     </button>
-                    {realm.resetPasswordAllowed ? (
-                        <a className="lc-muted-link" href={url.loginResetCredentialsUrl}>
-                            {msg("doForgotPassword")}
-                        </a>
-                    ) : (
-                        <p className="lc-hint">{msg("leasecoreNoAccessHint")}</p>
+                    {!usernameHidden && (
+                        <details className="lc-domain-login">
+                            <summary className="lc-button lc-button-secondary lc-button-block">{msg("leasecoreDomainLogin")}</summary>
+                            <p className="lc-hint">{msg("leasecoreDomainLoginHint")}</p>
+                        </details>
                     )}
                 </form>
             )}
