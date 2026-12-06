@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="DocumentFormat.OpenXml" />
+    <EmbeddedResource Include="InspectionFrames/*.png" />
   </ItemGroup>
   <ItemGroup>
     <!-- Request and response records only: the seed talks to the running API over HTTP. -->

@@ -24,7 +24,7 @@ namespace LeaseCore.DemoSeed;
 /// reference data administrator builds «Спецтехника», the product owner the product «Спецтехника для агро» with its
 /// contract template, the managers of Минск-1 and Гомель-1 their clients, applications and contracts, the compliance
 /// officer checks the clients and the accountant enters payments. Nothing bypasses validation, visibility or the audit.
-/// Runs once: a stand that already has the product is left as it is.
+/// Adds the missing products and demo scenarios. Their data is stored by the API.
 /// </summary>
 /// <param name="login">An API client signed in as the given user of the dev realm.</param>
 /// <param name="today">The stand's business date: contracts are signed and payments arrive on it.</param>
@@ -54,24 +54,25 @@ public sealed partial class DemoSeeder(Func<string, Task<HttpClient>> login, Dat
         using var admin = await login("hq.admin");
         var seededPolicy = await SeedPrivacyPolicyAsync(admin, ct);
         var existing = (await GetAsync<List<ProductDto>>(admin, "/api/products", ct)).Select(p => p.Code).ToHashSet(StringComparer.Ordinal);
-        if (ProductCodes.All(existing.Contains))
+        var seededCatalog = !ProductCodes.All(existing.Contains);
+        if (seededCatalog)
         {
-            log.WriteLine($"Демо-продукты ({string.Join(", ", ProductCodes)}) уже есть.");
-            return seededPolicy;
+            await SeedRatesAsync(admin, ct);
+            await SeedIndexesAsync(admin, ct);
+            await SeedPaymentMethodsAsync(admin, ct);
+            if (!existing.Contains(ProductCode))
+            {
+                await SeedStaffAsync(admin, ct);
+                await SeedAgroAsync(admin, ct);
+            }
+
+            await SeedShowcaseAsync(admin, existing, ct);
         }
 
-        await SeedRatesAsync(admin, ct);
-        await SeedIndexesAsync(admin, ct);
-        await SeedPaymentMethodsAsync(admin, ct);
-        if (!existing.Contains(ProductCode))
-        {
-            await SeedStaffAsync(admin, ct);
-            await SeedAgroAsync(admin, ct);
-        }
-
-        await SeedShowcaseAsync(admin, existing, ct);
-        log.WriteLine("Готово.");
-        return true;
+        var seededOperations = await SeedLeasingOperationsAsync(admin, ct);
+        var changed = seededPolicy || seededCatalog || seededOperations;
+        log.WriteLine(changed ? "Готово." : "Все демонстрационные сценарии уже есть.");
+        return changed;
     }
 
     private async Task<bool> SeedPrivacyPolicyAsync(HttpClient admin, CancellationToken ct)
