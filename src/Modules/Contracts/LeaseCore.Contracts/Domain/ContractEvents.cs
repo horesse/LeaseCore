@@ -94,6 +94,9 @@ public sealed record DocumentPrinted(
     Actor By,
     DateTimeOffset At);
 
+[Description("Завершён срок хранения печатных копий")]
+public sealed record PrintedDocumentsExpired(IReadOnlyList<long> DocumentIds);
+
 /// <summary>ORG-11: the owner unit moved in the tree; the contract stays with it under its new path.</summary>
 [Description("Подразделение перенесено")]
 public sealed record OwnerMoved(string OwnerUnitPath, DateTimeOffset At);

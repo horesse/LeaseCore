@@ -12,6 +12,7 @@ using LeaseCore.Parties.Endpoints;
 using LeaseCore.Parties.Files;
 using LeaseCore.Parties.Handlers;
 using LeaseCore.Parties.Persistence;
+using LeaseCore.Parties.Privacy;
 using LeaseCore.Parties.Seeding;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,6 +60,17 @@ public static class PartiesModule
         builder.Services.AddSingleton<IAccessTupleSource, PartiesAccessSource>();
         builder.Services.AddWolverineExtension<PartiesAccessQueue>();
         builder.Services.AddWolverineExtension<PartyFilesQueue>();
+        var retention = builder.Configuration.GetSection(PersonalDataRetentionOptions.Section);
+        builder.Services.AddOptions<PersonalDataRetentionOptions>().Bind(retention)
+            .Validate(o => o.PartyHistoryMonths is null or (>= 1 and <= 1200) && o.AuditMonths is null or (>= 1 and <= 1200),
+                "Retention must be between 1 and 1200 months for each configured category.")
+            .Validate(o => !o.Apply || !string.IsNullOrWhiteSpace(o.ApprovalReference),
+                "Provide the reference to the operator's approved retention schedule before applying cleanup.")
+            .ValidateOnStart();
+        if (retention["PartyHistoryMonths"] is not null || retention["AuditMonths"] is not null)
+        {
+            builder.AddRecurringJob<RunPersonalDataRetention>("parties-retention", retention["Cron"] ?? "31 * * * *");
+        }
         if (builder.Configuration.GetSection("Parties:AccessJob") is var job && job.GetValue("Enabled", true))
         {
             builder.AddRecurringJob<ReconcileAccess>("parties-access", job["Cron"] ?? "17 * * * *");

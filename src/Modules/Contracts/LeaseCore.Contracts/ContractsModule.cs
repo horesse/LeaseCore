@@ -8,15 +8,18 @@ using LeaseCore.Contracts.Payments;
 using LeaseCore.Contracts.Printing;
 using LeaseCore.Contracts.Revisions;
 using LeaseCore.Infrastructure.EventSourcing;
+using LeaseCore.Infrastructure.Jobs;
 using LeaseCore.Infrastructure.Locks;
 using LeaseCore.Infrastructure.Messaging;
 using LeaseCore.Infrastructure.Pdf;
 using Marten;
 using Marten.Events.Projections;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Weasel.Postgresql;
 using Weasel.Postgresql.Tables;
+using Wolverine;
 
 namespace LeaseCore.Contracts;
 
@@ -60,7 +63,7 @@ public static class ContractsModule
 
                 options.Events.AddEventTypes([
                     typeof(Concluded), typeof(RevisionRecorded), typeof(StatusMoved), typeof(ComplianceFollowed), typeof(DraftOpened), typeof(DraftSaved),
-                    typeof(DraftRenumbered), typeof(DraftDiscarded), typeof(DocumentPrinted), typeof(OwnerMoved)]);
+                    typeof(DraftRenumbered), typeof(DraftDiscarded), typeof(DocumentPrinted), typeof(PrintedDocumentsExpired), typeof(OwnerMoved)]);
                 options.Projections.Snapshot<Contract>(SnapshotLifecycle.Inline);
                 options.Projections.Add(new ContractPartsProjection(), ProjectionLifecycle.Inline);
 
@@ -87,6 +90,17 @@ public static class ContractsModule
         builder.AddPdfConverter();
         builder.Services.AddScoped<RevisionDrafting>();
         builder.Services.AddScoped<ContractPaymentResolver>();
+        var retention = builder.Configuration.GetSection(PrintedDocumentRetentionOptions.Section);
+        if (retention["Months"] is not null)
+        {
+            builder.Services.AddOptions<PrintedDocumentRetentionOptions>().Bind(retention)
+                .Validate(o => o.Months is >= 1 and <= 1200 && (!o.Apply || !string.IsNullOrWhiteSpace(o.ApprovalReference)),
+                    "Configure a valid retention period and reference the operator's approved schedule before applying it.")
+                .ValidateOnStart();
+            builder.AddRecurringJob<RunPrintedDocumentRetention>("contracts-print-retention", retention["Cron"] ?? "47 * * * *");
+        }
+
+        builder.Services.AddWolverineExtension<PrintedDocumentsQueue>();
         return builder;
     }
 }
@@ -102,6 +116,7 @@ internal sealed partial class ContractPartsProjection : EventProjection
         IncludeType<RevisionRecorded>();
         IncludeType<DraftSaved>();
         IncludeType<DocumentPrinted>();
+        IncludeType<PrintedDocumentsExpired>();
         RegisterPublishedType(typeof(Revision));
         RegisterPublishedType(typeof(DraftVersion));
         RegisterPublishedType(typeof(PrintedDocument));
@@ -123,8 +138,20 @@ internal sealed partial class ContractPartsProjection : EventProjection
             case DocumentPrinted printed:
                 operations.Store(PrintedDocument.From(contractId, printed));
                 break;
+            case PrintedDocumentsExpired expired:
+                foreach (var id in expired.DocumentIds)
+                {
+                    operations.Delete<PrintedDocument>(id);
+                }
+                break;
         }
 
         return ValueTask.CompletedTask;
     }
+}
+
+internal sealed class PrintedDocumentsQueue : IWolverineExtension
+{
+    public void Configure(WolverineOptions options) =>
+        options.PublishMessage<DeleteExpiredPrintedDocument>().ToLocalQueue("contracts-expired-print-files");
 }

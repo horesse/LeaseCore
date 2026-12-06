@@ -40,6 +40,7 @@ public sealed class ContractIndex(ElasticsearchClient elastic, IMessageBus bus)
     {
         var documents = await bus.InvokeAsync<ContractSearchDocuments>(new GetContractSearchDocuments(ids), ct);
         await WriteAsync(documents.Contracts, "wait_for", ct);
+        await DeleteAsync(ids.Except(documents.Contracts.Select(c => c.Id)).ToList(), ct);
     }
 
     /// <summary>Indexes every contract, page by page; returns how many.</summary>
@@ -62,7 +63,48 @@ public sealed class ContractIndex(ElasticsearchClient elastic, IMessageBus bus)
         }
 
         await elastic.SendAsync(HttpMethod.Post, $"{Name}/_refresh", null, ct);
+        await DeleteMissingAsync(ct);
         return count;
+    }
+
+    private async Task DeleteMissingAsync(CancellationToken ct)
+    {
+        JsonArray? after = null;
+        while (true)
+        {
+            var query = new JsonObject
+            {
+                ["size"] = RebuildPage,
+                ["_source"] = false,
+                ["sort"] = new JsonArray(new JsonObject { ["id"] = "asc" }),
+            };
+            if (after is not null)
+            {
+                query["search_after"] = after;
+            }
+
+            var hits = (await elastic.SendAsync(HttpMethod.Post, $"{Name}/_search", query, ct))?["hits"]?["hits"]?.AsArray() ?? [];
+            if (hits.Count == 0)
+            {
+                return;
+            }
+
+            var ids = hits.Select(h => long.Parse(h!["_id"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture)).ToList();
+            var existing = await bus.InvokeAsync<ContractSearchDocuments>(new GetContractSearchDocuments(ids), ct);
+            await DeleteAsync(ids.Except(existing.Contracts.Select(c => c.Id)).ToList(), ct);
+            after = hits[^1]!["sort"]!.DeepClone().AsArray();
+        }
+    }
+
+    private async Task DeleteAsync(IReadOnlyList<long> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        await elastic.BulkAsync($"{Name}/_bulk?refresh=wait_for", ids.Select(id =>
+            new JsonObject { ["delete"] = new JsonObject { ["_id"] = id.ToString(System.Globalization.CultureInfo.InvariantCulture) } }), ct);
     }
 
     /// <summary>
