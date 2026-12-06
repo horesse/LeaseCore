@@ -43,6 +43,7 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
 
     public DbSet<PrivacyPolicyConfiguration> PrivacyPolicy => Set<PrivacyPolicyConfiguration>();
     public DbSet<PrivacyConsent> PrivacyConsents => Set<PrivacyConsent>();
+    public DbSet<PrivacyRequest> PrivacyRequests => Set<PrivacyRequest>();
 
     /// <summary>ORG-8, design A3: the accounts of partners and the party each is linked to.</summary>
     public DbSet<PartnerAccount> PartnerAccounts => Set<PartnerAccount>();
@@ -85,6 +86,26 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
             b.Property(c => c.WithdrawalRecordedBy).HasMaxLength(64);
             b.Property(c => c.WithdrawnAt).IsConcurrencyToken();
             b.HasIndex(c => new { c.PartyId, c.EvidenceReference }).IsUnique();
+        });
+
+        modelBuilder.Entity<PrivacyRequest>(b =>
+        {
+            b.ToTable("privacy_requests");
+            b.Property(r => r.Id).UseIdentityByDefaultColumn();
+            b.Property(r => r.Kind).HasConversion<string>().HasMaxLength(30);
+            b.Property(r => r.Outcome).HasConversion<string>().HasMaxLength(20);
+            b.Property(r => r.IntakeReference).HasMaxLength(120);
+            b.Property(r => r.VerificationReference).HasMaxLength(120);
+            b.Property(r => r.DecisionReference).HasMaxLength(120);
+            b.Property(r => r.ReplyReference).HasMaxLength(120);
+            b.Property(r => r.RegisteredBy).HasMaxLength(64);
+            b.Property(r => r.ClosedBy).HasMaxLength(64);
+            b.Property(r => r.ClosedAt).IsConcurrencyToken();
+            b.Property(r => r.CopiesErasedBy).HasMaxLength(64);
+            b.Property(r => r.CopiesErasureReference).HasMaxLength(120);
+            b.Property(r => r.CopiesErasedAt).IsConcurrencyToken();
+            b.Property(r => r.Locations).HasJsonbConversion();
+            b.HasIndex(r => new { r.PartyId, r.IntakeReference }).IsUnique();
         });
 
         modelBuilder.Entity<PendingAdministrator>(b =>

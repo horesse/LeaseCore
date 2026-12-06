@@ -16,6 +16,10 @@ public sealed class PersonalDataRetentionOptions
 
     public int? AuditMonths { get; set; }
 
+    public int? ConsentEvidenceMonths { get; set; }
+
+    public int? ClosedRequestsMonths { get; set; }
+
     public bool Apply { get; set; }
 
     public string? ApprovalReference { get; set; }
@@ -62,6 +66,29 @@ public static partial class PersonalDataRetentionHandler
                 ? await audit.Database.SqlQuery<int>($"""select audit.delete_expired_entries({cutoff}, {BatchSize}) as "Value" """).SingleAsync(ct)
                 : await ids.CountAsync(ct);
             RetentionBatch(logger, "audit", count, options.Apply);
+        }
+
+        if (options.ConsentEvidenceMonths is { } consentMonths)
+        {
+            var cutoff = DateOnly.FromDateTime(now.AddMonths(-consentMonths).DateTime);
+            // Withdrawals have a different trigger: cessation of processing verified by the operator.
+            var ids = parties.PrivacyConsents.Where(c => c.WithdrawnAt == null && c.ExpiresOn < cutoff)
+                .OrderBy(c => c.ExpiresOn).ThenBy(c => c.Id).Select(c => c.Id).Take(BatchSize);
+            var count = options.Apply
+                ? await parties.PrivacyConsents.Where(c => ids.Contains(c.Id)).ExecuteDeleteAsync(ct)
+                : await ids.CountAsync(ct);
+            RetentionBatch(logger, "consent-evidence", count, options.Apply);
+        }
+
+        if (options.ClosedRequestsMonths is { } requestMonths)
+        {
+            var cutoff = now.AddMonths(-requestMonths).ToUniversalTime();
+            var ids = parties.PrivacyRequests.Where(r => r.ClosedAt < cutoff)
+                .OrderBy(r => r.ClosedAt).ThenBy(r => r.Id).Select(r => r.Id).Take(BatchSize);
+            var count = options.Apply
+                ? await parties.PrivacyRequests.Where(r => ids.Contains(r.Id)).ExecuteDeleteAsync(ct)
+                : await ids.CountAsync(ct);
+            RetentionBatch(logger, "closed-requests", count, options.Apply);
         }
     }
 

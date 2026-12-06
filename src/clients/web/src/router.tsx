@@ -7,6 +7,7 @@ import { AccountPage } from "@/features/admin/account-page";
 import { AdminHome } from "@/features/admin/admin-layout";
 import { DirectoryPage } from "@/features/admin/directory-page";
 import { PrivacyPolicyPage } from "@/features/admin/privacy-policy-page";
+import { PrivacyRequestsPage } from "@/features/admin/privacy-requests-page";
 import { AccountSecurityPage } from "@/features/account/security-page";
 import { RolesPage } from "@/features/admin/roles-page";
 import { RolePage } from "@/features/admin/role-page";
@@ -507,6 +508,7 @@ const yesNo = (value: unknown) => (value === true || value === "true" ? true : v
 const adminRoute = createRoute({ getParentRoute: () => rootRoute, path: "/admin", component: AdminHome });
 const directoryRoute = createRoute({ getParentRoute: () => rootRoute, path: "/admin/directory", component: DirectoryPage });
 const privacyPolicyRoute = createRoute({ getParentRoute: () => rootRoute, path: "/admin/privacy-policy", component: PrivacyPolicyPage });
+const privacyRequestsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/admin/privacy-requests", component: PrivacyRequestsPage });
 const securityRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/account/security",
@@ -739,6 +741,7 @@ const routeTree = rootRoute.addChildren([
     adminRoute,
     directoryRoute,
     privacyPolicyRoute,
+    privacyRequestsRoute,
     securityRoute,
     accountsRoute,
     accountRoute,

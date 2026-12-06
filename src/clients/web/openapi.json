@@ -4025,6 +4025,241 @@
         ]
       }
     },
+    "/api/access/privacy-requests/{partyId}": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "privacyRequestList",
+        "parameters": [
+          {
+            "name": "partyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PrivacyRequest"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "privacyRequestRegister",
+        "parameters": [
+          {
+            "name": "partyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterPrivacyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequest"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/privacy-requests/{partyId}/{id}/complete": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "privacyRequestComplete",
+        "parameters": [
+          {
+            "name": "partyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompletePrivacyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequest"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/privacy-requests/{partyId}/{id}/erase-profile-copies": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "privacyRequestEraseProfileCopies",
+        "parameters": [
+          {
+            "name": "partyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErasePrivacyCopies"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequest"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/calendar": {
       "get": {
         "tags": [
@@ -14668,6 +14903,32 @@
         ],
         "type": "string"
       },
+      "CompletePrivacyRequest": {
+        "required": [
+          "outcome",
+          "decisionReference",
+          "replyReference",
+          "locations"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/PrivacyRequestOutcome"
+          },
+          "decisionReference": {
+            "type": "string"
+          },
+          "replyReference": {
+            "type": "string"
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrivacyLocationReview"
+            }
+          }
+        }
+      },
       "ComplianceDecisionDto": {
         "required": [
           "id",
@@ -17498,6 +17759,17 @@
           "contracts": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ErasePrivacyCopies": {
+        "required": [
+          "approvalReference"
+        ],
+        "type": "object",
+        "properties": {
+          "approvalReference": {
+            "type": "string"
           }
         }
       },
@@ -21847,6 +22119,32 @@
           }
         }
       },
+      "PrivacyDataLocation": {
+        "enum": [
+          "Parties",
+          "Origination",
+          "ContractsAndBilling",
+          "SearchAndExports",
+          "AuditAndMessages",
+          "Accounts",
+          "BackupsAndProcessors"
+        ]
+      },
+      "PrivacyLocationReview": {
+        "required": [
+          "location",
+          "evidenceReference"
+        ],
+        "type": "object",
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/PrivacyDataLocation"
+          },
+          "evidenceReference": {
+            "type": "string"
+          }
+        }
+      },
       "PrivacyPolicyContent": {
         "required": [
           "edition",
@@ -21928,6 +22226,143 @@
             "type": "boolean"
           }
         }
+      },
+      "PrivacyRequest": {
+        "required": [
+          "id",
+          "partyId",
+          "kind",
+          "intakeReference",
+          "verificationReference",
+          "receivedOn",
+          "dueOn",
+          "registeredAt",
+          "registeredBy",
+          "outcome",
+          "decisionReference",
+          "replyReference",
+          "locations",
+          "closedAt",
+          "closedBy",
+          "copiesErasedAt",
+          "copiesErasedBy",
+          "copiesErasureReference"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "partyId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PrivacyRequestKind"
+          },
+          "intakeReference": {
+            "type": "string"
+          },
+          "verificationReference": {
+            "type": "string"
+          },
+          "receivedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "registeredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "registeredBy": {
+            "type": "string"
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PrivacyRequestOutcome"
+              }
+            ]
+          },
+          "decisionReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "replyReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrivacyLocationReview"
+            }
+          },
+          "closedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "closedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "copiesErasedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "copiesErasedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "copiesErasureReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PrivacyRequestKind": {
+        "enum": [
+          "Information",
+          "Correction",
+          "ThirdPartyDisclosure",
+          "Erasure",
+          "Withdrawal"
+        ]
+      },
+      "PrivacyRequestOutcome": {
+        "enum": [
+          "Provided",
+          "Corrected",
+          "Erased",
+          "Restricted",
+          "Refused",
+          "Withdrawn"
+        ],
+        "type": "string"
       },
       "ProductDto": {
         "required": [
@@ -22618,6 +23053,30 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "RegisterPrivacyRequest": {
+        "required": [
+          "kind",
+          "intakeReference",
+          "verificationReference",
+          "receivedOn"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/PrivacyRequestKind"
+          },
+          "intakeReference": {
+            "type": "string"
+          },
+          "verificationReference": {
+            "type": "string"
+          },
+          "receivedOn": {
+            "type": "string",
+            "format": "date"
           }
         }
       },

@@ -44,6 +44,47 @@ public sealed class PartyServiceTests(ApiFixture api)
     private sealed record ConsentResult(long Id, DateTimeOffset? WithdrawnAt, string? WithdrawalReference);
 
     [Fact]
+    public async Task Privacy_request_requires_a_verified_reply_and_all_storage_reviews()
+    {
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        using var admin = await api.CreateClientAsync("hq.admin");
+        var party = await manager.PostJson("/api/parties", PartyVisibilityTests.NewPerson(out _)).Read<PartyDto>();
+        var url = $"/api/access/privacy-requests/{party.Id}";
+        var received = api.Clock.Today;
+        var request = await admin.PostJson(url, new RegisterPrivacyRequest(PrivacyRequestKind.Information, "intake-01", "verified-01", received))
+            .Read<PrivacyRequestResult>();
+        Assert.InRange(request.DueOn, received.AddDays(5), received.AddDays(12));
+        var completion = new CompletePrivacyRequest(PrivacyRequestOutcome.Provided, "decision-01", "reply-01", []);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostJson($"{url}/{request.Id}/complete", completion)).StatusCode);
+        var locations = Enum.GetValues<PrivacyDataLocation>().Select(type => new PrivacyLocationReview(type, $"evidence-{type}")).ToArray();
+        var closed = await admin.PostJson($"{url}/{request.Id}/complete", completion with { Locations = locations }).Read<PrivacyRequestResult>();
+        Assert.NotNull(closed.ClosedAt);
+    }
+
+    [Fact]
+    public async Task Approved_erasure_removes_profile_history_without_removing_the_current_card()
+    {
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        using var admin = await api.CreateClientAsync("hq.admin");
+        var input = PartyVisibilityTests.NewPerson(out _);
+        var party = await manager.PostJson("/api/parties", input).Read<PartyDto>();
+        var updated = input with { Person = input.Person! with { FirstName = "Пётр" } };
+        (await manager.PutJson($"/api/parties/{party.Id}", updated)).EnsureSuccessStatusCode();
+        var historyUrl = $"/api/parties/{party.Id}/history";
+        Assert.True((await admin.GetJson<List<PartyVersionDto>>(historyUrl)).Count > 1);
+        var url = $"/api/access/privacy-requests/{party.Id}";
+        var request = await admin.PostJson(url, new RegisterPrivacyRequest(PrivacyRequestKind.Erasure, "intake-02", "verified-02", api.Clock.Today))
+            .Read<PrivacyRequestResult>();
+
+        var erased = await admin.PostJson($"{url}/{request.Id}/erase-profile-copies", new ErasePrivacyCopies("approved-02")).Read<PrivacyRequestResult>();
+        Assert.NotNull(erased.CopiesErasedAt);
+        Assert.Single(await admin.GetJson<List<PartyVersionDto>>(historyUrl));
+        Assert.Equal("Пётр", (await admin.GetJson<PartyDto>($"/api/parties/{party.Id}")).Person!.FirstName);
+    }
+
+    private sealed record PrivacyRequestResult(long Id, DateOnly DueOn, DateTimeOffset? ClosedAt, DateTimeOffset? CopiesErasedAt);
+
+    [Fact]
     public async Task Manager_client_and_partner_data_are_saved_and_the_change_keeps_its_effective_date_in_the_history()
     {
         using var minsk1 = await api.CreateClientAsync("minsk1.manager");
