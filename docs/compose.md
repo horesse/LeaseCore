@@ -12,4 +12,4 @@ Aspire собирает образы, записывает `docker-compose.yaml`
 docker compose --env-file artifacts/compose/.env.demo --file artifacts/compose/docker-compose.yaml up -d
 ```
 
-Веб-приложение доступно на http://localhost:5173, Keycloak на http://localhost:8080, письма демостенда в Mailpit на http://localhost:8025. Keycloak импортирует realm `leasecore` с демонстрационными пользователями, API использует одну базу приложения `leasecore`. Мигратор обновляет её перед запуском API и worker. Настройки хранилищ описаны в [документации по эксплуатации](operations.md).
+Веб-приложение доступно на http://localhost:5173, Keycloak на http://localhost:8080, письма демостенда в Mailpit на http://localhost:8025. Keycloak импортирует realm `leasecore` с демонстрационными пользователями при первом запуске. Учётные записи, настройки LDAP и факторы входа сохраняются в базе `keycloak`, а мигратор обновляет базу приложения `leasecore` перед запуском API и worker. Настройки хранилищ описаны в [документации по эксплуатации](operations.md).

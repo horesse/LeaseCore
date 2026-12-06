@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
 
 concurrency:
@@ -15,6 +16,20 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+
+      - name: Validate release tag and notes
+        if: github.ref_type == 'tag'
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, xml.etree.ElementTree as ET
+          version = ET.parse('Directory.Build.props').findtext('./PropertyGroup/VersionPrefix')
+          tag = os.environ['GITHUB_REF_NAME']
+          if not re.fullmatch(r'v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)', tag) or tag != f'v{version}':
+              raise SystemExit(f'Expected v{version}, received {tag}')
+          changelog = pathlib.Path('CHANGELOG.md').read_text(encoding='utf-8')
+          if not re.search(rf'^## \[{re.escape(version)}\] - \d{{4}}-\d{{2}}-\d{{2}}$', changelog, re.M):
+              raise SystemExit(f'Missing dated changelog entry for {version}')
+          PY
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -88,3 +103,24 @@ jobs:
                       print((node.text or "")[:4000] if node is not None else "")
                   print("::endgroup::")
           PY
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v header="## [${GITHUB_REF_NAME#v}] - " '
+              index($0, header) == 1 { found = 1; next }
+              found && /^## / { exit }
+              found { print }
+          ' CHANGELOG.md > release-notes.md
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "LeaseCore $GITHUB_REF_NAME" --notes-file release-notes.md
+          fi

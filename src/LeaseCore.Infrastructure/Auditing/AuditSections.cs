@@ -35,6 +35,7 @@ public static class AuditSections
 
     private static readonly Dictionary<string, (AuditSection Section, string Noun, Gender Gender)> Entities = new(StringComparer.Ordinal)
     {
+        ["auth.ActiveDirectory"] = (AuditSection.Accounts, "Интеграция Active Directory", Gender.Feminine),
         ["parties.AccessRole"] = (AuditSection.Roles, "Роль", Gender.Feminine),
         ["parties.AccessAssignment"] = (AuditSection.Access, "Назначение роли", Gender.Neuter),
         ["parties.UnitAccessRequest"] = (AuditSection.Access, "Запрос доступа", Gender.Masculine),

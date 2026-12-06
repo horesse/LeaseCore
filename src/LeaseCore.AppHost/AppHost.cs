@@ -19,6 +19,7 @@ var postgres = builder.AddPostgres("postgres")
 
 var database = postgres.AddDatabase("leasecore");
 var openfgaDatabase = postgres.AddDatabase("openfga-db", "openfga");
+var keycloakDatabase = postgres.AddDatabase("keycloak-db", "keycloak");
 IResourceBuilder<ContainerResource>? createDatabases = null;
 if (isPublish)
 {
@@ -36,7 +37,8 @@ if (isPublish)
                     createdb "$database"
                 fi
             done
-            """.ReplaceLineEndings("\n"), "postgres-init", database.Resource.DatabaseName, openfgaDatabase.Resource.DatabaseName)
+            """.ReplaceLineEndings("\n"), "postgres-init", database.Resource.DatabaseName, openfgaDatabase.Resource.DatabaseName,
+            keycloakDatabase.Resource.DatabaseName)
         .WaitFor(postgres);
 
     builder.AddContainer("postgres-ui", "sosedoff/pgweb", "0.17.0")
@@ -159,9 +161,8 @@ if (isPublish)
         .WithExternalHttpEndpoints();
 }
 
-// Keycloak on a fixed port so the token issuer is stable for the browser and the API. No data volume:
-// the realm in deploy/keycloak is the source of truth (fixed user ids that seeded employees refer to)
-// and is imported fresh on every start. The login page is the Keycloakify theme from src/clients/keycloak-theme, built
+// Keycloak has its own persistent database for LDAP settings, passwords and second factors. The demo realm seeds
+// fixed user IDs on first start. The login page is the Keycloakify theme from src/clients/keycloak-theme, built
 // by hand into deploy/keycloak/providers (see the README there); the realm selects it with "loginTheme" and "emailTheme".
 // Plain HTTP on every machine: with a trusted ASP.NET Core dev certificate (the usual Windows setup) Aspire otherwise
 // moves port 8080 to HTTPS, and the SPA's authority http://localhost:8080 (public/config.json) stops answering, which
@@ -171,10 +172,19 @@ var keycloak = builder.AddKeycloak("keycloak", 8080)
     .WithImageTag("26.8.0")
     .WithoutHttpsCertificate()
 #pragma warning restore ASPIRECERTIFICATES001
+    .WithEnvironment("KC_DB", "postgres")
+    .WithEnvironment("KC_DB_URL", ReferenceExpression.Create($"jdbc:postgresql://{postgres.GetEndpoint("tcp").Property(EndpointProperty.Host)}:{postgres.GetEndpoint("tcp").Property(EndpointProperty.Port)}/{keycloakDatabase.Resource.DatabaseName}"))
+    .WithEnvironment("KC_DB_USERNAME", "postgres")
+    .WithEnvironment("KC_DB_PASSWORD", postgres.Resource.PasswordParameter)
     // «Забыли пароль?» mails a reset link: the realm's smtpServer reads these placeholders on import (deploy/keycloak).
     .WithEnvironment("LEASECORE_SMTP_HOST", mailpit.GetEndpoint("smtp").Property(EndpointProperty.Host))
     .WithEnvironment("LEASECORE_SMTP_PORT", mailpit.GetEndpoint("smtp").Property(EndpointProperty.Port))
-    .WaitFor(mailpit);
+    .WaitFor(mailpit)
+    .WaitFor(keycloakDatabase);
+if (createDatabases is not null)
+{
+    keycloak.WaitForCompletion(createDatabases);
+}
 if (builder.ExecutionContext.IsRunMode)
 {
     keycloak

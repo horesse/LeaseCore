@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useMemo } from "react";
 import type { ClassKey } from "keycloakify/login";
 import DefaultPage from "keycloakify/login/DefaultPage";
 import type { KcContext } from "./KcContext";
@@ -9,10 +9,19 @@ import "./main.css";
 const UserProfileFormFields = lazy(() => import("keycloakify/login/UserProfileFormFields"));
 const Login = lazy(() => import("./pages/Login"));
 const LoginResetPassword = lazy(() => import("./pages/LoginResetPassword"));
+const LoginOtp = lazy(() => import("./pages/Credentials").then(module => ({ default: module.LoginOtp })));
+const LoginConfigTotp = lazy(() => import("./pages/Credentials").then(module => ({ default: module.LoginConfigTotp })));
+const LoginUpdatePassword = lazy(() => import("./pages/Credentials").then(module => ({ default: module.LoginUpdatePassword })));
 
 export default function KcPage(props: { kcContext: KcContext }) {
     const { kcContext } = props;
-    const { i18n } = useI18n({ kcContext });
+    // Older server bundles can supply English strings for these keys even when the realm uses Russian.
+    const translatedContext = useMemo(() => {
+        const keycloakify = kcContext["x-keycloakify"];
+        const messages = Object.fromEntries(Object.entries(keycloakify.messages).filter(([key]) => !/^(auth-recovery-|recovery-)/.test(key)));
+        return { ...kcContext, "x-keycloakify": { ...keycloakify, messages } };
+    }, [kcContext]);
+    const { i18n } = useI18n({ kcContext: translatedContext });
 
     return (
         <Suspense>
@@ -24,9 +33,14 @@ export default function KcPage(props: { kcContext: KcContext }) {
                         return (
                             <LoginResetPassword kcContext={kcContext} i18n={i18n} classes={classes} Template={Template} doUseDefaultCss={false} />
                         );
+                    case "login-otp.ftl":
+                        return <LoginOtp kcContext={kcContext} i18n={i18n} classes={classes} Template={Template} doUseDefaultCss={false} />;
+                    case "login-config-totp.ftl":
+                        return <LoginConfigTotp kcContext={kcContext} i18n={i18n} classes={classes} Template={Template} doUseDefaultCss={false} />;
+                    case "login-update-password.ftl":
+                        return <LoginUpdatePassword kcContext={kcContext} i18n={i18n} classes={classes} Template={Template} doUseDefaultCss={false} />;
                     default:
-                        // Keycloak's other pages (the new password after a reset link, errors, logout) keep their markup
-                        // and pick up the design through the class names below instead of PatternFly.
+                        // The remaining Keycloak pages keep their forms and use the LeaseCore classes instead of PatternFly.
                         return (
                             <DefaultPage
                                 kcContext={kcContext}
@@ -63,8 +77,16 @@ const classes = {
     kcCheckboxInputClass: "lc-checkbox-input",
     kcCheckLabelClass: "lc-checkbox",
     kcFormSettingClass: "lc-form-options",
+    kcFormOptionsClass: "lc-form-options",
     kcFormOptionsWrapperClass: "lc-form-options",
     kcFormButtonsClass: "lc-form-buttons",
+    kcRecoveryCodesList: "lc-recovery-codes",
+    kcRecoveryCodesActions: "lc-recovery-actions",
+    kcRecoveryCodesWarning: "lc-recovery-warning",
+    kcSelectAuthListClass: "lc-auth-options",
+    kcSelectAuthListItemClass: "lc-auth-option",
+    kcSelectAuthListItemHeadingClass: "lc-label",
+    kcSelectAuthListItemDescriptionClass: "lc-hint",
     kcButtonClass: "lc-button",
     kcButtonPrimaryClass: "lc-button-primary",
     kcButtonDefaultClass: "lc-button-secondary",

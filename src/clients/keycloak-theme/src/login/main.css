@@ -106,4 +106,23 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--lc-primary); ou
 .lc-link-button { padding: 0; border: 0; background: none; font: inherit; color: var(--lc-primary); cursor: pointer; }
 .lc-muted-link, .lc-link-button, .lc-back-link { font-size: 13px; }
 .lc-back-link { display: inline-flex; align-items: center; align-self: center; gap: 6px; }
-.lc-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.lc-footer { display: flex; justify-content: center; padding: 0 24px 20px; font-size: 13px; }
+.lc-totp-guide { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+.lc-totp-guide img { border: 1px solid var(--lc-border); image-rendering: pixelated; }
+.lc-totp-guide .lc-field { flex: 1; min-width: 150px; }
+.lc-totp-guide ul { margin: 0; padding-inline-start: 18px; }
+.lc-secret { display: block; padding: 8px; background: var(--lc-background); border: 1px solid var(--lc-border); overflow-wrap: anywhere; }
+.lc-code { font-size: 20px; font-variant-numeric: tabular-nums; letter-spacing: .2em; }
+.lc-authenticator-list { margin: 0; border: 1px solid var(--lc-border); }
+.lc-recovery-warning { padding: 12px 14px; border: 1px solid #f0c36d; background: #fff6e5; color: #6b4000; }
+.lc-recovery-warning h4, .lc-recovery-warning p { margin: 0; }
+.lc-recovery-warning p { margin-top: 4px; }
+.lc-recovery-codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px 12px; margin: 0; padding: 14px; background: var(--lc-background); font-family: monospace; list-style: none; }
+.lc-recovery-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.lc-recovery-actions button { padding: 0; border: 0; background: transparent; color: var(--lc-primary); font: inherit; cursor: pointer; }
+#kc-recovery-codes-settings-form { display: grid; gap: 12px; }
+.lc-form-options:has(> #kcRecoveryCodesConfirmationCheck) { justify-content: flex-start; align-items: center; gap: 8px; }
+.lc-auth-options { display: grid; gap: 8px; }
+.lc-auth-option { padding: 10px 12px; border: 1px solid var(--lc-border); background: white; font: inherit; text-align: left; cursor: pointer; }
+.lc-auth-option:hover { border-color: var(--lc-primary); background: var(--lc-background); }
+.pf-screen-reader, .lc-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { keycloakify } from "keycloakify/vite-plugin";
@@ -5,6 +6,16 @@ import { keycloakify } from "keycloakify/vite-plugin";
 export default defineConfig({
     plugins: [
         react(),
+        {
+            name: "leasecore-privacy-notice",
+            generateBundle() {
+                this.emitFile({
+                    type: "asset",
+                    fileName: "privacy.html",
+                    source: readFileSync(new URL("../web/public/privacy.html", import.meta.url)),
+                });
+            },
+        },
         keycloakify({
             themeName: "leasecore",
             accountThemeImplementation: "none",

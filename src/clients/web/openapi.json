@@ -343,6 +343,34 @@
         ]
       }
     },
+    "/api/account/security": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "operationId": "accountSecurityGet",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSecurity"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/parties/directory": {
       "get": {
         "tags": [
@@ -3563,6 +3591,146 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ResetPasswordDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/directory": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "directoryGet",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectorySettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "directorySave",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveDirectorySettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectorySettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/directory/test": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "directoryTest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveDirectorySettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/directory/sync": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "directorySync",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectorySyncResult"
                 }
               }
             }
@@ -11417,7 +11585,8 @@
           "lastSignIn",
           "sessions",
           "journal",
-          "actions"
+          "actions",
+          "federated"
         ],
         "type": "object",
         "properties": {
@@ -11502,6 +11671,9 @@
             "items": {
               "$ref": "#/components/schemas/UserAccountAction"
             }
+          },
+          "federated": {
+            "type": "boolean"
           }
         }
       },
@@ -11838,6 +12010,25 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "AccountSecurity": {
+        "required": [
+          "federated",
+          "twoFactor",
+          "twoFactorRequired"
+        ],
+        "type": "object",
+        "properties": {
+          "federated": {
+            "type": "boolean"
+          },
+          "twoFactor": {
+            "type": "boolean"
+          },
+          "twoFactorRequired": {
+            "type": "boolean"
           }
         }
       },
@@ -13649,13 +13840,15 @@
       },
       "ChangeLoginRequest": {
         "required": [
-          "email",
           "requireTwoFactor"
         ],
         "type": "object",
         "properties": {
           "email": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "requireTwoFactor": {
             "type": "boolean"
@@ -16038,6 +16231,55 @@
           "onDate": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "DirectorySettings": {
+        "required": [
+          "enabled",
+          "url",
+          "usersDn",
+          "bindDn",
+          "hasPassword"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "usersDn": {
+            "type": "string"
+          },
+          "bindDn": {
+            "type": "string"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DirectorySyncResult": {
+        "required": [
+          "added",
+          "updated",
+          "failed"
+        ],
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -22434,6 +22676,35 @@
               {
                 "$ref": "#/components/schemas/CharacteristicRules"
               }
+            ]
+          }
+        }
+      },
+      "SaveDirectorySettings": {
+        "required": [
+          "enabled",
+          "url",
+          "usersDn",
+          "bindDn"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "usersDn": {
+            "type": "string"
+          },
+          "bindDn": {
+            "type": "string"
+          },
+          "password": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }

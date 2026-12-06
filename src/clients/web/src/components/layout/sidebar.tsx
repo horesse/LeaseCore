@@ -1,7 +1,7 @@
 import { Layout, Menu, type MenuProps } from "antd";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { BookOpen, Boxes, Briefcase, CreditCard, FileStack, FileText, FolderOpen, House, Mail, Network, Package, ShieldCheck, Users } from "lucide-react";
-import { version } from "../../../package.json";
+import { appVersion } from "@/lib/config";
 import { Permissions, useSession, type Permission } from "@/lib/session";
 
 interface NavItem {
@@ -136,7 +136,7 @@ export function Sidebar() {
                 <Menu items={items} selectedKeys={active ? [active] : []} mode="inline" inlineIndent={16} />
             </nav>
             <footer className="grid gap-1.5 border-t px-4 py-3 text-xs text-muted-foreground">
-                <span>Версия <span className="mono">{version}</span></span>
+                <span>Версия <span className="mono">{appVersion}</span></span>
                 <span className="flex items-center gap-2">
                     <span className={`size-2 ${error ? "bg-red-600" : isLoading ? "bg-amber-600" : "bg-green-600"}`} aria-hidden />
                     {error ? "API недоступен" : isLoading ? "Подключение к API" : "API подключён"}

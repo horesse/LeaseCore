@@ -56,13 +56,13 @@ export default function Template(props: TemplateProps<KcContext, I18n> & { subti
             <main className="lc-main">
                 <div className="lc-card">
                     <header className="lc-header">
-                        <h1 id="kc-page-title">{headerNode}</h1>
+                        <h1 id="kc-page-title">{kcContext.pageId === "select-authenticator.ftl" ? msg("leasecoreChooseAuthenticator") : headerNode}</h1>
                         {subtitleNode !== undefined && <p className="lc-subtitle">{subtitleNode}</p>}
                         {auth !== undefined && auth.showUsername && !auth.showResetCredentials && (
                             <div id="kc-username" className="lc-attempted-username">
                                 <span id="kc-attempted-username">{auth.attemptedUsername}</span>
                                 <a id="reset-login" href={url.loginRestartFlowUrl}>
-                                    {msg("restartLoginTooltip")}
+                                    {msg("leasecoreRestartLogin")}
                                 </a>
                             </div>
                         )}
@@ -73,7 +73,7 @@ export default function Template(props: TemplateProps<KcContext, I18n> & { subti
                         <form id="kc-select-try-another-way-form" action={url.loginAction} method="post">
                             <input type="hidden" name="tryAnotherWay" value="on" />
                             <button type="submit" id="try-another-way" className="lc-link-button">
-                                {msg("doTryAnotherWay")}
+                                {msg("leasecoreTryAnotherWay")}
                             </button>
                         </form>
                     )}
@@ -85,6 +85,11 @@ export default function Template(props: TemplateProps<KcContext, I18n> & { subti
                     )}
                 </div>
             </main>
+            <footer className="lc-footer">
+                <a href={`${url.resourcesPath}/dist/privacy.html`} target="_blank" rel="noopener noreferrer">
+                    {msg("leasecorePrivacy")}
+                </a>
+            </footer>
         </div>
     );
 }

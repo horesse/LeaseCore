@@ -9,7 +9,7 @@ namespace LeaseCore.Api.IntegrationTests.E2E;
 
 /// <summary>
 /// A new employee lost the temporary password: «Забыли пароль?» on the login page mails a one-time link through the realm's
-/// SMTP server (Mailpit), the link opens the new-password page, and saving it signs the employee in to the back-office.
+/// SMTP server (Mailpit), the link opens the new-password page, and the employee signs in with the new password.
 /// </summary>
 public sealed partial class PasswordResetScenario(ApiFixture api, Browser browser)
 {
@@ -34,6 +34,12 @@ public sealed partial class PasswordResetScenario(ApiFixture api, Browser browse
         // Ссылка на восстановление со страницы входа.
         await page.GotoAsync("/");
         await page.WaitForURLAsync(url => url.StartsWith(api.Authority, StringComparison.Ordinal));
+        await Expect(page.GetByRole(AriaRole.Link, new() { Name = "Политика конфиденциальности" })).ToBeVisibleAsync();
+        var privacy = await page.RunAndWaitForPopupAsync(() => page.GetByRole(AriaRole.Link, new() { Name = "Политика конфиденциальности" }).ClickAsync());
+        await Expect(privacy.GetByRole(AriaRole.Heading, new() { Name = "Политика обработки персональных данных" })).ToBeVisibleAsync();
+        await ScreenshotAsync(privacy, "privacy.png");
+        await privacy.CloseAsync();
+        await ScreenshotAsync(page, "sign-in.png");
         await page.GetByRole(AriaRole.Link, new() { Name = "Забыли пароль?" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Восстановление пароля" })).ToBeVisibleAsync();
         await page.Locator("#username").FillAsync(email);
@@ -48,12 +54,18 @@ public sealed partial class PasswordResetScenario(ApiFixture api, Browser browse
         var link = System.Net.WebUtility.HtmlDecode(ResetLink().Match((string)letter["HTML"]!).Groups["link"].Value);
         await page.GotoAsync(link);
 
-        // Новый пароль и сразу вход в back-office.
+        // Ссылка сбрасывает пароль, а для доступа нужно заново пройти вход.
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Новый пароль" })).ToBeVisibleAsync();
         await page.Locator("#password-new").FillAsync(NewPassword);
         await page.Locator("#password-confirm").FillAsync(NewPassword);
         await ScreenshotAsync(page, "new-password.png");
         await page.GetByRole(AriaRole.Button, new() { Name = "Подтвердить" }).ClickAsync();
+        await Expect(page.Locator("#kc-passwd-update-form")).ToBeHiddenAsync();
+        await page.GotoAsync(api.WebAddress);
+        await Expect(page.Locator("#password")).ToBeVisibleAsync();
+        await page.Locator("#username").FillAsync(login);
+        await page.Locator("#password").FillAsync(NewPassword);
+        await page.Keyboard.PressAsync("Enter");
         await page.WaitForURLAsync(url => url.StartsWith(api.WebAddress, StringComparison.Ordinal) && !url.Contains("code=", StringComparison.Ordinal));
         await Expect(page.GetByTestId("user-menu")).ToBeVisibleAsync();
     }
@@ -73,11 +85,11 @@ public sealed partial class PasswordResetScenario(ApiFixture api, Browser browse
         return (await http.GetFromJsonAsync<JsonNode>($"api/v1/message/{id}", TestContext.Current.CancellationToken))!;
     }
 
-    private static async Task ScreenshotAsync(IPage page, string name)
+    internal static async Task ScreenshotAsync(IPage page, string name, params ILocator[] mask)
     {
         if (Environment.GetEnvironmentVariable("LEASECORE_SCREENSHOTS") is { Length: > 0 } folder)
         {
-            await page.ScreenshotAsync(new() { Path = Path.Combine(folder, name), FullPage = true });
+            await page.ScreenshotAsync(new() { Path = Path.Combine(folder, name), FullPage = true, Mask = mask, MaskColor = "#d9dfe8" });
         }
     }
 }

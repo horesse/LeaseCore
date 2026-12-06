@@ -72,6 +72,7 @@ export default function LoginResetPassword(props: PageProps<Extract<KcContext, {
                 <button id="kc-reset-password" type="submit" className="lc-button lc-button-primary" disabled={isSubmitting} aria-busy={isSubmitting}>
                     {isSubmitting ? msg("leasecoreSendingLink") : msg("leasecoreSendLink")}
                 </button>
+                <p className="lc-hint">{msg("leasecoreDomainResetHint")}</p>
                 <a id="kc-back-to-login" className="lc-muted-link lc-back-link" href={url.loginUrl}>
                     <ArrowLeftIcon />
                     {msg("backToLogin")}

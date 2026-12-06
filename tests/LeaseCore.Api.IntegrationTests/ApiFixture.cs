@@ -33,7 +33,7 @@ namespace LeaseCore.Api.IntegrationTests;
 public sealed class ApiFixture : IAsyncLifetime
 {
     public const string Realm = "leasecore";
-    public const string DevPassword = "dev";
+    public const string DevPassword = "LeaseCore-demo-2026";
 
     /// <summary>The realm's client for employee accounts (deploy/keycloak).</summary>
     public const string AdminClientSecret = "leasecore-api-admin-dev-secret";
@@ -246,7 +246,8 @@ public sealed class ApiFixture : IAsyncLifetime
             new FormUrlEncodedContent(new Dictionary<string, string>
             {
                 ["grant_type"] = "password",
-                ["client_id"] = "leasecore-web",
+                ["client_id"] = "leasecore-demo",
+                ["client_secret"] = "leasecore-demo-dev-secret",
                 ["username"] = userName,
                 ["password"] = DevPassword,
                 ["scope"] = "openid",
