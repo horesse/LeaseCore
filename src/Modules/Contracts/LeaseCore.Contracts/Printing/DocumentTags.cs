@@ -31,6 +31,7 @@ public static class DocumentTags
         new("contract.number", "Номер договора", TagKind.String, "Договор"),
         new("contract.date", "Дата договора", TagKind.String, "Договор"),
         new("contract.currency", "Валюта договора", TagKind.String, "Договор"),
+        new("contract.settlement_currency", "Валюта платежа по договору", TagKind.String, "Договор"),
         new("contract.cost", "Стоимость предметов", TagKind.String, "Договор"),
         new("contract.advance", "Аванс", TagKind.String, "Договор"),
         new("contract.financed", "Сумма финансирования", TagKind.String, "Договор"),
@@ -73,6 +74,7 @@ public static class DocumentTags
         new("item.number", "№ предмета", TagKind.String, "Предметы", Array: Items),
         new("item.assetType", "Вид имущества", TagKind.String, "Предметы", Array: Items),
         new("item.cost", "Стоимость предмета", TagKind.String, "Предметы", Array: Items),
+        new("item.manufacturer_subsidy", "Субсидия производителя", TagKind.String, "Предметы", Array: Items),
         new("item.supplier", "Поставщик предмета", TagKind.String, "Предметы", Array: Items),
         new("item.rate", "Ставка, % годовых", TagKind.String, "Предметы", Array: Items),
         new(Schedule, "Таблица графика: строка с тегами payment.* повторяется для каждого платежа", TagKind.Array, "График", ElementPrefix: PaymentPrefix),
@@ -82,6 +84,7 @@ public static class DocumentTags
         new("payment.principal", "Возмещение стоимости", TagKind.String, "График", Array: Schedule),
         new("payment.income", "Доход лизингодателя", TagKind.String, "График", Array: Schedule),
         new("payment.vat", "НДС", TagKind.String, "График", Array: Schedule),
+        new("payment.insurance", "Страховой взнос", TagKind.String, "График", Array: Schedule),
         new("payment.total", "Сумма платежа", TagKind.String, "График", Array: Schedule),
         new("payment.balance", "Остаток стоимости", TagKind.String, "График", Array: Schedule),
     ];
@@ -124,6 +127,7 @@ public static class DocumentTags
         Set("contract.number", contract.Number);
         Set("contract.date", Date(contract.SignedOn));
         Set("contract.currency", contract.Currency);
+        Set("contract.settlement_currency", snapshot.Terms.BynSettlement ? "BYN" : contract.Currency);
         Set("contract.cost", Money(schedule.Cost));
         Set("contract.advance", Money(schedule.Advance));
         Set("contract.financed", Money(schedule.Financed));
@@ -181,6 +185,7 @@ public static class DocumentTags
                 ["item.number"] = (item.Index + 1).ToString(Russian),
                 ["item.assetType"] = item.AssetTypeName,
                 ["item.cost"] = Money(item.Cost),
+                ["item.manufacturer_subsidy"] = Money(item.ManufacturerSubsidy ?? 0),
                 ["item.supplier"] = item.SupplierId is { } id ? suppliers.GetValueOrDefault(id) : null,
                 ["item.rate"] = item.Rate.Value is { } rate ? Number(rate) : null,
             };
@@ -207,6 +212,7 @@ public static class DocumentTags
             ["payment.principal"] = Money(line.Principal),
             ["payment.income"] = Money(line.Income),
             ["payment.vat"] = Money(line.Vat),
+            ["payment.insurance"] = Money(line.Insurance),
             ["payment.total"] = Money(line.Total),
             ["payment.balance"] = Money(line.Balance),
         }).ToList();

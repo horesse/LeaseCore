@@ -3,6 +3,7 @@ using JasperFx;
 using LeaseCore.Infrastructure.EventSourcing;
 using LeaseCore.Infrastructure.Scoping;
 using LeaseCore.Origination.Domain.Events;
+using LeaseCore.Origination.Credit;
 using LeaseCore.SharedKernel.Errors;
 using LeaseCore.SharedKernel.Security;
 
@@ -83,6 +84,8 @@ public sealed class Application : IAuditedStream
     public decimal? TotalCost { get; set; }
 
     public string? Currency { get; set; }
+
+    public CreditReview Credit { get; set; } = new();
 
     public List<StatusChange> History { get; set; } = [];
 
@@ -241,6 +244,10 @@ public sealed class Application : IAuditedStream
             case Expired x: Apply(x); break;
             case Contracted x: Apply(x); break;
             case OwnerMoved x: Apply(x); break;
+            case CreditAssessed x: Apply(x); break;
+            case CreditVotingOpened x: Apply(x); break;
+            case CreditVoteCast x: Apply(x); break;
+            case CreditResolved x: Apply(x); break;
             default: throw new ArgumentException($"{e.GetType().Name} is not an event of an application.", nameof(e));
         }
     }
@@ -306,7 +313,19 @@ public sealed class Application : IAuditedStream
         Files = Files.Where(f => !e.FileIds.Contains(f.Id)).ToList();
     }
 
-    public void Apply(SentToReview e) => Move(ApplicationStatus.UnderReview, e.By, null, e.At);
+    public void Apply(SentToReview e)
+    {
+        Credit.Route = e.CreditRoute;
+        Move(ApplicationStatus.UnderReview, e.By, null, e.At);
+    }
+
+    public void Apply(CreditAssessed e) => Credit.Assessment = e;
+
+    public void Apply(CreditVotingOpened e) => Credit.Voting = e;
+
+    public void Apply(CreditVoteCast e) => Credit.Votes.Add(e);
+
+    public void Apply(CreditResolved e) => Credit.Resolution = e;
 
     public void Apply(Approved e) => Move(ApplicationStatus.Approved, e.By, e.Comment, e.At);
 

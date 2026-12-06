@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain.Events;
+using LeaseCore.Origination.Contracts;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.Products.Contracts;
 
@@ -132,7 +133,9 @@ public sealed record RevisionSnapshot(
     decimal Financed,
     IReadOnlyList<ExtraValue> Extra,
     IReadOnlyList<FileRef> Files,
-    IReadOnlyList<DictionaryValue> Dictionaries);
+    IReadOnlyList<DictionaryValue> Dictionaries,
+    LeasebackDetails? Leaseback = null,
+    IReadOnlyList<PledgedAsset>? Collateral = null);
 
 public sealed record ApplicationRef(long Id, string Number, DateOnly Date);
 
@@ -160,7 +163,9 @@ public sealed record ItemSnapshot(
     JsonObject Values,
     EvaluatedFormula Rate,
     EvaluatedFormula MinAdvance,
-    EvaluatedFormula Commission);
+    EvaluatedFormula Commission,
+    decimal? ManufacturerSubsidy = null,
+    string? SubsidyBasis = null);
 
 /// <param name="Type">CHR-1 type, e.g. <c>Dictionary</c>.</param>
 /// <param name="Value">The raw value; <c>null</c> when empty.</param>
@@ -194,7 +199,9 @@ public sealed record TermsSnapshot(
     decimal PenaltyRatePerDay,
     decimal AgentFeePercent = 0,
     decimal? AgentFee = null,
-    IReadOnlyList<ManualPrincipal>? ManualPrincipal = null);
+    IReadOnlyList<ManualPrincipal>? ManualPrincipal = null,
+    bool BynSettlement = false,
+    decimal? MonthlyInsurancePremium = null);
 
 /// <summary>SCH-7: the cost reimbursement of lease payment <paramref name="Number"/> set by hand in an individual schedule.</summary>
 public sealed record ManualPrincipal(int Number, decimal Principal);

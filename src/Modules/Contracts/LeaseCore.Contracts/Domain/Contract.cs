@@ -84,6 +84,8 @@ public sealed class Contract : IAuditedStream
 
     public string Currency { get; set; } = null!;
 
+    public bool BynSettlement { get; set; }
+
     /// <summary>Cost of all items in <see cref="Currency"/>.</summary>
     public decimal Cost { get; set; }
 
@@ -379,6 +381,7 @@ public sealed class Contract : IAuditedStream
     public void Apply(RevisionRecorded e)
     {
         ArgumentNullException.ThrowIfNull(e);
+        BynSettlement = e.Snapshot.Terms.BynSettlement;
         Revisions = [.. Revisions, new RevisionHeader(e.RevisionId, e.Number, e.Kind, e.SignedOn, e.At, e.EffectiveFrom, e.By.Name, e.Basis)];
         if (Draft is { } draft && e.DraftId == draft.DraftId)
         {

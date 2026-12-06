@@ -42,6 +42,8 @@ public sealed class Account : IUnitScoped
 
     public string Currency { get; private set; } = null!;
 
+    public bool BynSettlement { get; private set; }
+
     /// <summary>The latest revision whose schedule the charges come from (PAY-1, PAY-6).</summary>
     public long RevisionId { get; private set; }
 
@@ -75,7 +77,8 @@ public sealed class Account : IUnitScoped
 
     public static Account Open(
         long contractId, string contractNumber, long clientId, string clientName, string? clientUnp, string currency, long revisionId, DateOnly openedOn,
-        decimal markupPercent, AllocationStrategy strategy, decimal penaltyRatePerDay, long ownerUnitId, LTree ownerUnitPath, DateTimeOffset now) => new()
+        decimal markupPercent, AllocationStrategy strategy, decimal penaltyRatePerDay, long ownerUnitId, LTree ownerUnitPath, DateTimeOffset now,
+        bool bynSettlement = false) => new()
         {
             ContractId = contractId,
             ContractNumber = contractNumber,
@@ -83,6 +86,7 @@ public sealed class Account : IUnitScoped
             ClientName = clientName,
             ClientUnp = string.IsNullOrWhiteSpace(clientUnp) ? null : clientUnp.Trim(),
             Currency = currency,
+            BynSettlement = bynSettlement,
             RevisionId = revisionId,
             OpenedOn = openedOn,
             ExchangeRateMarkupPercent = markupPercent,

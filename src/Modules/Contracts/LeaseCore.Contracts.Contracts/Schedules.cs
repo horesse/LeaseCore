@@ -23,7 +23,8 @@ public sealed record CalculateSchedule(
     decimal BuyoutPercent,
     decimal VatPercent,
     IReadOnlyList<decimal>? SeasonalCoefficients,
-    IReadOnlyList<ScheduleItem> Items);
+    IReadOnlyList<ScheduleItem> Items,
+    decimal MonthlyInsurancePremium = 0);
 
 /// <param name="Cost">Item cost in the schedule currency.</param>
 /// <param name="AnnualRatePercent">Annual rate of the lessor's income, percent: 12 means 12% a year.</param>
@@ -53,7 +54,8 @@ public sealed record ScheduleLine(
     decimal Income,
     decimal Vat,
     decimal Total,
-    decimal Balance);
+    decimal Balance,
+    decimal Insurance = 0);
 
 /// <summary>
 /// A payment schedule. SCH-3: the cost reimbursement of the lease payments and the buyout adds up exactly to

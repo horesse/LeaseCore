@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LeaseCore.Origination.Domain;
+using LeaseCore.Origination.Contracts;
 using LeaseCore.Parties.Contracts;
 using LeaseCore.Products.Contracts;
 
@@ -52,6 +53,8 @@ public static class ApplicationRules
 
         CheckItems(document, product, errors);
         CheckTerms(document.Terms, errors);
+        CheckSecurity(document, errors);
+        CheckAdditionalCosts(document, errors);
 
         var sections = product.Sections.ToDictionary(s => s.Section);
         if (sections.TryGetValue(ApplicationSection.Participants, out var participants) && participants.Required && document.ParticipantList.Count == 0)
@@ -123,9 +126,10 @@ public static class ApplicationRules
                 {
                     errors.Add($"items[{i}].supplierId", "Лицо не найдено или недоступно.");
                 }
-                else if (!supplier.IsSupplier)
+                else if (document.Leaseback is not null ? supplierId != document.Client?.PartyId : !supplier.IsSupplier)
                 {
-                    errors.Add($"items[{i}].supplierId", $"«{supplier.DisplayName}» не партнёр-поставщик.");
+                    errors.Add($"items[{i}].supplierId", document.Leaseback is null ? $"«{supplier.DisplayName}» не партнёр-поставщик."
+                        : "При возвратном лизинге продавцом выступает сам клиент.");
                 }
             }
         }
@@ -153,6 +157,57 @@ public static class ApplicationRules
         }
     }
 
+    private static void CheckSecurity(ApplicationDocument document, FieldErrors errors)
+    {
+        var files = document.FileList.Select(f => f.FileId).ToHashSet();
+        if (document.Leaseback is { } leaseback)
+        {
+            if (leaseback.OwnershipFileId is not { } ownership || !files.Contains(ownership))
+                errors.Add("leaseback.ownershipFileId", "Выберите загруженное подтверждение права собственности.");
+            if (leaseback.EncumbranceFileId is not { } lien || !files.Contains(lien))
+                errors.Add("leaseback.encumbranceFileId", "Выберите загруженное подтверждение об отсутствии обременения.");
+            if (leaseback.ApprovalRequired && (leaseback.ApprovalFileId is not { } approval || !files.Contains(approval)))
+                errors.Add("leaseback.approvalFileId", "Приложите решение о согласии на продажу.");
+
+            var valuations = leaseback.Valuations ?? [];
+            for (var index = 0; index < document.ItemList.Count; index++)
+            {
+                var matching = valuations.Where(v => v.ItemIndex == index).ToList();
+                if (matching.Count != 1)
+                {
+                    errors.Add("leaseback.valuations", $"Укажите одну оценку для предмета № {index + 1}.");
+                    continue;
+                }
+                var value = matching[0];
+                if (string.IsNullOrWhiteSpace(value.InventoryNumber) || value.InventoryNumber.Length > 150
+                    || value.BookValue is null or < 0 || value.MarketValue is null or <= 0
+                    || value.BookValue > 1_000_000_000_000m || value.MarketValue > 1_000_000_000_000m
+                    || value.ValuedOn is null || string.IsNullOrWhiteSpace(value.Valuer) || value.Valuer.Length > 300)
+                    errors.Add("leaseback.valuations", $"Заполните инвентарный номер, стоимость, оценщика и дату оценки предмета № {index + 1}.");
+                var basis = value.Basis switch
+                {
+                    LeasebackBasis.BookValue => value.BookValue,
+                    LeasebackBasis.MarketDiscount when value.MarketPercent is > 0 and <= 100 => value.MarketValue * (value.MarketPercent / 100),
+                    LeasebackBasis.AgreedPrice => document.ItemList[index].Cost,
+                    _ => null,
+                };
+                if (basis is null or <= 0 || basis > value.MarketValue
+                    || decimal.Round(basis.Value, 2, MidpointRounding.AwayFromZero) != document.ItemList[index].Cost)
+                    errors.Add("leaseback.valuations", $"Стоимость предмета № {index + 1} должна соответствовать выбранной базе и укладываться в оценку.");
+            }
+            if (valuations.Any(v => v.ItemIndex < 0 || v.ItemIndex >= document.ItemList.Count))
+                errors.Add("leaseback.valuations", "В заявлении осталась оценка удалённого предмета.");
+        }
+        foreach (var collateral in document.Collateral ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(collateral.Name) || collateral.Name.Length > 300 || collateral.Identifier?.Length > 150
+                || collateral.Value is null or <= 0 or > 1_000_000_000_000m || collateral.Value != decimal.Round(collateral.Value.Value, 2)
+                || collateral.Currency is not { Length: 3 } currency || !currency.All(char.IsAsciiLetterUpper)
+                || collateral.DocumentFileId is not { } proof || !files.Contains(proof))
+                errors.Add("collateral", "Укажите наименование, оценку, валюту и документ для каждого предмета залога.");
+        }
+    }
+
     /// <summary>Everyone the application refers to, to ask Parties about in one query.</summary>
     public static IReadOnlyList<long> PartyIds(ApplicationDocument document) =>
         new[] { document.Client?.PartyId }
@@ -171,7 +226,7 @@ public static class ApplicationRules
         ArgumentNullException.ThrowIfNull(document);
         var terms = document.Terms;
         if (client is null || terms is not { Currency: { } currency, TermMonths: { } months, AdvancePercent: { } advance, ScheduleType: { } schedule }
-            || document.ItemList.Count == 0 || document.ItemList.Any(i => i.AssetTypeId is null || i.Cost is null))
+            || document.ItemList.Count == 0 || document.ItemList.Any(i => i.AssetTypeId is null || i.NetCost is null or <= 0))
         {
             return null;
         }
@@ -183,8 +238,24 @@ public static class ApplicationRules
             months,
             advance,
             schedule,
-            document.ItemList.Select(i => new ApplicationItem(i.AssetTypeId!.Value, i.Cost!.Value, i.Characteristics)).ToList(),
+            document.ItemList.Select(i => new ApplicationItem(i.AssetTypeId!.Value, i.NetCost!.Value, i.Characteristics)).ToList(),
             document.Extra);
+    }
+
+    public static void CheckAdditionalCosts(ApplicationDocument document, FieldErrors errors)
+    {
+        if (document.Terms?.MonthlyInsurancePremium is { } premium
+            && (premium < 0 || premium > 1_000_000_000m || premium != decimal.Round(premium, 2)))
+            errors.Add("terms.monthlyInsurancePremium", "Взнос указывается в валюте графика с точностью до копейки.");
+        for (var index = 0; index < document.ItemList.Count; index++)
+        {
+            var item = document.ItemList[index];
+            if (item.ManufacturerSubsidy is not { } subsidy) continue;
+            if (subsidy < 0 || subsidy >= item.Cost || subsidy != decimal.Round(subsidy, 2))
+                errors.Add($"items[{index}].manufacturerSubsidy", "Субсидия должна быть меньше стоимости предмета.");
+            if (subsidy > 0 && (string.IsNullOrWhiteSpace(item.SubsidyBasis) || item.SubsidyBasis.Length > 300))
+                errors.Add($"items[{index}].subsidyBasis", "Укажите программу или документ производителя.");
+        }
     }
 
     /// <summary>PRD-3 and PRD-1 violations under the form's paths.</summary>
@@ -241,6 +312,10 @@ public static class ApplicationRules
         if (string.IsNullOrEmpty(terms?.Currency))
         {
             errors.Add("terms.currency", Required);
+        }
+        else if (terms.BynSettlement && terms.Currency == "BYN")
+        {
+            errors.Add("terms.currency", "Для валютной оговорки выберите иностранную валюту графика.");
         }
 
         if (terms?.TermMonths is null)

@@ -18,18 +18,20 @@ import { Breadcrumbs } from "@/components/common/page";
 import { PageBody, PageHeader, SectionPanel, UnderlineTabs } from "@/components/common/page-header";
 import { EMPTY, formatDate, formatMoment, formatMoney, formatNumber, today } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useSession } from "@/lib/session";
+import { Permissions, useSession } from "@/lib/session";
 import { ScheduleLines } from "@/features/applications/schedule-preview";
 import { allocationLabels, scheduleTypeLabels } from "@/features/products/api";
 import { ComplianceBadge } from "@/features/parties/compliance";
 import { ContractDocuments } from "@/features/documents/contract-documents";
 import { ContractLetters } from "@/features/informing/contract-letters";
 import { ContractPayments } from "@/features/billing/contract-payments";
+import { useAccount, type AccountView } from "@/features/billing/api";
 import { AuditTable } from "@/features/audit/audit-table";
 import { useContractAudit } from "@/features/audit/api";
 import { ContractStatusBadge } from "./contracts-page";
 import { contractStatusLabels, formatCharacteristic, labelOf, useContractAction, useContractChanges, type ContractAction } from "./api";
 import { OverviewTab } from "./contract-overview";
+import { LeaseCashFlowDialog } from "./lease-cash-flow";
 import { RevisionTimeline } from "./revision-timeline";
 import { agreementKinds, useContractAsOf, useDraftMutations } from "./revisions-api";
 
@@ -74,6 +76,9 @@ function ContractView({ contract }: { contract: Contract }) {
     const search = useSearch({ from: "/contracts/$contractId" }) as { tab?: ContractTab };
     const navigate = useNavigate();
     const { isStaff, isPartner } = useSession();
+    const [cashFlow, setCashFlow] = React.useState(false);
+    const account = useAccount(contract.id, null, null, isStaff && !isPartner);
+    const ledger = isStaff && !isPartner ? account.data ?? null : null;
     const visibleTabs = tabs.filter(
         (t) => ((t.key !== "payments" && t.key !== "letters") || (isStaff && !isPartner)),
     );
@@ -95,7 +100,7 @@ function ContractView({ contract }: { contract: Contract }) {
                         {contract.productName}, версия {contract.productVersionNumber}
                     </span>
                     <span>
-                        {contract.currency} · {contract.termMonths} мес.
+                        {snapshot.terms.bynSettlement ? `BYN · оговорка к ${contract.currency}` : contract.currency} · {contract.termMonths} мес.
                     </span>
                     <span>подписан {formatDate(contract.signedOn)}</span>
                     <span>
@@ -106,18 +111,22 @@ function ContractView({ contract }: { contract: Contract }) {
                     </span>
                 </div>
             </PageHeader>
+            <ContractFigures contract={contract} account={ledger} />
             <UnderlineTabs label="Разделы договора" items={visibleTabs} current={tab}
                 onSelect={(next) => void navigate({ to: ".", search: { tab: next === "overview" ? undefined : next } as never, replace: true })} />
             <div className="min-w-0">
-                {tab === "overview" && <OverviewTab contract={contract} withAccount={isStaff && !isPartner} today={today()} />}
+                {tab === "overview" && <OverviewTab contract={contract} account={ledger} today={today()} />}
                 {tab === "terms" && <TermsTab contract={contract} />}
                 {tab === "schedule" && (
-                    <SectionPanel title="График платежей">
+                    <SectionPanel title="График платежей" action={isStaff && !isPartner && <Button variant="outline" size="sm"
+                        onClick={() => setCashFlow(true)}>МСФО 16 · будущие платежи</Button>}>
                         <p className="text-[13px] text-muted-foreground">
                             График редакции {contract.revision.number}, {scheduleTypeLabels[snapshot.terms.scheduleType].toLowerCase()} · НДС {formatNumber(snapshot.terms.vatPercent)} % · от{" "}
                             {formatDate(snapshot.terms.scheduleStart)}. Платёж, выпавший на выходной, перенесён на следующий рабочий день.
                         </p>
-                        <ScheduleLines schedule={contract.schedule} items={snapshot.items.length} seasonalCoefficients={snapshot.terms.scheduleType === "Seasonal" ? snapshot.terms.seasonalCoefficients : null} />
+                        <ScheduleLines schedule={contract.schedule} items={snapshot.items.length}
+                            seasonalCoefficients={snapshot.terms.scheduleType === "Seasonal" ? snapshot.terms.seasonalCoefficients : null}
+                            charges={ledger?.charges} />
                     </SectionPanel>
                 )}
                 {tab === "payments" && <ContractPayments contractId={contract.id} />}
@@ -126,8 +135,37 @@ function ContractView({ contract }: { contract: Contract }) {
                 {tab === "letters" && <ContractLetters contractId={contract.id} />}
                 {tab === "history" && <HistoryTab contract={contract} />}
             </div>
+            {cashFlow && <LeaseCashFlowDialog contract={contract} onClose={() => setCashFlow(false)} />}
         </PageBody>
     );
+}
+
+function ContractFigures({ contract, account }: { contract: Contract; account: AccountView | null }) {
+    const planned = contract.schedule.lines.filter((line) => line.date >= today());
+    const unpaid = account?.charges.filter((charge) => charge.kind !== "Penalty" && charge.outstanding > 0) ?? [];
+    const next = unpaid.find((charge) => charge.dueDate >= (account?.balance.date ?? today()));
+    const plannedNext = planned[0];
+    const nextAmount = account ? next?.outstanding : plannedNext?.total;
+    const nextDate = account ? next?.dueDate : plannedNext?.date;
+    const tiles = [
+        { label: account ? "Следующий платёж" : "Следующий по графику", amount: nextAmount, note: formatDate(nextDate), id: "overview-next" },
+        { label: account ? "Осталось по графику" : "Предстоит по графику",
+            amount: account ? unpaid.reduce((sum, charge) => sum + charge.outstanding, 0) : planned.reduce((sum, line) => sum + line.total, 0),
+            note: `${account ? unpaid.length : planned.length} по графику`, id: "overview-remaining" },
+        ...(account ? [
+            { label: "Просрочено", amount: account.balance.overdue, note: account.balance.overdueSince ? `с ${formatDate(account.balance.overdueSince)}` : undefined, id: "overview-overdue" },
+            { label: "Аванс на лицевом счёте", amount: account.balance.advance, note: undefined, id: "overview-advance" },
+        ] : []),
+    ];
+    return <dl className={cn("grid grid-cols-2 gap-px border bg-border", account && "xl:grid-cols-4")}>
+        {tiles.map(({ label, amount, note, id }) => <div key={id} className="min-w-0 bg-card px-4 py-3" data-testid={id}>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className={cn("mono text-lg font-medium", id === "overview-overdue" && !!amount && "text-red-700")}>
+                {amount == null ? EMPTY : `${formatMoney(amount)} ${contract.currency}`}
+            </dd>
+            {note && <dd className="text-xs text-muted-foreground">{note}</dd>}
+        </div>)}
+    </dl>;
 }
 
 // E4: the terms as the revision copied them; the toggle shows next to each value what its source says today.
@@ -137,6 +175,7 @@ function TermsTab({ contract }: { contract: Contract }) {
     const [showChanges, setShowChanges] = React.useState(false);
     const changes = useContractChanges(contract.id, showChanges);
     const { snapshot } = contract;
+    const { isStaff, has } = useSession();
     const change = (path: string): ContractChange | undefined => (showChanges ? changes.data?.find((c) => c.path === path) : undefined);
     const columns = [...new Map(snapshot.items.flatMap((i) => i.characteristics).map((c) => [c.code, c.name])).entries()];
 
@@ -236,19 +275,40 @@ function TermsTab({ contract }: { contract: Contract }) {
                             {snapshot.items.map((item) => (
                                 <TableRow key={item.index}>
                                     <TableCell className="align-top">
-                                        {item.assetTypeName} {snapshot.items.length > 1 ? item.index + 1 : ""}
+                                        {isStaff && has(Permissions.ContractRead)
+                                            ? <Link className="text-primary hover:underline" to="/leasing-assets/$contractId/$index"
+                                                params={{ contractId: String(contract.id), index: String(item.index) }}>{item.assetTypeName}</Link>
+                                            : item.assetTypeName} {snapshot.items.length > 1 ? item.index + 1 : ""}
                                     </TableCell>
                                     {columns.map(([code]) => (
                                         <TableCell key={code} className="align-top">
                                             <CharacteristicCell item={item} code={code} change={change} />
                                         </TableCell>
                                     ))}
-                                    <TableCell className="tabular text-right align-top">{formatMoney(item.cost)}</TableCell>
+                                    <TableCell className="tabular text-right align-top">
+                                        {formatMoney(item.cost)}
+                                        {item.manufacturerSubsidy ? <div className="text-xs text-muted-foreground">
+                                            Субсидия {formatMoney(item.manufacturerSubsidy)} {snapshot.terms.currency} · {item.subsidyBasis}
+                                        </div> : null}
+                                    </TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>
                     </Table>
                 </SectionPanel>
+
+                {snapshot.leaseback && <SectionPanel title="Возвратный лизинг" className="col-span-2">
+                    <p className="text-sm">Продавец имущества · {contract.clientName}</p>
+                    <ul>{snapshot.leaseback.valuations?.map((valuation) => <li key={valuation.itemIndex} className="border-t py-2 text-sm">
+                        Предмет № {valuation.itemIndex + 1} · {valuation.inventoryNumber} · оценка {formatMoney(valuation.marketValue ?? 0)} {contract.currency}
+                        {" · "}{valuation.valuer} · {formatDate(valuation.valuedOn)}
+                    </li>)}</ul>
+                </SectionPanel>}
+                {!!snapshot.collateral?.length && <SectionPanel title="Залоги" className="col-span-2">
+                    <ul>{snapshot.collateral.map((pledge, index) => <li key={index} className="border-b py-2 text-sm">
+                        {pledge.name} · {pledge.identifier ?? "—"} · {formatMoney(pledge.value ?? 0)} {pledge.currency}
+                    </li>)}</ul>
+                </SectionPanel>}
 
                 {snapshot.files.length > 0 && (
                     <SectionPanel title="Документы заявления" action={<span className="text-xs text-muted-foreground">При подписании</span>} className="col-span-2">

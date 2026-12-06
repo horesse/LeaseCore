@@ -28,4 +28,5 @@ public sealed record RevisionForBilling(
     decimal Commission,
     IReadOnlyList<ScheduleLine> Schedule,
     long OwnerUnitId,
-    string OwnerUnitPath);
+    string OwnerUnitPath,
+    bool BynSettlement = false);

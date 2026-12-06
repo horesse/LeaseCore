@@ -42,12 +42,31 @@ public sealed record ApplicationForContract(
     JsonObject? Extra,
     long OwnerUnitId,
     string OwnerUnitPath,
-    IReadOnlyList<long> PartnerIds);
+    IReadOnlyList<long> PartnerIds,
+    LeasebackDetails? Leaseback = null,
+    IReadOnlyList<PledgedAsset>? Collateral = null);
+
+public enum LeasebackBasis { BookValue = 1, MarketDiscount, AgreedPrice }
+
+public sealed record LeasebackValuation(
+    int ItemIndex, string? InventoryNumber, decimal? BookValue, decimal? MarketValue, string? Valuer,
+    DateOnly? ValuedOn, LeasebackBasis Basis, decimal? MarketPercent);
+
+public sealed record LeasebackDetails(
+    IReadOnlyList<LeasebackValuation>? Valuations, long? OwnershipFileId, long? EncumbranceFileId,
+    bool ApprovalRequired, long? ApprovalFileId);
+
+public sealed record PledgedAsset(
+    string Name, string? Identifier, decimal? Value, string? Currency, long? DocumentFileId);
 
 /// <param name="Characteristics">Values keyed by characteristic code (CHR-4 shapes).</param>
-public sealed record ApplicationItemData(long AssetTypeId, long SchemaVersionId, decimal Cost, long? SupplierId, JsonObject? Characteristics);
+public sealed record ApplicationItemData(
+    long AssetTypeId, long SchemaVersionId, decimal Cost, long? SupplierId, JsonObject? Characteristics,
+    decimal? ManufacturerSubsidy = null, string? SubsidyBasis = null);
 
-public sealed record ApplicationTermsData(string Currency, int TermMonths, decimal AdvancePercent, ScheduleType ScheduleType, int PaymentDay);
+public sealed record ApplicationTermsData(
+    string Currency, int TermMonths, decimal AdvancePercent, ScheduleType ScheduleType, int PaymentDay, bool BynSettlement = false,
+    decimal? MonthlyInsurancePremium = null);
 
 /// <param name="Role"><c>Guarantor</c>, <c>CoLessee</c> or <c>Agent</c>.</param>
 public sealed record ApplicationParticipantData(string Role, long PartyId);

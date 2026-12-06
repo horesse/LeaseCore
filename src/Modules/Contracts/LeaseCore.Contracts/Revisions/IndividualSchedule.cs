@@ -62,7 +62,7 @@ public static class IndividualSchedule
             var income = Round(balance * monthlyRate);
             var vat = Round((principal + income) * vatRate);
             balance -= principal;
-            replaced[line] = line with { Principal = principal, Income = income, Vat = vat, Total = principal + income + vat, Balance = balance };
+            replaced[line] = line with { Principal = principal, Income = income, Vat = vat, Total = principal + income + vat + line.Insurance, Balance = balance };
         }
 
         var lines = calculated.Lines.Select(l => replaced.TryGetValue(l, out var r) ? r : l).ToList();

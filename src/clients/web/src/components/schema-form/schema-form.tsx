@@ -506,11 +506,16 @@ function ItemsSection({
                                 Предмет {index + 1}
                                 {type ? ` · ${type.name}` : ""}
                             </span>
-                            {!disabled && list.length > 1 && (
-                                <Button variant="ghost" size="icon" aria-label={`Убрать предмет ${index + 1}`} onClick={() => onChange(list.filter((_, i) => i !== index))}>
-                                    <Trash2 />
-                                </Button>
-                            )}
+                            <div className="flex items-center gap-2">
+                                {!disabled && type && definition?.properties?.manufacturerSubsidy && item.manufacturerSubsidy == null && (
+                                    <Button variant="ghost" size="sm" onClick={() => update(index, { ...item, manufacturerSubsidy: 0 })}>Добавить субсидию</Button>
+                                )}
+                                {!disabled && list.length > 1 && (
+                                    <Button variant="ghost" size="icon" aria-label={`Убрать предмет ${index + 1}`} onClick={() => onChange(list.filter((_, i) => i !== index))}>
+                                        <Trash2 />
+                                    </Button>
+                                )}
+                            </div>
                         </div>
                         <div className="grid grid-cols-2 gap-x-4 gap-y-3 @min-[600px]:grid-cols-3">
                             <div className="flex flex-col gap-1.5">
@@ -559,6 +564,20 @@ function ItemsSection({
                                     onChange={(v) => update(index, { ...item, supplierId: v ?? undefined })}
                                 />
                             </FieldShell>
+                            {definition?.properties?.manufacturerSubsidy && typeof item.manufacturerSubsidy === "number" && <>
+                                <FieldShell field={{ key: "manufacturerSubsidy", title: "Субсидия производителя", widget: "money" }}
+                                    id={`${prefix}-subsidy`} error={errors?.[`items[${index}].manufacturerSubsidy`]}>
+                                    <NumberInput id={`${prefix}-subsidy`} disabled={disabled} value={typeof item.manufacturerSubsidy === "number" ? item.manufacturerSubsidy : null}
+                                        onValueChange={(v) => update(index, { ...item, manufacturerSubsidy: v ?? undefined })} />
+                                </FieldShell>
+                                {typeof item.manufacturerSubsidy === "number" && item.manufacturerSubsidy > 0 && <FieldShell
+                                    field={{ key: "subsidyBasis", title: "Основание субсидии", widget: "text" }} id={`${prefix}-subsidy-basis`}
+                                    error={errors?.[`items[${index}].subsidyBasis`]}>
+                                    <Input id={`${prefix}-subsidy-basis`} disabled={disabled} maxLength={300}
+                                        value={typeof item.subsidyBasis === "string" ? item.subsidyBasis : ""}
+                                        onChange={(e) => update(index, { ...item, subsidyBasis: e.target.value })} />
+                                </FieldShell>}
+                            </>}
                         </div>
                         {type && (
                             <ItemCharacteristics

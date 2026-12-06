@@ -19,6 +19,7 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options,
     public DbSet<LedgerReplay> Replays => Set<LedgerReplay>();
 
     public DbSet<Refund> Refunds => Set<Refund>();
+    public DbSet<CollectionContact> CollectionContacts => Set<CollectionContact>();
 
     /// <summary>
     /// Locks the account's row until the transaction ends, so two replays of one ledger (a payment and the penalty job)
@@ -37,6 +38,16 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options,
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         modelBuilder.HasPostgresExtension("ltree");
+
+        modelBuilder.Entity<CollectionContact>(b =>
+        {
+            b.Property(c => c.Method).HasConversion<string>().HasMaxLength(20);
+            b.Property(c => c.Note).HasMaxLength(1000);
+            b.Property(c => c.NextStep).HasMaxLength(500);
+            b.Property(c => c.PromiseAmount).HasPrecision(18, 2);
+            b.HasIndex(c => new { c.AccountId, c.Id });
+            b.HasOne<Account>().WithMany().HasForeignKey(c => c.AccountId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         modelBuilder.Entity<Account>(b =>
         {

@@ -15,6 +15,7 @@ public static class SchedulePreview
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(errors);
+        ApplicationRules.CheckAdditionalCosts(document, errors);
 
         if (document.Client?.PartyId is null)
         {
@@ -84,7 +85,7 @@ public static class SchedulePreview
                 continue;
             }
 
-            items.Add(new ScheduleItem(document.ItemList[i].Cost!.Value, value));
+            items.Add(new ScheduleItem(document.ItemList[i].NetCost!.Value, value));
         }
 
         if (errors.Count > 0)
@@ -103,7 +104,8 @@ public static class SchedulePreview
             settings.BuyoutPercent,
             settings.VatPercent,
             settings.SeasonalCoefficients,
-            items);
+            items,
+            terms.MonthlyInsurancePremium ?? 0);
     }
 
     /// <summary>

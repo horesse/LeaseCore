@@ -44,6 +44,12 @@ import type { CharacteristicFilter, ContractSearch, ContractSort } from "@/featu
 import { ContractPage, type ContractTab } from "@/features/contracts/contract-page";
 import { DraftPage } from "@/features/contracts/draft-page";
 import { PaymentsPage } from "@/features/billing/payments-page";
+import { OverduePage } from "@/features/billing/overdue-page";
+import { PortfolioPage } from "@/features/billing/portfolio-page";
+import { AssetPage } from "@/features/assets/asset-page";
+import { AssetsPage } from "@/features/assets/assets-page";
+import { CreditPage } from "@/features/credit/credit-page";
+import { DossierPage } from "@/features/credit/dossier-page";
 import { SubscriptionsPage, type SubscriptionsSearch } from "@/features/informing/subscriptions-page";
 import { OverviewPage, type OverviewSearch } from "@/features/informing/overview-page";
 import { InformingTemplatesPage, type TemplatesSearch } from "@/features/informing/templates-page";
@@ -447,6 +453,43 @@ const paymentsRoute = createRoute({
     component: PaymentsPage,
 });
 
+const overdueRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/payments/overdue",
+    validateSearch: (search): { q?: string } => ({ q: text(search.q) }),
+    component: () => {
+        const { q } = overdueRoute.useSearch();
+        return <OverduePage key={q ?? ""} initialQuery={q} />;
+    },
+});
+
+const portfolioRoute = createRoute({ getParentRoute: () => rootRoute, path: "/payments/portfolio", component: PortfolioPage });
+
+const leasingAssetsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/leasing-assets",
+    component: AssetsPage,
+});
+
+const leasingAssetRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/leasing-assets/$contractId/$index",
+    component: () => {
+        const { contractId, index } = leasingAssetRoute.useParams();
+        return <AssetPage key={`${contractId}/${index}`} contractId={Number(contractId)} index={Number(index)} />;
+    },
+});
+
+const creditRoute = createRoute({ getParentRoute: () => rootRoute, path: "/credit", component: CreditPage });
+const creditDossierRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/credit/applications/$applicationId",
+    component: () => {
+        const { applicationId } = creditDossierRoute.useParams();
+        return <DossierPage key={applicationId} applicationId={Number(applicationId)} />;
+    },
+});
+
 const flag = (value: unknown) => (value === true || value === "true" ? true : undefined);
 
 /** Design S1: the tree, the unit's card and its tabs in one page; the search keeps the unit, the tab and the filters. */
@@ -733,6 +776,12 @@ const routeTree = rootRoute.addChildren([
     contractRoute,
     contractDraftRoute,
     paymentsRoute,
+    overdueRoute,
+    portfolioRoute,
+    leasingAssetsRoute,
+    leasingAssetRoute,
+    creditRoute,
+    creditDossierRoute,
     structureRoute,
     hireRoute,
     employeeRoute,

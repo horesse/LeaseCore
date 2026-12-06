@@ -190,6 +190,8 @@ public static class FormSchemaBuilder
                     ["assetTypeId"] = new JsonObject { ["const"] = schema.AssetTypeId },
                     ["schemaVersionId"] = new JsonObject { ["const"] = schema.SchemaVersionId },
                     ["cost"] = new JsonObject { ["type"] = "number", ["exclusiveMinimum"] = 0, ["multipleOf"] = 0.01m },
+                    ["manufacturerSubsidy"] = new JsonObject { ["type"] = "number", ["minimum"] = 0, ["multipleOf"] = 0.01m },
+                    ["subsidyBasis"] = new JsonObject { ["type"] = "string", ["maxLength"] = 300 },
                     ["supplierId"] = new JsonObject { ["type"] = "integer" },
                     ["characteristics"] = CharacteristicsSchema(schema.Fields),
                 },
@@ -226,10 +228,12 @@ public static class FormSchemaBuilder
             ["properties"] = new JsonObject
             {
                 ["currency"] = new JsonObject { ["enum"] = Array(terms.Currencies) },
+                ["bynSettlement"] = new JsonObject { ["type"] = "boolean" },
                 ["termMonths"] = new JsonObject { ["type"] = "integer", ["minimum"] = terms.TermMonths.Min, ["maximum"] = terms.TermMonths.Max },
                 ["advancePercent"] = new JsonObject { ["type"] = "number", ["minimum"] = terms.AdvancePercent.Min, ["maximum"] = terms.AdvancePercent.Max },
                 ["scheduleType"] = new JsonObject { ["enum"] = Array(terms.ScheduleTypes.Select(t => t.ToString())) },
                 ["paymentDay"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 28 },
+                ["monthlyInsurancePremium"] = new JsonObject { ["type"] = "number", ["minimum"] = 0, ["maximum"] = 1_000_000_000m, ["multipleOf"] = 0.01m },
             },
             ["required"] = new JsonArray("currency", "termMonths", "advancePercent", "scheduleType", "paymentDay"),
             ["additionalProperties"] = false,
@@ -242,7 +246,11 @@ public static class FormSchemaBuilder
         new JsonObject { ["key"] = "termMonths", ["title"] = "Срок", ["widget"] = "integer", ["unit"] = "мес." },
         new JsonObject { ["key"] = "advancePercent", ["title"] = "Аванс", ["widget"] = "decimal", ["unit"] = "%", ["hint"] = MinAdvanceHint(terms) },
         new JsonObject { ["key"] = "scheduleType", ["title"] = "Тип графика", ["widget"] = "select" },
-        new JsonObject { ["key"] = "paymentDay", ["title"] = "День платежа", ["widget"] = "integer" });
+        new JsonObject { ["key"] = "paymentDay", ["title"] = "День платежа", ["widget"] = "integer" },
+        new JsonObject { ["key"] = "bynSettlement", ["title"] = "Расчёты в BYN по курсу на дату оплаты", ["widget"] = "checkbox",
+            ["hint"] = "При валютной оговорке суммы заявления и графика указываются в валюте привязки." },
+        new JsonObject { ["key"] = "monthlyInsurancePremium", ["title"] = "Страховой взнос в месяц", ["widget"] = "money",
+            ["hint"] = "В валюте графика. Взнос добавляется к каждому лизинговому платежу." });
 
     private static string? MinAdvanceHint(ProductTerms terms) => terms.Advance.Kind == PricingKind.Formula
         ? "Минимальный аванс зависит от предметов лизинга и считается по правилам продукта."

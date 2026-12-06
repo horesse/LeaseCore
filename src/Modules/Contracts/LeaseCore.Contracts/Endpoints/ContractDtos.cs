@@ -151,12 +151,12 @@ public static class SnapshotView
         ArgumentNullException.ThrowIfNull(snapshot);
         if (!canReadSensitive)
         {
-            snapshot = snapshot with { Items = snapshot.Items.Select(MaskItem).ToList() };
+            snapshot = snapshot with { Items = snapshot.Items.Select(MaskItem).ToList(), Leaseback = null, Collateral = null };
         }
 
         if (isPartner)
         {
-            snapshot = snapshot with { Files = snapshot.Files.Where(f => !f.Internal).ToList() };
+            snapshot = snapshot with { Files = snapshot.Files.Where(f => !f.Internal).ToList(), Leaseback = null, Collateral = null };
         }
 
         return snapshot;

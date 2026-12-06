@@ -239,6 +239,7 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
     const { balance } = account;
     const history = account.knownOn !== null;
     const [reversing, setReversing] = React.useState<PaymentView | null>(null);
+    const [details, setDetails] = React.useState<PaymentView | null>(null);
     const [refunding, setRefunding] = React.useState(false);
     const [reconciling, setReconciling] = React.useState(false);
     const [page, setPage] = React.useState(1);
@@ -368,9 +369,10 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                 )}
             </SectionPanel>
 
+            {account.currencyClause && <ClauseCharges account={account} />}
             {account.replays.length > 0 && <Replays replays={account.replays} currency={account.currency} />}
 
-            <div className="grid grid-cols-1 items-start gap-4 2xl:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
                 <SectionPanel title="Платежи и разнесение">
                     {payments.length > 0 && <p className="text-[13px] text-muted-foreground">Выберите платёж, чтобы увидеть, что он закрыл.</p>}
                     {payments.length === 0 && <p className="text-[13px] text-muted-foreground">Платежей по договору на эту дату нет.</p>}
@@ -413,15 +415,15 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                                             {kind.label}
                                         </Badge>
                                     </button>
-                                    {p.actions.includes("Reverse") && !history && (
-                                        <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
-                                            { key: "1", label: "Сторнировать", onClick: () => setReversing(p) },
-                                        ] }}>
-                                            <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" aria-label="Действия с платежом">
-                                                    <MoreHorizontal />
-                                                </Button>
-                                        </Dropdown>
-                                    )}
+                                    <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
+                                        { key: "details", label: "Детали платежа", onClick: () => setDetails(p) },
+                                        ...(p.actions.includes("Reverse") && !history
+                                            ? [{ key: "reverse", label: "Сторнировать", onClick: () => setReversing(p) }] : []),
+                                    ] }}>
+                                        <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" aria-label="Действия с платежом">
+                                            <MoreHorizontal />
+                                        </Button>
+                                    </Dropdown>
                                 </div>
                                 {!open ? null : p.reversedAt ? (
                                     <p className="px-4 py-2.5 text-[13px] text-muted-foreground">
@@ -521,11 +523,66 @@ function AccountPanel({ account, error, on, onDate, known, onKnown }: PanelProps
                 </SectionPanel>
             </div>
             {account.fxDifferences.length > 0 && <FxDifferences lines={account.fxDifferences} currency={account.currency} />}
+            {details && <PaymentDetails payment={details} currency={account.currency} onClose={() => setDetails(null)} />}
             <ReverseDialog payment={reversing} onClose={() => setReversing(null)} />
             <RefundDialog open={refunding} account={account} onClose={() => setRefunding(false)} />
             <ReconciliationDialog open={reconciling} account={account} onClose={() => setReconciling(false)} />
         </div>
     );
+}
+
+function ClauseCharges({ account }: { account: AccountView }) {
+    const [page, setPage] = React.useState(1);
+    const charges = new Map(account.charges.map((charge) => [charge.id, charge]));
+    const rows = account.currencyClause ?? [];
+    const amount = (value: number | null) => value === null ? "—" : formatMoney(value);
+    return <SectionPanel title="Валютная оговорка">
+        <p className="text-sm text-muted-foreground">
+            Оплата в BYN по курсу НБ РБ на дату платежа. Начисления и остатки ведутся в {account.currency}.
+            {account.balance.rate != null && ` На ${formatDate(account.balance.date)} курс ${formatRate(account.balance.rate)} BYN.`}
+        </p>
+        <Table>
+            <TableHeader><TableRow>{["Срок", "Начисление", account.currency, "Курс начисления", "Начислено, BYN", "Остаток, BYN", "Разница по остатку, BYN"]
+                .map((label) => <TableHead key={label}>{label}</TableHead>)}</TableRow></TableHeader>
+            <TableBody>{paginate(rows, page, 12).map((row) => {
+                const charge = charges.get(row.chargeId);
+                if (!charge) return null;
+                return <TableRow key={row.chargeId}>
+                    <TableCell>{formatDate(charge.dueDate)}</TableCell>
+                    <TableCell>{describeCharge(charge.kind, charge.number, charge.dueDate, formatDate)}</TableCell>
+                    <TableCell className="tabular">{formatMoney(charge.amount)}</TableCell>
+                    <TableCell className="tabular">{row.dueRate == null ? "—" : formatRate(row.dueRate)}</TableCell>
+                    <TableCell className="tabular">{amount(row.bynAtDue)}</TableCell>
+                    <TableCell className="tabular">{amount(row.bynOutstanding)}</TableCell>
+                    <TableCell className="tabular">{amount(row.bynRemeasurement)}</TableCell>
+                </TableRow>;
+            })}</TableBody>
+        </Table>
+        <Pagination total={rows.length} page={page} size={12} onPage={setPage} />
+    </SectionPanel>;
+}
+
+function PaymentDetails({ payment, currency, onClose }: { payment: PaymentView; currency: string; onClose: () => void }) {
+    const { paymentRate, contractRate, contractAmount } = payment;
+    return <Modal open onClose={onClose} title={`Платёж от ${formatDate(payment.valueDate)}`}
+        footer={<Button variant="outline" onClick={onClose}>Закрыть</Button>}>
+        <dl className="grid grid-cols-2 gap-3 text-sm">
+            <dt className="text-muted-foreground">Плательщик</dt><dd>{payment.payerName}</dd>
+            <dt className="text-muted-foreground">Поступило</dt><dd className="tabular">{formatMoney(payment.amount)} {payment.currency}</dd>
+            <dt className="text-muted-foreground">Назначение</dt><dd className="wrap-anywhere">{payment.purpose || "—"}</dd>
+            <dt className="text-muted-foreground">В валюте договора</dt>
+            <dd className="tabular">{contractAmount === null ? "Ожидает курса" : `${formatMoney(contractAmount)} ${currency}`}</dd>
+        </dl>
+        {payment.currency !== currency && paymentRate != null && contractRate != null && contractAmount != null && <SectionPanel title="Как рассчитали курс">
+            <p className="text-sm">Дата курса в учёте {formatDate(payment.rateDate)}</p>
+            <dl className="grid grid-cols-2 gap-2 text-sm">
+                <dt>За 1 {payment.currency}</dt><dd className="tabular">{formatRate(paymentRate)} BYN</dd>
+                <dt>За 1 {currency} с учётом условий договора</dt><dd className="tabular">{formatRate(contractRate)} BYN</dd>
+            </dl>
+            <p className="mono text-sm">{formatMoney(payment.amount)} × {formatRate(paymentRate)} ÷ {formatRate(contractRate)} ≈ {formatMoney(contractAmount)} {currency}</p>
+        </SectionPanel>}
+        {payment.currency === currency && <p className="text-sm text-muted-foreground">Платёж поступил в валюте договора.</p>}
+    </Modal>;
 }
 
 /** PAY-6: the scheduled charges later revisions replaced; kept, struck through, with the revision that did it. */

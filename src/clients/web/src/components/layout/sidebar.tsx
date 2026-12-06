@@ -37,10 +37,15 @@ const navigation: NavGroup[] = [
         items: [
             { label: "Сделки", to: "/deals", partner: true },
             { label: "Заявления", to: "/applications", partner: true },
+            { label: "Кредитный комитет", to: "/credit", needs: Permissions.ApplicationRead },
             { label: "Договоры", to: "/contracts", partner: true },
-            { label: "Платежи", to: "/payments" },
+            { label: "Платежи", to: "/payments", exact: true },
+            { label: "Просрочка", to: "/payments/overdue", needs: Permissions.PaymentRead },
+            { label: "Портфель", to: "/payments/portfolio", needs: Permissions.PaymentRead },
         ],
     },
+    { id: "leasing-assets", title: "Объекты лизинга", Icon: Package, single: true,
+        items: [{ label: "Объекты лизинга", to: "/leasing-assets", needs: Permissions.ContractRead }] },
     {
         id: "parties",
         title: "Лица",

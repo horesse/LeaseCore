@@ -49,6 +49,7 @@ public static class RevisionForBillingHandler
             commission,
             revision.Schedule.Lines,
             contract.OwnerUnitId,
-            contract.OwnerUnitPath);
+            contract.OwnerUnitPath,
+            snapshot.Terms.BynSettlement);
     }
 }

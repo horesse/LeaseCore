@@ -49,11 +49,13 @@ public static class ApplicationQueryHandler
             complete ? document.Client?.PartyId : null,
             complete
                 ? document.ItemList
-                    .Select(i => new ApplicationItemData(i.AssetTypeId!.Value, i.SchemaVersionId!.Value, i.Cost!.Value, i.SupplierId, i.Characteristics))
+                    .Select(i => new ApplicationItemData(i.AssetTypeId!.Value, i.SchemaVersionId!.Value, i.NetCost!.Value,
+                        document.Leaseback is null ? i.SupplierId : document.Client?.PartyId, i.Characteristics, i.ManufacturerSubsidy, i.SubsidyBasis))
                     .ToList()
                 : [],
             complete && terms is not null
-                ? new ApplicationTermsData(terms.Currency!, terms.TermMonths!.Value, terms.AdvancePercent!.Value, terms.ScheduleType!.Value, terms.PaymentDay!.Value)
+                ? new ApplicationTermsData(terms.Currency!, terms.TermMonths!.Value, terms.AdvancePercent!.Value, terms.ScheduleType!.Value, terms.PaymentDay!.Value,
+                    terms.BynSettlement, terms.MonthlyInsurancePremium)
                 : null,
             document.ParticipantList
                 .Where(p => p.Role is not null && p.PartyId is not null)
@@ -63,6 +65,8 @@ public static class ApplicationQueryHandler
             document.Extra,
             a.OwnerUnitId,
             a.OwnerUnitPath,
-            a.PartnerIds);
+            a.PartnerIds,
+            document.Leaseback,
+            document.Collateral);
     }
 }

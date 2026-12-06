@@ -96,6 +96,7 @@ internal static class DropdownChoice
             return;
         }
 
+        await control.ScrollIntoViewIfNeededAsync();
         await control.PressAsync("ArrowDown");
         var listId = await control.GetAttributeAsync("aria-controls")
             ?? throw new InvalidOperationException("The select has no accessible listbox.");

@@ -98,7 +98,7 @@ public sealed record ApplicationDto(
     {
         ArgumentNullException.ThrowIfNull(a);
         var dto = From(a, a.Files.Where(f => !f.Internal));
-        return dto with { Document = dto.Document with { Files = dto.Document.FileList.Where(f => !f.Internal).ToList() } };
+        return dto with { Document = dto.Document with { Files = dto.Document.FileList.Where(f => !f.Internal).ToList(), Leaseback = null, Collateral = null } };
     }
 }
 

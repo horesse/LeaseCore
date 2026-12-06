@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using LeaseCore.Infrastructure.Files;
+using LeaseCore.Origination.Credit;
 
 namespace LeaseCore.Origination.Domain.Events;
 
@@ -38,7 +39,7 @@ public sealed record FilesRemoved(IReadOnlyList<long> FileIds, Actor By, DateTim
 
 /// <summary>APP-5: draft → under review.</summary>
 [Description("Передано на рассмотрение")]
-public sealed record SentToReview(Actor By, DateTimeOffset At);
+public sealed record SentToReview(Actor By, DateTimeOffset At, CreditRoute? CreditRoute = null);
 
 /// <summary>APP-5: under review → approved.</summary>
 [Description("Одобрено")]

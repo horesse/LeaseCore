@@ -37,6 +37,7 @@ import { StatusBadge } from "./applications-page";
 import { DealStrip } from "@/features/deals/deal-strip";
 import { fileKindLabels, fileLimits, statusLabels, useApplicationCheck, useApplicationMutations, useSchedulePreview } from "./api";
 import { SchedulePreviewSection } from "./schedule-preview";
+import { SecurityFields } from "./security-fields";
 import { ComplianceBadge, CompliancePanel, useCompliance } from "@/features/parties/compliance";
 import { ConcludeDialog } from "@/features/contracts/conclude-dialog";
 import { useContracts } from "@/features/contracts/api";
@@ -194,6 +195,8 @@ function ApplicationEditor({ application }: { application: Application }) {
 
     const extensions: SchemaFormExtensions = {
         renderParty: ({ id, field, value: party, onChange, disabled, invalid, item }) => {
+            if (field.key === "supplierId" && value.leaseback)
+                return <span id={id} className="py-2 text-sm">Клиент по возвратному лизингу</span>;
             const fit: PartyFit =
                 field.key === "supplierId" ? "Supplier" : id.startsWith("client") ? "Client" : (item?.role as ParticipantRole | undefined) === "Agent" ? "Agent" : "Any";
             return (
@@ -230,6 +233,19 @@ function ApplicationEditor({ application }: { application: Application }) {
 
     const sections = schema.data ? [...schema.data.ui.sections].sort((a, b) => a.order - b.order) : [];
     const errorCount = errors ? Object.values(errors).reduce((n, m) => n + m.length, 0) : 0;
+    const changeForm = (next: FormValue) => {
+        const previous = value as ApplicationDocument;
+        const document = next as ApplicationDocument;
+        if (!previous.leaseback?.valuations || !previous.items || !document.items || previous.items === document.items) return setValue(next);
+        const before = previous.items;
+        const after = document.items;
+        const valuations = previous.leaseback.valuations.flatMap((entry) => {
+            const prior = before[entry.itemIndex];
+            const index = after.length < before.length ? after.indexOf(prior) : entry.itemIndex;
+            return index >= 0 && prior?.assetTypeId === after[index]?.assetTypeId ? [{ ...entry, itemIndex: index }] : [];
+        });
+        setValue({ ...next, leaseback: { ...previous.leaseback, valuations } });
+    };
 
     return (
         <PageBody className="min-h-full pb-0">
@@ -238,6 +254,8 @@ function ApplicationEditor({ application }: { application: Application }) {
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                     <StatusBadge status={application.status} />
                     {compliance.data && <ComplianceBadge status={compliance.data.status} />}
+                    {!isPartner && application.status !== "Draft" && <Link to="/credit/applications/$applicationId"
+                        params={{ applicationId: String(application.id) }} className="text-primary hover:underline">Кредитное досье</Link>}
                 </div>
                 <div className="mt-1 text-[13px] text-muted-foreground">
                     {application.clientName ?? "Клиент не выбран"} · {application.productName},{" "}
@@ -339,8 +357,9 @@ function ApplicationEditor({ application }: { application: Application }) {
                     {!schema.data ? (
                         <Skeleton className="h-96" />
                     ) : (
-                        <SchemaForm schema={schema.data} value={value} onChange={setValue} errors={errors ?? undefined} disabled={!editable} extensions={extensions} />
+                        <SchemaForm schema={schema.data} value={value} onChange={changeForm} errors={errors ?? undefined} disabled={!editable} extensions={extensions} />
                     )}
+                    {!isPartner && has(Permissions.PartyPii) && <SecurityFields value={value} onChange={setValue} disabled={!editable} errors={errors} />}
                     {scheduleError !== null && schema.data && (
                         <ScheduleErrors id="schedule-preview" error={scheduleError} schema={schema.data} value={value} onClose={() => setScheduleError(null)} />
                     )}
@@ -390,7 +409,7 @@ function ApplicationEditor({ application }: { application: Application }) {
                                 Сохранить
                             </Button>
                             <Button disabled={busy} onClick={() => void submit()}>
-                                Передать на рассмотрение
+                                {value.leaseback ? "Отправить на комитет" : "Передать на рассмотрение"}
                             </Button>
                         </>
                     )}
@@ -517,7 +536,7 @@ function Estimate({
     onShowSchedule: () => void;
 }) {
     const items = (value.items as Json[] | undefined) ?? [];
-    const cost = items.reduce((sum, i) => sum + (typeof i.cost === "number" ? i.cost : 0), 0);
+    const cost = items.reduce((sum, i) => sum + (typeof i.cost === "number" ? i.cost - (typeof i.manufacturerSubsidy === "number" ? i.manufacturerSubsidy : 0) : 0), 0);
     const termsValue = (value.terms as Json | undefined) ?? {};
     const advancePercent = typeof termsValue.advancePercent === "number" ? termsValue.advancePercent : null;
     const advance = advancePercent === null ? null : Math.round(((cost * advancePercent) / 100) * 100) / 100;
