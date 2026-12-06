@@ -5,7 +5,6 @@ using LeaseCore.Infrastructure.Auditing;
 using LeaseCore.Infrastructure.Web;
 using LeaseCore.Parties.Endpoints;
 using LeaseCore.Parties.Endpoints.Access;
-using LeaseCore.SharedKernel.Masking;
 using LeaseCore.SharedKernel.Security;
 
 namespace LeaseCore.Api.IntegrationTests;
@@ -96,9 +95,12 @@ public sealed class AuditTests(ApiFixture api)
         var otherBranch = await gomel.GetJson<AuditPage>(url);
 
         var change = Assert.Single(readable.Items.Single(e => e.Action == AuditAction.Modified).Changes, c => c.Field == "Person.DocumentNumber");
-        Assert.Equal((request.Person!.DocumentNumber, document), (change.Old, change.New));
+        Assert.True(change.Opaque);
+        Assert.Null(change.Old);
+        Assert.Null(change.New);
         var hiddenChange = Assert.Single(masked.Items.Single(e => e.Action == AuditAction.Modified).Changes, c => c.Field == "Person.DocumentNumber");
-        Assert.Equal(Mask.Apply(document, MaskMode.Partial), hiddenChange.New);
+        Assert.True(hiddenChange.Opaque);
+        Assert.Null(hiddenChange.New);
         Assert.Equal(2, readable.Total);
         Assert.Empty(otherBranch.Items);
     }

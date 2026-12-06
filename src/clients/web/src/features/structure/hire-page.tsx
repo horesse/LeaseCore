@@ -42,26 +42,6 @@ interface HireForm {
 
 const emptyPerson: PersonDto = { lastName: "", firstName: "", middleName: null, birthDate: "", documentType: "passport", documentNumber: "" };
 
-const draftKey = "leasecore:hire-draft";
-
-function loadDraft(): HireForm | null {
-    try {
-        const raw = localStorage.getItem(draftKey);
-        return raw ? (JSON.parse(raw) as HireForm) : null;
-    } catch {
-        return null;
-    }
-}
-
-function saveDraft(form: HireForm | null) {
-    try {
-        if (form) localStorage.setItem(draftKey, JSON.stringify(form));
-        else localStorage.removeItem(draftKey);
-    } catch {
-        // A blocked storage only loses the draft.
-    }
-}
-
 const filled = (v: string | null | undefined) => !!v && v.trim().length > 0;
 
 /** The server's field errors by section: «person.lastName», «personnelNumber», «workEmail»… */
@@ -74,7 +54,7 @@ function sectionOf(field: string): SectionKey {
 
 /**
  * Design S5: hiring is a page. Whom (a person already in the base, a former employee, or a new individual), the
- * assignment and the work contacts; the draft keeps itself. The account to sign in with is not made here: an
+ * assignment and the work contacts. The account to sign in with is not made here: an
  * administrator binds one in Администрирование.
  */
 export function HirePage({ unitId }: { unitId?: number }) {
@@ -100,8 +80,7 @@ function HireEditor({ units, employees, unitId }: { units: OrgUnit[]; employees:
     const { hire } = useEmployeeMutations();
     const open = units.filter((u) => !isClosed(u));
     const [form, setForm] = React.useState<HireForm>(
-        () =>
-            loadDraft() ?? {
+        () => ({
                 mode: "find",
                 partyId: null,
                 person: emptyPerson,
@@ -115,14 +94,13 @@ function HireEditor({ units, employees, unitId }: { units: OrgUnit[]; employees:
                 workEmail: "",
                 workPhone: "",
                 extension: "",
-            },
+            }),
     );
     const initialForm = React.useRef(form);
     useUnsavedForm(JSON.stringify(form) !== JSON.stringify(initialForm.current));
     const [current, setCurrent] = React.useState<SectionKey>("who");
     const set = (patch: Partial<HireForm>) => setForm((f) => ({ ...f, ...patch }));
     const setPerson = (patch: Partial<PersonDto>) => setForm((f) => ({ ...f, person: { ...f.person, ...patch } }));
-    React.useEffect(() => saveDraft(form), [form]);
 
     const errors = hire.error instanceof ApiError ? hire.error.fieldErrors : {};
     const invalid = new Set(Object.keys(errors).map(sectionOf));
@@ -143,7 +121,7 @@ function HireEditor({ units, employees, unitId }: { units: OrgUnit[]; employees:
             partyId: form.mode === "find" ? form.partyId : null,
             person:
                 form.mode === "new"
-                    ? { ...p, lastName: p.lastName.trim(), firstName: p.firstName.trim(), middleName: p.middleName?.trim() || null, documentNumber: p.documentNumber.trim().toUpperCase() }
+                    ? { ...p, lastName: p.lastName.trim(), firstName: p.firstName.trim(), middleName: p.middleName?.trim() || null, documentNumber: p.documentNumber?.trim().toUpperCase() || null }
                     : null,
             personnelNumber: form.personnelNumber.trim(),
             accountSubject: null,
@@ -162,7 +140,6 @@ function HireEditor({ units, employees, unitId }: { units: OrgUnit[]; employees:
             { data },
             {
                 onSuccess: (e) => {
-                    saveDraft(null);
                     toast.success(`${shortName(e.fullName)} принят(а), табельный ${e.personnelNumber}`);
                     void navigate({ to: "/structure/employees/$employeeId", params: { employeeId: String(e.id) }, ignoreBlocker: true });
                 },
@@ -185,7 +162,6 @@ function HireEditor({ units, employees, unitId }: { units: OrgUnit[]; employees:
             onSelect={(k) => setCurrent(k as SectionKey)}
             actions={
                 <>
-                    <span className="text-xs text-muted-foreground">Черновик сохраняется сам, можно уйти и вернуться.</span>
                     <span className="flex gap-2">
                         <Button variant="outline" onClick={back}>
                             Отмена
@@ -370,7 +346,7 @@ function NewPerson({ person, errors, onChange }: { person: PersonDto; errors: Re
                 <DateInput id="hire-birth" className="w-full" value={person.birthDate || null} onValueChange={(v) => onChange({ birthDate: v ?? "" })} />
             </Field>
             <Field label="Вид документа" htmlFor="hire-doc-type">
-                <SelectField id="hire-doc-type" value={person.documentType} onChange={(selection) => onChange({ documentType: selection })}>
+                <SelectField id="hire-doc-type" value={person.documentType ?? ""} onChange={(selection) => onChange({ documentType: selection })}>
                     {documents.entries.map((x) => (
                         <option key={x.code} value={x.code}>
                             {x.name}
@@ -379,7 +355,7 @@ function NewPerson({ person, errors, onChange }: { person: PersonDto; errors: Re
                 </SelectField>
             </Field>
             <Field label="Серия и номер" htmlFor="hire-doc-number" error={errors["person.documentNumber"]}>
-                <Input id="hire-doc-number" className="font-mono" value={person.documentNumber} onChange={(e) => onChange({ documentNumber: e.target.value.toUpperCase() })} />
+                <Input id="hire-doc-number" className="font-mono" value={person.documentNumber ?? ""} onChange={(e) => onChange({ documentNumber: e.target.value.toUpperCase() })} />
             </Field>
             <p className="col-span-3 text-xs text-muted-foreground">
                 Остальные данные физлица (адреса, контакты) заполняются потом в{" "}

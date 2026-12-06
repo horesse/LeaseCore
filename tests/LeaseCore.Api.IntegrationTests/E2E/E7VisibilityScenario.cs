@@ -47,7 +47,7 @@ public sealed class E7VisibilityScenario(ApiFixture api, Browser browser)
         var person = PartyVisibilityTests.NewPerson(out var lastName);
         var client = await partner.PostJson("/api/parties", person).Read<JsonObject>();
         var clientId = (long)client["id"]!;
-        var document = person.Person!.DocumentNumber;
+        var document = Assert.IsType<string>(person.Person!.DocumentNumber);
         var agent = await browser.SignInAsync(api, "agent.partner");
         await Expect(agent.GetByRole(AriaRole.Navigation).GetByRole(AriaRole.Link, new() { Name = "Платежи" })).ToHaveCountAsync(0);
         await agent.GotoAsync("/applications/new");

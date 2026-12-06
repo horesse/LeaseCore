@@ -3,6 +3,7 @@ using LeaseCore.Infrastructure.Notifications;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Egr;
 using LeaseCore.Parties.Endpoints;
+using LeaseCore.Parties.Endpoints.Access;
 using LeaseCore.Parties.Handlers;
 using Microsoft.Extensions.DependencyInjection;
 using Wolverine;
@@ -16,6 +17,32 @@ namespace LeaseCore.Api.IntegrationTests;
 /// </summary>
 public sealed class PartyServiceTests(ApiFixture api)
 {
+    [Fact]
+    public async Task Minimal_party_can_be_registered_and_its_consent_withdrawn()
+    {
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        using var admin = await api.CreateClientAsync("hq.admin");
+        var request = PartyVisibilityTests.NewPerson(out _);
+        var party = await manager.PostJson("/api/parties", request with
+        {
+            Person = request.Person! with { DocumentType = null, DocumentNumber = null, BirthDate = null },
+            Addresses = [], Contacts = [],
+        }).Read<PartyDto>();
+        Assert.Null(party.Person!.DocumentNumber);
+        Assert.Null(party.Person.BirthDate);
+
+        var today = api.Clock.Today;
+        var url = $"/api/access/privacy-consents/{party.Id}";
+        var consent = await admin.PostJson(url, new RecordPrivacyConsent("Обратная связь", "notice-01", "signed-01", today, today.AddMonths(1)))
+            .Read<ConsentResult>();
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync(url, TestContext.Current.CancellationToken)).StatusCode);
+        var withdrawal = await admin.PostJson($"{url}/{consent.Id}/withdraw", new WithdrawPrivacyConsent("withdrawal-01")).Read<ConsentResult>();
+        Assert.NotNull(withdrawal.WithdrawnAt);
+        Assert.Equal("withdrawal-01", withdrawal.WithdrawalReference);
+    }
+
+    private sealed record ConsentResult(long Id, DateTimeOffset? WithdrawnAt, string? WithdrawalReference);
+
     [Fact]
     public async Task Manager_client_and_partner_data_are_saved_and_the_change_keeps_its_effective_date_in_the_history()
     {

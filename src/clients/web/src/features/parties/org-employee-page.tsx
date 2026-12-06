@@ -49,7 +49,7 @@ interface EmployeeForm {
     leftOn: string | null;
 }
 
-const emptyPerson: PersonDto = { lastName: "", firstName: "", middleName: null, birthDate: "", documentType: "passport", documentNumber: "" };
+const emptyPerson: PersonDto = { lastName: "", firstName: "", middleName: null, birthDate: null, documentType: null, documentNumber: null };
 
 const blank: EmployeeForm = {
     mode: "new",
@@ -116,7 +116,9 @@ function completeness(form: EmployeeForm, isNew: boolean) {
     const p = form.person;
     const poaOk = form.authority !== "PowerOfAttorney" || (filled(form.poaNumber) && !!form.poaIssuedOn && !!form.poaValidUntil);
     return {
-        human: !isNew || (form.mode === "new" ? filled(p.lastName) && filled(p.firstName) && filled(p.birthDate) && filled(p.documentNumber) : form.personId !== null),
+        human: !isNew || (form.mode === "new"
+            ? filled(p.lastName) && filled(p.firstName) && filled(p.documentType) === filled(p.documentNumber)
+            : form.personId !== null),
         work: filled(form.position) && (!form.left || !!form.leftOn),
         contacts: filled(form.workPhone) || filled(form.workEmail),
         authority: poaOk,
@@ -143,7 +145,9 @@ function toRequest(form: EmployeeForm, isNew: boolean): SaveOrgEmployeeRequest {
                       lastName: form.person.lastName.trim(),
                       firstName: form.person.firstName.trim(),
                       middleName: form.person.middleName?.trim() || null,
-                      documentNumber: form.person.documentNumber.trim().toUpperCase(),
+                      birthDate: form.person.birthDate || null,
+                      documentType: form.person.documentType || null,
+                      documentNumber: form.person.documentNumber?.trim().toUpperCase() || null,
                   }
                 : null,
         position: form.position.trim(),
@@ -286,14 +290,17 @@ function EmployeeEditor({ party, initial }: { party: PartyDto; initial: OrgEmplo
                                     <DateInput id="oe-birth" className="w-full" value={form.person.birthDate || null} onValueChange={(v) => setPerson({ birthDate: v ?? "" })} />
                                 </Field>
                                 <Field label="Вид документа" htmlFor="oe-doc-type">
-                                    <DocumentTypeSelect value={form.person.documentType} onChange={(documentType) => setPerson({ documentType })} />
+                                    <DocumentTypeSelect value={form.person.documentType ?? ""} onChange={(documentType) => setPerson({ documentType })} />
                                 </Field>
                                 <Field label="Серия и номер" htmlFor="oe-doc-number" error={errors["person.documentNumber"]}>
                                     <Input
                                         id="oe-doc-number"
                                         className="font-mono"
-                                        value={form.person.documentNumber}
-                                        onChange={(e) => setPerson({ documentNumber: e.target.value.toUpperCase() })}
+                                        value={form.person.documentNumber ?? ""}
+                                        onChange={(e) => {
+                                            const documentNumber = e.target.value.toUpperCase();
+                                            setPerson({ documentNumber, documentType: documentNumber.trim() ? form.person.documentType || "passport" : null });
+                                        }}
                                     />
                                 </Field>
                             </div>
@@ -460,6 +467,7 @@ function DocumentTypeSelect({ value, onChange }: { value: string; onChange: (v: 
     const documents = useNames("document-types");
     return (
         <SelectField id="oe-doc-type" value={value} onChange={(selection) => onChange(selection)}>
+            <option value="">Не указан</option>
             {documents.entries.map((x) => (
                 <option key={x.code} value={x.code}>
                     {x.name}

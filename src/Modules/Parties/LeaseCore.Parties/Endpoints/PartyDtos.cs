@@ -15,9 +15,9 @@ public sealed record PersonDto(
     string LastName,
     string FirstName,
     string? MiddleName,
-    [property: Sensitive] DateOnly BirthDate,
-    string DocumentType,
-    [property: Sensitive] string DocumentNumber)
+    [property: Sensitive] DateOnly? BirthDate,
+    string? DocumentType,
+    [property: Sensitive] string? DocumentNumber)
 {
     internal PersonDetails ToDomain() => new()
     {

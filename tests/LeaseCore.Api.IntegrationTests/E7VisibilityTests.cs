@@ -77,7 +77,7 @@ public sealed class E7VisibilityTests(ApiFixture api)
         var application = await partner.GetJson<ApplicationDto>($"/api/applications/{created.Id}");
         var card = await partner.GetJson<JsonObject>($"/api/contracts/{contract.Id}");
         var register = await Eventually.Async(() => SearchAsync(partner, new ContractSearchRequest(ProductIds: [setup.ProductId])), r => r.Total == 1);
-        var document = person.Person!.DocumentNumber;
+        var document = Assert.IsType<string>(person.Person!.DocumentNumber);
 
         Assert.Equal(ApplicationStatus.Contracted, (await Eventually.Async(() => partner.GetJson<ApplicationDto>($"/api/applications/{created.Id}"), a => a.Status == ApplicationStatus.Contracted)).Status);
         Assert.Equal(created.Number, application.Number);

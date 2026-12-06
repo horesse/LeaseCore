@@ -150,8 +150,8 @@ public static class DocumentTags
         Set("client.legalAddress", Address(client, "Legal"));
         Set("client.actualAddress", Address(client, "Actual"));
         Set("client.residenceAddress", Address(client, "Residence"));
-        Set("client.document", client.Person is { } person ? $"{snapshot.Client.DocumentTypeName ?? person.DocumentType} {person.DocumentNumber}" : null);
-        Set("client.birthDate", client.Person is { } p ? Date(p.BirthDate) : null);
+        Set("client.document", client.Person is { DocumentNumber: not null } person ? $"{snapshot.Client.DocumentTypeName ?? person.DocumentType} {person.DocumentNumber}" : null);
+        Set("client.birthDate", client.Person?.BirthDate is { } birthDate ? Date(birthDate) : null);
         Set("client.phone", client.Contacts.FirstOrDefault(c => c.Kind == "Phone")?.Value);
         Set("client.email", client.Contacts.FirstOrDefault(c => c.Kind == "Email")?.Value);
         Set("client.account", client.BankAccounts.FirstOrDefault()?.Iban);

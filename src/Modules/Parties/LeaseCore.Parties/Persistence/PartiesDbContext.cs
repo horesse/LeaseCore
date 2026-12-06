@@ -42,6 +42,7 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
     public DbSet<UnitAccessSettings> UnitAccessSettings => Set<UnitAccessSettings>();
 
     public DbSet<PrivacyPolicyConfiguration> PrivacyPolicy => Set<PrivacyPolicyConfiguration>();
+    public DbSet<PrivacyConsent> PrivacyConsents => Set<PrivacyConsent>();
 
     /// <summary>ORG-8, design A3: the accounts of partners and the party each is linked to.</summary>
     public DbSet<PartnerAccount> PartnerAccounts => Set<PartnerAccount>();
@@ -70,6 +71,20 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
             b.Property(p => p.Draft).HasJsonbObjectConversion();
             b.Property(p => p.Published).HasJsonbObjectConversion();
             b.HasData(new { Id = PrivacyPolicyConfiguration.SingletonId, Revision = 0 });
+        });
+
+        modelBuilder.Entity<PrivacyConsent>(b =>
+        {
+            b.ToTable("privacy_consents");
+            b.Property(c => c.Id).UseIdentityByDefaultColumn();
+            b.Property(c => c.Purpose).HasMaxLength(200);
+            b.Property(c => c.NoticeVersion).HasMaxLength(64);
+            b.Property(c => c.EvidenceReference).HasMaxLength(120);
+            b.Property(c => c.WithdrawalReference).HasMaxLength(120);
+            b.Property(c => c.RecordedBy).HasMaxLength(64);
+            b.Property(c => c.WithdrawalRecordedBy).HasMaxLength(64);
+            b.Property(c => c.WithdrawnAt).IsConcurrencyToken();
+            b.HasIndex(c => new { c.PartyId, c.EvidenceReference }).IsUnique();
         });
 
         modelBuilder.Entity<PendingAdministrator>(b =>

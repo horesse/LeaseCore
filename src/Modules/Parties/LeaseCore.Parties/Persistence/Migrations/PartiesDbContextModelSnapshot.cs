@@ -759,18 +759,16 @@ namespace LeaseCore.Parties.Persistence.Migrations
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "Person", "LeaseCore.Parties.Domain.Party.Person#PersonDetails", b1 =>
                         {
-                            b1.Property<DateOnly>("BirthDate")
+                            b1.Property<DateOnly?>("BirthDate")
                                 .HasColumnType("date")
                                 .HasColumnName("person_birth_date");
 
                             b1.Property<string>("DocumentNumber")
-                                .IsRequired()
                                 .HasMaxLength(40)
                                 .HasColumnType("character varying(40)")
                                 .HasColumnName("person_document_number");
 
                             b1.Property<string>("DocumentType")
-                                .IsRequired()
                                 .HasMaxLength(40)
                                 .HasColumnType("character varying(40)")
                                 .HasColumnName("person_document_type");
@@ -1141,6 +1139,80 @@ namespace LeaseCore.Parties.Persistence.Migrations
                         .HasDatabaseName("ix_pending_administrators_account_subject");
 
                     b.ToTable("pending_administrators", "parties");
+                });
+
+            modelBuilder.Entity("LeaseCore.Parties.Domain.PrivacyConsent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("EvidenceReference")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("evidence_reference");
+
+                    b.Property<DateOnly>("ExpiresOn")
+                        .HasColumnType("date")
+                        .HasColumnName("expires_on");
+
+                    b.Property<DateOnly>("GrantedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("granted_on");
+
+                    b.Property<string>("NoticeVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("notice_version");
+
+                    b.Property<long>("PartyId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("party_id");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("purpose");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("recorded_by");
+
+                    b.Property<string>("WithdrawalRecordedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("withdrawal_recorded_by");
+
+                    b.Property<string>("WithdrawalReference")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("withdrawal_reference");
+
+                    b.Property<DateTimeOffset?>("WithdrawnAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("withdrawn_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_privacy_consents");
+
+                    b.HasIndex("PartyId", "EvidenceReference")
+                        .IsUnique()
+                        .HasDatabaseName("ix_privacy_consents_party_id_evidence_reference");
+
+                    b.ToTable("privacy_consents", "parties");
                 });
 
             modelBuilder.Entity("LeaseCore.Parties.Domain.PrivacyPolicyConfiguration", b =>

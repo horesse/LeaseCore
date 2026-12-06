@@ -31,7 +31,7 @@ public sealed class EmployeesScenario(ApiFixture api, Browser browser)
         await page.Locator("#hire-last").FillAsync(lastName);
         await page.Locator("#hire-first").FillAsync(person.FirstName);
         await page.Locator("#hire-birth").FillAsync("15.03.1980");
-        await page.Locator("#hire-doc-number").FillAsync(person.DocumentNumber);
+        await page.Locator("#hire-doc-number").FillAsync(Assert.IsType<string>(person.DocumentNumber));
         await page.GetByRole(AriaRole.Tab, new() { Name = "Назначение" }).ClickAsync();
         await page.Locator("#hire-number").FillAsync(number);
         await page.Locator("#hire-position").FillAsync("Менеджр");

@@ -3746,6 +3746,173 @@
         ]
       }
     },
+    "/api/access/privacy-consents/{partyId}": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "privacyConsentList",
+        "parameters": [
+          {
+            "name": "partyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PrivacyConsent"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "privacyConsentRecord",
+        "parameters": [
+          {
+            "name": "partyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordPrivacyConsent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyConsent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/access/privacy-consents/{partyId}/{id}/withdraw": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "operationId": "privacyConsentWithdraw",
+        "parameters": [
+          {
+            "name": "partyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawPrivacyConsent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyConsent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/access/privacy-policy": {
       "get": {
         "tags": [
@@ -21196,13 +21363,22 @@
             ]
           },
           "birthDate": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "documentType": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "documentNumber": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -21230,13 +21406,22 @@
             ]
           },
           "birthDate": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "documentType": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "documentNumber": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -21589,6 +21774,76 @@
           },
           "forPartner": {
             "type": "boolean"
+          }
+        }
+      },
+      "PrivacyConsent": {
+        "required": [
+          "id",
+          "partyId",
+          "purpose",
+          "noticeVersion",
+          "evidenceReference",
+          "grantedOn",
+          "expiresOn",
+          "recordedAt",
+          "recordedBy",
+          "withdrawnAt",
+          "withdrawalReference",
+          "withdrawalRecordedBy"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "partyId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "noticeVersion": {
+            "type": "string"
+          },
+          "evidenceReference": {
+            "type": "string"
+          },
+          "grantedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "type": "string"
+          },
+          "withdrawnAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "withdrawalReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "withdrawalRecordedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -22275,6 +22530,35 @@
           },
           "act": {
             "$ref": "#/components/schemas/Reconciliation"
+          }
+        }
+      },
+      "RecordPrivacyConsent": {
+        "required": [
+          "purpose",
+          "noticeVersion",
+          "evidenceReference",
+          "grantedOn",
+          "expiresOn"
+        ],
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string"
+          },
+          "noticeVersion": {
+            "type": "string"
+          },
+          "evidenceReference": {
+            "type": "string"
+          },
+          "grantedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -25252,6 +25536,17 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "WithdrawPrivacyConsent": {
+        "required": [
+          "evidenceReference"
+        ],
+        "type": "object",
+        "properties": {
+          "evidenceReference": {
+            "type": "string"
           }
         }
       }

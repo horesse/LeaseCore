@@ -238,9 +238,11 @@ public sealed class Party : IPartnerVisible
             throw new DomainException("Фамилия и имя обязательны.");
         }
 
-        if (string.IsNullOrWhiteSpace(person.DocumentType) || string.IsNullOrWhiteSpace(person.DocumentNumber))
+        var type = Trimmed(person.DocumentType);
+        var number = Trimmed(person.DocumentNumber);
+        if ((type is null) != (number is null))
         {
-            throw new DomainException("Тип и номер документа обязательны.");
+            throw new DomainException("Укажите тип и номер документа вместе.");
         }
 
         return new PersonDetails
@@ -249,8 +251,8 @@ public sealed class Party : IPartnerVisible
             FirstName = person.FirstName.Trim(),
             MiddleName = string.IsNullOrWhiteSpace(person.MiddleName) ? null : person.MiddleName.Trim(),
             BirthDate = person.BirthDate,
-            DocumentType = person.DocumentType.Trim(),
-            DocumentNumber = person.DocumentNumber.Trim().ToUpperInvariant(),
+            DocumentType = type,
+            DocumentNumber = number?.ToUpperInvariant(),
         };
     }
 

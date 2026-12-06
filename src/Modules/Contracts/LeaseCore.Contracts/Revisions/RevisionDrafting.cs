@@ -513,7 +513,7 @@ public sealed class RevisionDrafting(IMessageBus bus, UnitScope scope, ILogger<R
             .Select(p => new PartyCard(
                 p,
                 p.Organization is { } organization ? Name(names, SnapshotBuilder.LegalForms, organization.LegalForm, dictionaries) : null,
-                p.Person is { } person ? Name(names, SnapshotBuilder.DocumentTypes, person.DocumentType, dictionaries) : null))
+                p.Person?.DocumentType is { } documentType ? Name(names, SnapshotBuilder.DocumentTypes, documentType, dictionaries) : null))
             .ToList();
     }
 
