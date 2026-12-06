@@ -4,11 +4,13 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { LinkButton } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageBody, PageHeader } from "@/components/common/page-header";
+import { WinterVillage } from "@/components/layout/winter-decoration";
 import { Badge, Card } from "@/components/common/detail-ui";
 import { stageLabels } from "@/features/deals/api";
 import { Permissions, useSession } from "@/lib/session";
 import { formatMoney, today } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { winterThemeEnabled } from "@/lib/config";
 import { useHomeSummary } from "@/api/generated/billing/billing";
 import { useDealBoard } from "@/api/generated/deals/deals";
 import { useExchangeRateList } from "@/api/generated/exchange-rates/exchange-rates";
@@ -137,6 +139,7 @@ export function HomePage() {
     return (
         <PageBody>
             <PageHeader crumbs={[{ label: "Главная" }]} title={greeting(employee?.fullName)}
+                decoration={winterThemeEnabled && <WinterVillage />}
                 actions={<>
                     {has(Permissions.PartyWrite) && <LinkButton variant="outline" to="/clients/new">Новый клиент</LinkButton>}
                     {has(Permissions.ApplicationWrite) && <LinkButton to="/applications/new">Новое заявление</LinkButton>}

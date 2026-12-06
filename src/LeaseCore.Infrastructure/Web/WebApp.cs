@@ -30,12 +30,13 @@ public static class WebApp
         var authority = app.Configuration["Web:Authority"] ?? app.Configuration["Auth:Authority"];
         var build = typeof(WebApp).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         var version = build?.Split('+', 2)[0] ?? "unknown";
+        var winterThemeEnabled = bool.TryParse(app.Configuration["Web:WinterThemeEnabled"], out var enabled) && enabled;
         app.MapWhen(
             http => HttpMethods.IsGet(http.Request.Method) && http.Request.Path == "/config.json",
             config => config.Run(http =>
             {
                 http.Response.Headers.CacheControl = "no-store";
-                return http.Response.WriteAsJsonAsync(new { authority, clientId, version });
+                return http.Response.WriteAsJsonAsync(new { authority, clientId, version, winterThemeEnabled });
             }));
 
         var root = app.Configuration["Web:Root"];

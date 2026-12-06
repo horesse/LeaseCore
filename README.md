@@ -47,6 +47,8 @@ Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трё
 
 `/config.json` в сборку не входит: его всегда отдаёт API с адресом Keycloak стенда (`Web:Authority`, без него `Auth:Authority`), а Vite в разработке и YARP-контейнер SPA на стенде проксируют его в API так же, как `/api`. Если задан `Web:Root` (папка `dist` после `pnpm build` в `src/clients`), API сам отдаёт и приложение. Так работают e2e-тесты.
 
+Новогоднее оформление по умолчанию выключено. Чтобы вручную включить его для всего стенда, задайте API переменную окружения `Web__WinterThemeEnabled=true` (или `Web:WinterThemeEnabled` в конфигурации .NET) и перезапустите API. При локальном запуске через Aspire задайте ту же переменную перед запуском AppHost. Для выключения удалите переменную или задайте `false`.
+
 ### Страница входа
 
 Вход идёт через Keycloak с темой `leasecore` из [`src/clients/keycloak-theme`](src/clients/keycloak-theme) (Keycloakify, React). Собранный jar лежит в git рядом с realm, в [`deploy/keycloak/providers`](deploy/keycloak/providers): AppHost и тесты его не собирают, а монтируют в `/opt/keycloak/providers`. После правки темы пересоберите jar сами (`pnpm build-keycloak-theme` в `src/clients`, нужны JDK и Maven) и закоммитьте его, подробности в [`deploy/keycloak/providers/README.md`](deploy/keycloak/providers/README.md). Realm выбирает тему через `"loginTheme": "leasecore"`.

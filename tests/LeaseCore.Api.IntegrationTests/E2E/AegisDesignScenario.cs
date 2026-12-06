@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -6,7 +7,7 @@ namespace LeaseCore.Api.IntegrationTests.E2E;
 public sealed class AegisDesignScenario(ApiFixture api, Browser browser)
 {
     [Fact]
-    public async Task Header_register_filters_form_guard_and_seasonal_choice_use_aegis()
+    public async Task Header_register_filters_form_guard_and_configured_winter_theme_use_aegis()
     {
         var page = await browser.SignInAsync(api, "hq.admin");
         await page.GotoAsync("/contracts");
@@ -16,14 +17,25 @@ public sealed class AegisDesignScenario(ApiFixture api, Browser browser)
         await Expect(page.Locator(".aegis-global-search input")).ToHaveCSSAsync("background-color", "rgba(0, 0, 0, 0)");
         await Expect(page.Locator(".aegis-header .lucide-bell")).ToHaveCSSAsync("color", "rgb(230, 233, 238)");
 
+        var winterTheme = page.Locator("[data-season='winter']");
+        var header = page.Locator(".aegis-header");
+        await Expect(winterTheme).ToHaveCountAsync(0);
+        await Expect(header).ToHaveCSSAsync("height", "48px");
         await page.GetByTestId("user-menu").ClickAsync();
-        await page.GetByRole(AriaRole.Menuitem, new() { Name = "Включить", Exact = true }).ClickAsync();
-        await Expect(page.Locator("[data-season='winter']")).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Menuitem, new() { Name = "Безопасность учётной записи" })).ToBeVisibleAsync();
+        await Expect(page.GetByText("Новогоднее оформление", new() { Exact = true })).ToHaveCountAsync(0);
+
+        await page.RouteAsync("**/config.json", async route =>
+        {
+            var response = await route.FetchAsync();
+            var config = JsonNode.Parse(await response.TextAsync())!.AsObject();
+            config["winterThemeEnabled"] = true;
+            await route.FulfillAsync(new() { Response = response, Json = config });
+        });
         await page.ReloadAsync();
-        await Expect(page.Locator("[data-season='winter']")).ToBeVisibleAsync();
-        await page.GetByTestId("user-menu").ClickAsync();
-        await page.GetByRole(AriaRole.Menuitem, new() { Name = "Выключить", Exact = true }).ClickAsync();
-        await Expect(page.Locator("[data-season='winter']")).ToHaveCountAsync(0);
+        await Expect(winterTheme).ToBeVisibleAsync();
+        await Expect(header.Locator(".winter-garland")).ToBeVisibleAsync();
+        await Expect(header).ToHaveCSSAsync("height", "48px");
 
         await page.GotoAsync("/catalog/products/new");
         var name = page.GetByRole(AriaRole.Textbox, new() { Name = "Наименование" });

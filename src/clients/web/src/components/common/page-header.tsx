@@ -4,12 +4,13 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 import type { Crumb } from "./page";
 
-export function PageHeader({ crumbs, title, actions, children, titleTestId }: {
+export function PageHeader({ crumbs, title, actions, children, titleTestId, decoration }: {
     crumbs: Crumb[];
     title: ReactNode;
     actions?: ReactNode;
     children?: ReactNode;
     titleTestId?: string;
+    decoration?: ReactNode;
 }) {
     return (
         <header className="aegis-page-header flex flex-wrap items-end justify-between gap-4">
@@ -20,6 +21,7 @@ export function PageHeader({ crumbs, title, actions, children, titleTestId }: {
                 <Typography.Title level={1} className="!mb-0 !mt-1 wrap-anywhere" data-testid={titleTestId}>{title}</Typography.Title>
                 {children && <div className="mt-1 text-[13px] text-muted-foreground">{children}</div>}
             </div>
+            {decoration}
             {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </header>
     );

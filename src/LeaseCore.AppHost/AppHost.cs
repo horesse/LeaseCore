@@ -282,6 +282,7 @@ var api = ConfigureBackend(
     .WithHttpHealthCheck("/health")
     .WithExternalHttpEndpoints()
     .WithEnvironment("OpenApi__Enabled", "true")
+    .WithEnvironment("Web__WinterThemeEnabled", builder.Configuration["Web:WinterThemeEnabled"] ?? "false")
     .WithUrlForEndpoint("http", _ => new ResourceUrlAnnotation { Url = "/scalar", DisplayText = "Scalar" })
     .PublishAsDockerComposeService((_, service) => service.Restart = "unless-stopped");
 if (isPublish)
