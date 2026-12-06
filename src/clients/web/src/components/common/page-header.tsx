@@ -13,11 +13,11 @@ export function PageHeader({ crumbs, title, actions, children, titleTestId }: {
 }) {
     return (
         <header className="aegis-page-header flex flex-wrap items-end justify-between gap-4">
-            <div className="min-w-0">
+            <div className="min-w-0 grow basis-[min(100%,32rem)]">
                 <Breadcrumb aria-label="Хлебные крошки" items={crumbs.map((crumb) => ({
                     title: crumb.to ? <Link to={crumb.to} search={{}}>{crumb.label}</Link> : crumb.label,
                 }))} />
-                <Typography.Title level={1} className="!mb-0 !mt-1" data-testid={titleTestId}>{title}</Typography.Title>
+                <Typography.Title level={1} className="!mb-0 !mt-1 wrap-anywhere" data-testid={titleTestId}>{title}</Typography.Title>
                 {children && <div className="mt-1 text-[13px] text-muted-foreground">{children}</div>}
             </div>
             {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

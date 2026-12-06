@@ -78,7 +78,7 @@ export function FormTab({ version, value, onChange, readOnly, problems }: Editor
                 {sections.map((s, index) => {
                     const locked = mandatory.includes(s.section);
                     return (
-                        <div key={s.section} className={cn("flex flex-col gap-3  border px-3.5 py-3", !s.enabled && "bg-zinc-50 opacity-80")}>
+                        <div key={s.section} className={cn("flex flex-col gap-3 border px-3.5 py-3", s.enabled ? "bg-card" : "bg-zinc-50")}>
                             <div className="flex items-center gap-2" data-testid={`section-${s.section}`}>
                                 {!readOnly && (
                                     <div className="flex">

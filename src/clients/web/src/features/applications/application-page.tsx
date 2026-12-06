@@ -235,42 +235,42 @@ function ApplicationEditor({ application }: { application: Application }) {
         <PageBody className="min-h-full pb-0">
             <PageHeader crumbs={[{ label: "Заявления", to: "/applications" }, { label: application.number }]}
                 title={<>Заявление <span className="mono">{application.number}</span></>}>
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <StatusBadge status={application.status} />
-                        {compliance.data && <ComplianceBadge status={compliance.data.status} />}
-                    </div>
-                    <div className="mt-1 text-[13px] text-muted-foreground">
-                        {application.clientName ?? "Клиент не выбран"} · {application.productName},{" "}
-                        <b className="font-medium text-zinc-700">версия {application.productVersionNumber}</b> (действовала на дату заявления {formatDate(application.date)})
-                        {contract.data?.items[0] && (
-                            <>
-                                {" "}
-                                ·{" "}
-                                <Link
-                                    to="/contracts/$contractId"
-                                    params={{ contractId: String(contract.data.items[0].id) }}
-                                    className="text-foreground underline"
-                                    data-testid="contract-link"
-                                >
-                                    договор <span className="font-mono">{contract.data.items[0].number}</span>
-                                </Link>
-                            </>
-                        )}
-                    </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <StatusBadge status={application.status} />
+                    {compliance.data && <ComplianceBadge status={compliance.data.status} />}
+                </div>
+                <div className="mt-1 text-[13px] text-muted-foreground">
+                    {application.clientName ?? "Клиент не выбран"} · {application.productName},{" "}
+                    <b className="font-medium text-zinc-700">версия {application.productVersionNumber}</b> (действовала на дату заявления {formatDate(application.date)})
+                    {contract.data?.items[0] && (
+                        <>
+                            {" "}
+                            ·{" "}
+                            <Link
+                                to="/contracts/$contractId"
+                                params={{ contractId: String(contract.data.items[0].id) }}
+                                className="text-foreground underline"
+                                data-testid="contract-link"
+                            >
+                                договор <span className="font-mono">{contract.data.items[0].number}</span>
+                            </Link>
+                        </>
+                    )}
+                </div>
             </PageHeader>
 
             <div className="flex flex-col gap-3">
                 <Stepper application={application} />
                 <DealStrip applicationId={application.id} />
 
-            <NextStep
-                application={application}
-                openErrors={check.data?.errors ?? null}
-                describe={(path) => (schema.data ? describePath(path, schema.data, value).label : path)}
-                onFirst={(path) => schema.data && focusTarget(describePath(path, schema.data, value).target)}
-                complianceApproved={compliance.data?.status === "Approved"}
-                contract={contract.data?.items[0]}
-            />
+                <NextStep
+                    application={application}
+                    openErrors={check.data?.errors ?? null}
+                    describe={(path) => (schema.data ? describePath(path, schema.data, value).label : path)}
+                    onFirst={(path) => schema.data && focusTarget(describePath(path, schema.data, value).target)}
+                    complianceApproved={compliance.data?.status === "Approved"}
+                    contract={contract.data?.items[0]}
+                />
             </div>
 
             <div className="flex grow gap-4">

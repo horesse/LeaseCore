@@ -140,7 +140,7 @@ export function ContractsPage() {
                     <Button variant="outline" size="sm" onClick={() => setAdding(true)}><Plus aria-hidden /> Фильтр по характеристике</Button>
                 <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground"><span className="mono">{contracts.data?.items.length ?? 0}</span> из <span className="mono">{contracts.data?.total ?? 0}</span></span>
                 </TableToolbar>
-                <Table>
+                <Table className="[&_.ant-table-content]:overflow-x-auto" aria-label="Реестр договоров">
                     <TableHeader>
                         <TableRow>
                             <SortHead label="Номер" field="number" search={search} onSort={onSort} className="w-56" />

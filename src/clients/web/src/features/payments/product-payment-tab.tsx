@@ -46,7 +46,7 @@ export function ProductPaymentTab({ productId, canEdit }: { productId: number; c
                 <ErrorBanner error={save.error} />
                 <section className="flex flex-col gap-2.5">
                     <h2 className="text-[15px] font-semibold">Способы подразделения</h2>
-                    <div className="overflow-hidden border">
+                    <div className="overflow-hidden border bg-card">
                         {uses.map((u, i) => {
                             const on = !value.disabledUses.includes(u);
                             return (

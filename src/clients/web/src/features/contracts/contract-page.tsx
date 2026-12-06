@@ -86,24 +86,24 @@ function ContractView({ contract }: { contract: Contract }) {
                 title={<>Договор <span className="mono" data-testid="contract-number">{contract.number}</span></>}
                 actions={<><Actions contract={contract} /><AgreementButton contract={contract} /></>}>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1">
-                        <ContractStatusBadge status={contract.status} />
-                        <ComplianceBadge status={contract.compliance} />
-                        <Link to="/parties/$partyId" params={{ partyId: String(contract.clientId) }} className="font-medium text-foreground hover:underline">
-                            {contract.clientName}
+                    <ContractStatusBadge status={contract.status} />
+                    <ComplianceBadge status={contract.compliance} />
+                    <Link to="/parties/$partyId" params={{ partyId: String(contract.clientId) }} className="font-medium text-foreground hover:underline">
+                        {contract.clientName}
+                    </Link>
+                    <span>
+                        {contract.productName}, версия {contract.productVersionNumber}
+                    </span>
+                    <span>
+                        {contract.currency} · {contract.termMonths} мес.
+                    </span>
+                    <span>подписан {formatDate(contract.signedOn)}</span>
+                    <span>
+                        из заявления{" "}
+                        <Link to="/applications/$applicationId" params={{ applicationId: String(contract.applicationId) }} className="font-mono text-foreground underline">
+                            {contract.applicationNumber}
                         </Link>
-                        <span>
-                            {contract.productName}, версия {contract.productVersionNumber}
-                        </span>
-                        <span>
-                            {contract.currency} · {contract.termMonths} мес.
-                        </span>
-                        <span>подписан {formatDate(contract.signedOn)}</span>
-                        <span>
-                            из заявления{" "}
-                            <Link to="/applications/$applicationId" params={{ applicationId: String(contract.applicationId) }} className="font-mono text-foreground underline">
-                                {contract.applicationNumber}
-                            </Link>
-                        </span>
+                    </span>
                 </div>
             </PageHeader>
             <UnderlineTabs label="Разделы договора" items={visibleTabs} current={tab}
@@ -159,66 +159,66 @@ function TermsTab({ contract }: { contract: Contract }) {
             <div className="grid grid-cols-2 items-start gap-4">
                 <div className="flex min-w-0 flex-col gap-4">
                     <SectionPanel title="Стороны">
-                    <Facts>
-                        <PartyFact label="Лизингополучатель" card={snapshot.client} change={change("client")} />
-                        {snapshot.suppliers.map((s) => (
-                            <PartyFact key={s.party.id} label="Поставщик" card={s} change={change(`party:${s.party.id}`)} />
-                        ))}
-                        {snapshot.participants.map((p) => (
-                            <PartyFact key={`${p.role}-${p.card.party.id}`} label={p.roleName} card={p.card} change={change(`party:${p.card.party.id}`)} />
-                        ))}
-                    </Facts>
-                </SectionPanel>
+                            <Facts>
+                                <PartyFact label="Лизингополучатель" card={snapshot.client} change={change("client")} />
+                                {snapshot.suppliers.map((s) => (
+                                    <PartyFact key={s.party.id} label="Поставщик" card={s} change={change(`party:${s.party.id}`)} />
+                                ))}
+                                {snapshot.participants.map((p) => (
+                                    <PartyFact key={`${p.role}-${p.card.party.id}`} label={p.roleName} card={p.card} change={change(`party:${p.card.party.id}`)} />
+                                ))}
+                            </Facts>
+                    </SectionPanel>
                     <SectionPanel title="График и выкуп">
-                    <Facts>
-                        <Fact label="Тип графика">
-                            {scheduleTypeLabels[snapshot.terms.scheduleType]} · день платежа {snapshot.terms.paymentDay}
-                        </Fact>
-                        <Fact label="Начало графика">{formatDate(snapshot.terms.scheduleStart)}</Fact>
-                        <Fact label="НДС">{formatNumber(snapshot.terms.vatPercent)} %</Fact>
-                        <Fact label="Выкупная стоимость">{formatNumber(snapshot.terms.buyoutPercent)} %</Fact>
-                    </Facts>
-                </SectionPanel>
+                            <Facts>
+                                <Fact label="Тип графика">
+                                    {scheduleTypeLabels[snapshot.terms.scheduleType]} · день платежа {snapshot.terms.paymentDay}
+                                </Fact>
+                                <Fact label="Начало графика">{formatDate(snapshot.terms.scheduleStart)}</Fact>
+                                <Fact label="НДС">{formatNumber(snapshot.terms.vatPercent)} %</Fact>
+                                <Fact label="Выкупная стоимость">{formatNumber(snapshot.terms.buyoutPercent)} %</Fact>
+                            </Facts>
+                    </SectionPanel>
                 </div>
                 <div className="flex min-w-0 flex-col gap-4">
                     <SectionPanel title="Финансовые условия">
-                    <Facts>
-                        <Fact label="Валюта и срок">
-                            {snapshot.terms.currency} · {snapshot.terms.termMonths} мес.
-                        </Fact>
-                        <Fact label="Аванс">
-                            {formatNumber(snapshot.terms.advancePercent)} % · финансирование {formatMoney(snapshot.financed)} {snapshot.terms.currency}
-                        </Fact>
-                        <Fact label="Ставка, % годовых">
-                            <Formulas items={snapshot.items} pick={(i) => i.rate} />
-                        </Fact>
-                        <Fact label="Мин. аванс, % на дату подписания">
-                            <Formulas items={snapshot.items} pick={(i) => i.minAdvance} />
-                        </Fact>
-                        <Fact label="Комиссия">
-                            <Formulas items={snapshot.items} pick={(i) => i.commission} />
-                        </Fact>
-                        {snapshot.terms.agentFee != null && (
-                            <Fact label="Вознаграждение агента">
-                                {formatNumber(snapshot.terms.agentFeePercent ?? 0)} % · {formatMoney(snapshot.terms.agentFee)} {snapshot.terms.currency}
-                            </Fact>
-                        )}
-                    </Facts>
-                </SectionPanel>
+                            <Facts>
+                                <Fact label="Валюта и срок">
+                                    {snapshot.terms.currency} · {snapshot.terms.termMonths} мес.
+                                </Fact>
+                                <Fact label="Аванс">
+                                    {formatNumber(snapshot.terms.advancePercent)} % · финансирование {formatMoney(snapshot.financed)} {snapshot.terms.currency}
+                                </Fact>
+                                <Fact label="Ставка, % годовых">
+                                    <Formulas items={snapshot.items} pick={(i) => i.rate} />
+                                </Fact>
+                                <Fact label="Мин. аванс, % на дату подписания">
+                                    <Formulas items={snapshot.items} pick={(i) => i.minAdvance} />
+                                </Fact>
+                                <Fact label="Комиссия">
+                                    <Formulas items={snapshot.items} pick={(i) => i.commission} />
+                                </Fact>
+                                {snapshot.terms.agentFee != null && (
+                                    <Fact label="Вознаграждение агента">
+                                        {formatNumber(snapshot.terms.agentFeePercent ?? 0)} % · {formatMoney(snapshot.terms.agentFee)} {snapshot.terms.currency}
+                                    </Fact>
+                                )}
+                            </Facts>
+                    </SectionPanel>
                     <SectionPanel title="Разнесение и продукт">
-                    <Facts>
-                        <Fact label="Очерёдность">{labelOf(allocationLabels, snapshot.terms.allocationStrategy)}</Fact>
-                        <Fact label="Курс">
-                            НБ РБ {snapshot.terms.exchangeRateMarkupPercent >= 0 ? "+" : ""}
-                            {formatNumber(snapshot.terms.exchangeRateMarkupPercent)} %
-                        </Fact>
-                        <Fact label="Пеня">{formatNumber(snapshot.terms.penaltyRatePerDay)} % в день</Fact>
-                        <Fact label="Продукт">
-                            {snapshot.product.name}, версия {snapshot.product.versionNumber}
-                            <Now change={change("product")} prefix="Сейчас действует" />
-                        </Fact>
-                    </Facts>
-                </SectionPanel>
+                            <Facts>
+                                <Fact label="Очерёдность">{labelOf(allocationLabels, snapshot.terms.allocationStrategy)}</Fact>
+                                <Fact label="Курс">
+                                    НБ РБ {snapshot.terms.exchangeRateMarkupPercent >= 0 ? "+" : ""}
+                                    {formatNumber(snapshot.terms.exchangeRateMarkupPercent)} %
+                                </Fact>
+                                <Fact label="Пеня">{formatNumber(snapshot.terms.penaltyRatePerDay)} % в день</Fact>
+                                <Fact label="Продукт">
+                                    {snapshot.product.name}, версия {snapshot.product.versionNumber}
+                                    <Now change={change("product")} prefix="Сейчас действует" />
+                                </Fact>
+                            </Facts>
+                    </SectionPanel>
                 </div>
 
                 <SectionPanel title="Предметы лизинга" className="col-span-2">
