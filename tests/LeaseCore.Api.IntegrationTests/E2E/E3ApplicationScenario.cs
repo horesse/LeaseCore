@@ -164,7 +164,7 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
 
         // Менеджер печатает договор из вкладки «Документы» и скачивает docx и PDF.
         await page.GetByTestId("contract-link").ClickAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Документы" }).ClickAsync();
+        await page.GetByRole(AriaRole.Tablist, new() { Name = "Разделы договора" }).GetByRole(AriaRole.Tab, new() { Name = "Документы" }).ClickAsync();
         await Expect(page.GetByTestId("print-Contract")).ToContainTextAsync("Договор агро");
         await page.GetByRole(AriaRole.Button, new() { Name = "Сформировать: Договор лизинга" }).ClickAsync();
         var printed = page.GetByRole(AriaRole.Table, new() { Name = "Сформированные документы" }).GetByRole(AriaRole.Row).Nth(1);
