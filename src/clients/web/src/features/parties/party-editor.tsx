@@ -36,7 +36,7 @@ const kindItems: { key: PartyKind; label: string }[] = [
 ];
 
 const unpPattern = /^[0-9A-Z]{9}$/;
-const emptyPerson: Person = { lastName: "", firstName: "", middleName: null, birthDate: "", documentType: "passport", documentNumber: "" };
+const emptyPerson: Person = { lastName: "", firstName: "", middleName: null, birthDate: null, documentType: null, documentNumber: null };
 
 /** What role a party created on the way gets: «Новый клиент» and «Новый партнёр» send the user here when nobody is found. */
 export type NewPartyRole = "Client" | "Supplier" | "Agent";
@@ -86,27 +86,6 @@ export function fromParty(party: Party): SaveParty {
 /** The roles the form shows sections for: a profile the server keeps only while the party holds its role. */
 const hasRole = (form: SaveParty, kind: PartyRole["kind"]) => form.roles.some((r) => r.kind === kind);
 
-/** Design P6, P7: a new party's form survives a closed tab; the draft is per kind and per way in. */
-const draftKey = (kind: PartyKind, role: NewPartyRole | undefined) => `leasecore:party-draft:${kind}:${role ?? "none"}`;
-
-function loadDraft(kind: PartyKind, role: NewPartyRole | undefined): SaveParty | null {
-    try {
-        const raw = localStorage.getItem(draftKey(kind, role));
-        return raw ? (JSON.parse(raw) as SaveParty) : null;
-    } catch {
-        return null;
-    }
-}
-
-function saveDraft(kind: PartyKind, role: NewPartyRole | undefined, form: SaveParty | null) {
-    try {
-        if (form) localStorage.setItem(draftKey(kind, role), JSON.stringify(form));
-        else localStorage.removeItem(draftKey(kind, role));
-    } catch {
-        // A blocked storage only loses the draft.
-    }
-}
-
 const filled = (v: string | null | undefined) => !!v && v.trim().length > 0;
 
 /** Which sections are filled enough for a check mark; the required ones also gate saving. */
@@ -115,7 +94,7 @@ function completeness(form: SaveParty) {
     const o = form.organization;
     const unpOk = form.kind === "Individual" || unpPattern.test((form.unp ?? "").trim().toUpperCase());
     const main =
-        unpOk && (form.kind === "Organization" ? filled(o?.name) && filled(o?.legalForm) : filled(p?.lastName) && filled(p?.firstName) && filled(p?.birthDate));
+        unpOk && (form.kind === "Organization" ? filled(o?.name) && filled(o?.legalForm) : filled(p?.lastName) && filled(p?.firstName));
     return {
         main,
         document: filled(p?.documentType) && filled(p?.documentNumber),
@@ -153,7 +132,6 @@ export function NewPartyPage() {
     const navigate = useNavigate();
     const kind: PartyKind = search.kind === "Individual" || search.kind === "Entrepreneur" ? search.kind : "Organization";
     const role = search.role;
-    const restored = React.useMemo(() => loadDraft(kind, role), [kind, role]);
     const crumbs: Crumb[] =
         role === "Client"
             ? [{ label: "Клиенты", to: "/clients" }, { label: "Новый клиент", to: "/clients/new" }, { label: "Новое лицо" }]
@@ -166,15 +144,13 @@ export function NewPartyPage() {
             <PartyEditor
                 key={kind}
                 initial={null}
-                start={restored ?? blank(kind, role)}
-                draft={{ save: (f) => saveDraft(kind, role, f), restored: restored !== null }}
+                start={blank(kind, role)}
                 role={role}
                 onKind={(k) => void navigate({ to: "/parties/new", search: { kind: k, role } as never, replace: true })}
                 onCancel={() => {
                     void navigate({ to: role === "Client" ? "/clients" : role ? "/partners" : "/parties" });
                 }}
                 onSaved={(p) => {
-                    saveDraft(kind, role, null);
                     void navigate({ to: "/parties/$partyId", params: { partyId: String(p.id) }, ignoreBlocker: true });
                 }}
             />
@@ -217,7 +193,6 @@ function PartyEditor({
     initial,
     start,
     role,
-    draft,
     onKind,
     onCancel,
     onSaved,
@@ -226,7 +201,6 @@ function PartyEditor({
     start: SaveParty;
     role?: NewPartyRole;
     /** A new party only: where the form is kept while it is filled. */
-    draft?: { save: (form: SaveParty | null) => void; restored: boolean };
     onKind?: (kind: PartyKind) => void;
     onCancel: () => void;
     onSaved: (party: Party) => void;
@@ -257,13 +231,6 @@ function PartyEditor({
         if (!initial && myId !== null) setForm((f) => (f.managerId == null ? { ...f, managerId: myId } : f));
     }, [initial, myId]);
 
-    const save = draft?.save;
-    React.useEffect(() => {
-        if (!save) return;
-        const timer = setTimeout(() => save(form), 500);
-        return () => clearTimeout(timer);
-    }, [form, save]);
-
     const sections: { key: SectionKey; label: string }[] = [
         { key: "main", label: kind === "Organization" ? "Наименование" : "Основное" },
         ...(kind !== "Organization" ? [{ key: "document" as const, label: "Документ" }] : []),
@@ -276,7 +243,7 @@ function PartyEditor({
         ...(isPartner ? [{ key: "partner" as const, label: "Партнёр" }] : []),
     ];
     const changedSections = new Set(initial ? changes(start, form).map(([, section]) => section) : []);
-    const required = done.main && (kind === "Organization" || done.document);
+    const required = done.main && (kind === "Organization" || filled(form.person?.documentType) === filled(form.person?.documentNumber));
     const blocked = !initial && (duplicate.state === "exists" || duplicate.state === "checking");
 
     const fillFromEgr = (record: EgrRecord) => {
@@ -313,7 +280,13 @@ function PartyEditor({
         const body: SaveParty = {
             ...form,
             unp: form.unp?.trim().toUpperCase() || null,
-            person: form.person && { ...form.person, middleName: form.person.middleName || null, documentNumber: form.person.documentNumber.trim().toUpperCase() },
+            person: form.person && {
+                ...form.person,
+                birthDate: form.person.birthDate || null,
+                middleName: form.person.middleName || null,
+                documentType: form.person.documentType || null,
+                documentNumber: form.person.documentNumber?.trim().toUpperCase() || null,
+            },
             contacts: form.contacts.filter((c) => filled(c.value)),
             changeReason: form.changeReason?.trim() || null,
             requestCompliance: !initial && isClient && requestCompliance,
@@ -369,9 +342,9 @@ function PartyEditor({
                         {initial ? (
                             <LastChange partyId={initial.id} />
                         ) : required ? (
-                            "Можно создавать, остальное можно дополнить позже. Черновик сохраняется сам."
+                            "Документ и дату рождения можно добавить при идентификации."
                         ) : (
-                            "Заполните основное и документ: без них лицо не создать. Черновик сохраняется сам."
+                            "Заполните основные поля. Тип и номер документа указываются вместе."
                         )}
                     </span>
                     <span className="flex gap-2">
@@ -389,11 +362,6 @@ function PartyEditor({
                     <EditAside initial={start} form={form} partyId={initial.id} onReset={() => setForm(start)} />
                 ) : (
                     <>
-                        {draft?.restored && (
-                            <SideNote tone="box" title="Черновик">
-                                Форма восстановлена из черновика.
-                            </SideNote>
-                        )}
                         {egr && <EgrNote record={egr} />}
                         <DuplicateNote state={duplicate} kind={kind} />
                         <SideNote title="Что дальше">
@@ -476,14 +444,17 @@ function PartyEditor({
                 <FormSection title="Документ" hint="По документу ищем дубли: одно физлицо в базе один раз.">
                     <div className="grid grid-cols-3 gap-3.5">
                         <Field label="Вид" htmlFor="person-doc-type">
-                            <DocumentTypeSelect value={form.person.documentType} onChange={(documentType) => setPerson({ documentType })} />
+                            <DocumentTypeSelect value={form.person.documentType ?? ""} onChange={(documentType) => setPerson({ documentType })} />
                         </Field>
                         <Field label="Серия и номер" htmlFor="person-doc-number" error={errors["person.documentNumber"]}>
                             <Input
                                 id="person-doc-number"
                                 className="font-mono"
-                                value={form.person.documentNumber}
-                                onChange={(e) => setPerson({ documentNumber: e.target.value.toUpperCase() })}
+                                value={form.person.documentNumber ?? ""}
+                                onChange={(e) => {
+                                    const documentNumber = e.target.value.toUpperCase();
+                                    setPerson({ documentNumber, documentType: documentNumber.trim() ? form.person?.documentType || "passport" : null });
+                                }}
                             />
                         </Field>
                     </div>
@@ -621,6 +592,7 @@ function DocumentTypeSelect({ value, onChange }: { value: string; onChange: (v: 
     const documents = useNames("document-types");
     return (
         <SelectField id="person-doc-type" value={value} onChange={(selection) => onChange(selection)}>
+            <option value="">Не указан</option>
             {documents.entries.map((x) => (
                 <option key={x.code} value={x.code}>
                     {x.name}

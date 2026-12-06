@@ -67,7 +67,7 @@ export function PartyDetails({ party }: { party: Party }) {
                             ? ([
                                   ["ФИО", [p.lastName, p.firstName, p.middleName].filter(Boolean).join(" ")],
                                   ["Дата рождения", formatDate(p.birthDate)],
-                                  ["Документ", <span>{documents.name(p.documentType)} · <MaskedValue value={p.documentNumber} mono /></span>],
+                                  ["Документ", p.documentNumber ? <span>{documents.name(p.documentType)} · <MaskedValue value={p.documentNumber} mono /></span> : "—"],
                               ] as [string, React.ReactNode][])
                             : []),
                         ...(party.kind !== "Individual" ? ([["УНП", <span className="tabular font-mono">{party.unp}</span>]] as [string, React.ReactNode][]) : []),

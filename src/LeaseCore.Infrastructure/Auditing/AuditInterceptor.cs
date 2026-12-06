@@ -261,7 +261,7 @@ public sealed class AuditInterceptor(IHttpContextAccessor httpContextAccessor, T
 
         var field = Path(prefix, property.Name);
         var mask = property.PropertyInfo?.GetCustomAttribute<SensitiveAttribute>() is { } sensitive ? sensitive.Mode : (MaskMode?)null;
-        return IsReadable(property)
+        return field != "Person.DocumentNumber" && IsReadable(property)
             ? new AuditChange(field, Format(old), Format(current), mask)
             : new AuditChange(field, null, null, mask, Opaque: true);
     }

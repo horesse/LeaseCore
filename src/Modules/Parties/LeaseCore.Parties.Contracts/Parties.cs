@@ -67,9 +67,9 @@ public sealed record PersonSnapshot(
     string LastName,
     string FirstName,
     string? MiddleName,
-    [property: Sensitive] DateOnly BirthDate,
-    string DocumentType,
-    [property: Sensitive] string DocumentNumber);
+    [property: Sensitive] DateOnly? BirthDate,
+    string? DocumentType,
+    [property: Sensitive] string? DocumentNumber);
 
 public sealed record OrganizationSnapshot(string Name, string LegalForm, string? HeadName);
 

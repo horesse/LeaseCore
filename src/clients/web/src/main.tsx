@@ -15,6 +15,16 @@ import ruRU from "antd/locale/ru_RU";
 import { aegisTheme } from "@/lib/aegis-theme";
 import "./index.css";
 
+// Old client versions left full registration forms on this browser profile.
+try {
+    for (let i = window.localStorage.length - 1; i >= 0; i--) {
+        const key = window.localStorage.key(i);
+        if (key === "leasecore:hire-draft" || key?.startsWith("leasecore:party-draft:")) window.localStorage.removeItem(key);
+    }
+} catch {
+    // Browsers may disable persistent storage entirely.
+}
+
 const queryClient = new QueryClient({
     defaultOptions: {
         queries: {

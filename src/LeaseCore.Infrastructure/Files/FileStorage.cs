@@ -1,6 +1,7 @@
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
+using LeaseCore.Infrastructure.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -21,7 +22,15 @@ public sealed class FileStorageOptions
     public string? AccessKey { get; set; }
 
     public string? SecretKey { get; set; }
+
+    public bool? ProvisionBucket { get; set; }
+
+    public FileEncryption? Encryption { get; set; }
+
+    public string? KmsKeyId { get; set; }
 }
+
+public enum FileEncryption { S3 = 1, Kms }
 
 /// <summary>
 /// CMN-2: file contents in RustFS by key. Who owns a file, its name and type are kept by the owning entity in its
@@ -49,10 +58,33 @@ internal sealed class S3FileStorage(IOptions<FileStorageOptions> options) : IFil
 
     public async Task PutAsync(string key, Stream content, string contentType, CancellationToken ct)
     {
-        await EnsureBucketAsync(ct);
-        await Client.PutObjectAsync(
-            new PutObjectRequest { BucketName = Bucket, Key = key, InputStream = content, ContentType = contentType, AutoCloseStream = false },
-            ct);
+        var settings = options.Value;
+        if (settings.ProvisionBucket == true)
+        {
+            await EnsureBucketAsync(ct);
+        }
+
+        var request = new PutObjectRequest
+        {
+            BucketName = Bucket, Key = key, InputStream = content, ContentType = contentType, AutoCloseStream = false,
+        };
+        if (settings.Encryption == FileEncryption.Kms)
+        {
+            request.ServerSideEncryptionMethod = ServerSideEncryptionMethod.AWSKMS;
+            request.ServerSideEncryptionKeyManagementServiceKeyId = settings.KmsKeyId;
+        }
+        else if (settings.Encryption == FileEncryption.S3)
+        {
+            request.ServerSideEncryptionMethod = ServerSideEncryptionMethod.AES256;
+        }
+
+        var stored = await Client.PutObjectAsync(request, ct);
+        if (settings.Encryption is not null && stored.ServerSideEncryptionMethod != request.ServerSideEncryptionMethod)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await Client.DeleteObjectAsync(Bucket, key, timeout.Token);
+            throw new InvalidOperationException("The object store did not confirm the requested encryption mode.");
+        }
     }
 
     public async Task<Stream> OpenAsync(string key, CancellationToken ct)
@@ -126,7 +158,22 @@ public static class FileStorageRegistration
 {
     public static IHostApplicationBuilder AddFileStorage(this IHostApplicationBuilder builder)
     {
-        builder.Services.AddOptions<FileStorageOptions>().Bind(builder.Configuration.GetSection(FileStorageOptions.Section));
+        var demo = DeploymentProfile.IsDemo(builder.Configuration);
+        builder.Services.AddOptions<FileStorageOptions>().Bind(builder.Configuration.GetSection(FileStorageOptions.Section))
+            .PostConfigure(o =>
+            {
+                o.ProvisionBucket ??= demo;
+                if (!demo)
+                {
+                    o.Encryption ??= FileEncryption.S3;
+                }
+            })
+            .Validate(o => o.Encryption is null or FileEncryption.S3 || o.Encryption is FileEncryption.Kms && !string.IsNullOrWhiteSpace(o.KmsKeyId),
+                "Use server-side encryption S3 or Kms. Kms requires a key ID.")
+            .Validate(o => demo || (o.ProvisionBucket == false && Uri.TryCreate(o.ServiceUrl, UriKind.Absolute, out var uri)
+                && uri.Scheme == Uri.UriSchemeHttps && !string.IsNullOrWhiteSpace(o.AccessKey) && !string.IsNullOrWhiteSpace(o.SecretKey)),
+                "Production storage requires a pre-provisioned private bucket, an HTTPS endpoint and a dedicated credential.")
+            .ValidateOnStart();
         builder.Services.TryAddSingleton<IFileStorage, S3FileStorage>();
         return builder;
     }

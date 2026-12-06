@@ -8,6 +8,7 @@
       "applicationUrl": "http://localhost:5080",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
+        "Deployment__Profile": "Demo",
         "OpenApi__Enabled": "true"
       }
     }

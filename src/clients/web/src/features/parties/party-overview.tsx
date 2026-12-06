@@ -276,8 +276,8 @@ function PersonPanels({ party }: { party: Party }) {
                 <Facts
                     items={[
                         ["ФИО", [p.lastName, p.firstName, p.middleName].filter(Boolean).join(" ")],
-                        ["Дата рождения", /^\d{4}-/.test(p.birthDate) ? formatDate(p.birthDate) : p.birthDate],
-                        [documents.name(p.documentType), <span className="font-mono">{p.documentNumber}</span>],
+                        ["Дата рождения", /^\d{4}-/.test(p.birthDate ?? "") ? formatDate(p.birthDate) : p.birthDate],
+                        [p.documentType ? documents.name(p.documentType) : "Документ", p.documentNumber ? <span className="font-mono">{p.documentNumber}</span> : null],
                         ["Адрес регистрации", residence ? [residence.city, residence.line].filter(Boolean).join(", ") : null],
                         ["Телефон", phone?.value],
                     ]}

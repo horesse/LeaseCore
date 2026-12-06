@@ -198,6 +198,7 @@ public sealed class ApiFixture : IAsyncLifetime
 
         Environment.SetEnvironmentVariable("ConnectionStrings__leasecore", Pooled("leasecore"));
         Environment.SetEnvironmentVariable("Database__Demo", "true");
+        Environment.SetEnvironmentVariable("Deployment__Profile", "Demo");
         Environment.SetEnvironmentVariable("Auth__Authority", Authority);
         Environment.SetEnvironmentVariable("Auth__RequireHttpsMetadata", "false");
         Environment.SetEnvironmentVariable("Auth__Admin__ClientSecret", AdminClientSecret);

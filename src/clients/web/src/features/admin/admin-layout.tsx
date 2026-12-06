@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { Permissions, useSession } from "@/lib/session";
 import { useAdminSummary } from "./api";
 
-export type AdminPage = "accounts" | "roles" | "assignments" | "requests" | "audit" | "directory" | "privacy";
+export type AdminPage = "accounts" | "roles" | "assignments" | "requests" | "audit" | "directory" | "privacy" | "data-rights";
 
 interface SideLink {
     key: AdminPage;
@@ -41,6 +41,7 @@ function AdminSide({ active }: { active: AdminPage }) {
                   { key: "assignments" as const, label: "Назначения", to: "/admin/assignments", count: summary?.assignments },
                   { key: "directory" as const, label: "Active Directory", to: "/admin/directory" },
                   { key: "privacy" as const, label: "Политика конфиденциальности", to: "/admin/privacy-policy" },
+                  { key: "data-rights" as const, label: "Обращения и согласия", to: "/admin/privacy-requests" },
               ]
             : []),
         { key: "requests", label: "Доступ к подразделениям", to: "/admin/access-requests" },

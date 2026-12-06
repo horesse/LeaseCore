@@ -142,7 +142,7 @@ public static class RevisionDiff
             yield return new("client.head", FieldGroup.Details, $"{Client} · Руководитель", organization.HeadName);
         }
 
-        if (party.Person is { } person)
+        if (party.Person is { DocumentNumber: not null } person)
         {
             yield return new(
                 "client.document", FieldGroup.Details, $"{Client} · Документ", $"{card.DocumentTypeName ?? person.DocumentType} {person.DocumentNumber}", Sensitive: true);

@@ -237,6 +237,7 @@ IResourceBuilder<T> ConfigureBackend<T>(IResourceBuilder<T> backend, string role
     where T : IResourceWithEnvironment, IResourceWithWaitSupport
 {
     backend.WithEnvironment("Host__Role", role)
+        .WithEnvironment("Deployment__Profile", "Demo")
         .WithEnvironment("Database__Demo", "true")
         .WithEnvironment("ConnectionStrings__leasecore", ReferenceExpression.Create($"{poolerConnection};Database={database.Resource.DatabaseName};No Reset On Close=true"))
         .WaitFor(database)

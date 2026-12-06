@@ -72,6 +72,10 @@ public static class SnapshotBuilder
         {
             problems.Add($"Комплаенс клиента «{client.DisplayName}»: {Describe(client.Compliance)}. Договор заключается после одобрения.");
         }
+        else if (client.Person is { } person && (person.BirthDate is null || string.IsNullOrWhiteSpace(person.DocumentType) || string.IsNullOrWhiteSpace(person.DocumentNumber)))
+        {
+            problems.Add("До заключения договора заполните сведения об идентификации клиента.");
+        }
 
         if (signedOn < application.Date)
         {
@@ -195,7 +199,7 @@ public static class SnapshotBuilder
             return new PartyCard(
                 party,
                 party.Organization is { } organization ? Name(LegalForms, organization.LegalForm) : null,
-                party.Person is { } person ? Name(DocumentTypes, person.DocumentType) : null);
+                party.Person?.DocumentType is { } documentType ? Name(DocumentTypes, documentType) : null);
         }
 
         string? Name(string dictionaryCode, string code)

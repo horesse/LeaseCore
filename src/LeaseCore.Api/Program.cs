@@ -37,6 +37,9 @@ builder.AddServiceDefaults();
 // One image, three processes on a stand (docs/operations.md): the migrator updates the application database and
 // exits, the API answers requests, the worker consumes Kafka and runs the jobs. `dotnet run` and the tests do all of it.
 var role = HostRoles.Of(builder.Configuration);
+DeploymentProfile.Validate(builder.Configuration);
+DeploymentProfile.ValidateConnections(builder.Configuration, role);
+var provisionResources = role == HostRole.Migrator || DeploymentProfile.IsDemo(builder.Configuration);
 
 builder.AddBusinessTime();
 builder.AddLeaseCoreAuthentication();
@@ -45,6 +48,10 @@ builder.Services.AddWolverineHttp();
 builder.AddAudit();
 builder.AddNotifications();
 builder.AddModules();
+if (role is not HostRole.Migrator && !DeploymentProfile.IsDemo(builder.Configuration))
+{
+    builder.Services.AddHostedService<ProductionPolicyStartup>();
+}
 builder.AddApiReference();
 
 // Wolverine logs a failed handler as an error under the message type's name and rethrows the exception: to the caller
@@ -77,8 +84,8 @@ builder.UseWolverine(opts =>
     opts.UseEntityFrameworkCoreTransactions();
     opts.Policies.AutoApplyTransactions();
     opts.Policies.UseDurableLocalQueues();
-    opts.AutoBuildMessageStorageOnStartup = AutoCreate.CreateOrUpdate;
-    opts.UseLeaseCoreKafka(kafka, topics, role);
+    opts.AutoBuildMessageStorageOnStartup = provisionResources ? AutoCreate.CreateOrUpdate : AutoCreate.None;
+    opts.UseLeaseCoreKafka(kafka, topics, role, provisionResources);
     if (role.RunsJobs())
     {
         opts.UseLeaseCoreJobs(jobs, builder.Configuration);
@@ -127,6 +134,15 @@ if (role.ServesHttp())
 {
     app.UsePrivacyPolicyPage();
     app.UseWebApp(WebApp.LeaseCoreClientId);
+    app.Use((http, next) =>
+    {
+        if (http.Request.Path.StartsWithSegments("/api"))
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+        }
+
+        return next(http);
+    });
 }
 
 app.UseAuthentication();

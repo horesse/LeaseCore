@@ -29,7 +29,11 @@ public sealed record PrintedDocumentDto(
 public sealed record ContractDocumentsDto(IReadOnlyList<PrintableDocument> Available, IReadOnlyList<PrintedDocumentDto> Printed);
 
 /// <summary>Who prints: ORG-9 masks sensitive tags without <c>pii.read</c>, ORG-10 limits a partner to approved templates.</summary>
-public sealed record PrintingCaller(string? Subject, string? Name, bool CanReadSensitive, bool IsPartner);
+public sealed record PrintingCaller(string? Subject, string? Name, bool CanReadSensitive, bool IsPartner)
+{
+    public bool CanRead(PrintedDocument document) =>
+        IsPartner ? document.VisibleToPartner : CanReadSensitive || document.Masked;
+}
 
 /// <summary>
 /// DOC-1–3: prints a contract revision with the template assigned to the contract's product for the document type on
@@ -79,7 +83,7 @@ public sealed class ContractPrinting(IMessageBus bus, IFileStorage storage, Time
         var printed = await session.Query<PrintedDocument>().Where(d => d.ContractId == contract.Id).OrderByDescending(d => d.Id).ToListAsync(ct);
         return new ContractDocumentsDto(
             available,
-            printed.Where(d => !caller.IsPartner || d.VisibleToPartner).Select(PrintedDocumentDto.From).ToList());
+            printed.Where(caller.CanRead).Select(PrintedDocumentDto.From).ToList());
     }
 
     /// <summary>

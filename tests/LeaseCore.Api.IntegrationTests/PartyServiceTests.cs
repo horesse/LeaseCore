@@ -3,6 +3,7 @@ using LeaseCore.Infrastructure.Notifications;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Egr;
 using LeaseCore.Parties.Endpoints;
+using LeaseCore.Parties.Endpoints.Access;
 using LeaseCore.Parties.Handlers;
 using Microsoft.Extensions.DependencyInjection;
 using Wolverine;
@@ -16,6 +17,73 @@ namespace LeaseCore.Api.IntegrationTests;
 /// </summary>
 public sealed class PartyServiceTests(ApiFixture api)
 {
+    [Fact]
+    public async Task Minimal_party_can_be_registered_and_its_consent_withdrawn()
+    {
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        using var admin = await api.CreateClientAsync("hq.admin");
+        var request = PartyVisibilityTests.NewPerson(out _);
+        var party = await manager.PostJson("/api/parties", request with
+        {
+            Person = request.Person! with { DocumentType = null, DocumentNumber = null, BirthDate = null },
+            Addresses = [], Contacts = [],
+        }).Read<PartyDto>();
+        Assert.Null(party.Person!.DocumentNumber);
+        Assert.Null(party.Person.BirthDate);
+
+        var today = api.Clock.Today;
+        var url = $"/api/access/privacy-consents/{party.Id}";
+        var consent = await admin.PostJson(url, new RecordPrivacyConsent("Обратная связь", "notice-01", "signed-01", today, today.AddMonths(1)))
+            .Read<ConsentResult>();
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync(url, TestContext.Current.CancellationToken)).StatusCode);
+        var withdrawal = await admin.PostJson($"{url}/{consent.Id}/withdraw", new WithdrawPrivacyConsent("withdrawal-01")).Read<ConsentResult>();
+        Assert.NotNull(withdrawal.WithdrawnAt);
+        Assert.Equal("withdrawal-01", withdrawal.WithdrawalReference);
+    }
+
+    private sealed record ConsentResult(long Id, DateTimeOffset? WithdrawnAt, string? WithdrawalReference);
+
+    [Fact]
+    public async Task Privacy_request_requires_a_verified_reply_and_all_storage_reviews()
+    {
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        using var admin = await api.CreateClientAsync("hq.admin");
+        var party = await manager.PostJson("/api/parties", PartyVisibilityTests.NewPerson(out _)).Read<PartyDto>();
+        var url = $"/api/access/privacy-requests/{party.Id}";
+        var received = api.Clock.Today;
+        var request = await admin.PostJson(url, new RegisterPrivacyRequest(PrivacyRequestKind.Information, "intake-01", "verified-01", received))
+            .Read<PrivacyRequestResult>();
+        Assert.InRange(request.DueOn, received.AddDays(5), received.AddDays(12));
+        var completion = new CompletePrivacyRequest(PrivacyRequestOutcome.Provided, "decision-01", "reply-01", []);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostJson($"{url}/{request.Id}/complete", completion)).StatusCode);
+        var locations = Enum.GetValues<PrivacyDataLocation>().Select(type => new PrivacyLocationReview(type, $"evidence-{type}")).ToArray();
+        var closed = await admin.PostJson($"{url}/{request.Id}/complete", completion with { Locations = locations }).Read<PrivacyRequestResult>();
+        Assert.NotNull(closed.ClosedAt);
+    }
+
+    [Fact]
+    public async Task Approved_erasure_removes_profile_history_without_removing_the_current_card()
+    {
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        using var admin = await api.CreateClientAsync("hq.admin");
+        var input = PartyVisibilityTests.NewPerson(out _);
+        var party = await manager.PostJson("/api/parties", input).Read<PartyDto>();
+        var updated = input with { Person = input.Person! with { FirstName = "Пётр" } };
+        (await manager.PutJson($"/api/parties/{party.Id}", updated)).EnsureSuccessStatusCode();
+        var historyUrl = $"/api/parties/{party.Id}/history";
+        Assert.True((await admin.GetJson<List<PartyVersionDto>>(historyUrl)).Count > 1);
+        var url = $"/api/access/privacy-requests/{party.Id}";
+        var request = await admin.PostJson(url, new RegisterPrivacyRequest(PrivacyRequestKind.Erasure, "intake-02", "verified-02", api.Clock.Today))
+            .Read<PrivacyRequestResult>();
+
+        var erased = await admin.PostJson($"{url}/{request.Id}/erase-profile-copies", new ErasePrivacyCopies("approved-02")).Read<PrivacyRequestResult>();
+        Assert.NotNull(erased.CopiesErasedAt);
+        Assert.Single(await admin.GetJson<List<PartyVersionDto>>(historyUrl));
+        Assert.Equal("Пётр", (await admin.GetJson<PartyDto>($"/api/parties/{party.Id}")).Person!.FirstName);
+    }
+
+    private sealed record PrivacyRequestResult(long Id, DateOnly DueOn, DateTimeOffset? ClosedAt, DateTimeOffset? CopiesErasedAt);
+
     [Fact]
     public async Task Manager_client_and_partner_data_are_saved_and_the_change_keeps_its_effective_date_in_the_history()
     {
@@ -189,12 +257,16 @@ public sealed class PartyServiceTests(ApiFixture api)
     {
         using var minsk1 = await api.CreateClientAsync("minsk1.manager");
         using var gomel1 = await api.CreateClientAsync("gomel1.manager");
+        using var masked = await api.CreateClientAsync("product.owner");
         var party = await minsk1.PostJson("/api/parties", PartyVisibilityTests.NewCompany("19" + TestJson.Unique(7))).Read<PartyDto>();
 
         var file = await Upload(minsk1, party.Id, "ustav.pdf").Read<PartyFileDto>();
         var listed = await minsk1.GetJson<List<PartyFileDto>>($"/api/parties/{party.Id}/files");
         var content = await minsk1.GetByteArrayAsync($"/api/parties/{party.Id}/files/{file.Id}", TestContext.Current.CancellationToken);
         var foreign = await gomel1.GetAsync($"/api/parties/{party.Id}/files/{file.Id}", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, (await masked.GetAsync($"/api/parties/{party.Id}", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await masked.GetAsync($"/api/parties/{party.Id}/files", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await masked.GetAsync($"/api/parties/{party.Id}/files/{file.Id}", TestContext.Current.CancellationToken)).StatusCode);
         var deleted = await minsk1.DeleteAsync($"/api/parties/{party.Id}/files/{file.Id}", TestContext.Current.CancellationToken);
 
         Assert.Equal(("ustav.pdf", LeaseCore.Infrastructure.Files.FileKind.Pdf), (Assert.Single(listed).Name, file.Kind));

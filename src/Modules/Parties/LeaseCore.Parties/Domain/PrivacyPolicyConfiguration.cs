@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using LeaseCore.SharedKernel.Errors;
 
 namespace LeaseCore.Parties.Domain;
@@ -7,6 +8,15 @@ public sealed record PrivacyPolicyContent(
     string LegalBases, string Retention, string Recipients, string Transfers)
 {
     public static PrivacyPolicyContent Empty { get; } = new("", null, "", "", "", "", "", "", "");
+
+    public bool IsOperationalOn(DateOnly today) =>
+        EffectiveOn is { } effective && effective <= today && !IsDemo
+        && new[] { Edition, OperatorName, OperatorAddress, OperatorContact, LegalBases, Retention, Recipients, Transfers }
+            .All(value => !string.IsNullOrWhiteSpace(value));
+
+    [JsonIgnore]
+    public bool IsDemo => (Edition ?? "").EndsWith("-demo", StringComparison.OrdinalIgnoreCase)
+        || (OperatorContact ?? "").Contains("leasecore.invalid", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Draft and publication are stored together so editing a draft cannot change the public document.</summary>
@@ -29,19 +39,19 @@ public sealed class PrivacyPolicyConfiguration
         EnsureRevision(expectedRevision);
         Draft = draft with
         {
-            Edition = draft.Edition.Trim(),
-            OperatorName = draft.OperatorName.Trim(),
-            OperatorAddress = draft.OperatorAddress.Trim(),
-            OperatorContact = draft.OperatorContact.Trim(),
-            LegalBases = draft.LegalBases.Trim(),
-            Retention = draft.Retention.Trim(),
-            Recipients = draft.Recipients.Trim(),
-            Transfers = draft.Transfers.Trim(),
+            Edition = draft.Edition?.Trim() ?? "",
+            OperatorName = draft.OperatorName?.Trim() ?? "",
+            OperatorAddress = draft.OperatorAddress?.Trim() ?? "",
+            OperatorContact = draft.OperatorContact?.Trim() ?? "",
+            LegalBases = draft.LegalBases?.Trim() ?? "",
+            Retention = draft.Retention?.Trim() ?? "",
+            Recipients = draft.Recipients?.Trim() ?? "",
+            Transfers = draft.Transfers?.Trim() ?? "",
         };
         Revision++;
     }
 
-    public void Publish(int expectedRevision, DateTimeOffset now)
+    public void Publish(int expectedRevision, DateTimeOffset now, DateOnly? productionDate = null)
     {
         EnsureRevision(expectedRevision);
         if (Draft is not { EffectiveOn: not null } draft ||
@@ -49,6 +59,11 @@ public sealed class PrivacyPolicyConfiguration
                 draft.LegalBases, draft.Retention, draft.Recipients, draft.Transfers }.Any(string.IsNullOrWhiteSpace))
         {
             throw new DomainException("Для публикации заполните все поля, включая редакцию и дату вступления в силу.");
+        }
+
+        if (productionDate is { } today && !draft.IsOperationalOn(today))
+        {
+            throw new DomainException("Для рабочего стенда опубликуйте действующую политику с реквизитами оператора.");
         }
 
         if (draft != Published)

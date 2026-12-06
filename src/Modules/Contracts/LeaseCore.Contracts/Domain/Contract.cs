@@ -472,6 +472,8 @@ public sealed class Contract : IAuditedStream
         ArgumentNullException.ThrowIfNull(e);
     }
 
+    public void Apply(PrintedDocumentsExpired e) => ArgumentNullException.ThrowIfNull(e);
+
     public void Apply(OwnerMoved e)
     {
         ArgumentNullException.ThrowIfNull(e);
@@ -491,6 +493,7 @@ public sealed class Contract : IAuditedStream
             case DraftRenumbered x: Apply(x); break;
             case DraftDiscarded x: Apply(x); break;
             case DocumentPrinted x: Apply(x); break;
+            case PrintedDocumentsExpired x: Apply(x); break;
             case OwnerMoved x: Apply(x); break;
             default: throw new ArgumentException($"{e.GetType().Name} is not an event of a contract.", nameof(e));
         }

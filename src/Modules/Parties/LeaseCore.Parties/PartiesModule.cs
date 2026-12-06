@@ -12,6 +12,7 @@ using LeaseCore.Parties.Endpoints;
 using LeaseCore.Parties.Files;
 using LeaseCore.Parties.Handlers;
 using LeaseCore.Parties.Persistence;
+using LeaseCore.Parties.Privacy;
 using LeaseCore.Parties.Seeding;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -46,6 +47,7 @@ public static class PartiesModule
         builder.Services.AddHttpClient<IAccountDirectory, KeycloakAccounts>();
         builder.Services.AddHttpClient<IActiveDirectory, KeycloakAccounts>();
         builder.Services.AddScoped<IModuleSeeder, PartiesSeeder>();
+        builder.Services.AddScoped<IModuleSeeder, PrivacyPolicySeeder>();
 
         // Design P7: «Заполнить из ЕГР»; a slow register must not hold the form.
         builder.Services.Configure<EgrOptions>(builder.Configuration.GetSection(EgrOptions.Section));
@@ -59,6 +61,20 @@ public static class PartiesModule
         builder.Services.AddSingleton<IAccessTupleSource, PartiesAccessSource>();
         builder.Services.AddWolverineExtension<PartiesAccessQueue>();
         builder.Services.AddWolverineExtension<PartyFilesQueue>();
+        var retention = builder.Configuration.GetSection(PersonalDataRetentionOptions.Section);
+        builder.Services.AddOptions<PersonalDataRetentionOptions>().Bind(retention)
+            .Validate(o => (o.PartyHistoryMonths is null or (>= 1 and <= 1200))
+                && (o.AuditMonths is null or (>= 1 and <= 1200))
+                && (o.ConsentEvidenceMonths is null or (>= 12 and <= 1200))
+                && (o.ClosedRequestsMonths is null or (>= 12 and <= 1200)),
+                "Retention must be between 1 and 1200 months, with a minimum of 12 for request and consent evidence.")
+            .Validate(o => !o.Apply || !string.IsNullOrWhiteSpace(o.ApprovalReference),
+                "Provide the reference to the operator's approved retention schedule before applying cleanup.")
+            .ValidateOnStart();
+        if (new[] { "PartyHistoryMonths", "AuditMonths", "ConsentEvidenceMonths", "ClosedRequestsMonths" }.Any(key => retention[key] is not null))
+        {
+            builder.AddRecurringJob<RunPersonalDataRetention>("parties-retention", retention["Cron"] ?? "31 * * * *");
+        }
         if (builder.Configuration.GetSection("Parties:AccessJob") is var job && job.GetValue("Enabled", true))
         {
             builder.AddRecurringJob<ReconcileAccess>("parties-access", job["Cron"] ?? "17 * * * *");

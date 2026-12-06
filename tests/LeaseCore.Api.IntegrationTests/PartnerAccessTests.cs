@@ -122,7 +122,7 @@ public sealed class PartnerAccessTests(ApiFixture api)
 
         var full = await manager.GetJson<JsonObject>($"/api/parties/{person.Id}");
         var masked = await owner.GetJson<JsonObject>($"/api/parties/{person.Id}");
-        var number = person.Person!.DocumentNumber;
+        var number = Assert.IsType<string>(person.Person!.DocumentNumber);
 
         Assert.Equal(number, (string?)full["person"]!["documentNumber"]);
         Assert.Equal($"{number[..2]} *****{number[^2..]}", (string?)masked["person"]!["documentNumber"]);

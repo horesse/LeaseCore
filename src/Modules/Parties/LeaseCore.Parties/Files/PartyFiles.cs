@@ -1,5 +1,4 @@
 using LeaseCore.Infrastructure.Files;
-using Microsoft.Extensions.Logging;
 using Wolverine;
 
 namespace LeaseCore.Parties.Files;
@@ -12,18 +11,8 @@ public sealed record DeletePartyFile(string StorageKey);
 
 public static class DeletePartyFileHandler
 {
-    public static async Task Handle(DeletePartyFile command, IFileStorage storage, ILogger<DeletePartyFile> logger, CancellationToken ct)
-    {
-        try
-        {
-            await storage.DeleteAsync(command.StorageKey, ct);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            // Nothing refers to the object any more; an orphan in the bucket is harmless.
-            PartiesLog.StoredFileNotDeleted(logger, e, command.StorageKey);
-        }
-    }
+    public static Task Handle(DeletePartyFile command, IFileStorage storage, CancellationToken ct) =>
+        storage.DeleteAsync(command.StorageKey, ct);
 }
 
 internal sealed class PartyFilesQueue : IWolverineExtension

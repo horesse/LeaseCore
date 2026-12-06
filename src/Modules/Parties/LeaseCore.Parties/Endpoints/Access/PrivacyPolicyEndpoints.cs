@@ -1,10 +1,12 @@
 using FluentValidation;
+using LeaseCore.Infrastructure.Hosting;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Persistence;
 using LeaseCore.SharedKernel.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Wolverine.Attributes;
 using Wolverine.Http;
 
@@ -56,10 +58,12 @@ public static class PrivacyPolicyEndpoints
 
     [WolverinePost("/api/access/privacy-policy/publish")]
     [Authorize(Policy = Policies.AccessAdmin)]
-    public static async Task<PrivacyPolicySettings> Publish(PublishPrivacyPolicy request, PartiesDbContext db, TimeProvider clock, CancellationToken ct)
+    public static async Task<PrivacyPolicySettings> Publish(
+        PublishPrivacyPolicy request, PartiesDbContext db, TimeProvider clock, IConfiguration configuration, CancellationToken ct)
     {
         var policy = await db.PrivacyPolicy.SingleAsync(ct);
-        policy.Publish(request.Revision, clock.GetUtcNow());
+        var productionDate = DeploymentProfile.IsDemo(configuration) ? (DateOnly?)null : DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        policy.Publish(request.Revision, clock.GetUtcNow(), productionDate);
         await db.SaveChangesAsync(ct);
         return ToSettings(policy);
     }

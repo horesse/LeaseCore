@@ -1,3 +1,4 @@
+using LeaseCore.Infrastructure.Hosting;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Configuration;
@@ -64,6 +65,15 @@ internal sealed class MailKitSender(IConfiguration configuration, IOptions<SmtpO
         try
         {
             var security = address.Scheme == "smtps" ? SecureSocketOptions.SslOnConnect : smtp.Security;
+            if (!DeploymentProfile.IsDemo(configuration))
+            {
+                security = security switch
+                {
+                    SecureSocketOptions.Auto => SecureSocketOptions.StartTls,
+                    SecureSocketOptions.StartTls or SecureSocketOptions.SslOnConnect => security,
+                    _ => throw new InvalidOperationException("Production SMTP requires TLS."),
+                };
+            }
             await client.ConnectAsync(address.Host, address.IsDefaultPort || address.Port <= 0 ? 25 : address.Port, security, ct);
             if (!string.IsNullOrEmpty(smtp.UserName))
             {

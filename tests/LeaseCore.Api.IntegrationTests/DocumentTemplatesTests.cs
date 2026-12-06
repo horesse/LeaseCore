@@ -53,6 +53,7 @@ public sealed class DocumentTemplatesTests(ApiFixture api)
         await setup.ApproveClientAsync(api);
         using var owner = await api.CreateClientAsync("hq.admin");
         using var manager = await api.CreateClientAsync("minsk1.manager");
+        using var masked = await api.CreateClientAsync("product.owner");
         var template = await UploadAsync(owner, setup, "Договор лизинга 2020", new DateOnly(2020, 1, 1));
         var contract = await manager.PostJson("/api/contracts", new ConcludeContractRequest((await setup.ApproveApplicationAsync(api)).Id, null))
             .Read<ContractDto>();
@@ -75,6 +76,13 @@ public sealed class DocumentTemplatesTests(ApiFixture api)
         Assert.Contains(setup.Client.DisplayName, text, StringComparison.Ordinal);
         Assert.Equal(2, text.Split('\n').Count(l => l.Contains("Зелёный", StringComparison.Ordinal)));
         Assert.Contains(printed.Id, (await manager.GetJson<ContractDocumentsDto>($"/api/contracts/{contract.Id}/documents")).Printed.Select(p => p.Id));
+        var maskedList = await masked.GetJson<ContractDocumentsDto>($"/api/contracts/{contract.Id}/documents");
+        Assert.DoesNotContain(maskedList.Printed, d => d.Id == printed.Id);
+        foreach (var format in new[] { "file", "pdf" })
+        {
+            var response = await masked.GetAsync($"/api/contracts/{contract.Id}/documents/{printed.Id}/{format}", TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
     }
 
     [Fact]
