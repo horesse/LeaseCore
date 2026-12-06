@@ -41,6 +41,8 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
     /// <summary>Design A9: units that take requests of access otherwise than by default.</summary>
     public DbSet<UnitAccessSettings> UnitAccessSettings => Set<UnitAccessSettings>();
 
+    public DbSet<PrivacyPolicyConfiguration> PrivacyPolicy => Set<PrivacyPolicyConfiguration>();
+
     /// <summary>ORG-8, design A3: the accounts of partners and the party each is linked to.</summary>
     public DbSet<PartnerAccount> PartnerAccounts => Set<PartnerAccount>();
 
@@ -59,6 +61,16 @@ public sealed class PartiesDbContext(DbContextOptions<PartiesDbContext> options,
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         modelBuilder.HasPostgresExtension("ltree");
+
+        modelBuilder.Entity<PrivacyPolicyConfiguration>(b =>
+        {
+            b.ToTable("privacy_policy", table => table.HasCheckConstraint("ck_privacy_policy_singleton", "id = 1"));
+            b.Property(p => p.Id).ValueGeneratedNever();
+            b.Property(p => p.Revision).IsConcurrencyToken();
+            b.Property(p => p.Draft).HasJsonbObjectConversion();
+            b.Property(p => p.Published).HasJsonbObjectConversion();
+            b.HasData(new { Id = PrivacyPolicyConfiguration.SingletonId, Revision = 0 });
+        });
 
         modelBuilder.Entity<PendingAdministrator>(b =>
         {

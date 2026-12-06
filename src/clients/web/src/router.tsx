@@ -5,6 +5,9 @@ import { AppShell, Home, NotFound } from "@/components/layout/app-shell";
 import { AccountsPage, type AccountsSearch } from "@/features/admin/accounts-page";
 import { AccountPage } from "@/features/admin/account-page";
 import { AdminHome } from "@/features/admin/admin-layout";
+import { DirectoryPage } from "@/features/admin/directory-page";
+import { PrivacyPolicyPage } from "@/features/admin/privacy-policy-page";
+import { AccountSecurityPage } from "@/features/account/security-page";
 import { RolesPage } from "@/features/admin/roles-page";
 import { RolePage } from "@/features/admin/role-page";
 import { AssignmentsPage, type AssignmentsSearch } from "@/features/admin/assignments-page";
@@ -502,6 +505,16 @@ const oneOf = <T extends string>(values: readonly T[], value: unknown) => (value
 const yesNo = (value: unknown) => (value === true || value === "true" ? true : value === false || value === "false" ? false : undefined);
 
 const adminRoute = createRoute({ getParentRoute: () => rootRoute, path: "/admin", component: AdminHome });
+const directoryRoute = createRoute({ getParentRoute: () => rootRoute, path: "/admin/directory", component: DirectoryPage });
+const privacyPolicyRoute = createRoute({ getParentRoute: () => rootRoute, path: "/admin/privacy-policy", component: PrivacyPolicyPage });
+const securityRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/account/security",
+    validateSearch: (s: Record<string, unknown>): { result?: "success" | "cancelled" | "error" } => ({
+        result: oneOf(["success", "cancelled", "error"] as const, s.result),
+    }),
+    component: AccountSecurityPage,
+});
 
 const accountsRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -724,6 +737,9 @@ const routeTree = rootRoute.addChildren([
     orgUnitsRoute,
     employeesRoute,
     adminRoute,
+    directoryRoute,
+    privacyPolicyRoute,
+    securityRoute,
     accountsRoute,
     accountRoute,
     rolesRoute,

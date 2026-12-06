@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -27,12 +28,14 @@ public static class WebApp
         // browser reaches Keycloak at, when it differs from the one this process fetches the keys from (Auth:Authority):
         // https://auth.leasecore.by in the chart, http://localhost:8080 on the compose stand.
         var authority = app.Configuration["Web:Authority"] ?? app.Configuration["Auth:Authority"];
+        var build = typeof(WebApp).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        var version = build?.Split('+', 2)[0] ?? "unknown";
         app.MapWhen(
             http => HttpMethods.IsGet(http.Request.Method) && http.Request.Path == "/config.json",
             config => config.Run(http =>
             {
                 http.Response.Headers.CacheControl = "no-store";
-                return http.Response.WriteAsJsonAsync(new { authority, clientId });
+                return http.Response.WriteAsJsonAsync(new { authority, clientId, version });
             }));
 
         var root = app.Configuration["Web:Root"];

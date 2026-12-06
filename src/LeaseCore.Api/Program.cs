@@ -2,6 +2,7 @@ using JasperFx;
 using JasperFx.Resources;
 using LeaseCore.Api;
 using LeaseCore.Api.Endpoints;
+using LeaseCore.Api.Privacy;
 using LeaseCore.Billing;
 using LeaseCore.Catalog;
 using LeaseCore.Contracts;
@@ -124,6 +125,7 @@ app.UseCorrelationId();
 app.UseExceptionHandler();
 if (role.ServesHttp())
 {
+    app.UsePrivacyPolicyPage();
     app.UseWebApp(WebApp.LeaseCoreClientId);
 }
 

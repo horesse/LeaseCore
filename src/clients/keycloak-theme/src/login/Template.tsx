@@ -8,12 +8,13 @@ import type { I18n } from "./i18n";
 import type { KcContext } from "./KcContext";
 import { AlertCircleIcon, ClockIcon, InfoIcon, Logo } from "./icons";
 
-export default function Template(props: TemplateProps<KcContext, I18n> & { subtitleNode?: ReactNode }) {
+export default function Template(props: TemplateProps<KcContext, I18n> & { subtitleNode?: ReactNode; footerNode?: ReactNode }) {
     const {
         displayInfo = false,
         displayMessage = true,
         headerNode,
         subtitleNode,
+        footerNode,
         socialProvidersNode = null,
         infoNode = null,
         documentTitle,
@@ -27,7 +28,7 @@ export default function Template(props: TemplateProps<KcContext, I18n> & { subti
 
     const { kcClsx } = getKcClsx({ doUseDefaultCss, classes });
     const { msg, msgStr } = i18n;
-    const { realm, auth, url, message, isAppInitiatedAction } = kcContext;
+    const { realm, auth, url, message, isAppInitiatedAction, properties } = kcContext;
 
     useEffect(() => {
         document.title = documentTitle ?? msgStr("loginTitle", realm.displayName || realm.name);
@@ -51,42 +52,100 @@ export default function Template(props: TemplateProps<KcContext, I18n> & { subti
                 <div className="lc-brand-logo">
                     <Logo />
                     <span>{realm.displayName || "LeaseCore"}</span>
+                    <span className="lc-brand-description">{msg("leasecoreBrandDescription")}</span>
+                    {properties.LEASECORE_TEST_ENVIRONMENT === "true" && <span className="lc-environment">{msg("leasecoreTestEnvironment")}</span>}
+                </div>
+                <div className="lc-brand-tools">
+                    {i18n.enabledLanguages.length > 1 && (
+                        <nav aria-label={msgStr("leasecoreLanguage")}>
+                            {i18n.enabledLanguages.map(({ languageTag, label, href }) => (
+                                <a key={languageTag} href={href} hrefLang={languageTag} lang={languageTag} title={label}
+                                    aria-current={languageTag === i18n.currentLanguage.languageTag ? "true" : undefined}>
+                                    {languageTag.toUpperCase()}
+                                </a>
+                            ))}
+                        </nav>
+                    )}
+                    <a className="lc-brand-help" href="#lc-support" aria-label={msgStr("leasecoreSupport")}><span aria-hidden>?</span></a>
                 </div>
             </header>
-            <main className="lc-main">
-                <div className="lc-card">
+            <div className="lc-main">
+                <main className={kcContext.pageId === "login-config-totp.ftl" ? "lc-card lc-card-wide" : "lc-card"}>
                     <header className="lc-header">
-                        <h1 id="kc-page-title">{headerNode}</h1>
+                        <h1 id="kc-page-title">{kcContext.pageId === "select-authenticator.ftl" ? msg("leasecoreChooseAuthenticator") : headerNode}</h1>
                         {subtitleNode !== undefined && <p className="lc-subtitle">{subtitleNode}</p>}
                         {auth !== undefined && auth.showUsername && !auth.showResetCredentials && (
                             <div id="kc-username" className="lc-attempted-username">
                                 <span id="kc-attempted-username">{auth.attemptedUsername}</span>
                                 <a id="reset-login" href={url.loginRestartFlowUrl}>
-                                    {msg("restartLoginTooltip")}
+                                    {msg("leasecoreRestartLogin")}
                                 </a>
                             </div>
                         )}
                     </header>
-                    {showMessage && <MessageAlert message={message} i18n={i18n} />}
-                    {children}
-                    {auth !== undefined && auth.showTryAnotherWayLink && (
-                        <form id="kc-select-try-another-way-form" action={url.loginAction} method="post">
-                            <input type="hidden" name="tryAnotherWay" value="on" />
-                            <button type="submit" id="try-another-way" className="lc-link-button">
-                                {msg("doTryAnotherWay")}
-                            </button>
-                        </form>
-                    )}
-                    {socialProvidersNode}
-                    {displayInfo && (
-                        <div id="kc-info" className="lc-info">
-                            {infoNode}
+                    <div className="lc-card-body">
+                        {showMessage && <MessageAlert message={message} i18n={i18n} />}
+                        {children}
+                        {socialProvidersNode}
+                        {displayInfo && <div id="kc-info" className="lc-info">{infoNode}</div>}
+                    </div>
+                    {(footerNode || auth?.showTryAnotherWayLink) && (
+                        <div className="lc-card-footer">
+                            {footerNode}
+                            {auth?.showTryAnotherWayLink && (
+                                <form id="kc-select-try-another-way-form" action={url.loginAction} method="post">
+                                    <input type="hidden" name="tryAnotherWay" value="on" />
+                                    <button type="submit" id="try-another-way" className="lc-link-button">{msg("leasecoreTryAnotherWay")}</button>
+                                </form>
+                            )}
                         </div>
                     )}
-                </div>
-            </main>
+                </main>
+                <LoginFooter kcContext={kcContext} i18n={i18n} />
+            </div>
         </div>
     );
+}
+
+function LoginFooter({ kcContext, i18n }: { kcContext: KcContext; i18n: I18n }) {
+    const { properties, url } = kcContext;
+    const privacy = privacyUrl(properties.LEASECORE_PRIVACY_URL, `${url.resourcesPath}/dist/privacy.html`);
+    const supportEmail = properties.LEASECORE_SUPPORT_EMAIL?.trim();
+    const [version, build] = (properties.LEASECORE_APP_VERSION ?? "").split("+", 2);
+
+    return (
+        <footer className="lc-footer" aria-label={i18n.msgStr("leasecoreFooterLabel")}>
+            <div className="lc-footer-links">
+                <a href={privacy} target="_blank" rel="noopener noreferrer">{i18n.msg("leasecorePrivacy")}</a>
+                <a href={`${privacy}#operator`} target="_blank" rel="noopener noreferrer">{i18n.msg("leasecoreOperator")}</a>
+                {supportEmail ? <a id="lc-support" href={`mailto:${supportEmail}`}>{i18n.msg("leasecoreSupport")}</a> : (
+                    <details className="lc-footer-support">
+                        <summary>{i18n.msg("leasecoreSupport")}</summary>
+                        <p id="lc-support">{i18n.msg("leasecoreSupportHint")}</p>
+                    </details>
+                )}
+            </div>
+            {version && (
+                <div className="lc-footer-version">
+                    <span>{i18n.msg("leasecoreVersion", version)}</span>
+                    {build && <><span aria-hidden>·</span><span title={build}>{i18n.msg("leasecoreBuild", build.slice(0, 7))}</span></>}
+                </div>
+            )}
+        </footer>
+    );
+}
+
+function privacyUrl(configured: string, fallback: string): string {
+    try {
+        const url = new URL(configured);
+        if (url.protocol === "https:" || url.protocol === "http:") {
+            url.hash = "";
+            return url.href;
+        }
+    } catch {
+        // A standalone Keycloak without a portal address serves the bundled draft.
+    }
+    return fallback;
 }
 
 /** Keycloak's own texts for an expired login; the design shows them as a neutral notice, not an error. */

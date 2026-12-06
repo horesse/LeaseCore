@@ -3,8 +3,8 @@ import { kcSanitize } from "keycloakify/lib/kcSanitize";
 import type { PageProps } from "keycloakify/login/pages/PageProps";
 import type { KcContext } from "../KcContext";
 import type { I18n } from "../i18n";
-import Template from "../Template";
-import { ArrowLeftIcon } from "../icons";
+import Template, { Alert } from "../Template";
+import { ArrowLeftIcon, InfoIcon } from "../icons";
 
 /**
  * login-reset-password.ftl: the user names the account and Keycloak mails a one-time link to its address. The letter
@@ -28,7 +28,9 @@ export default function LoginResetPassword(props: PageProps<Extract<KcContext, {
             displayMessage={!hasUsernameError}
             headerNode={msg("leasecoreResetTitle")}
             subtitleNode={realm.duplicateEmailsAllowed ? msg("emailInstructionUsername") : msg("emailInstruction")}
+            footerNode={<a id="kc-back-to-login" className="lc-back-link" href={url.loginUrl}><ArrowLeftIcon />{msg("backToLogin")}</a>}
         >
+            <Alert variant="neutral" icon={<InfoIcon />} title={msg("leasecoreDomainResetHint")} />
             <form
                 id="kc-reset-password-form"
                 className="lc-form"
@@ -72,10 +74,6 @@ export default function LoginResetPassword(props: PageProps<Extract<KcContext, {
                 <button id="kc-reset-password" type="submit" className="lc-button lc-button-primary" disabled={isSubmitting} aria-busy={isSubmitting}>
                     {isSubmitting ? msg("leasecoreSendingLink") : msg("leasecoreSendLink")}
                 </button>
-                <a id="kc-back-to-login" className="lc-muted-link lc-back-link" href={url.loginUrl}>
-                    <ArrowLeftIcon />
-                    {msg("backToLogin")}
-                </a>
             </form>
         </Template>
     );

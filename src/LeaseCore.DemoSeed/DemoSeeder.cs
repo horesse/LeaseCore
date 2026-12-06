@@ -11,6 +11,7 @@ using LeaseCore.Origination.Domain;
 using LeaseCore.Origination.Endpoints;
 using LeaseCore.Parties.Domain;
 using LeaseCore.Parties.Endpoints;
+using LeaseCore.Parties.Endpoints.Access;
 using LeaseCore.Products.Contracts;
 using LeaseCore.Products.Domain;
 using LeaseCore.Products.Endpoints;
@@ -51,11 +52,12 @@ public sealed partial class DemoSeeder(Func<string, Task<HttpClient>> login, Dat
     public async Task<bool> RunAsync(CancellationToken ct)
     {
         using var admin = await login("hq.admin");
+        var seededPolicy = await SeedPrivacyPolicyAsync(admin, ct);
         var existing = (await GetAsync<List<ProductDto>>(admin, "/api/products", ct)).Select(p => p.Code).ToHashSet(StringComparer.Ordinal);
         if (ProductCodes.All(existing.Contains))
         {
-            log.WriteLine($"Демо-продукты ({string.Join(", ", ProductCodes)}) уже есть: демо-данные на стенде, ничего не меняю.");
-            return false;
+            log.WriteLine($"Демо-продукты ({string.Join(", ", ProductCodes)}) уже есть.");
+            return seededPolicy;
         }
 
         await SeedRatesAsync(admin, ct);
@@ -69,6 +71,33 @@ public sealed partial class DemoSeeder(Func<string, Task<HttpClient>> login, Dat
 
         await SeedShowcaseAsync(admin, existing, ct);
         log.WriteLine("Готово.");
+        return true;
+    }
+
+    private async Task<bool> SeedPrivacyPolicyAsync(HttpClient admin, CancellationToken ct)
+    {
+        const string path = "/api/access/privacy-policy";
+        var sample = new PrivacyPolicyContent(
+            "1.0-demo", Opened, "ООО «Демонстрационный лизинг» (учебный стенд)",
+            "Республика Беларусь, г. Минск · демонстрационный адрес", "privacy@leasecore.invalid (пример контакта)",
+            "Редакция для демонстрационного стенда. В учебных сценариях используются вымышленные данные. На рабочем стенде оператор указывает основания обработки для каждой цели.",
+            "Записи учебных сценариев и журналы хранятся до сброса демонстрационного стенда.",
+            "Сведения из учебных сценариев доступны пользователям демонстрационного стенда по назначенным ролям.",
+            "Данные размещаются в хранилищах демонстрационного стенда. Условия рабочего развёртывания указывает оператор.");
+        var settings = await GetAsync<PrivacyPolicySettings>(admin, path, ct);
+        if (settings.PublishedAt is not null || (settings.Revision != 0 && settings.Draft != sample))
+        {
+            return false;
+        }
+
+        if (settings.Revision == 0)
+        {
+            settings = await ReadAsync<PrivacyPolicySettings>(await admin.PutAsJsonAsync(
+                path, new SavePrivacyPolicyDraft(settings.Revision, sample), Json, ct), ct);
+        }
+
+        await SendAsync(admin.PostAsJsonAsync($"{path}/publish", new PublishPrivacyPolicy(settings.Revision), Json, ct), ct);
+        log.WriteLine("Политика конфиденциальности: опубликована демонстрационная редакция.");
         return true;
     }
 

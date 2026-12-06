@@ -15,7 +15,7 @@ namespace LeaseCore.Parties.Accounts;
 /// </summary>
 public sealed record Account(
     string Subject, string Login, string? Email, string? FirstName, string? LastName, bool Enabled, bool EmailVerified = false,
-    bool TwoFactor = false, DateTimeOffset? CreatedAt = null, IReadOnlyList<string>? Actions = null, bool Partner = false)
+    bool TwoFactor = false, DateTimeOffset? CreatedAt = null, IReadOnlyList<string>? Actions = null, bool Partner = false, bool Federated = false)
 {
     /// <summary>The sign-in asks to set up an authenticator app.</summary>
     public bool TwoFactorRequired => Actions?.Contains(KeycloakAccounts.ConfigureTotp) == true;
@@ -84,7 +84,7 @@ public interface IAccountDirectory
 /// has <c>realm-management</c> view-users, query-users, manage-users, view-realm and manage-realm, which Keycloak asks for
 /// users, see deploy/keycloak). The realm comes from <c>Auth:Authority</c> and the secret from <c>Auth:Admin:ClientSecret</c>.
 /// </summary>
-internal sealed class KeycloakAccounts(HttpClient http, IConfiguration configuration) : IAccountDirectory
+internal sealed partial class KeycloakAccounts(HttpClient http, IConfiguration configuration) : IAccountDirectory, IActiveDirectory
 {
     /// <summary>Keycloak's required action that sets up an authenticator app.</summary>
     public const string ConfigureTotp = "CONFIGURE_TOTP";
@@ -388,11 +388,12 @@ internal sealed class KeycloakAccounts(HttpClient http, IConfiguration configura
 
     private sealed record UserRepresentation(
         string Id, string Username, string? Email, string? FirstName, string? LastName, bool Enabled, bool EmailVerified = false, bool Totp = false,
-        long? CreatedTimestamp = null, List<string>? RequiredActions = null)
+        long? CreatedTimestamp = null, List<string>? RequiredActions = null, string? FederationLink = null)
     {
         public Account ToAccount(bool partner = false) => new(
             Id, Username, Email, FirstName, LastName, Enabled, EmailVerified, Totp,
-            CreatedTimestamp is { } ms ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null, RequiredActions ?? [], partner);
+            CreatedTimestamp is { } ms ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null, RequiredActions ?? [], partner,
+            !string.IsNullOrEmpty(FederationLink));
     }
 
     private sealed record CredentialRepresentation(string Type, long? CreatedDate);

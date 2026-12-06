@@ -8,7 +8,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { App as AntApp, ConfigProvider } from "antd";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/api/client";
-import { createUserManager, signIn } from "@/lib/auth";
+import { createUserManager, securityPath, signIn } from "@/lib/auth";
 import { loadConfig } from "@/lib/config";
 import { createAppRouter } from "@/router";
 import ruRU from "antd/locale/ru_RU";
@@ -87,8 +87,10 @@ function App({ userManager }: { userManager: UserManager }) {
             userManager={userManager}
             onSigninCallback={(user) => {
                 // Back to where the user was before the login page, without ?code=… in the address.
-                const target = typeof user?.state === "string" && user.state.startsWith("/") ? user.state : "/";
-                window.history.replaceState(null, "", target);
+                const target = typeof user?.state === "string" && user.state.startsWith("/") && !/^[/\\]{2}/.test(user.state) ? user.state : "/";
+                const status = new URLSearchParams(window.location.search).get("kc_action_status");
+                const result = target === securityPath && (status === "success" || status === "cancelled" || status === "error") ? `?result=${status}` : "";
+                window.history.replaceState(null, "", target + result);
             }}
         >
             <QueryClientProvider client={queryClient}>

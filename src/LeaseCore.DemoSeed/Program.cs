@@ -15,7 +15,7 @@ internal static class SeedProgram
     {
         var api = args.ElementAtOrDefault(0) ?? Environment.GetEnvironmentVariable("services__api__http__0") ?? "http://localhost:5000";
         var authority = args.ElementAtOrDefault(1) ?? Environment.GetEnvironmentVariable("Auth__Authority") ?? "http://localhost:8080/realms/leasecore";
-        var password = Environment.GetEnvironmentVariable("DEMO_PASSWORD") ?? "dev";
+        var password = Environment.GetEnvironmentVariable("DEMO_PASSWORD") ?? "LeaseCore-demo-2026";
         using var keycloak = new HttpClient();
 
         async Task<HttpClient> LoginAsync(string user)
@@ -25,7 +25,8 @@ internal static class SeedProgram
                 new FormUrlEncodedContent(new Dictionary<string, string>
                 {
                     ["grant_type"] = "password",
-                    ["client_id"] = "leasecore-web",
+                    ["client_id"] = "leasecore-demo",
+                    ["client_secret"] = Environment.GetEnvironmentVariable("DEMO_CLIENT_SECRET") ?? "leasecore-demo-dev-secret",
                     ["username"] = user,
                     ["password"] = password,
 

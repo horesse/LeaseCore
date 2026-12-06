@@ -28,7 +28,13 @@ public sealed class WebAppTests(ApiFixture api)
 
         var config = await client.GetFromJsonAsync<WebConfig>("/config.json", TestContext.Current.CancellationToken);
 
-        Assert.Equal(new WebConfig(api.Authority, "leasecore-web"), config);
+        Assert.NotNull(config);
+        Assert.Equal(api.Authority, config.Authority);
+        Assert.Equal("leasecore-web", config.ClientId);
+        Assert.Matches(@"^\d+\.\d+\.\d+(-dev)?$", config.Version);
+        using var privacy = await client.GetAsync("/privacy.html", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, privacy.StatusCode);
+        Assert.Contains("Политика обработки персональных данных", await privacy.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -47,7 +53,7 @@ public sealed class WebAppTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.NotFound, none.StatusCode);
     }
 
-    private sealed record WebConfig(string Authority, string ClientId);
+    private sealed record WebConfig(string Authority, string ClientId, string Version);
 
     private sealed record EmployeeCard(string PersonnelNumber, string FullName, string ShortName, string Position, string UnitName);
 }

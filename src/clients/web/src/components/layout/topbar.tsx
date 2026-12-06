@@ -8,6 +8,7 @@ import { useSession } from "@/lib/session";
 import { useOrgUnits } from "@/features/structure/queries";
 import { NotificationBell } from "@/features/notifications/notification-bell";
 import { GlobalSearch } from "./global-search";
+import { appVersion } from "@/lib/config";
 
 const headerButton = "aegis-header-button";
 
@@ -59,6 +60,10 @@ function UserMenu({ winter }: { winter: ReturnType<typeof useSeasonalAppearance>
                 icon: winter.choice === key ? <Check size={16} aria-label="Выбрано" /> : <span className="inline-block size-4" aria-hidden />,
             })),
         },
+        { type: "divider" },
+        { key: "security", icon: <Shield size={16} />, label: <Link to="/account/security" search={{}}>Безопасность учётной записи</Link> },
+        { key: "privacy", label: <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Политика конфиденциальности</a> },
+        { key: "version", type: "group", label: `LeaseCore ${appVersion}` },
         { type: "divider" },
         { key: "logout", icon: <LogOut size={16} />, label: "Выйти", onClick: () => void auth.signoutRedirect() },
     ];

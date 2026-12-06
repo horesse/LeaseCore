@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { Permissions, useSession } from "@/lib/session";
 import { useAdminSummary } from "./api";
 
-export type AdminPage = "accounts" | "roles" | "assignments" | "requests" | "audit";
+export type AdminPage = "accounts" | "roles" | "assignments" | "requests" | "audit" | "directory" | "privacy";
 
 interface SideLink {
     key: AdminPage;
@@ -39,6 +39,8 @@ function AdminSide({ active }: { active: AdminPage }) {
                   { key: "accounts" as const, label: "Учётные записи", to: "/admin/accounts", count: summary?.accounts },
                   { key: "roles" as const, label: "Роли", to: "/admin/roles", count: summary?.roles },
                   { key: "assignments" as const, label: "Назначения", to: "/admin/assignments", count: summary?.assignments },
+                  { key: "directory" as const, label: "Active Directory", to: "/admin/directory" },
+                  { key: "privacy" as const, label: "Политика конфиденциальности", to: "/admin/privacy-policy" },
               ]
             : []),
         { key: "requests", label: "Доступ к подразделениям", to: "/admin/access-requests" },
@@ -78,7 +80,7 @@ function AdminSide({ active }: { active: AdminPage }) {
                         search={{} as never}
                         aria-current={l.key === active ? "page" : undefined}
                         className={cn(
-                            "flex h-8 items-center justify-between gap-2 px-2.5 text-[13px] text-zinc-700 hover:bg-zinc-100",
+                            "flex min-h-8 items-center justify-between gap-2 px-2.5 py-1 text-[13px] text-zinc-700 hover:bg-zinc-100",
                             l.key === active && "bg-card font-medium text-foreground hover:bg-card",
                         )}
                     >

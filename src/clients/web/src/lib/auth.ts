@@ -26,3 +26,16 @@ export async function accessToken(): Promise<string | null> {
 export function signIn(): Promise<void> {
     return manager?.signinRedirect({ state: window.location.pathname + window.location.search }) ?? Promise.resolve();
 }
+
+export const securityPath = "/account/security";
+
+export function manageCredential(action: "UPDATE_PASSWORD" | "CONFIGURE_TOTP" | "CONFIGURE_RECOVERY_AUTHN_CODES", login?: string): Promise<void> {
+    if (!manager) return Promise.reject(new Error("Вход не настроен."));
+    return manager.signinRedirect({
+        state: securityPath,
+        prompt: "login",
+        max_age: 0,
+        login_hint: login,
+        extraQueryParams: { kc_action: action },
+    });
+}

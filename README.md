@@ -29,7 +29,7 @@ Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трё
 
 Тот же стенд Aspire выгружает в Docker Compose: `dotnet dnx --yes aspire.cli@17.0.1 -- publish --non-interactive --output-path "$PWD/artifacts/compose"`, CI делает это на каждом прогоне ([docs/compose.md](docs/compose.md)). Данные приложения и очереди Wolverine хранятся в одной базе PostgreSQL, настроенной через `ConnectionStrings:leasecore`.
 
-Пустой стенд заполняет ресурс `demo-seed`: запустите его кнопкой ▶ в дашборде. Он через API, от имени пользователей сценариев, создаёт вид «Спецтехника», продукт «Спецтехника для агро» с шаблоном договора, клиентов, заявления и договоры в «Минск-1» и «Гомель-1» и платежи, а также (вне ТЗ) витрину формул: продукты «Автолизинг», «Грузовой транспорт» и «Оборудование для бизнеса» с формулами, таблицами коэффициентов, условными характеристиками и своими договорами (`docs/demo-script.md`). Повторный запуск добавляет только недостающие продукты. Без Aspire: `dotnet run --project src/LeaseCore.DemoSeed -- http://localhost:5080 http://localhost:8080/realms/leasecore`.
+Пустой стенд заполняет ресурс `demo-seed`: запустите его кнопкой ▶ в дашборде. Он через API, от имени пользователей сценариев, создаёт вид «Спецтехника», продукт «Спецтехника для агро» с шаблоном договора, клиентов, заявления и договоры в «Минск-1» и «Гомель-1» и платежи, а также (вне ТЗ) витрину формул: продукты «Автолизинг», «Грузовой транспорт» и «Оборудование для бизнеса» с формулами, таблицами коэффициентов, условными характеристиками и своими договорами (`docs/demo-script.md`). Ресурс также публикует демонстрационную редакцию политики конфиденциальности с вымышленными реквизитами. Повторный запуск добавляет недостающие продукты и сохраняет редакцию политики, настроенную администратором. Без Aspire: `dotnet run --project src/LeaseCore.DemoSeed -- http://localhost:5080 http://localhost:8080/realms/leasecore`.
 
 | Ресурс | Адрес |
 |--------|-------|
@@ -55,7 +55,9 @@ Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трё
 
 ### Пользователи для разработки
 
-Realm импортируется из [`deploy/keycloak/leasecore-realm.json`](deploy/keycloak/leasecore-realm.json). У всех пользователей пароль `dev`. Это только локальный стенд.
+При первом запуске realm импортируется из [`deploy/keycloak/leasecore-realm.json`](deploy/keycloak/leasecore-realm.json). Пароль демонстрационных пользователей — `LeaseCore-demo-2026`. Это только локальный стенд.
+
+[Вход, 2FA и Active Directory](docs/authentication.md) · [Выпуск версий](docs/releases.md) · [Управление политикой обработки персональных данных](docs/authentication.md#политика-обработки-персональных-данных)
 
 Справочник API: http://localhost:5080/scalar (Scalar, ссылка есть и у ресурса `api` в дашборде Aspire). Кнопка Authorize входит в тот же realm по коду с PKCE (публичный клиент `leasecore-scalar`), после чего «Test Request» ходит в API с токеном выбранного пользователя. Документ OpenAPI: `/openapi/v1.json`. Страница и документ включаются настройкой `OpenApi:Enabled`, её ставят AppHost и профиль `http`; без неё их нет, как и в тестах. Копия документа лежит в `src/clients/web/openapi.json`, из неё orval генерирует клиент фронта (`docs/web-api-client.md`).
 
@@ -80,7 +82,8 @@ Realm импортируется из [`deploy/keycloak/leasecore-realm.json`](d
 
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:8080/realms/leasecore/protocol/openid-connect/token \
-  -d grant_type=password -d client_id=leasecore-web -d username=minsk1.manager -d password=dev | jq -r .access_token)
+  -d grant_type=password -d client_id=leasecore-demo -d client_secret=leasecore-demo-dev-secret \
+  -d username=minsk1.manager -d password=LeaseCore-demo-2026 | jq -r .access_token)
 curl -H "Authorization: Bearer $TOKEN" http://localhost:5080/api/me
 ```
 

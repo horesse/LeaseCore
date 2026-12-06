@@ -125,7 +125,7 @@ export function AccountPage() {
                     >
                         <dl className="grid grid-cols-[150px_minmax(0,1fr)] gap-x-3 gap-y-2.5 px-4 py-3.5 text-[13px]">
                             <dt className="text-muted-foreground">Логин</dt>
-                            <dd className="font-mono">{account.login}</dd>
+                            <dd className="font-mono">{account.login}{account.federated && <span className="ml-2 font-sans text-muted-foreground">· Active Directory</span>}</dd>
                             <dt className="text-muted-foreground">E-mail</dt>
                             <dd>
                                 {account.email ?? EMPTY}{" "}
@@ -416,26 +416,26 @@ function ChangeLoginDialog({ open, account, onClose }: { open: boolean; account:
             title="Вход"
             description={<span className="font-mono">{account.login}</span>}
             onSubmit={() =>
-                changeLogin.mutate({ subject: account.subject, data: { email: email.trim(), requireTwoFactor: twoFactor } }, { onSuccess: () => (toast.success("Сохранено"), onClose()) })
+                changeLogin.mutate({ subject: account.subject, data: { email: account.federated ? null : email.trim(), requireTwoFactor: twoFactor } }, { onSuccess: () => (toast.success("Сохранено"), onClose()) })
             }
             footer={
                 <>
                     <Button variant="outline" onClick={onClose}>
                         Отмена
                     </Button>
-                    <Button type="submit" pending={changeLogin.isPending} disabled={!email.trim()}>
+                    <Button type="submit" pending={changeLogin.isPending} disabled={!account.federated && !email.trim()}>
                         Сохранить
                     </Button>
                 </>
             }
         >
             <ErrorBanner error={changeLogin.error} />
-            <Field label="E-mail" htmlFor="login-email" hint="Новый адрес нужно будет подтвердить">
-                <Input id="login-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Field label="E-mail" htmlFor="login-email" hint={account.federated ? "Адрес из корпоративного каталога" : "Новый адрес нужно будет подтвердить"}>
+                <Input id="login-email" type="email" value={email} readOnly={account.federated} onChange={(e) => setEmail(e.target.value)} />
             </Field>
             <label className="flex items-center gap-2 text-[13px]">
-                <Checkbox checked={twoFactor} onCheckedChange={(v) => setTwoFactor(v === true)} />
-                Двухфакторный вход обязателен
+                <Checkbox checked={twoFactor} disabled={account.twoFactor} onCheckedChange={(v) => setTwoFactor(v === true)} />
+                {account.twoFactor ? "Двухфакторный вход подключён" : "Запросить настройку 2FA при следующем входе"}
             </label>
         </EditDrawer>
     );

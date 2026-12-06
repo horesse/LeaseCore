@@ -44,6 +44,7 @@ public static class PartiesModule
         builder.Services.AddScoped<DuplicateCheck>();
         builder.Services.AddScoped<Managers>();
         builder.Services.AddHttpClient<IAccountDirectory, KeycloakAccounts>();
+        builder.Services.AddHttpClient<IActiveDirectory, KeycloakAccounts>();
         builder.Services.AddScoped<IModuleSeeder, PartiesSeeder>();
 
         // Design P7: «Заполнить из ЕГР»; a slow register must not hold the form.

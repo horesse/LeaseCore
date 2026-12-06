@@ -76,7 +76,7 @@ public sealed record AccountCardDto(
     string Subject, string Login, string? Email, bool EmailVerified, AccountKind Kind, AccountStatus Status, DateTimeOffset? CreatedAt,
     string? CreatedByName, AccountPersonDto? Person, bool TwoFactor, bool TwoFactorRequired, DateTimeOffset? PasswordChangedAt,
     DateTimeOffset? LastSignIn, IReadOnlyList<AccountSessionDto> Sessions, IReadOnlyList<AccountJournalLine> Journal,
-    IReadOnlyList<UserAccountAction> Actions);
+    IReadOnlyList<UserAccountAction> Actions, bool Federated);
 
 /// <summary>Design A4: an employee without an account.</summary>
 /// <param name="Details">«Менеджер по сделкам · Минский филиал › Отдел продаж · принята 12.10.2026».</param>
@@ -110,7 +110,7 @@ public sealed record ResetPasswordDto(string? TemporaryPassword);
 /// <param name="SessionId">One session; <c>null</c> for all of them.</param>
 public sealed record EndSessionsRequest(string? SessionId);
 
-public sealed record ChangeLoginRequest(string Email, bool RequireTwoFactor);
+public sealed record ChangeLoginRequest(string? Email, bool RequireTwoFactor);
 
 /// <summary>The panel of the administration (design AdmSide): what needs attention and how many of each.</summary>
 public sealed record AdminSummaryDto(
@@ -132,7 +132,7 @@ public sealed class CreateAccountRequestValidator : AbstractValidator<CreateAcco
 
 public sealed class ChangeLoginRequestValidator : AbstractValidator<ChangeLoginRequest>
 {
-    public ChangeLoginRequestValidator() => RuleFor(r => r.Email).NotEmpty().EmailAddress().MaximumLength(255);
+    public ChangeLoginRequestValidator() => RuleFor(r => r.Email).NotEmpty().EmailAddress().MaximumLength(255).When(r => r.Email is not null);
 }
 
 /// <summary>
@@ -459,13 +459,19 @@ public static class AccountAdminEndpoints
         ActAsync(subject, db, directory, audit, journal, http, loggers, "Вход изменён", async () =>
         {
             var account = await directory.FindAsync(subject, ct);
-            if (!string.Equals(account?.Email, request.Email.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (account is { Federated: false })
             {
-                await directory.ChangeEmailAsync(subject, request.Email.Trim(), ct);
+                var email = request.Email?.Trim() ?? throw new DomainException("Укажите рабочую почту.");
+                if (!string.Equals(account.Email, email, StringComparison.OrdinalIgnoreCase))
+                {
+                    await directory.ChangeEmailAsync(subject, email, ct);
+                }
             }
 
             await directory.RequireTwoFactorAsync(subject, request.RequireTwoFactor, ct);
-            return $"{request.Email.Trim()}{(request.RequireTwoFactor ? ", двухфакторный вход обязателен" : string.Empty)}";
+            return account is { Federated: true }
+                ? (request.RequireTwoFactor ? "Запрошена настройка 2FA" : "Запрос настройки 2FA снят")
+                : $"{request.Email?.Trim()}{(request.RequireTwoFactor ? ", двухфакторный вход обязателен" : string.Empty)}";
         }, ct);
 
     [WolverinePost("/api/access/accounts/{subject}/reset-password")]
@@ -477,6 +483,11 @@ public static class AccountAdminEndpoints
         if (await MemberAsync(directory, subject, ct) is not { } member)
         {
             return TypedResults.NotFound();
+        }
+
+        if (member.Federated)
+        {
+            throw new ConflictException("Пароль доменной учётной записи меняется в корпоративном каталоге.");
         }
 
         var password = await directory.ResetPasswordAsync(subject, request.SendLink, ct);
@@ -599,14 +610,14 @@ public static class AccountAdminEndpoints
             [.. sessions.Select(s => new AccountSessionDto(s.Id, browsers.GetValueOrDefault(s.Id) ?? "Браузер", s.IpAddress, s.Started, s.LastAccess))],
             [.. entries.Take(10).Select(e => new AccountJournalLine(e.OccurredAt, Describe(e)))],
             RecordActions.Of(
-                (UserAccountAction.ResetPassword, account.Enabled),
+                (UserAccountAction.ResetPassword, account.Enabled && !account.Federated),
                 (UserAccountAction.EndSessions, sessions.Count > 0),
                 (UserAccountAction.Block, account.Enabled),
                 (UserAccountAction.Unblock, !account.Enabled),
                 (UserAccountAction.Link, true),
                 (UserAccountAction.Unlink, person is not null),
                 (UserAccountAction.EditLogin, true),
-                (UserAccountAction.AssignRole, employee is not null && employee.DismissedOn is null)));
+                (UserAccountAction.AssignRole, employee is not null && employee.DismissedOn is null)), account.Federated);
     }
 
     private static async Task<AccountPersonDto?> PersonAsync(PartiesDbContext db, Employee? employee, PartnerAccount? link, CancellationToken ct)

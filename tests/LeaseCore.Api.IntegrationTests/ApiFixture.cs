@@ -2,12 +2,14 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
 using LeaseCore.Api.IntegrationTests;
+using LeaseCore.Infrastructure.Web;
 using LeaseCore.Parties.Egr;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -33,7 +35,9 @@ namespace LeaseCore.Api.IntegrationTests;
 public sealed class ApiFixture : IAsyncLifetime
 {
     public const string Realm = "leasecore";
-    public const string DevPassword = "dev";
+    public const string DevPassword = "LeaseCore-demo-2026";
+    public const string SupportEmail = "support@leasecore.invalid";
+    public static string BuildVersion => typeof(WebApp).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
 
     /// <summary>The realm's client for employee accounts (deploy/keycloak).</summary>
     public const string AdminClientSecret = "leasecore-api-admin-dev-secret";
@@ -163,6 +167,10 @@ public sealed class ApiFixture : IAsyncLifetime
             .Build();
         _keycloak = new KeycloakBuilder("keycloak/keycloak:26.8.0")
             .WithNetwork(_network)
+            .WithEnvironment("LEASECORE_APP_VERSION", BuildVersion)
+            .WithEnvironment("LEASECORE_SUPPORT_EMAIL", SupportEmail)
+            .WithEnvironment("LEASECORE_PRIVACY_URL", $"{WebAddress}/privacy.html")
+            .WithEnvironment("LEASECORE_TEST_ENVIRONMENT", "true")
             .WithEnvironment("LEASECORE_SMTP_HOST", "mailpit")
             .WithEnvironment("LEASECORE_SMTP_PORT", "1025")
             .WithResourceMapping(RealmWithRedirect(WebAddress), FilePath.Of("/opt/keycloak/data/import/leasecore-realm.json"))
@@ -246,7 +254,8 @@ public sealed class ApiFixture : IAsyncLifetime
             new FormUrlEncodedContent(new Dictionary<string, string>
             {
                 ["grant_type"] = "password",
-                ["client_id"] = "leasecore-web",
+                ["client_id"] = "leasecore-demo",
+                ["client_secret"] = "leasecore-demo-dev-secret",
                 ["username"] = userName,
                 ["password"] = DevPassword,
                 ["scope"] = "openid",

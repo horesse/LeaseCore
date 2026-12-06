@@ -1,11 +1,14 @@
 using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.Pipelines;
 using System.Globalization;
+using System.Reflection;
 
 const string PostgresTag = "17";
 const string OpenFgaTag = "v1.22.0"; // Keep in sync with ApiFixture.
+const string BrowserWeb = "http://localhost:5173";
 var builder = DistributedApplication.CreateBuilder(args);
 var isPublish = builder.ExecutionContext.IsPublishMode;
+var appVersion = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
 
 var compose = builder.AddDockerComposeEnvironment("compose");
 // For local Compose, the push steps tag images with the names written to .env.<environment>.
@@ -19,6 +22,7 @@ var postgres = builder.AddPostgres("postgres")
 
 var database = postgres.AddDatabase("leasecore");
 var openfgaDatabase = postgres.AddDatabase("openfga-db", "openfga");
+var keycloakDatabase = postgres.AddDatabase("keycloak-db", "keycloak");
 IResourceBuilder<ContainerResource>? createDatabases = null;
 if (isPublish)
 {
@@ -36,7 +40,8 @@ if (isPublish)
                     createdb "$database"
                 fi
             done
-            """.ReplaceLineEndings("\n"), "postgres-init", database.Resource.DatabaseName, openfgaDatabase.Resource.DatabaseName)
+            """.ReplaceLineEndings("\n"), "postgres-init", database.Resource.DatabaseName, openfgaDatabase.Resource.DatabaseName,
+            keycloakDatabase.Resource.DatabaseName)
         .WaitFor(postgres);
 
     builder.AddContainer("postgres-ui", "sosedoff/pgweb", "0.17.0")
@@ -159,9 +164,8 @@ if (isPublish)
         .WithExternalHttpEndpoints();
 }
 
-// Keycloak on a fixed port so the token issuer is stable for the browser and the API. No data volume:
-// the realm in deploy/keycloak is the source of truth (fixed user ids that seeded employees refer to)
-// and is imported fresh on every start. The login page is the Keycloakify theme from src/clients/keycloak-theme, built
+// Keycloak has its own persistent database for LDAP settings, passwords and second factors. The demo realm seeds
+// fixed user IDs on first start. The login page is the Keycloakify theme from src/clients/keycloak-theme, built
 // by hand into deploy/keycloak/providers (see the README there); the realm selects it with "loginTheme" and "emailTheme".
 // Plain HTTP on every machine: with a trusted ASP.NET Core dev certificate (the usual Windows setup) Aspire otherwise
 // moves port 8080 to HTTPS, and the SPA's authority http://localhost:8080 (public/config.json) stops answering, which
@@ -171,10 +175,23 @@ var keycloak = builder.AddKeycloak("keycloak", 8080)
     .WithImageTag("26.8.0")
     .WithoutHttpsCertificate()
 #pragma warning restore ASPIRECERTIFICATES001
+    .WithEnvironment("KC_DB", "postgres")
+    .WithEnvironment("KC_DB_URL", ReferenceExpression.Create($"jdbc:postgresql://{postgres.GetEndpoint("tcp").Property(EndpointProperty.Host)}:{postgres.GetEndpoint("tcp").Property(EndpointProperty.Port)}/{keycloakDatabase.Resource.DatabaseName}"))
+    .WithEnvironment("KC_DB_USERNAME", "postgres")
+    .WithEnvironment("KC_DB_PASSWORD", postgres.Resource.PasswordParameter)
+    .WithEnvironment("LEASECORE_APP_VERSION", appVersion)
+    .WithEnvironment("LEASECORE_SUPPORT_EMAIL", builder.Configuration["Auth:SupportEmail"] ?? "")
+    .WithEnvironment("LEASECORE_PRIVACY_URL", builder.Configuration["Web:PrivacyUrl"] ?? $"{BrowserWeb}/privacy.html")
+    .WithEnvironment("LEASECORE_TEST_ENVIRONMENT", "true")
     // «Забыли пароль?» mails a reset link: the realm's smtpServer reads these placeholders on import (deploy/keycloak).
     .WithEnvironment("LEASECORE_SMTP_HOST", mailpit.GetEndpoint("smtp").Property(EndpointProperty.Host))
     .WithEnvironment("LEASECORE_SMTP_PORT", mailpit.GetEndpoint("smtp").Property(EndpointProperty.Port))
-    .WaitFor(mailpit);
+    .WaitFor(mailpit)
+    .WaitFor(keycloakDatabase);
+if (createDatabases is not null)
+{
+    keycloak.WaitForCompletion(createDatabases);
+}
 if (builder.ExecutionContext.IsRunMode)
 {
     keycloak
@@ -294,8 +311,7 @@ if (isPublish)
 }
 
 // Day 13 demo data: started by hand with the ▶ button in the dashboard, fills every company of an empty stand through the
-// API as the scenario users would. A company that already has the demo products is left as it is. Not part of the
-// compose stand.
+// API as the scenario users would. Includes the public demo privacy policy. Only registered for local runs.
 if (builder.ExecutionContext.IsRunMode)
 {
     builder.AddDotnetProject("demo-seed", "../LeaseCore.DemoSeed/LeaseCore.DemoSeed.csproj")
@@ -320,7 +336,9 @@ if (isPublish)
         .WithEnvironment("REVERSEPROXY__ROUTES__api__MATCH__PATH", "/api/{**catch-all}")
         .WithEnvironment("REVERSEPROXY__CLUSTERS__api__DESTINATIONS__destination1__ADDRESS", "https+http://api")
         .WithEnvironment("REVERSEPROXY__ROUTES__config__CLUSTERID", "api")
-        .WithEnvironment("REVERSEPROXY__ROUTES__config__MATCH__PATH", "/config.json");
+        .WithEnvironment("REVERSEPROXY__ROUTES__config__MATCH__PATH", "/config.json")
+        .WithEnvironment("REVERSEPROXY__ROUTES__privacy__CLUSTERID", "api")
+        .WithEnvironment("REVERSEPROXY__ROUTES__privacy__MATCH__PATH", "/privacy.html");
 }
 else
 {
