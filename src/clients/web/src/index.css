@@ -183,10 +183,6 @@
 .aegis-form-tabs .ant-tabs-tab-btn { width: 100%; text-align: left; }
 .aegis-form-tabs .ant-tabs-tab-active { background: #e8effb; box-shadow: inset 3px 0 #1f5fcc; }
 .aegis-form-tabs .ant-tabs-ink-bar, .aegis-form-tabs .ant-tabs-content-holder { display: none; }
-[data-season="winter"] .aegis-header { background: #152938; box-shadow: inset 0 -2px #1f5fcc; }
-[data-season="winter"] .aegis-brand .lucide-snowflake { color: #b5c9ee; }
-[data-season="winter"] .aegis-header .ant-input-affix-wrapper { background: #253b4d; }
-[data-season="winter"] .aegis-sidebar footer { background: #f7f8fa; }
 .aegis-page-body:has(> .aegis-form-layout), .aegis-page-body:has(> .aegis-form-actions) { min-height: 100%; padding-bottom: 0; }
 .aegis-form-layout > .aegis-form-actions { margin-top: auto; margin-inline: -24px; }
 .ant-drawer .ant-drawer-content-wrapper { box-shadow: none; }

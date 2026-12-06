@@ -1,4 +1,3 @@
-import { useSeasonalAppearance } from "@/lib/seasonal-appearance";
 import { useState } from "react";
 import { Layout, Result } from "antd";
 import { FileQuestion, ShieldOff } from "lucide-react";
@@ -10,6 +9,7 @@ import { useSession } from "@/lib/session";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 import { securityPath } from "@/lib/auth";
+import { winterThemeEnabled } from "@/lib/config";
 
 /** Full-width editors carry their own bar with the way back. */
 const fullWidth = [/^\/informing\/templates\/(new|\d+)$/];
@@ -18,15 +18,14 @@ export function AppShell() {
     const { isStaff, isPartner, isLoading, error } = useSession();
     const path = useRouterState({ select: (state) => state.location.pathname });
     const [menuOpen, setMenuOpen] = useState(true);
-    const winter = useSeasonalAppearance();
 
     if (fullWidth.some((pattern) => pattern.test(path)) && !error && !isLoading && (isStaff || isPartner)) {
         return <Layout.Content className="flex h-full flex-col overflow-auto"><Outlet /></Layout.Content>;
     }
 
     return (
-        <Layout className="h-full" data-season={winter.active ? "winter" : undefined}>
-            <Topbar winter={winter} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen((open) => !open)} />
+        <Layout className="h-full" data-season={winterThemeEnabled ? "winter" : undefined}>
+            <Topbar menuOpen={menuOpen} onToggleMenu={() => setMenuOpen((open) => !open)} />
             <Layout hasSider className="min-h-0">
                 {menuOpen && <Sidebar />}
                 <Layout.Content className="flex min-w-0 flex-col overflow-auto">

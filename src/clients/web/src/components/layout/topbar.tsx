@@ -1,14 +1,14 @@
-import type { useSeasonalAppearance, WinterChoice } from "@/lib/seasonal-appearance";
 import { Avatar, Button, Dropdown, Layout, Popover, Tag, type MenuProps } from "antd";
 import { Link } from "@tanstack/react-router";
 import { useAuth } from "react-oidc-context";
-import { Building2, Check, ChevronDown, CircleHelp, Grid3X3, LogOut, Plus, Shield, Snowflake } from "lucide-react";
+import { Building2, ChevronDown, CircleHelp, Grid3X3, LogOut, Plus, Shield, Snowflake } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/lib/session";
 import { useOrgUnits } from "@/features/structure/queries";
 import { NotificationBell } from "@/features/notifications/notification-bell";
 import { GlobalSearch } from "./global-search";
-import { appVersion } from "@/lib/config";
+import { appVersion, winterThemeEnabled } from "@/lib/config";
+import { WinterGarland } from "./winter-decoration";
 
 const headerButton = "aegis-header-button";
 
@@ -29,13 +29,7 @@ function CreateMenu({ isStaff }: { isStaff: boolean }) {
     );
 }
 
-const winterChoices: { key: WinterChoice; label: string }[] = [
-    { key: "auto", label: "Автоматически · 25 декабря — 7 января" },
-    { key: "on", label: "Включить" },
-    { key: "off", label: "Выключить" },
-];
-
-function UserMenu({ winter }: { winter: ReturnType<typeof useSeasonalAppearance> }) {
+function UserMenu() {
     const auth = useAuth();
     const { employee, me, isLoading } = useSession();
     const profile = auth.user?.profile;
@@ -52,14 +46,6 @@ function UserMenu({ winter }: { winter: ReturnType<typeof useSeasonalAppearance>
                 <span>{employee?.position || profile?.email || me?.userName}</span>
             </div>
         ) },
-        { type: "divider" },
-        {
-            key: "winter", type: "group", label: "Новогоднее оформление",
-            children: winterChoices.map(({ key, label }) => ({
-                key, label, onClick: () => winter.setChoice(key),
-                icon: winter.choice === key ? <Check size={16} aria-label="Выбрано" /> : <span className="inline-block size-4" aria-hidden />,
-            })),
-        },
         { type: "divider" },
         { key: "security", icon: <Shield size={16} />, label: <Link to="/account/security" search={{}}>Безопасность учётной записи</Link> },
         { key: "privacy", label: <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Политика конфиденциальности</a> },
@@ -97,7 +83,7 @@ function UnitMenu() {
     );
 }
 
-export function Topbar({ menuOpen, onToggleMenu, winter }: { menuOpen: boolean; onToggleMenu: () => void; winter: ReturnType<typeof useSeasonalAppearance> }) {
+export function Topbar({ menuOpen, onToggleMenu }: { menuOpen: boolean; onToggleMenu: () => void }) {
     const { isStaff, isPartner } = useSession();
     const works = isStaff || isPartner;
     const local = /^(localhost|127\.0\.0\.1)$|\.localhost$/.test(window.location.hostname);
@@ -106,7 +92,7 @@ export function Topbar({ menuOpen, onToggleMenu, winter }: { menuOpen: boolean; 
             <Button className={`${headerButton} w-12`} type="text" aria-label="Разделы" aria-controls="app-navigation"
                 aria-expanded={menuOpen} icon={<Grid3X3 size={18} />} onClick={onToggleMenu} />
             <Link to="/" className="aegis-brand flex shrink-0 items-center gap-2 pl-1 pr-3 text-white hover:text-white">
-                {winter.active ? <Snowflake size={17} aria-label="Новогоднее оформление включено" /> : <Shield size={17} aria-hidden />}
+                {winterThemeEnabled ? <Snowflake size={17} aria-hidden /> : <Shield size={17} aria-hidden />}
                 <span className="font-semibold">LeaseCore</span>
                 <span className="text-[13px] text-[#8A93A0]">Лизинговые операции</span>
             </Link>
@@ -119,8 +105,9 @@ export function Topbar({ menuOpen, onToggleMenu, winter }: { menuOpen: boolean; 
                     <Button className={headerButton} type="text" aria-label="Справка" icon={<CircleHelp size={17} />} />
                 </Popover>
                 {isStaff && <NotificationBell />}
-                <UserMenu winter={winter} />
+                <UserMenu />
             </div>
+            {winterThemeEnabled && <WinterGarland />}
         </Layout.Header>
     );
 }
