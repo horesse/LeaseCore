@@ -142,7 +142,7 @@ export function HistoryTab({ versions, loading, onOpen }: { versions?: PartyVers
                     ))}
                 </ol>
             </div>
-            <section aria-label="Изменения версии" className="flex min-w-0 grow flex-col border">
+            <section aria-label="Изменения версии" className="flex min-w-0 grow flex-col border bg-card">
                 <div className="flex items-center justify-between border-b px-5 py-4">
                     <div className="flex flex-col gap-0.5">
                         <h2 className="text-[15px] font-semibold">

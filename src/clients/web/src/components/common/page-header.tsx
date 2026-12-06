@@ -13,11 +13,11 @@ export function PageHeader({ crumbs, title, actions, children, titleTestId }: {
 }) {
     return (
         <header className="aegis-page-header flex flex-wrap items-end justify-between gap-4">
-            <div className="min-w-0">
+            <div className="min-w-0 grow basis-[min(100%,32rem)]">
                 <Breadcrumb aria-label="Хлебные крошки" items={crumbs.map((crumb) => ({
                     title: crumb.to ? <Link to={crumb.to} search={{}}>{crumb.label}</Link> : crumb.label,
                 }))} />
-                <Typography.Title level={1} className="!mb-0 !mt-1" data-testid={titleTestId}>{title}</Typography.Title>
+                <Typography.Title level={1} className="!mb-0 !mt-1 wrap-anywhere" data-testid={titleTestId}>{title}</Typography.Title>
                 {children && <div className="mt-1 text-[13px] text-muted-foreground">{children}</div>}
             </div>
             {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -61,4 +61,20 @@ export function UnderlineTabs<K extends string>({ items, current, onSelect, labe
 
 export function Box({ children, ...props }: ComponentProps<"div">) {
     return <Card variant="outlined" styles={{ body: { padding: 0 } }} {...props}>{children}</Card>;
+}
+
+export function SectionPanel({ title, action, label, children, className, id }: {
+    title: ReactNode;
+    action?: ReactNode;
+    label?: string;
+    children: ReactNode;
+    className?: string;
+    id?: string;
+}) {
+    return (
+        <Card id={id} role="region" aria-label={label ?? (typeof title === "string" ? title : undefined)} variant="outlined" className={cn("min-w-0", className)}
+            title={<h2 className="text-sm font-semibold">{title}</h2>} extra={action} classNames={{ body: "flex flex-col gap-3" }}>
+            {children}
+        </Card>
+    );
 }

@@ -26,6 +26,7 @@ import { EditLockBanner, useEditLock } from "@/components/common/edit-lock";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { FormulaInputs } from "@/components/common/formula-trace";
 import { Breadcrumbs } from "@/components/common/page";
+import { PageBody, PageHeader, SectionPanel } from "@/components/common/page-header";
 import { PartyPicker, type PartyFit } from "@/components/common/party-picker";
 import { SchemaForm, type FormValue, type SchemaFormExtensions } from "@/components/schema-form/schema-form";
 import { EMPTY, formatDate, formatMoment, formatMoney, formatNumber } from "@/lib/format";
@@ -231,57 +232,54 @@ function ApplicationEditor({ application }: { application: Application }) {
     const errorCount = errors ? Object.values(errors).reduce((n, m) => n + m.length, 0) : 0;
 
     return (
-        <div className="flex min-h-full flex-col">
-            <Breadcrumbs items={[{ label: "Заявления", to: "/applications" }, { label: application.number }]} />
-            <div className="flex items-start justify-between gap-4 px-8 pt-5">
-                <div className="flex flex-col gap-1.5">
-                    <div className="flex items-center gap-2.5">
-                        <h1 className="text-[22px] font-semibold tracking-tight whitespace-nowrap">
-                            Заявление <span className="font-mono text-xl">{application.number}</span>
-                        </h1>
-                        <StatusBadge status={application.status} />
-                        {compliance.data && <ComplianceBadge status={compliance.data.status} />}
-                    </div>
-                    <div className="text-[13px] text-muted-foreground">
-                        {application.clientName ?? "Клиент не выбран"} · {application.productName},{" "}
-                        <b className="font-medium text-zinc-700">версия {application.productVersionNumber}</b> (действовала на дату заявления {formatDate(application.date)})
-                        {contract.data?.items[0] && (
-                            <>
-                                {" "}
-                                ·{" "}
-                                <Link
-                                    to="/contracts/$contractId"
-                                    params={{ contractId: String(contract.data.items[0].id) }}
-                                    className="text-foreground underline"
-                                    data-testid="contract-link"
-                                >
-                                    договор <span className="font-mono">{contract.data.items[0].number}</span>
-                                </Link>
-                            </>
-                        )}
-                    </div>
+        <PageBody className="min-h-full pb-0">
+            <PageHeader crumbs={[{ label: "Заявления", to: "/applications" }, { label: application.number }]}
+                title={<>Заявление <span className="mono">{application.number}</span></>}>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <StatusBadge status={application.status} />
+                    {compliance.data && <ComplianceBadge status={compliance.data.status} />}
                 </div>
+                <div className="mt-1 text-[13px] text-muted-foreground">
+                    {application.clientName ?? "Клиент не выбран"} · {application.productName},{" "}
+                    <b className="font-medium text-zinc-700">версия {application.productVersionNumber}</b> (действовала на дату заявления {formatDate(application.date)})
+                    {contract.data?.items[0] && (
+                        <>
+                            {" "}
+                            ·{" "}
+                            <Link
+                                to="/contracts/$contractId"
+                                params={{ contractId: String(contract.data.items[0].id) }}
+                                className="text-foreground underline"
+                                data-testid="contract-link"
+                            >
+                                договор <span className="font-mono">{contract.data.items[0].number}</span>
+                            </Link>
+                        </>
+                    )}
+                </div>
+            </PageHeader>
+
+            <div className="flex flex-col gap-3">
                 <Stepper application={application} />
+                <DealStrip applicationId={application.id} />
+
+                <NextStep
+                    application={application}
+                    openErrors={check.data?.errors ?? null}
+                    describe={(path) => (schema.data ? describePath(path, schema.data, value).label : path)}
+                    onFirst={(path) => schema.data && focusTarget(describePath(path, schema.data, value).target)}
+                    complianceApproved={compliance.data?.status === "Approved"}
+                    contract={contract.data?.items[0]}
+                />
             </div>
 
-            <DealStrip applicationId={application.id} />
-
-            <NextStep
-                application={application}
-                openErrors={check.data?.errors ?? null}
-                describe={(path) => (schema.data ? describePath(path, schema.data, value).label : path)}
-                onFirst={(path) => schema.data && focusTarget(describePath(path, schema.data, value).target)}
-                complianceApproved={compliance.data?.status === "Approved"}
-                contract={contract.data?.items[0]}
-            />
-
-            <div className="flex grow gap-7 px-8 py-5">
-                <nav aria-label="Разделы заявления" className="sticky top-4 flex w-[190px] shrink-0 flex-col gap-0.5 self-start text-[13px]">
+            <div className="flex grow gap-4">
+                <nav aria-label="Разделы заявления" className="sticky top-4 flex w-[176px] shrink-0 flex-col self-start border bg-card text-[13px]">
                     {sections.map((s) => {
                         const known = errors ?? check.data?.errors;
                         const count = known ? countErrors(known, s.key) : 0;
                         return (
-                            <a key={s.key} href={`#section-${s.key}`} className="flex items-center gap-2 px-2.5 py-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-foreground">
+                            <a key={s.key} href={`#section-${s.key}`} className="flex min-h-9 items-center gap-2 border-b border-zinc-100 px-2.5 py-1.5 text-zinc-600 last:border-b-0 hover:bg-secondary hover:text-foreground">
                                 <span
                                     aria-hidden
                                     className={cn(
@@ -348,7 +346,7 @@ function ApplicationEditor({ application }: { application: Application }) {
                     )}
                 </div>
 
-                <aside className="flex w-[280px] shrink-0 flex-col gap-3 self-start">
+                <aside className="flex w-[260px] shrink-0 flex-col gap-4 self-start 2xl:w-[280px]">
                     <Estimate
                         preview={preview?.data ?? null}
                         value={value}
@@ -363,7 +361,7 @@ function ApplicationEditor({ application }: { application: Application }) {
             </div>
 
             {preview && (
-                <div className="px-8 pb-6">
+                <div>
                     <SchedulePreviewSection
                         preview={preview.data}
                         stale={JSON.stringify(value) !== preview.basis}
@@ -374,7 +372,7 @@ function ApplicationEditor({ application }: { application: Application }) {
                 </div>
             )}
 
-            <div className="sticky bottom-0 flex h-16 shrink-0 items-center gap-2 border-t bg-background px-8">
+            <div className="aegis-form-actions sticky bottom-0 z-10 flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-t bg-card px-6 py-2.5">
                 <span className="text-[13px] text-muted-foreground" data-testid="save-state">
                     {dirty
                         ? "Есть несохранённые изменения"
@@ -447,7 +445,7 @@ function ApplicationEditor({ application }: { application: Application }) {
                 onCancel={() => setDialog(null)}
                 onConfirm={(reason) => void act("withdraw", reason)}
             />
-        </div>
+        </PageBody>
     );
 }
 
@@ -463,7 +461,7 @@ function Stepper({ application }: { application: Application }) {
     if (application.status === "Rejected" || application.status === "Withdrawn") {
         const last = application.history[application.history.length - 1];
         return (
-            <div className="max-w-sm text-right text-[13px] text-muted-foreground">
+            <div className="border bg-card px-4 py-3 text-[13px] text-muted-foreground">
                 {statusLabels[application.status]} {formatMoment(last?.at)}
                 {last?.comment && <div className="text-zinc-700">«{last.comment}»</div>}
             </div>
@@ -472,13 +470,13 @@ function Stepper({ application }: { application: Application }) {
     const current = steps.findIndex((s) => s.status === application.status);
     const reached = (status: Application["status"]) => [...application.history].reverse().find((h) => h.status === status)?.at;
     return (
-        <ol aria-label="Статус заявления" className="flex items-start text-xs text-muted-foreground">
+        <ol aria-label="Статус заявления" className="flex flex-wrap items-center gap-y-2 border bg-card px-4 py-2.5 text-xs text-muted-foreground">
             {steps.map((s, i) => {
                 const at = i <= current ? reached(s.status) : undefined;
                 return (
                     <React.Fragment key={s.status}>
-                        {i > 0 && <li aria-hidden className={cn("mt-3 h-px w-6", i <= current ? "bg-zinc-900" : "bg-zinc-300")} />}
-                        <li className={cn("flex w-[92px] flex-col items-center gap-1 text-center", i === current && "font-medium text-foreground")} aria-current={i === current ? "step" : undefined}>
+                        {i > 0 && <li aria-hidden className={cn("mx-3 h-px w-6", i <= current ? "bg-primary" : "bg-zinc-300")} />}
+                        <li className={cn("flex items-center gap-2", i === current && "font-medium text-foreground")} aria-current={i === current ? "step" : undefined}>
                             <span
                                 className={cn(
                                     "flex size-[26px] items-center justify-center border-[1.5px] border-zinc-200 bg-background text-xs font-semibold text-zinc-400",
@@ -488,8 +486,10 @@ function Stepper({ application }: { application: Application }) {
                             >
                                 {i < current ? <Check className="size-3.5" strokeWidth={3} /> : i + 1}
                             </span>
-                            {s.label}
-                            <span className="tabular text-[11px] font-normal text-zinc-400">{at ? formatDate(at.slice(0, 10)) : "\u00a0"}</span>
+                            <span className="flex flex-col">
+                                {s.label}
+                                {at && <span className="mono text-[11px] font-normal text-muted-foreground">{formatDate(at.slice(0, 10))}</span>}
+                            </span>
                         </li>
                     </React.Fragment>
                 );
@@ -535,14 +535,11 @@ function Estimate({
     const monthly = payments.length ? Math.round((payments.reduce((sum, l) => sum + l.total, 0) / payments.length) * 100) / 100 : null;
     const peak = Math.max(...payments.map((l) => l.total), 0);
     return (
-        <section aria-label="Предварительный расчёт" className="flex flex-col gap-2.5 border p-4 text-[13px]">
-            <div className="flex items-baseline justify-between">
-                <h2 className="text-sm font-semibold">Сделка в цифрах</h2>
-                <span className="text-xs text-muted-foreground">{currency}</span>
-            </div>
+        <SectionPanel title="Сделка в цифрах" label="Предварительный расчёт" className="text-[13px]"
+            action={currency && <span className="mono text-xs text-muted-foreground">{currency}</span>}>
             <div className="flex flex-col gap-0.5">
                 <span className="text-xs text-muted-foreground">{monthly !== null ? "Платёж в месяц, в среднем" : "Финансирование"}</span>
-                <span className="tabular text-[26px] leading-tight font-semibold tracking-tight" data-testid="estimate-headline">
+                <span className="mono text-[17px] leading-tight font-medium" data-testid="estimate-headline">
                     {monthly !== null ? `≈ ${formatMoney(monthly)}` : advance === null || cost === 0 ? EMPTY : formatMoney(cost - advance)}
                 </span>
             </div>
@@ -580,7 +577,7 @@ function Estimate({
                     ? "Ставка в панели пересчитается после сохранения, график считается по форме как есть."
                     : "Расчёт не сохраняется, график строится при заключении договора."}
             </span>
-        </section>
+        </SectionPanel>
     );
 }
 
@@ -659,8 +656,7 @@ function ScheduleErrors({ id, error, schema, value, onClose }: { id: string; err
 
 function History({ application }: { application: Application }) {
     return (
-        <section aria-label="История" className="flex flex-col gap-2.5 border p-4 text-[13px]">
-            <h2 className="text-sm font-semibold">История</h2>
+        <SectionPanel title="История" className="text-[13px]">
             <ol className="flex flex-col gap-2.5" data-testid="application-history">
                 {[...application.history].reverse().map((h, i) => (
                     <li key={i} className="flex gap-2.5">
@@ -676,7 +672,7 @@ function History({ application }: { application: Application }) {
                     </li>
                 ))}
             </ol>
-        </section>
+        </SectionPanel>
     );
 }
 
@@ -953,7 +949,7 @@ function NextStep({
             text = "Договором оно уже не станет. Для новой сделки создайте новое заявление.";
     }
     return (
-        <section aria-label="Следующий шаг" data-testid="next-step" className={cn("mx-8 mt-4 flex items-center gap-3.5  border px-4 py-3", tones[tone])}>
+        <section aria-label="Следующий шаг" data-testid="next-step" className={cn("flex items-center gap-3.5 border px-4 py-3", tones[tone])}>
             <span data-icon aria-hidden className="flex size-8 shrink-0 items-center justify-center">
                 {tone === "done" ? <CircleCheck className="size-[18px]" /> : <ArrowRight className="size-[18px]" />}
             </span>

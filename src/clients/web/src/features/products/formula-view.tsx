@@ -352,7 +352,7 @@ export const FormulaEditor = React.forwardRef<
     const segment = (on: boolean) => cn("h-6 px-2 text-xs", on ? "bg-background font-medium " : "text-muted-foreground hover:text-foreground");
 
     return (
-        <div className={cn("flex flex-col  border", error ? "border-destructive/60" : "focus-within:border-zinc-500")}>
+        <div className={cn("flex flex-col border bg-card", error ? "border-destructive/60" : "focus-within:border-primary")}>
             <div className="flex flex-wrap items-center gap-1.5 border-b bg-zinc-50 px-2 py-1.5">
                 <label htmlFor={mode === "code" ? id : undefined} className="mr-1 text-[13px] font-medium">
                     {label}

@@ -46,7 +46,7 @@ export function ProductPaymentTab({ productId, canEdit }: { productId: number; c
                 <ErrorBanner error={save.error} />
                 <section className="flex flex-col gap-2.5">
                     <h2 className="text-[15px] font-semibold">Способы подразделения</h2>
-                    <div className="overflow-hidden border">
+                    <div className="overflow-hidden border bg-card">
                         {uses.map((u, i) => {
                             const on = !value.disabledUses.includes(u);
                             return (
@@ -74,7 +74,7 @@ export function ProductPaymentTab({ productId, canEdit }: { productId: number; c
                     <span className="text-xs text-muted-foreground">Эти способы действуют для договоров продукта во всех подразделениях.</span>
                     <PaymentMethodsEditor id="extra" field="extras" value={value.extras} onChange={(extras) => setValue({ ...value, extras })} errors={errors} readOnly={readOnly} />
                 </section>
-                <section role="radiogroup" aria-label="Платёж не в валюте договора" className="flex flex-col gap-2.5 border p-4 text-[13px]">
+                <section role="radiogroup" aria-label="Платёж не в валюте договора" className="flex flex-col gap-2.5 border bg-card p-4 text-[13px]">
                     <h2 className="text-[15px] font-semibold">Платёж не в валюте договора</h2>
                     {(
                         [

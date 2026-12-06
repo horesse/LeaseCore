@@ -59,16 +59,16 @@ export function PartyPicker({
         return (
             <div
                 className={cn(
-                    "flex h-9 items-center gap-2  border bg-background px-3 text-sm",
+                    "flex min-h-10 items-center gap-2 border bg-card px-3 py-1.5 text-[13px]",
                     invalid && "border-destructive",
-                    disabled && "bg-zinc-50 text-muted-foreground",
+                    disabled && "bg-zinc-50",
                 )}
                 data-testid={`${id}-selected`}
             >
-                <span id={id} className="min-w-0 grow truncate" aria-label={label}>
-                    {party ? party.displayName : "…"}
-                </span>
-                {party && <span className="shrink-0 text-xs text-muted-foreground">{party.unp ? `УНП ${party.unp}` : kindLabels[party.kind]}</span>}
+                <div className="flex min-w-0 grow flex-col">
+                    <span id={id} className="wrap-anywhere" aria-label={label}>{party?.displayName ?? "…"}</span>
+                    {party && <span className="text-xs text-muted-foreground">{party.unp ? <>УНП <span className="mono">{party.unp}</span></> : kindLabels[party.kind]}</span>}
+                </div>
                 {!disabled && (
                     <button type="button" className="shrink-0 text-muted-foreground hover:text-foreground" aria-label={`Очистить: ${label}`} onClick={() => onChange(null)}>
                         <X className="size-4" />
@@ -120,7 +120,7 @@ export function PartyPicker({
                                     setOpen(false);
                                 }}
                             >
-                                <span className="truncate">{p.displayName}</span>
+                                <span className="min-w-0 wrap-anywhere">{p.displayName}</span>
                                 <span className="shrink-0 text-xs text-muted-foreground">{p.unp ? `УНП ${p.unp}` : kindLabels[p.kind]}</span>
                             </button>
                         ))

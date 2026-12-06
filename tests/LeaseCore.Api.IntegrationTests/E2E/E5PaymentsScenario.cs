@@ -112,7 +112,7 @@ public sealed class E5PaymentsScenario(ApiFixture api, Browser browser)
         await Expect(payments.Filter(new() { HasText = Money(partial * 3.45m) }).GetByTestId("payment-kind")).ToHaveTextAsync("Частичный");
         // A picked payment unfolds its allocations and lights up the charges it closed (вне ТЗ).
         await latePayment.GetByTestId("payment-toggle").ClickAsync();
-        await Expect(page.GetByTestId("charges-hint")).ToHaveTextAsync($"подсвечено, что закрыл платёж {late:dd.MM.yyyy}");
+        await Expect(page.GetByTestId("charges-hint")).ToHaveTextAsync($"Подсвечено, что закрыл платёж {late:dd.MM.yyyy}");
         await Expect(page.Locator("[data-testid=charge-row][data-covered]").First).ToContainTextAsync("из платежа");
         var lines = latePayment.GetByTestId("allocation-line");
         await Expect(lines).ToHaveCountAsync(3);

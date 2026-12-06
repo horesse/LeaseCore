@@ -1,3 +1,4 @@
+import { SectionPanel } from "@/components/common/page-header";
 import * as React from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/common/empty-state";
@@ -13,7 +14,7 @@ export function ContractLetters({ contractId }: { contractId: number }) {
     const [open, setOpen] = React.useState<number>();
     const letters = useLetters({ contractId, page }, 20);
     return (
-        <div className="flex flex-col gap-3">
+        <SectionPanel title="Письма по договору">
             <ErrorBanner error={letters.error} />
             {letters.isLoading ? (
                 <Skeleton className="h-32" />
@@ -24,6 +25,6 @@ export function ContractLetters({ contractId }: { contractId: number }) {
             )}
             <Pagination total={letters.data?.total ?? 0} page={page} size={20} onPage={setPage} />
             {open !== undefined && <LetterModal letterId={open} onClose={() => setOpen(undefined)} />}
-        </div>
+        </SectionPanel>
     );
 }

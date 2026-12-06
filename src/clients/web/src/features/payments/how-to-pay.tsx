@@ -19,7 +19,7 @@ export function HowToPay({ payment, className }: { payment: ContractPaymentMetho
     const current = offered[Math.min(index, offered.length - 1)];
 
     return (
-        <section aria-label="Как оплатить" className={cn("flex flex-col gap-3  border p-4 text-[13px]", className)}>
+        <section aria-label="Как оплатить" className={cn("flex flex-col gap-3 border bg-card p-4 text-[13px]", className)}>
             <div className="flex flex-col gap-0.5">
                 <h2 className="text-sm font-semibold">Как оплатить</h2>
                 <span className="text-xs text-muted-foreground">

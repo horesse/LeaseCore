@@ -13,6 +13,7 @@ import {
 import type { ContractDto, ContractStatus } from "@/api/generated/model";
 import { useInvalidate } from "@/api/query";
 import { PAGE_SIZE } from "@/components/common/pagination";
+import { EMPTY, formatDate, formatNumber } from "@/lib/format";
 
 export const contractStatusLabels: Record<ContractStatus, string> = {
     Signed: "Подписан",
@@ -21,6 +22,15 @@ export const contractStatusLabels: Record<ContractStatus, string> = {
     Terminated: "Расторгнут",
     BoughtOut: "Выкуплен",
 };
+
+export function formatCharacteristic(value: unknown, type: string): string {
+    if (value == null) return EMPTY;
+    if (typeof value === "boolean") return value ? "Да" : "Нет";
+    if (typeof value === "number") return formatNumber(value);
+    if (type === "Date" && typeof value === "string") return formatDate(value);
+    if (Array.isArray(value)) return value.join(", ");
+    return String(value);
+}
 
 /**
  * The label of a value the API sends as a plain string (a status in the search index, a role or a strategy in a

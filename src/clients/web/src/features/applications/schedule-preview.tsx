@@ -1,3 +1,4 @@
+import { SectionPanel } from "@/components/common/page-header";
 import * as React from "react";
 import { AlertTriangle, RefreshCw, X } from "lucide-react";
 import type { PaymentSchedule, ScheduleLine, SchedulePreviewDto as SchedulePreview } from "@/api/generated/model";
@@ -34,26 +35,21 @@ export function SchedulePreviewSection({
     const rates = [...new Set(preview.rates)];
 
     return (
-        <section id="schedule-preview" aria-label="Предварительный график" className="flex scroll-mt-4 flex-col gap-4 border p-5">
-            <div className="flex items-start justify-between gap-4">
-                <div className="flex flex-col gap-1">
-                    <h2 className="text-[15px] font-semibold">Предварительный график, {schedule.currency}</h2>
-                    <span className="text-[13px] text-muted-foreground">
-                        {scheduleTypeLabels[schedule.type].toLowerCase()} · {rates.map((r) => `${formatNumber(r)} %`).join(", ")} годовых · НДС {formatNumber(preview.vatPercent)} % · расчёт на{" "}
-                        {formatDate(preview.startDate)} ·{" "}
-                        <span className="text-green-700">сумма возмещения равна финансированию</span>
-                    </span>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
+        <SectionPanel id="schedule-preview" label="Предварительный график" className="scroll-mt-4" title={`Предварительный график, ${schedule.currency}`}
+            action={<div className="flex shrink-0 items-center gap-2">
                     <Button variant="outline" size="sm" disabled={busy} onClick={onRefresh}>
-                        <RefreshCw className={cn(busy && "")} />
+                        <RefreshCw />
                         Пересчитать
                     </Button>
                     <Button variant="ghost" size="icon" aria-label="Скрыть график" onClick={onClose}>
                         <X />
                     </Button>
-                </div>
-            </div>
+                </div>}>
+            <span className="text-[13px] text-muted-foreground">
+                        {scheduleTypeLabels[schedule.type].toLowerCase()} · {rates.map((r) => `${formatNumber(r)} %`).join(", ")} годовых · НДС {formatNumber(preview.vatPercent)} % · расчёт на{" "}
+                        {formatDate(preview.startDate)} ·{" "}
+                        <span className="text-green-700">сумма возмещения равна финансированию</span>
+                    </span>
 
             {stale && (
                 <div role="status" className="flex items-center gap-2 border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
@@ -72,7 +68,7 @@ export function SchedulePreviewSection({
 
             <ScheduleLines schedule={schedule} items={preview.rates.length} seasonalCoefficients={preview.seasonalCoefficients} />
             <span className="text-xs text-muted-foreground">Расчёт не сохраняется: график договора строится при его заключении. Платёж, выпавший на выходной, переносится на следующий рабочий день.</span>
-        </section>
+        </SectionPanel>
     );
 }
 
@@ -86,7 +82,7 @@ export function ScheduleLines({ schedule, items, seasonalCoefficients }: { sched
 
     return (
         <>
-            <div className={cn("grid gap-3", seasonalCoefficients ? "grid-cols-[repeat(4,minmax(0,1fr))_300px]" : "grid-cols-4")}>
+            <div className="grid grid-cols-2 gap-3 2xl:grid-cols-4">
                 <Card label="Стоимость предметов" value={formatMoney(schedule.cost)} hint={`${schedule.currency} · предметов: ${items}`} />
                 <Card label="Аванс" value={formatMoney(schedule.advance)} hint={advanceLine ? `до ${formatDate(advanceLine.date)}` : "без аванса"} />
                 <Card label="Финансирование" value={formatMoney(schedule.financed)} hint="сумма возмещения" />
@@ -159,7 +155,7 @@ function Line({ line }: { line: ScheduleLine }) {
 
 function Card({ label, value, hint }: { label: string; value: string; hint: string }) {
     return (
-        <div className="flex flex-col gap-1 border px-3.5 py-3">
+        <div className="flex flex-col gap-1 border bg-zinc-50 px-3.5 py-3">
             <span className="text-xs text-muted-foreground">{label}</span>
             <span className="tabular text-lg font-semibold whitespace-nowrap">{value}</span>
             <span className="text-xs text-muted-foreground">{hint}</span>
@@ -170,7 +166,7 @@ function Card({ label, value, hint }: { label: string; value: string; hint: stri
 function Seasons({ coefficients }: { coefficients: number[] }) {
     const max = Math.max(...coefficients, 1);
     return (
-        <div className="flex flex-col gap-2 border px-3.5 py-3">
+        <div className="col-span-full flex flex-col gap-2 border bg-zinc-50 px-3.5 py-3">
             <span className="text-xs text-muted-foreground">Сезонные коэффициенты возмещения</span>
             <div className="flex h-11 items-end gap-1" aria-label="Коэффициенты по месяцам">
                 {coefficients.map((k, i) => (

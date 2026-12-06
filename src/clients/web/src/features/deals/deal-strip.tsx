@@ -18,8 +18,8 @@ export function DealStrip({ applicationId }: { applicationId: number }) {
         <div
             data-testid="deal-strip"
             className={cn(
-                "mx-8 mt-4 flex flex-wrap items-center gap-x-4 gap-y-1  border px-4 py-2.5 text-[13px]",
-                d.stalled ? "border-amber-200 bg-amber-50 text-amber-900" : "bg-zinc-50 text-zinc-700",
+                "flex flex-wrap items-center gap-x-4 gap-y-1 border px-4 py-2.5 text-[13px]",
+                d.stalled ? "border-amber-200 bg-amber-50 text-amber-900" : "bg-card text-zinc-700",
             )}
         >
             <AlarmClock className="size-4 shrink-0" aria-hidden />

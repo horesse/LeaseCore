@@ -1,3 +1,4 @@
+import { SectionPanel } from "@/components/common/page-header";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
@@ -285,7 +286,7 @@ function Widget({
 }
 
 function Grid({ children }: { children: React.ReactNode }) {
-    return <div className="grid grid-cols-3 gap-x-4 gap-y-3">{children}</div>;
+    return <div className="grid grid-cols-2 gap-x-4 gap-y-3 @min-[600px]:grid-cols-3">{children}</div>;
 }
 
 /** CHR-6, CHR-8: which fields the server shows and requires for these values, and the computed ones. */
@@ -399,11 +400,8 @@ export function SchemaForm({
                         const custom = extensions?.renderSection?.(section);
                         const messages = sectionErrors(section, errors);
                         return (
-                            <section key={section.key} id={`section-${section.key}`} aria-label={section.title} className="flex scroll-mt-4 flex-col gap-3 border p-4">
-                                <h3 className="text-sm font-semibold">
-                                    {section.title}
-                                    {section.required && <span className="text-destructive"> *</span>}
-                                </h3>
+                            <SectionPanel key={section.key} id={`section-${section.key}`} label={section.title} className="@container scroll-mt-4"
+                                title={<>{section.title}{section.required && <span className="text-destructive"> *</span>}</>}>
                                 {messages.length > 0 && (
                                     <p role="alert" className="text-xs text-destructive">
                                         {messages.join(" ")}
@@ -461,7 +459,7 @@ export function SchemaForm({
                                         })}
                                     </Grid>
                                 )}
-                            </section>
+                            </SectionPanel>
                         );
                     })}
             </div>
@@ -514,7 +512,7 @@ function ItemsSection({
                                 </Button>
                             )}
                         </div>
-                        <div className="grid grid-cols-3 gap-x-4 gap-y-3">
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-3 @min-[600px]:grid-cols-3">
                             <div className="flex flex-col gap-1.5">
                                 <Label htmlFor={`${prefix}-type`} className="text-[13px]">
                                     Вид имущества<span className="text-destructive"> *</span>

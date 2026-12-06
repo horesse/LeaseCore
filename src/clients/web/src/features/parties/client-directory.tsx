@@ -182,7 +182,7 @@ export function ClientCardPage({ partyId }: { partyId: number }) {
                 <ErrorBanner error={card.error} />
                 {card.isLoading && <Skeleton className="h-32" />}
                 {data && (
-                    <div className="max-w-2xl border p-5">
+                    <div className="max-w-2xl border bg-card p-5">
                         <div className="flex items-center gap-3">
                             <PartyAvatar
                                 name={data.name}

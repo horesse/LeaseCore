@@ -106,9 +106,9 @@ public sealed class E7VisibilityScenario(ApiFixture api, Browser browser)
         await ExpectRegisterAsync(agent, setup.ProductId, sees: [agentContract], doesNotSee: [gomelContract]);
         await agent.GotoAsync($"/contracts/{agentContract.Id}?tab=payments");
         await Expect(agent.GetByTestId("contract-number")).ToHaveTextAsync(agentContract.Number);
-        var tabs = agent.GetByRole(AriaRole.Navigation, new() { Name = "Разделы договора" });
-        await Expect(tabs.GetByRole(AriaRole.Button, new() { Name = "Обзор" })).ToHaveAttributeAsync("aria-current", "page");
-        await Expect(tabs.GetByRole(AriaRole.Button, new() { Name = "Платежи" })).ToHaveCountAsync(0);
+        var tabs = agent.GetByRole(AriaRole.Tablist, new() { Name = "Разделы договора" });
+        await Expect(tabs.GetByRole(AriaRole.Tab, new() { Name = "Обзор" })).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(tabs.GetByRole(AriaRole.Tab, new() { Name = "Платежи" })).ToHaveCountAsync(0);
         await agent.GotoAsync($"/parties/{clientId}");
         var masked = $"{document[..2]} *****{document[^2..]}";
         await Expect(agent.GetByText(masked).First).ToBeVisibleAsync();

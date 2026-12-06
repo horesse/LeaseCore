@@ -38,7 +38,7 @@ public sealed class E4SnapshotScenario(ApiFixture api, Browser browser)
 
         // The revision: the client and the colour as they were at signing, the formula next to its result (FRM-8).
         await Expect(page.GetByTestId("contract-number")).ToHaveTextAsync(contract.Number);
-        await page.GetByRole(AriaRole.Navigation, new() { Name = "Разделы договора" }).GetByRole(AriaRole.Button, new() { Name = "Условия" }).ClickAsync();
+        await page.GetByRole(AriaRole.Tablist, new() { Name = "Разделы договора" }).GetByRole(AriaRole.Tab, new() { Name = "Условия" }).ClickAsync();
         await Expect(page.GetByTestId("snapshot-note")).ToContainTextAsync("Данные зафиксированы в редакции 1");
         var parties = page.GetByRole(AriaRole.Region, new() { Name = "Стороны" });
         await Expect(parties).ToContainTextAsync(client.DisplayName);

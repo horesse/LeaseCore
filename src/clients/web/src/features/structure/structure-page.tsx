@@ -200,7 +200,7 @@ function UnitTree({
     const foundPeople = term ? working.filter((e) => e.fullName.toLowerCase().includes(term) || e.personnelNumber.toLowerCase().includes(term)).slice(0, 8) : [];
 
     return (
-        <aside aria-label="Дерево подразделений" className="flex w-[300px] shrink-0 flex-col gap-3 border-r px-3 py-4">
+        <aside aria-label="Дерево подразделений" className="flex w-[300px] shrink-0 flex-col gap-3 border-r bg-card px-3 py-4">
             <label className="flex h-[34px] items-center gap-2 border border-input bg-card px-2.5 text-muted-foreground focus-within:ring-[3px] focus-within:ring-ring/50">
                 <Search className="size-3.5 shrink-0" aria-hidden />
                 <input
