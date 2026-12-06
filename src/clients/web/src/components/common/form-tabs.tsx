@@ -1,7 +1,7 @@
 import { Alert, Card, Tabs } from "antd";
 import { FormActions } from "./form-page";
 import * as React from "react";
-import { Check } from "lucide-react";
+import { Check, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface FormSection {
@@ -42,7 +42,7 @@ export function FormTabsLayout({
     doneLabel?: string;
 }) {
     return (
-        <div className="flex flex-1 flex-col gap-4">
+        <div className="aegis-form-layout flex flex-1 flex-col gap-4">
             {banner}
         <div className="grid grid-cols-[220px_minmax(0,1fr)_300px] items-start gap-6">
             <Tabs tabPosition="left" className="aegis-form-tabs sticky top-4 border bg-card"
@@ -100,7 +100,8 @@ export function SideNote({
     role?: "status" | "alert";
 }) {
     if (tone === "box") return <Card variant="outlined" title={title} role={role}>{children}</Card>;
-    return <Alert type={tone === "warn" ? "warning" : tone === "ok" ? "success" : "info"} showIcon
+    const Icon = tone === "warn" ? TriangleAlert : tone === "ok" ? CircleCheck : Info;
+    return <Alert icon={<Icon size={16} />} type={tone === "warn" ? "warning" : tone === "ok" ? "success" : "info"} showIcon
         message={title ?? children} description={title ? children : undefined} role={role} />;
 }
 /** The segmented switch in a section's corner (Физлицо · ИП · Организация). */

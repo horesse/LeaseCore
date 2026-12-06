@@ -114,7 +114,7 @@ public sealed partial class E2ProductVersionsScenario(ApiFixture api, Browser br
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Опубликовать версию 3" })).ToBeVisibleAsync();
         await page.GetByRole(AriaRole.Tab, new() { Name = "Версии" }).ClickAsync();
         await versions.GetByRole(AriaRole.Button, new() { Name = "Удалить черновик" }).ClickAsync();
-        var confirm = page.GetByRole(AriaRole.Alertdialog);
+        var confirm = page.GetByRole(AriaRole.Dialog, new() { NameRegex = new Regex("Удалить черновик") });
         await confirm.GetByRole(AriaRole.Button, new() { Name = "Удалить черновик" }).ClickAsync();
         await Expect(confirm).ToHaveCountAsync(0);
         await Expect(page.GetByRole(AriaRole.Radio, new() { Name = "Версия 3 · черновик" })).ToHaveCountAsync(0);

@@ -64,7 +64,7 @@ export function StructurePage() {
 
     return (
         <div className="flex shrink-0 grow flex-col">
-            <div className="border-b px-8 pt-6 pb-[18px]">
+
                 <PageHeader
                     crumbs={[{ label: "Структура" }]}
                     title="Структура"
@@ -81,7 +81,6 @@ export function StructurePage() {
                         )
                     }
                 />
-            </div>
             <ErrorBanner error={units.error ?? employees.error} />
             {units.isLoading ? (
                 <Skeleton className="m-8 h-60" />

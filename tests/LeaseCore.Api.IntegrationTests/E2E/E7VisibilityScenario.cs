@@ -93,7 +93,7 @@ public sealed class E7VisibilityScenario(ApiFixture api, Browser browser)
         var hq = await browser.SignInAsync(api, "hq.admin");
         await ExpectRegisterAsync(hq, setup.ProductId, sees: [agentContract, gomelContract], doesNotSee: []);
         await hq.GetByTestId("global-search").ClickAsync();
-        await hq.GetByRole(AriaRole.Combobox).FillAsync(gomelContract.Number);
+        await hq.GetByRole(AriaRole.Combobox, new() { Name = "Номер договора или заявления, клиент, УНП, VIN", Exact = true }).FillAsync(gomelContract.Number);
         await Expect(hq.GetByRole(AriaRole.Option).Filter(new() { HasText = gomelContract.Number })).ToHaveCountAsync(1);
         await hq.Keyboard.PressAsync("Escape");
         await hq.GotoAsync($"/contracts/{gomelContract.Id}");
@@ -149,7 +149,7 @@ public sealed class E7VisibilityScenario(ApiFixture api, Browser browser)
     private static async Task ExpectSearchFindsNothingAsync(IPage page, string number)
     {
         await page.GetByTestId("global-search").ClickAsync();
-        await page.GetByRole(AriaRole.Combobox).FillAsync(number);
+        await page.GetByRole(AriaRole.Combobox, new() { Name = "Номер договора или заявления, клиент, УНП, VIN", Exact = true }).FillAsync(number);
         await Expect(page.GetByRole(AriaRole.Listbox, new() { Name = "Результаты поиска" })).ToContainTextAsync("Ничего не нашлось.");
         await page.Keyboard.PressAsync("Escape");
     }

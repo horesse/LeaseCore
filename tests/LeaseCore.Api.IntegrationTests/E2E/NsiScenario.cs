@@ -56,8 +56,8 @@ public sealed class NsiScenario(ApiFixture api, Browser browser)
         await page.Locator("#dict-name").FillAsync($"Производители {suffix}");
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Добавить поле" }).ClickAsync();
         await dialog.GetByLabel("Название поля 1").FillAsync("Страна");
-        await dialog.GetByLabel("Тип поля 1").ChooseAsync("Dictionary");
-        await dialog.GetByLabel("Справочник поля 1").ChooseAsync("countries");
+        await dialog.GetByRole(AriaRole.Combobox, new() { Name = "Тип поля 1", Exact = true }).ChooseAsync("Dictionary");
+        await dialog.GetByRole(AriaRole.Combobox, new() { Name = "Справочник поля 1", Exact = true }).ChooseAsync("countries");
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Создать справочник" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = $"Производители {suffix}", Level = 1 })).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Complementary, new() { Name = "Разделы НСИ" }).GetByRole(AriaRole.Link, new() { Name = $"Производители {suffix}" })).ToBeVisibleAsync();

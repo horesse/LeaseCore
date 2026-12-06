@@ -95,6 +95,7 @@ function UnitMenu() {
 export function Topbar({ menuOpen, onToggleMenu, winter }: { menuOpen: boolean; onToggleMenu: () => void; winter: ReturnType<typeof useSeasonalAppearance> }) {
     const { isStaff, isPartner } = useSession();
     const works = isStaff || isPartner;
+    const local = /^(localhost|127\.0\.0\.1)$|\.localhost$/.test(window.location.hostname);
     return (
         <Layout.Header className="aegis-header flex shrink-0 items-center">
             <Button className={`${headerButton} w-12`} type="text" aria-label="Разделы" aria-controls="app-navigation"
@@ -104,7 +105,7 @@ export function Topbar({ menuOpen, onToggleMenu, winter }: { menuOpen: boolean; 
                 <span className="font-semibold">LeaseCore</span>
                 <span className="text-[13px] text-[#8A93A0]">Лизинговые операции</span>
             </Link>
-            {import.meta.env.DEV && <Tag className="aegis-environment">ТЕСТ</Tag>}
+            {(import.meta.env.DEV || local) && <Tag className="aegis-environment">ТЕСТ</Tag>}
             <div className="flex min-w-0 flex-1 justify-center px-4">{works && <GlobalSearch />}</div>
             <div className="flex shrink-0 items-center">
                 {works && <CreateMenu isStaff={isStaff} />}

@@ -106,6 +106,12 @@ internal static class DropdownChoice
             {
                 Has = control.Page.Locator($"[data-option-value={System.Text.Json.JsonSerializer.Serialize(value)}]"),
             });
+        if (await option.GetAttributeAsync("aria-selected") == "true")
+        {
+            await control.PressAsync("Escape");
+            return;
+        }
+
         await option.ClickAsync();
     }
 }

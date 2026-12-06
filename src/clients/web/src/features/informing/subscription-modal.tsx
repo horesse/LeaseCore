@@ -1,3 +1,4 @@
+import { Card } from "antd";
 import { FormPage } from "@/components/common/form-page";
 import { useUnsavedForm } from "@/lib/use-unsaved-form";
 import * as React from "react";
@@ -278,10 +279,9 @@ function PreviewPanel({ value, errors, disabled }: { value: SubscriptionForm; er
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
     return (
-        <section className="flex flex-col gap-3 border-t pt-4" aria-label={title}>
-            <h3 className="text-[13px] font-semibold">{title}</h3>
-            {children}
-        </section>
+        <Card variant="outlined" title={<h2 className="text-sm font-semibold">{title}</h2>} aria-label={title}>
+            <div className="flex flex-col gap-3">{children}</div>
+        </Card>
     );
 }
 

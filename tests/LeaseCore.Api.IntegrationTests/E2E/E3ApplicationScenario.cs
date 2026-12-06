@@ -31,7 +31,7 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         await page.GetByRole(AriaRole.Button, new() { Name = "Создать заявление" }).ClickAsync();
         await page.WaitForURLAsync(ApplicationUrl());
         await Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToContainTextAsync("Заявление З-");
-        await Expect(page.GetByText("версия 1")).ToBeVisibleAsync();
+        await Expect(page.GetByText("версия 1", new() { Exact = true })).ToBeVisibleAsync();
 
         // Два трактора у одного поставщика; у второго не указан цвет.
         await AddTractorAsync(page, 0, catalog, age: "1", color: "green");

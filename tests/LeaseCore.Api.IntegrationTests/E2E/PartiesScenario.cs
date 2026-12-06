@@ -38,6 +38,7 @@ public sealed class PartiesScenario(ApiFixture api, Browser browser)
         await Expect(duplicate).ToContainTextAsync(name);
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Создать лицо" })).ToBeDisabledAsync();
         await duplicate.GetByRole(AriaRole.Link, new() { Name = "Открыть карточку" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Уйти", Exact = true }).ClickAsync();
         await Expect(page.GetByTestId("party-name")).ToHaveTextAsync(name);
 
         // Правка руководителя на своей странице попадает в историю как «было / стало».

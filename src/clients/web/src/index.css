@@ -187,3 +187,9 @@
 [data-season="winter"] .aegis-brand .lucide-snowflake { color: #b5c9ee; }
 [data-season="winter"] .aegis-header .ant-input-affix-wrapper { background: #253b4d; }
 [data-season="winter"] .aegis-sidebar footer { background: #f7f8fa; }
+.aegis-page-body:has(> .aegis-form-layout), .aegis-page-body:has(> .aegis-form-actions) { min-height: 100%; padding-bottom: 0; }
+.aegis-form-layout > .aegis-form-actions { margin-top: auto; margin-inline: -24px; }
+.ant-drawer .ant-drawer-content-wrapper { box-shadow: none; }
+.ant-drawer .ant-drawer-header-title { flex-direction: row-reverse; }
+.ant-drawer .ant-drawer-close { margin-inline: 8px 0; }
+.ant-modal-confirm-body > .lucide { flex: none; margin-inline-end: 8px; color: #b86e00; }
