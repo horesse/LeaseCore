@@ -157,7 +157,7 @@ public sealed class DemoSeedTests(ApiFixture api, Browser browser)
         var product = Assert.Single(products, p => p.Code == DemoSeeder.FleetProductCode);
         var path = $"/api/applications?productId={product.Id}";
         var applications = await manager.GetJson<ApplicationPage>(path);
-        Assert.Equal(6, applications.Total);
+        Assert.Equal(7, applications.Total);
 
         var draft = await ApplicationAsync("Демо Городской Автопарк");
         Assert.Equal(ApplicationStatus.Draft, draft.Status);
@@ -178,6 +178,12 @@ public sealed class DemoSeedTests(ApiFixture api, Browser browser)
         Assert.Equal(2, mixed.SelectMany(c => c.Snapshot.Items).Select(i => i.AssetTypeId).Distinct().Count());
         var single = Assert.Single(await ContractsAsync((await ApplicationAsync("Демо Мобильная Служба")).Id));
         Assert.Equal(3, single.Snapshot.Items.Count);
+
+        var mixedDraft = await ApplicationAsync("Демо Многопрофильный Парк");
+        Assert.Equal(ApplicationStatus.Draft, mixedDraft.Status);
+        Assert.Equal([8, 12], mixedDraft.Document.ItemList.GroupBy(i => i.AssetTypeId).Select(i => i.Count()).Order());
+        Assert.Equal(4, mixedDraft.Document.ItemList.Count(i => i.Characteristics?["vin"] is not null));
+        Assert.Equal(2, mixedDraft.Document.ItemList.Count(i => i.Characteristics?["serial_number"] is not null));
 
         var overLimit = await ApplicationAsync("Демо Расширение Парка");
         Assert.Equal(ApplicationStatus.Draft, overLimit.Status);

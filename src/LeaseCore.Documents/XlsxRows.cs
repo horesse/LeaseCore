@@ -1,8 +1,16 @@
 using System.Globalization;
+using System.IO.Compression;
+using System.Xml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 
 namespace LeaseCore.Documents;
+
+public sealed record XlsxImportCell(int Row, string? Value, bool IsText, string? Error = null);
+
+public sealed record XlsxImportColumn(string Address, IReadOnlyList<XlsxImportCell> Cells);
+
+public sealed record XlsxImportSheet(string Name, IReadOnlyList<XlsxImportColumn> Columns);
 
 /// <summary>
 /// Design R4, «Загрузить из Excel»: the first worksheet of an xlsx file as rows keyed by the text of the header row.
@@ -11,8 +19,12 @@ namespace LeaseCore.Documents;
 /// </summary>
 public static class XlsxRows
 {
-    /// <summary>At most this many rows are read from a file.</summary>
+    /// <summary>At most this many data rows are read for a dictionary import.</summary>
     public const int MaxRows = 10_000;
+
+    private const int MaxImportCells = 20_000;
+    private const int MaxImportCharacters = 1024;
+    private const long MaxExpandedBytes = 24 * 1024 * 1024;
 
     public static IReadOnlyList<IReadOnlyDictionary<string, string>> Read(Stream stream)
     {
@@ -31,7 +43,7 @@ public static class XlsxRows
             var book = document.WorkbookPart ?? throw new InvalidDataException("В книге нет листов.");
             var first = book.Workbook?.Sheets?.Elements<Sheet>().FirstOrDefault() ?? throw new InvalidDataException("В книге нет листов.");
             var sheet = (WorksheetPart)book.GetPartById(first.Id!.Value!);
-            var strings = book.SharedStringTablePart?.SharedStringTable?.Elements<SharedStringItem>().Select(i => i.InnerText).ToList() ?? [];
+            var strings = SharedStrings(book);
             var dateStyles = DateStyles(book);
 
             var rows = sheet.Worksheet?.Descendants<Row>().ToList() ?? [];
@@ -61,6 +73,83 @@ public static class XlsxRows
         }
     }
 
+    /// <summary>Reads populated columns with their Excel row numbers. Formulas use only the saved cell value.</summary>
+    public static IReadOnlyList<XlsxImportSheet> ReadColumns(Stream stream, CancellationToken ct = default)
+    {
+        try
+        {
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true))
+            {
+                var remaining = MaxExpandedBytes;
+                foreach (var entry in zip.Entries)
+                {
+                    if (entry.Length > remaining)
+                    {
+                        throw new InvalidDataException("Книга Excel слишком велика после распаковки.");
+                    }
+                    remaining -= entry.Length;
+                }
+            }
+            stream.Position = 0;
+            using var document = SpreadsheetDocument.Open(stream, false, new OpenSettings { MaxCharactersInPart = MaxExpandedBytes });
+            var book = document.WorkbookPart ?? throw new InvalidDataException("В книге нет листов.");
+            var strings = SharedStrings(book);
+            var sheets = new List<XlsxImportSheet>();
+            var cellCount = 0;
+            foreach (var sheet in book.Workbook?.Sheets?.Elements<Sheet>() ?? [])
+            {
+                ct.ThrowIfCancellationRequested();
+                if (sheet.Id?.Value is not { } id || !book.TryGetPartById(id, out var part) || part is not WorksheetPart worksheet)
+                {
+                    continue;
+                }
+
+                var columns = new SortedDictionary<int, List<XlsxImportCell>>();
+                var rowNumber = 0;
+                foreach (var row in worksheet.Worksheet?.GetFirstChild<SheetData>()?.Elements<Row>() ?? [])
+                {
+                    ct.ThrowIfCancellationRequested();
+                    rowNumber = row.RowIndex is { } index ? checked((int)index.Value) : rowNumber + 1;
+                    foreach (var (position, cell) in PositionedCells(row))
+                    {
+                        var type = cell.DataType?.Value;
+                        var value = CellText(cell, strings)?.Trim();
+                        var error = type == CellValues.Error ? "Ошибка в ячейке Excel."
+                            : cell.CellFormula is not null && cell.CellValue is null ? "У формулы нет сохранённого результата."
+                            : value is { Length: > MaxImportCharacters } ? "Значение слишком длинное." : null;
+                        if (string.IsNullOrEmpty(value) && error is null)
+                        {
+                            continue;
+                        }
+                        if (++cellCount > MaxImportCells)
+                        {
+                            throw new InvalidDataException("В книге больше 20 000 заполненных ячеек. Оставьте столбцы, которые нужны для импорта.");
+                        }
+                        if (!columns.TryGetValue(position, out var cells))
+                        {
+                            columns.Add(position, cells = []);
+                        }
+
+                        var isText = type == CellValues.SharedString || type == CellValues.InlineString || type == CellValues.String;
+                        cells.Add(new XlsxImportCell(rowNumber, error is null ? value : null, isText, error));
+                    }
+                }
+
+                if (columns.Count > 0)
+                {
+                    sheets.Add(new XlsxImportSheet(sheet.Name?.Value ?? "Лист",
+                        columns.Select(c => new XlsxImportColumn(XlsxTable.ColumnName(c.Key), c.Value.OrderBy(cell => cell.Row).ToList())).ToList()));
+                }
+            }
+
+            return sheets.Count > 0 ? sheets : throw new InvalidDataException("В книге Excel нет заполненных ячеек.");
+        }
+        catch (Exception e) when (e is OpenXmlPackageException or FileFormatException or XmlException or FormatException or OverflowException)
+        {
+            throw new InvalidDataException("Не удалось прочитать книгу Excel (.xlsx).", e);
+        }
+    }
+
     /// <summary>A date as the import reads it: yyyy-MM-dd from a date cell, or dd.MM.yyyy typed as text.</summary>
     public static DateOnly Date(string text) =>
         DateOnly.TryParseExact(text.Trim(), ["yyyy-MM-dd", "dd.MM.yyyy", "d.M.yyyy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
@@ -70,30 +159,10 @@ public static class XlsxRows
     private static Dictionary<string, string> Cells(Row row, List<string> strings, HashSet<uint> dateStyles)
     {
         var cells = new Dictionary<string, string>(StringComparer.Ordinal);
-        var position = 0;
-        foreach (var cell in row.Elements<Cell>())
+        foreach (var (position, cell) in PositionedCells(row))
         {
-            // A cell without a reference (files written without them) takes the column after the previous one.
-            position++;
-            var column = cell.CellReference?.Value is { Length: > 0 } reference
-                ? new string(reference.TakeWhile(char.IsLetter).ToArray())
-                : XlsxTable.ColumnName(position);
-            position = ColumnNumber(column);
             var raw = cell.CellValue?.Text;
-            var type = cell.DataType?.Value;
-            string? value = raw;
-            if (type == CellValues.SharedString)
-            {
-                value = int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var i) && i < strings.Count ? strings[i] : null;
-            }
-            else if (type == CellValues.InlineString)
-            {
-                value = cell.InlineString?.InnerText;
-            }
-            else if (type == CellValues.Boolean)
-            {
-                value = raw == "1" ? "да" : "нет";
-            }
+            var value = CellText(cell, strings);
 
             if (value is not null && cell.DataType is null && cell.StyleIndex?.Value is { } style && dateStyles.Contains(style)
                 && double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var serial))
@@ -103,11 +172,42 @@ public static class XlsxRows
 
             if (!string.IsNullOrWhiteSpace(value))
             {
-                cells[column] = value.Trim();
+                cells[XlsxTable.ColumnName(position)] = value.Trim();
             }
         }
 
         return cells;
+    }
+
+    private static List<string> SharedStrings(WorkbookPart book) =>
+        book.SharedStringTablePart?.SharedStringTable?.Elements<SharedStringItem>().Select(i => i.InnerText).ToList() ?? [];
+
+    private static string? CellText(Cell cell, List<string> strings)
+    {
+        var raw = cell.CellValue?.Text;
+        var type = cell.DataType?.Value;
+        if (type == CellValues.SharedString)
+        {
+            return int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var i) && i < strings.Count ? strings[i] : null;
+        }
+        if (type == CellValues.InlineString)
+        {
+            return cell.InlineString?.InnerText;
+        }
+
+        return type == CellValues.Boolean ? (raw == "1" ? "да" : "нет") : raw;
+    }
+
+    private static IEnumerable<(int Position, Cell Cell)> PositionedCells(Row row)
+    {
+        var position = 0;
+        foreach (var cell in row.Elements<Cell>())
+        {
+            position = cell.CellReference?.Value is { Length: > 0 } reference
+                ? ColumnNumber(new string(reference.TakeWhile(char.IsLetter).ToArray()))
+                : position + 1;
+            yield return (position, cell);
+        }
     }
 
     private static int ColumnNumber(string column) => column.Aggregate(0, (n, c) => (n * 26) + (char.ToUpperInvariant(c) - 'A' + 1));

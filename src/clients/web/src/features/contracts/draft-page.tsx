@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { DateInput } from "@/components/common/date-input";
 import { EditLockBanner, useEditLock } from "@/components/common/edit-lock";
 import { ErrorBanner } from "@/components/common/error-banner";
+import { groupItemsByType, ItemTypePicker } from "@/components/common/item-type-picker";
 import { Field } from "@/components/common/field";
 import { NumberInput } from "@/components/common/number-input";
 import { Breadcrumbs } from "@/components/common/page";
@@ -139,9 +140,14 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
     const itemMatch = useMatch({ from: "/contracts/$contractId/draft/items/$itemNumber", shouldThrow: false });
     const itemIndex = itemMatch ? Number(itemMatch.params.itemNumber) - 1 : undefined;
     const contractId = String(contract.id);
+    const [itemTypeKey, setItemTypeKey] = React.useState<string>();
     const openItem = (position: number) => void navigate({ to: "/contracts/$contractId/draft/items/$itemNumber",
         params: { contractId, itemNumber: String(position + 1) } });
-    const backToDraft = () => void navigate({ to: "/contracts/$contractId/draft", params: { contractId }, hash: "asset" });
+    const backToDraft = () => {
+        const item = itemIndex !== undefined ? draft.snapshot.items[itemIndex] : undefined;
+        if (item) setItemTypeKey(String(item.assetTypeId));
+        void navigate({ to: "/contracts/$contractId/draft", params: { contractId }, hash: "asset" });
+    };
     // ORG-20: the draft is worked on by whoever the server lets revise the contract.
     const mayRevise = contract.actions.includes("Revise");
     // CTR-8: one editor of a draft at a time; the others see who holds it.
@@ -342,7 +348,8 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                     </Section>
 
                     <Section id="asset" title={draft.snapshot.items.length > 1 ? "Предметы лизинга" : "Предмет лизинга"} locked={!editable.has("Items")}>
-                        <DraftItems items={draft.snapshot.items} values={form.items} errors={errors} openItem={openItem} />
+                        <DraftItems items={draft.snapshot.items} values={form.items} errors={errors} openItem={openItem}
+                            active={itemTypeKey} onTypeChange={setItemTypeKey} />
                     </Section>
 
                     <Section id="terms" title="Финансовые условия" locked={!editable.has("Terms")}>
@@ -568,21 +575,27 @@ function Participants({
 }
 
 /** Item replacement: the characteristics as simple controls by type; the server checks them against the item's schema (CHR-4). */
-function DraftItems({ items, values, errors, openItem }: {
+function DraftItems({ items, values, errors, openItem, active, onTypeChange }: {
     items: ItemSnapshot[];
     values: Form["items"];
     errors: Record<string, string[]>;
     openItem: (position: number) => void;
+    active?: string;
+    onTypeChange: (key: string) => void;
 }) {
     const [query, setQuery] = React.useState("");
     const term = query.trim().toLocaleLowerCase();
-    const rows = items.map((item, position) => {
+    const groups = groupItemsByType(items.map((item, position) => ({ item, position })),
+        ({ item }) => ({ key: String(item.assetTypeId), name: item.assetTypeName }));
+    const group = groups.find((entry) => entry.key === active) ?? groups[0];
+    const rows = (group?.items ?? []).map(({ item, position }) => {
         const key = item.characteristics.find((field) => !field.sensitive && /vin|serial/i.test(field.code))?.code;
         const id = key ? String(values[position]?.values[key] ?? item.values[key] ?? "") : "";
         const hasErrors = Object.keys(errors).some((path) => path.startsWith(`items[${item.index}]`) && !path.endsWith(".rate"));
         return { item, position, id, hasErrors };
     }).filter(({ item, id }) => [item.index + 1, item.assetTypeName, id].some((value) => String(value).toLocaleLowerCase().includes(term)));
     return <>
+        <ItemTypePicker groups={groups} active={group?.key} onSelect={(key) => { onTypeChange(key); setQuery(""); }} />
         {items.length > 1 && <Input aria-label="Поиск по предметам редакции" placeholder="Номер, вид имущества или идентификатор" value={query} onChange={(event) => setQuery(event.target.value)} />}
         <ul className="max-h-80 overflow-auto border">
             {rows.map(({ item, position, id, hasErrors }) => <li key={item.index} className="border-b last:border-b-0">

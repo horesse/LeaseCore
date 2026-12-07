@@ -464,6 +464,42 @@ public static class ApplicationEndpoints
             });
     }
 
+    // The workbook is read for preview only. Applying the column edits the form and uses the ordinary draft save.
+    [WolverinePost("/api/applications/{id:long}/identifier-import-preview")]
+    [Authorize(Policy = Policies.ApplicationOriginate)]
+    public static async Task<Results<Ok<IReadOnlyList<XlsxImportSheet>>, NotFound>> PreviewIdentifierImport(
+        long id, HttpRequest http, IQuerySession session, UnitScope scope, CancellationToken ct)
+    {
+        var application = await LoadVisibleAsync(session, scope, id, ct);
+        if (application is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        scope.EnsureWritable(application.OwnerUnitPath);
+        EnsureEditableBy(scope, application);
+        if (!application.IsEditable)
+        {
+            throw new ConflictException("Заполнить идентификаторы можно в черновике заявления.");
+        }
+
+        await using var upload = await FileUpload.ReadAsync(http, 5 * 1024 * 1024, ct);
+        if (upload.Kind != FileKind.Xlsx)
+        {
+            throw new DomainException("Выберите книгу Excel (.xlsx).");
+        }
+
+        try
+        {
+            await using var content = upload.OpenRead();
+            return TypedResults.Ok(XlsxRows.ReadColumns(content, ct));
+        }
+        catch (InvalidDataException e)
+        {
+            throw new DomainException(e.Message);
+        }
+    }
+
     // CMN-2: an upload is a request of its own; the application links the file on the next save (APP-3).
     [WolverinePost("/api/applications/{id:long}/files")]
     [Authorize(Policy = Policies.ApplicationOriginate)]

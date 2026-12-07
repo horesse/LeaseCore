@@ -16,7 +16,8 @@ import { useEntries } from "@/features/reference/api";
 import { cn } from "@/lib/utils";
 import { formatNumber, today } from "@/lib/format";
 import { useDebounced } from "@/lib/use-debounced";
-import { ItemsWorkbench } from "./items-workbench";
+import { ItemsWorkbench, type ItemTypeView } from "./items-workbench";
+import type { ReadIdentifierWorkbook } from "./identifier-import-dialog";
 
 // PRD-5 renderer: builds the application form from the product version's form schema (JSON Schema + UI metadata)
 // without hard-coded fields. Server rules are not duplicated here; their errors come back keyed by path.
@@ -96,6 +97,8 @@ export interface FormSchema {
 export interface SchemaFormExtensions {
     renderParty?: (args: { id: string; field: FormField; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; invalid?: boolean; item?: Json }) => React.ReactNode;
     renderSection?: (section: FormSchemaSection) => React.ReactNode | undefined;
+    readIdentifierWorkbook?: ReadIdentifierWorkbook;
+    itemTypeView?: ItemTypeView;
 }
 
 const Extensions = React.createContext<SchemaFormExtensions>({});
@@ -545,6 +548,7 @@ function ItemsSection({
     onOpenItem?: (index: number) => void;
 }) {
     const types = schema.ui.assetTypes;
+    const { readIdentifierWorkbook, itemTypeView } = React.useContext(Extensions);
     const purchaseCurrencyField = schema.ui.sections.find((section) => section.key === "items")?.fields.find((field) => field.key === "purchaseCurrency");
     const list = items.length === 0 ? [{}] : items;
     const update = (index: number, item: Json) => onChange(list.map((x, i) => (i === index ? item : x)));
@@ -680,6 +684,7 @@ function ItemsSection({
     return (
         <div className="flex flex-col gap-4">
             <ItemsWorkbench items={items} types={types} date={date} disabled={disabled} errors={errors} onChange={onChange} onOpenItem={onOpenItem}
+                readIdentifierWorkbook={readIdentifierWorkbook} itemTypeView={itemTypeView}
                 renderCommon={(type, item, change, target) => {
                     const fields = type.fields.filter((field) => !field.unique && !field.computed).map((field) => ({ ...field, required: false }));
                     const raw = (item.characteristics ?? {}) as Json;

@@ -56,6 +56,21 @@ public sealed partial class DemoSeeder
                 Application(mixedClient.Id, mixedItems, "EUR", 48, 25, ScheduleType.Differentiated), ct);
             await FleetContractsAsync(mixed, [new([0, 2], 7), new([1, 3], 14), new([4, 5, 6], 24)], ct);
 
+            var mixedDraftClient = await FleetClientAsync("Демо Многопрофильный Парк", "199000218", ct);
+            var machines = Enumerable.Range(1, 8).Select(i =>
+            {
+                var serial = FormattableString.Invariant($"DEMO-MIX-{i:D3}");
+                var machine = DemoMachine(equipment, serial, 32_000 + i * 1_500) with { SupplierId = machinerySupplier.Id };
+                if (i > 2)
+                {
+                    machine.Characteristics!["serial_number"] = null;
+                }
+                return machine;
+            });
+            var mixedDraft = await ApplicationAsync(productId, "12 Golf и 8 станков, раздельный импорт идентификаторов",
+                Application(mixedDraftClient.Id, [.. FleetCars(fleetCar, supplier.Id, 7, 12, filledVins: 4), .. machines],
+                    "EUR", 48, 25, ScheduleType.Differentiated), ct);
+
             var singleClient = await FleetClientAsync("Демо Мобильная Служба", "199000217", ct);
             var single = await ApplicationAsync(productId, "3 Golf, один договор на всю партию",
                 Application(singleClient.Id, FleetCars(fleetCar, supplier.Id, 5, 3), "EUR", 24, 25, ScheduleType.Annuity), ct);
@@ -68,6 +83,7 @@ public sealed partial class DemoSeeder
             if (_changed)
             {
                 log.WriteLine($"Пакетный лизинг: {draft.Number} — заполнение партии, {ready.Number} — выбор схемы оформления, {overLimit.Number} — проверка лимита.");
+                log.WriteLine($"Смешанный черновик {mixedDraft.Number}: 12 автомобилей и 8 станков для импорта VIN и заводских номеров.");
                 log.WriteLine($"Договоры PARK-…: по одному на автомобиль ({individual.Number}), по группам ({mixed.Number}), один на всю партию ({single.Number}).");
             }
         }

@@ -36,7 +36,7 @@ import { Permissions, useSession } from "@/lib/session";
 import { useFormSchema } from "@/features/products/api";
 import { StatusBadge } from "./applications-page";
 import { DealStrip } from "@/features/deals/deal-strip";
-import { fileKindLabels, fileLimits, statusLabels, useApplicationCheck, useApplicationMutations, useSchedulePreview } from "./api";
+import { fileKindLabels, fileLimits, readIdentifierWorkbook, statusLabels, useApplicationCheck, useApplicationMutations, useSchedulePreview } from "./api";
 import { SchedulePreviewSection } from "./schedule-preview";
 import { SecurityFields } from "./security-fields";
 import { ComplianceBadge, CompliancePanel, useCompliance } from "@/features/parties/compliance";
@@ -106,9 +106,13 @@ function ApplicationEditor({ application }: { application: Application }) {
     const [complianceOpen, setComplianceOpen] = React.useState(false);
     const [concluding, setConcluding] = React.useState(false);
     const [view, setView] = React.useState<ApplicationView>("all");
+    const [itemTypeKey, setItemTypeKey] = React.useState<string>();
+    const [itemColumns, setItemColumns] = React.useState<Record<string, string[]>>({});
     const show = (next: ApplicationView) => view === "all" || view === next;
     const openItem = (index: number) => {
         setView("items");
+        const item = (value.items as Json[] | undefined)?.[index];
+        if (item) setItemTypeKey(String(item.assetTypeId ?? ""));
         void navigate({ to: "/applications/$applicationId/items/$itemNumber",
             params: { applicationId: String(application.id), itemNumber: String(index + 1) } });
     };
@@ -123,6 +127,8 @@ function ApplicationEditor({ application }: { application: Application }) {
     };
     const backToItems = () => {
         setView("items");
+        const item = itemIndex !== undefined ? (value.items as Json[] | undefined)?.[itemIndex] : undefined;
+        if (item) setItemTypeKey(String(item.assetTypeId ?? ""));
         void navigate({ to: "/applications/$applicationId", params: { applicationId: String(application.id) } });
     };
     const [batch, setBatch] = React.useState<ContractBatchResult>();
@@ -238,6 +244,8 @@ function ApplicationEditor({ application }: { application: Application }) {
     };
 
     const extensions: SchemaFormExtensions = {
+        readIdentifierWorkbook: (file) => readIdentifierWorkbook(application.id, file),
+        itemTypeView: { active: itemTypeKey, onChange: setItemTypeKey, columnsByType: itemColumns, onColumnsChange: setItemColumns },
         renderParty: ({ id, field, value: party, onChange, disabled, invalid, item }) => {
             if (field.key === "supplierId" && value.leaseback)
                 return <span id={id} className="py-2 text-sm">Клиент по возвратному лизингу</span>;
@@ -283,6 +291,9 @@ function ApplicationEditor({ application }: { application: Application }) {
     const changeForm = (next: FormValue) => {
         const previous = value as ApplicationDocument;
         const document = next as ApplicationDocument;
+        if (itemIndex !== undefined && document.items?.[itemIndex]) {
+            setItemTypeKey(String(document.items[itemIndex].assetTypeId ?? ""));
+        }
         if (!previous.leaseback?.valuations || !previous.items || !document.items || previous.items === document.items) return setValue(next);
         const before = previous.items;
         const after = document.items;
