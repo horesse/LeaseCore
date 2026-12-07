@@ -243,6 +243,7 @@ public sealed class Application : IAuditedStream
             case Withdrawn x: Apply(x); break;
             case Expired x: Apply(x); break;
             case Contracted x: Apply(x); break;
+            case ContractBatchRegistered x: Apply(x); break;
             case OwnerMoved x: Apply(x); break;
             case CreditAssessed x: Apply(x); break;
             case CreditVotingOpened x: Apply(x); break;
@@ -346,6 +347,14 @@ public sealed class Application : IAuditedStream
         ContractId = e.ContractId;
         ContractNumber = e.ContractNumber;
         Move(ApplicationStatus.Contracted, e.By, $"Договор {e.ContractNumber}", e.At);
+    }
+
+    public void Apply(ContractBatchRegistered e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        ContractId = e.Contracts[0].Id;
+        ContractNumber = e.Contracts[0].Number;
+        Move(ApplicationStatus.Contracted, e.By, $"Заключено договоров: {e.Contracts.Count}", e.At);
     }
 
     public void Apply(OwnerMoved e)

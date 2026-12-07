@@ -9646,6 +9646,79 @@
         ]
       }
     },
+    "/api/contracts/conclusion-batch-preview": {
+      "post": {
+        "tags": [
+          "Contracts"
+        ],
+        "operationId": "contractPreviewBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConcludeContractBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractBatchPreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/contracts/conclusion-batch": {
+      "post": {
+        "tags": [
+          "Contracts"
+        ],
+        "operationId": "contractConcludeBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConcludeContractBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractBatchResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/contracts/{id}/activate": {
       "post": {
         "tags": [
@@ -16616,6 +16689,32 @@
           "ManualReview"
         ]
       },
+      "ConcludeContractBatchRequest": {
+        "required": [
+          "applicationId",
+          "groups"
+        ],
+        "type": "object",
+        "properties": {
+          "applicationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "signedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractGroup"
+            }
+          }
+        }
+      },
       "ConcludeContractRequest": {
         "required": [
           "applicationId"
@@ -16632,6 +16731,43 @@
               "string"
             ],
             "format": "date"
+          }
+        }
+      },
+      "ConcludedContractRef": {
+        "required": [
+          "id",
+          "number",
+          "cost",
+          "firstPaymentDue",
+          "firstPaymentAmount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "number": {
+            "type": "string"
+          },
+          "cost": {
+            "type": "number",
+            "format": "double"
+          },
+          "firstPaymentDue": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "firstPaymentAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -16824,6 +16960,38 @@
                 "$ref": "#/components/schemas/PaymentSchedule"
               }
             ]
+          }
+        }
+      },
+      "ContractBatchPreview": {
+        "required": [
+          "numberPattern",
+          "schedules"
+        ],
+        "type": "object",
+        "properties": {
+          "numberPattern": {
+            "type": "string"
+          },
+          "schedules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentSchedule"
+            }
+          }
+        }
+      },
+      "ContractBatchResult": {
+        "required": [
+          "contracts"
+        ],
+        "type": "object",
+        "properties": {
+          "contracts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConcludedContractRef"
+            }
           }
         }
       },
@@ -17037,6 +17205,28 @@
             "items": {
               "$ref": "#/components/schemas/ContractAction"
             }
+          }
+        }
+      },
+      "ContractGroup": {
+        "required": [
+          "itemIndexes"
+        ],
+        "type": "object",
+        "properties": {
+          "itemIndexes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "paymentDay": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },

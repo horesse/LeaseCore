@@ -187,6 +187,9 @@ function RuleEditor({
                 selected={selection}
                 onSelect={onSelect}
             />
+            <ObjectCountLimit constraint={rule.constraint} readOnly={readOnly} onChange={(constraint, message) => {
+                onChange({ ...rule, constraint, message: rule.message || message });
+            }} />
             <fieldset disabled={readOnly} className="flex flex-col gap-2">
                 <Label htmlFor="rule-message">Текст ошибки для менеджера</Label>
                 <Input id="rule-message" value={rule.message} onChange={(e) => onChange({ ...rule, message: e.target.value })} />
@@ -202,6 +205,36 @@ function RuleEditor({
             )}
         </div>
     );
+}
+
+function ObjectCountLimit({ constraint, readOnly, onChange }: {
+    constraint: string; readOnly: boolean; onChange: (expression: string, message: string) => void;
+}) {
+    const parse = (symbol: string) => new RegExp(`\\[app\\.itemCount\\] ${symbol}= (\\d+)`).exec(constraint)?.[1] ?? "";
+    const [min, setMin] = React.useState(parse(">"));
+    const [max, setMax] = React.useState(parse("<"));
+    const valid = [min, max].every((value) => !value || /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)))
+        && (min || max) && (!min || !max || Number(min) <= Number(max));
+    const apply = () => {
+        const expression = [min && `[app.itemCount] >= ${min}`, max && `[app.itemCount] <= ${max}`].filter(Boolean).join(" and ");
+        const message = min && max ? `Количество предметов должно быть от ${min} до ${max}.`
+            : min ? `В заявлении должно быть не меньше ${min} предметов.` : `Допустимо не больше ${max} предметов в заявлении.`;
+        onChange(expression, message);
+    };
+    if (readOnly) return null;
+    return <details className="border bg-card p-3" open={!!(parse(">") || parse("<"))}>
+        <summary className="cursor-pointer text-sm font-semibold">Ограничение по количеству предметов</summary>
+        <p className="mt-2 text-xs text-muted-foreground">Задайте одну или обе границы. Кнопка подставит ограничение в поле формулы выше.</p>
+        <div className="mt-2 flex flex-wrap items-end gap-2">
+            <label className="flex w-28 flex-col gap-1 text-[13px]">Минимум
+                <Input type="number" min={1} value={min} onChange={(event) => setMin(event.target.value)} />
+            </label>
+            <label className="flex w-28 flex-col gap-1 text-[13px]">Максимум
+                <Input type="number" min={1} value={max} onChange={(event) => setMax(event.target.value)} />
+            </label>
+            <Button size="sm" variant="outline" disabled={!valid} onClick={apply}>{constraint ? "Заменить ограничение" : "Подставить ограничение"}</Button>
+        </div>
+    </details>;
 }
 
 function useFormula(versionId: number, expression: string | null | undefined, values: Record<string, unknown>) {

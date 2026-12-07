@@ -105,11 +105,11 @@ internal sealed record ApplicationCatalog(
     /// An application with <see cref="Document"/>, submitted by the Minsk-1 manager and approved by the region's head
     /// (ORG-21: not by its author).
     /// </summary>
-    public async Task<ApplicationDto> ApproveApplicationAsync(ApiFixture api)
+    public async Task<ApplicationDto> ApproveApplicationAsync(ApiFixture api, ApplicationDocument? document = null)
     {
         using var manager = await api.CreateClientAsync("minsk1.manager");
         using var region = await api.CreateClientAsync("minsk.region.head");
-        var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(ProductId, Document())).Read<ApplicationDto>();
+        var created = await manager.PostJson("/api/applications", new CreateApplicationRequest(ProductId, document ?? Document())).Read<ApplicationDto>();
         await manager.PostJson($"/api/applications/{created.Id}/submit", new StatusActionRequest(null)).Read<ApplicationDto>();
         return await region.PostJson($"/api/applications/{created.Id}/approve", new StatusActionRequest(null)).Read<ApplicationDto>();
     }

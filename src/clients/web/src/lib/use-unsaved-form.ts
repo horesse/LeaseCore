@@ -3,7 +3,7 @@ import { App } from "antd";
 import { useBlocker } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 
-export function useUnsavedForm(dirty: boolean, ignoreSamePath = false) {
+export function useUnsavedForm(dirty: boolean, ignoreSamePath: boolean | string = false) {
     const { modal } = App.useApp();
     const allowNextNavigation = useRef(false);
     useBlocker({
@@ -12,7 +12,10 @@ export function useUnsavedForm(dirty: boolean, ignoreSamePath = false) {
                 allowNextNavigation.current = false;
                 return false;
             }
-            if (!dirty || (ignoreSamePath && current.pathname === next.pathname)) return false;
+            const sameForm = typeof ignoreSamePath === "string"
+                ? (path: string) => path === ignoreSamePath || path.startsWith(`${ignoreSamePath}/items/`)
+                : (path: string) => ignoreSamePath && path === current.pathname;
+            if (!dirty || sameForm(next.pathname)) return false;
             return new Promise<boolean>((resolve) => {
                 modal.confirm({
                     title: "Уйти без сохранения?",

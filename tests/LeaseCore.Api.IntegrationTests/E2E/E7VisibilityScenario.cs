@@ -57,10 +57,14 @@ public sealed class E7VisibilityScenario(ApiFixture api, Browser browser)
         await agent.GetByRole(AriaRole.Button, new() { Name = "Создать заявление" }).ClickAsync();
         await agent.WaitForURLAsync(url => url.Contains("/applications/", StringComparison.Ordinal) && !url.EndsWith("/new", StringComparison.Ordinal));
         await agent.Locator("#terms-currency").ChooseAsync("EUR");
+        await agent.GetByRole(AriaRole.Button, new() { Name = "Добавить предмет", Exact = true }).ClickAsync();
+        await agent.WaitForURLAsync("**/items/1");
         await agent.Locator("#item0-type").ChooseAsync(setup.TypeId.ToString(CultureInfo.InvariantCulture));
         await FillNumberAsync(agent, "item0-cost", "85000");
         await FillNumberAsync(agent, $"item0-{setup.Age}", "3");
         await agent.Locator($"#item0-{setup.Color}").ChooseAsync("green");
+        await agent.GetByRole(AriaRole.Button, new() { Name = "Готово", Exact = true }).ClickAsync();
+        await agent.GetByRole(AriaRole.Button, new() { Name = "Всё заявление" }).ClickAsync();
         await FillNumberAsync(agent, "terms-termMonths", "36");
         await FillNumberAsync(agent, "terms-advancePercent", "30");
         await agent.Locator("#terms-scheduleType").ChooseAsync("Seasonal");

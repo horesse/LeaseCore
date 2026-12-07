@@ -45,6 +45,20 @@ public sealed class ProductCalculatorTests
     }
 
     [Fact]
+    public void Object_count_rule_checks_the_application_once()
+    {
+        var maximum = new EligibilityRule("fleet_size", "Размер партии", null,
+            "[app.itemCount] >= 2 and [app.itemCount] <= 20", "Допустимо от 2 до 20 предметов.");
+        var version = Published(AgroTerms(), maximum);
+        var twenty = Enumerable.Range(0, 20).Select(_ => Tractor(2, cost: 15_000)).ToArray();
+
+        Assert.True(Evaluate(version, Terms(20, twenty)).IsEligible);
+        var failed = Evaluate(version, Terms(20, [.. twenty, twenty[0]]));
+        var violation = Assert.Single(failed.Violations, v => v.Rule == maximum.Code);
+        Assert.Equal("items", violation.Path);
+    }
+
+    [Fact]
     public void Rate_formula_from_the_spec_is_computed_per_item_and_keeps_its_expression()
     {
         const string expression = "[product.baseRate] + if([item.chr.used], 2, 0) + if([app.term] > 36, 1.5, 0)";

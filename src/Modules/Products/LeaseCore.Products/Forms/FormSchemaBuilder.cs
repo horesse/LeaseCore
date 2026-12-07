@@ -353,6 +353,7 @@ public static class FormSchemaBuilder
             ["order"] = f.Order,
             ["required"] = f.Required,
             ["sensitive"] = f.Characteristic.IsSensitive,
+            ["unique"] = f.Characteristic.IsUnique,
             ["inherited"] = f.Inherited,
 
             // CHR-6, CHR-8: the form asks the server which fields to show and require and what is computed.

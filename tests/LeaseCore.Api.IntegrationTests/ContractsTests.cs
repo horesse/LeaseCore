@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using LeaseCore.Contracts.Conclusion;
+using LeaseCore.Contracts.Contracts;
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Contracts.Endpoints;
 using LeaseCore.Origination.Domain;
@@ -91,6 +92,45 @@ public sealed partial class ContractsTests(ApiFixture api)
 
         Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
         Assert.Equal(Enumerable.Range(1, 6), contracts.Select(c => int.Parse(c.Number[^6..], System.Globalization.CultureInfo.InvariantCulture)).Order());
+    }
+
+    [Fact]
+    public async Task A_fleet_is_signed_once_with_separate_numbered_contracts_and_schedules()
+    {
+        var setup = await ApplicationCatalog.ArrangeAsync(api);
+        await setup.ApproveClientAsync(api);
+        var single = setup.Document();
+        var fleet = single with
+        {
+            Items = Enumerable.Range(0, 20).Select(i => single.ItemList[i % 2] with { Cost = 20_000 + i * 100 }).ToList(),
+        };
+        var application = await setup.ApproveApplicationAsync(api, fleet);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        var groups = Enumerable.Range(0, 20).Select(i => new ContractGroup([i], i + 1)).ToArray();
+        var request = new ConcludeContractBatchRequest(application.Id, null, groups);
+        using var invalid = await manager.PostJson("/api/contracts/conclusion-batch", request with { Groups = [.. groups.Take(19), groups[0]] });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
+
+        var preview = await manager.PostJson("/api/contracts/conclusion-batch-preview", request).Read<ContractBatchPreview>();
+        Assert.Equal(20, preview.Schedules.Count);
+        Assert.Equal(fleet.TotalCost, preview.Schedules.Sum(s => s.Cost));
+        Assert.Equal(20, preview.Schedules.Select(s => s.Lines.First(l => l.Kind == ScheduleLineKind.Lease).PlannedDate).Distinct().Count());
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => manager.PostJson("/api/contracts/conclusion-batch", request)));
+        Assert.Single(results, r => r.StatusCode == HttpStatusCode.Conflict);
+        var signed = await Assert.Single(results, r => r.IsSuccessStatusCode).Read<ContractBatchResult>();
+        Assert.Equal(20, signed.Contracts.Select(c => c.Number).Distinct().Count());
+        var first = await manager.GetJson<ContractDto>($"/api/contracts/{signed.Contracts[0].Id}");
+        Assert.Single(first.Snapshot.Items);
+        Assert.Equal(TestJson.Serialize(preview.Schedules[0]), TestJson.Serialize(first.Schedule));
+        var last = await manager.GetJson<ContractDto>($"/api/contracts/{signed.Contracts[^1].Id}");
+        Assert.Single(last.Snapshot.Items);
+        Assert.Equal(TestJson.Serialize(preview.Schedules[^1]), TestJson.Serialize(last.Schedule));
+        var contracted = await EventuallyAsync(
+            () => manager.GetJson<ApplicationDto>($"/api/applications/{application.Id}"), a => a.Status == ApplicationStatus.Contracted);
+        Assert.Equal(ApplicationStatus.Contracted, contracted.Status);
+        var list = await manager.GetJson<LeaseCore.Contracts.Endpoints.PagedResult<ContractListItem>>($"/api/contracts?applicationId={application.Id}");
+        Assert.Equal(20, list.Total);
     }
 
     [Fact]

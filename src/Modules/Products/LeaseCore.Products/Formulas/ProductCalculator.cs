@@ -26,6 +26,19 @@ public static class ProductCalculator
         var application = ProductVariables.Application(productCode, product, terms, extraTypes);
         var schemasById = schemas.ToDictionary(s => s.AssetTypeId);
         var items = new List<ItemTerms>();
+        var rulesByItemScope = version.Rules.ToLookup(rule =>
+        {
+            var expressions = $"{rule.Condition} {rule.Constraint}";
+            return expressions.Contains("app.itemCount", StringComparison.Ordinal)
+                && !expressions.Contains("item.", StringComparison.Ordinal);
+        });
+        foreach (var rule in rulesByItemScope[true])
+        {
+            if (CheckRule(rule, application, lookups) is { } message)
+            {
+                violations.Add(new TermsViolation("items", message, rule.Code));
+            }
+        }
 
         for (var i = 0; i < terms.Items.Count; i++)
         {
@@ -60,7 +73,7 @@ public static class ProductCalculator
                 violations.Add(new TermsViolation("terms.advancePercent", $"Аванс по предмету {i + 1} должен быть не меньше {Percent(min)}."));
             }
 
-            foreach (var rule in version.Rules)
+            foreach (var rule in rulesByItemScope[false])
             {
                 if (CheckRule(rule, values, lookups) is { } message)
                 {

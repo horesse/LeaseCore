@@ -30,7 +30,12 @@ public sealed record ContractConcluded(
     decimal Cost = 0,
     DateOnly? FirstPaymentDue = null,
     decimal? FirstPaymentAmount = null,
-    string? OwnerUnitPath = null) : IIntegrationEvent;
+    string? OwnerUnitPath = null,
+    IReadOnlyList<ConcludedContractRef>? Batch = null,
+    bool IsAdditionalContract = false) : IIntegrationEvent;
+
+public sealed record ConcludedContractRef(
+    long Id, string Number, decimal Cost, DateOnly? FirstPaymentDue, decimal? FirstPaymentAmount);
 
 /// <summary>
 /// SRC-1, ORG-6: something the contract register shows has changed (status, compliance); saved with the change

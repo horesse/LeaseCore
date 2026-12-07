@@ -68,6 +68,7 @@ public static class ApplicationQueryHandler
             a.OwnerUnitPath,
             a.PartnerIds,
             document.Leaseback,
-            document.Collateral);
+            document.Collateral,
+            a.CreatedByPartnerId);
     }
 }

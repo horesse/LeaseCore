@@ -73,10 +73,18 @@ public static class DealSignalsHandler
         return new(e.ApplicationId, DealOutcome.Expired, e.Reason, true, null, e.ExpiredAt);
     }
 
-    public static DealContracted Handle(ContractConcluded e)
+    public static OutgoingMessages Handle(ContractConcluded e)
     {
         ArgumentNullException.ThrowIfNull(e);
-        return new(e.ApplicationId, e.ContractId, e.Number, e.Cost, e.Currency, e.FirstPaymentDue, e.FirstPaymentAmount, e.ByName, e.ConcludedAt);
+        if (e.IsAdditionalContract)
+        {
+            return [];
+        }
+
+        var due = e.Batch is null ? e.FirstPaymentDue : e.Batch.Min(c => c.FirstPaymentDue);
+        var amount = e.Batch is null ? e.FirstPaymentAmount : e.Batch.Where(c => c.FirstPaymentDue == due).Sum(c => c.FirstPaymentAmount);
+        return [new DealContracted(e.ApplicationId, e.ContractId, e.Number, e.Batch?.Sum(c => c.Cost) ?? e.Cost,
+            e.Currency, due, amount, e.ByName, e.ConcludedAt, e.Batch?.Select(c => c.Id).ToArray())];
     }
 
     public static async Task<OutgoingMessages> Handle(PaymentReceived e, IDealsStore store, TimeProvider clock, CancellationToken ct)
@@ -85,7 +93,8 @@ public static class DealSignalsHandler
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(clock);
         await using var session = store.QuerySession();
-        var deal = await session.Query<Deal>().Where(d => d.ContractId == e.ContractId && d.Stage == DealStage.Contracted).Select(d => d.Id).ToListAsync(ct);
+        var deal = await session.Query<Deal>().Where(d => d.Stage == DealStage.Contracted
+            && (d.ContractId == e.ContractId || d.BatchContractIds.Contains(e.ContractId))).Select(d => d.Id).ToListAsync(ct);
         return [.. deal.Select(id => new DealPaymentReceived(id, e.PaymentId, e.Amount, e.Currency, e.ValueDate, clock.GetUtcNow()))];
     }
 
@@ -100,8 +109,9 @@ public static class DealSignalsHandler
         }
 
         await using var session = store.QuerySession();
-        var deal = await session.Query<Deal>().Where(d => d.ContractId == e.ContractId && d.Stage == DealStage.Contracted).Select(d => d.Id).ToListAsync(ct);
-        return [.. deal.Select(id => new DealContractTerminated(id, e.On, clock.GetUtcNow()))];
+        var deal = await session.Query<Deal>().Where(d => d.Stage == DealStage.Contracted
+            && (d.ContractId == e.ContractId || d.BatchContractIds.Contains(e.ContractId))).Select(d => d.Id).ToListAsync(ct);
+        return [.. deal.Select(id => new DealContractTerminated(id, e.On, clock.GetUtcNow(), e.ContractId))];
     }
 
     public static async Task<OutgoingMessages> Handle(ClientComplianceChanged e, IDealsStore store, CancellationToken ct)

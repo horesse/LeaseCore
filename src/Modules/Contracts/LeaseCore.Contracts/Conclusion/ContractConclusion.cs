@@ -21,6 +21,9 @@ namespace LeaseCore.Contracts.Conclusion;
 /// <param name="Problems">Why the contract cannot be concluded now; empty when it can.</param>
 public sealed record ConclusionPreview(string NumberPattern, string? ClientName, [property: SharedKernel.Masking.Sensitive] ClientComplianceStatus? ClientCompliance, IReadOnlyList<string> Problems);
 
+public sealed record ContractBatchPreview(string NumberPattern, IReadOnlyList<PaymentSchedule> Schedules);
+public sealed record ContractBatchResult(IReadOnlyList<ConcludedContractRef> Contracts);
+
 /// <summary>
 /// CTR-1: concludes a contract from an approved application. First everything is read from the other modules with the
 /// caller's visibility (ORG-4): the application, its product version, the parties, the schemas and dictionary names
@@ -39,8 +42,65 @@ public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, ILogger
         return new ConclusionPreview(pattern, client?.DisplayName, client?.Compliance, SnapshotBuilder.Check(application, client, signedOn, today));
     }
 
-    public async Task<(Contract Contract, IReadOnlyList<object> Messages)> ConcludeAsync(
-        IDocumentSession session, long applicationId, DateOnly signedOn, DateOnly today, Actor actor, DateTimeOffset now, CancellationToken ct)
+    public async Task<ContractBatchPreview> PreviewBatchAsync(
+        IDocumentSession session, long applicationId, IReadOnlyList<ContractGroup> groups, DateOnly signedOn, DateOnly today, CancellationToken ct)
+    {
+        var batch = await PrepareAsync(applicationId, groups, signedOn, today, ct);
+        await CheckUniqueAsync(session, batch, false, ct);
+        var pattern = ContractNumberMask.CounterKey(batch.Product.Contract.NumberMask, batch.Product.ProductCode, signedOn)
+            .Replace("{#}", new string('·', 6), StringComparison.Ordinal);
+        return new ContractBatchPreview(pattern, batch.Contracts.Select(c => c.Schedule).ToList());
+    }
+
+    public async Task<(IReadOnlyList<Contract> Contracts, IReadOnlyList<ConcludedContractRef> References, IReadOnlyList<object> Messages)> ConcludeAsync(
+        IDocumentSession session, long applicationId, IReadOnlyList<ContractGroup>? groups, DateOnly signedOn, DateOnly today,
+        Actor actor, DateTimeOffset now, CancellationToken ct)
+    {
+        var batch = await PrepareAsync(applicationId, groups, signedOn, today, ct);
+        await session.BeginTransactionAsync(ct);
+        // Origination follows via the outbox. Serialize competing requests in the contracts store as well.
+        await LockAsync(session, $"leasecore:application:{applicationId}", ct);
+        if (await session.Query<Contract>().AnyAsync(c => c.ApplicationId == applicationId, ct))
+        {
+            throw new ConflictException($"По заявлению {batch.Application.Number} уже оформлены договоры.");
+        }
+        await CheckUniqueAsync(session, batch, true, ct);
+
+        var contracts = new List<Contract>();
+        var references = new List<ConcludedContractRef>();
+        var messages = new List<object>();
+        var notifications = new List<ContractConcluded>();
+        var product = batch.Product;
+        var key = ContractNumberMask.CounterKey(product.Contract.NumberMask, product.ProductCode, signedOn);
+        foreach (var (application, snapshot, schedule) in batch.Contracts)
+        {
+            var number = ContractNumberMask.Render(product.Contract.NumberMask, product.ProductCode, signedOn, await NextNumberAsync(session, key, ct));
+            var id = await session.NextIdAsync(ContractsModule.ContractIds, ct);
+            var revisionId = await session.NextIdAsync(ContractsModule.RevisionIds, ct);
+            var concluded = Contract.Conclude(id, number, snapshot, signedOn, application.OwnerUnitId, application.OwnerUnitPath, application.PartnerIds, actor, now);
+            var initial = Contract.Initial(revisionId, snapshot, schedule, signedOn, actor, now);
+            session.Events.StartStream<Contract>(ModuleEventStore.StreamKey(id), concluded, initial);
+            ContractsLog.Concluded(logger, number, id, signedOn, application.Id);
+
+            var first = schedule.Lines.Where(l => l.Total > 0).MinBy(l => l.Date);
+            contracts.Add(Contract.Create(concluded).After(initial));
+            references.Add(new ConcludedContractRef(id, number, schedule.Cost, first?.Date, first?.Total));
+            notifications.Add(new ContractConcluded(
+                id, number, application.Id, revisionId, signedOn, now, actor.Subject, actor.Name, snapshot.Client.Party.Id, snapshot.Terms.Currency,
+                schedule.Cost, first?.Date, first?.Total, application.OwnerUnitPath, IsAdditionalContract: contracts.Count > 1));
+            messages.Add(new ContractChanged(id));
+            messages.Add(new RevisionSigned(id, revisionId));
+        }
+
+        if (references.Count > 1)
+        {
+            notifications[0] = notifications[0] with { Batch = references };
+        }
+        messages.AddRange(notifications);
+        return (contracts, references, messages);
+    }
+
+    private async Task<PreparedBatch> PrepareAsync(long applicationId, IReadOnlyList<ContractGroup>? groups, DateOnly signedOn, DateOnly today, CancellationToken ct)
     {
         var (application, client) = await LoadApplicationAsync(applicationId, ct);
         if (SnapshotBuilder.Check(application, client, signedOn, today) is { Count: > 0 } problems)
@@ -50,14 +110,14 @@ public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, ILogger
                 : new DomainException(string.Join(" ", problems));
         }
 
-        // A soft limit of the plan: 10% over the active contracts, then a new one waits for a bigger plan.
+        scope.EnsureWritable(application.OwnerUnitPath);
+        var plan = PlannedContract.Validate(application, groups);
         var viewer = scope.RequireViewer();
         var product = await bus.InvokeAsync<ProductVersionSummary>(new GetProductVersionSummary(application.ProductVersionId), ct);
         var parties = (await bus.InvokeAsync<PartySnapshots>(
             new GetPartySnapshots(SnapshotBuilder.PartyIds(application), viewer), ct)).Parties;
         var schemas = (await bus.InvokeAsync<AssetSchemaVersions>(
-            new GetAssetSchemaVersions(application.Items.Select(i => i.SchemaVersionId).ToList()), ct)).Schemas;
-
+            new GetAssetSchemaVersions(application.Items.Select(i => i.SchemaVersionId).Distinct().ToList()), ct)).Schemas;
         var names = new List<DictionaryNames>();
         foreach (var date in new[] { signedOn, application.Date }.Distinct())
         {
@@ -70,51 +130,53 @@ public sealed class ContractConclusion(IMessageBus bus, UnitScope scope, ILogger
             names.Add(new DictionaryNames(date, entries));
         }
 
-        // FRM-7: the formulas run on the application's data and date, as when it was approved; FRM-8 keeps both sides.
+        // Recompute the approval on the full application, then retain its approved terms in each group.
         var evaluation = await bus.InvokeAsync<ProductTermsEvaluation>(
             new EvaluateProductTerms(application.ProductVersionId, SnapshotBuilder.ToProductTerms(application, client!)), ct);
-        var schedule = await bus.InvokeAsync<PaymentSchedule>(SnapshotBuilder.ToScheduleQuery(application, product, evaluation, signedOn), ct);
-        var snapshot = SnapshotBuilder.Build(new ConclusionInputs(application, product, parties, schemas, evaluation, names), schedule, signedOn);
-
-        // CHR-7: a unique value (a VIN) may have gone into another contract since the application was approved.
-        foreach (var item in snapshot.Items)
+        var prepared = new List<PreparedContract>();
+        foreach (var group in PlannedContract.Build(application, evaluation, plan))
         {
-            foreach (var field in schemas.First(s => s.SchemaVersionId == item.SchemaVersionId).Fields.Where(f => f.Characteristic.IsUnique))
+            var schedule = await bus.InvokeAsync<PaymentSchedule>(SnapshotBuilder.ToScheduleQuery(group.Application, product, group.Evaluation, signedOn), ct);
+            var snapshot = SnapshotBuilder.Build(new ConclusionInputs(group.Application, product, parties, schemas, group.Evaluation, names), schedule, signedOn);
+            prepared.Add(new PreparedContract(group.Application, snapshot, schedule));
+        }
+
+        return new PreparedBatch(application, product, schemas, prepared);
+    }
+
+    private static async Task CheckUniqueAsync(IDocumentSession session, PreparedBatch batch, bool lockValues, CancellationToken ct)
+    {
+        var values = new SortedDictionary<string, (CharacteristicInfo Field, JsonValue Value)>(StringComparer.Ordinal);
+        foreach (var item in batch.Contracts.SelectMany(c => c.Snapshot.Items))
+        {
+            foreach (var field in batch.Schemas.First(s => s.SchemaVersionId == item.SchemaVersionId).Fields.Select(f => f.Characteristic).Where(f => f.IsUnique))
             {
-                if (item.Values[field.Characteristic.Code] is JsonValue value
-                    && (await UniqueCharacteristicsHandler.FindAsync(session, field.Characteristic.Code, value, null, ct)).Count > 0)
+                if (item.Values[field.Code] is JsonValue value && !values.TryAdd(Contract.CharacteristicKey(field.Code, value), (field, value)))
                 {
-                    throw new ConflictException($"«{field.Characteristic.Name}» {UniqueCharacteristicsHandler.Text(value)} уже есть в действующем договоре: договор по заявлению {application.Number} не заключить.");
+                    throw new DomainException($"«{field.Name}» {UniqueCharacteristicsHandler.Text(value)} повторяется в заявлении.");
                 }
             }
         }
 
-        // ORG-19: concluding writes a contract of the application's unit, so the deal manager's role must hold there.
-        scope.EnsureWritable(application.OwnerUnitPath);
-
-        // ORG-3: the contract belongs to the unit of the application, not of whoever concludes it. The counter's row stays
-        // locked until the stream commits: conclusions under one key take numbers one after another, and a conclusion
-        // that rolls back gives its number back (CTR-2).
-        await session.BeginTransactionAsync(ct);
-        var key = ContractNumberMask.CounterKey(product.Contract.NumberMask, product.ProductCode, signedOn);
-        var number = ContractNumberMask.Render(product.Contract.NumberMask, product.ProductCode, signedOn, await NextNumberAsync(session, key, ct));
-        var id = await session.NextIdAsync(ContractsModule.ContractIds, ct);
-        var revisionId = await session.NextIdAsync(ContractsModule.RevisionIds, ct);
-        var concluded = Contract.Conclude(id, number, snapshot, signedOn, application.OwnerUnitId, application.OwnerUnitPath, application.PartnerIds, actor, now);
-        var initial = Contract.Initial(revisionId, snapshot, schedule, signedOn, actor, now);
-        session.Events.StartStream<Contract>(ModuleEventStore.StreamKey(id), concluded, initial);
-        ContractsLog.Concluded(logger, number, id, signedOn, application.Id);
-
-        var first = schedule.Lines.Where(l => l.Total > 0).MinBy(l => l.Date);
-        return (Contract.Create(concluded).After(initial),
-        [
-            new ContractChanged(id),
-            new ContractConcluded(
-                id, number, application.Id, revisionId, signedOn, now, actor.Subject, actor.Name, snapshot.Client.Party.Id, snapshot.Terms.Currency,
-                schedule.Cost, first?.Date, first?.Total, application.OwnerUnitPath),
-            new RevisionSigned(id, revisionId),
-        ]);
+        foreach (var (key, (field, value)) in values)
+        {
+            if (lockValues)
+            {
+                await LockAsync(session, $"leasecore:characteristic:{key}", ct);
+            }
+            if ((await UniqueCharacteristicsHandler.FindAsync(session, field.Code, value, null, ct)).Count > 0)
+            {
+                throw new ConflictException($"«{field.Name}» {UniqueCharacteristicsHandler.Text(value)} уже есть в действующем договоре: договор по заявлению {batch.Application.Number} не заключить.");
+            }
+        }
     }
+
+    private sealed record PreparedContract(ApplicationForContract Application, RevisionSnapshot Snapshot, PaymentSchedule Schedule);
+    private sealed record PreparedBatch(ApplicationForContract Application, ProductVersionSummary Product,
+        IReadOnlyList<AssetSchemaInfo> Schemas, IReadOnlyList<PreparedContract> Contracts);
+
+    private static Task<IReadOnlyList<int>> LockAsync(IDocumentSession session, string key, CancellationToken ct) =>
+        session.QueryAsync<int>("select 1 from pg_advisory_xact_lock(hashtextextended(?, 0))", ct, key);
 
     private async Task<(ApplicationForContract Application, PartySnapshot? Client)> LoadApplicationAsync(long applicationId, CancellationToken ct)
     {

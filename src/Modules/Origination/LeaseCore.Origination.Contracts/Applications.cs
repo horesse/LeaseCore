@@ -44,7 +44,8 @@ public sealed record ApplicationForContract(
     string OwnerUnitPath,
     IReadOnlyList<long> PartnerIds,
     LeasebackDetails? Leaseback = null,
-    IReadOnlyList<PledgedAsset>? Collateral = null);
+    IReadOnlyList<PledgedAsset>? Collateral = null,
+    long? CreatedByPartnerId = null);
 
 public enum LeasebackBasis { BookValue = 1, MarketDiscount, AgreedPrice }
 

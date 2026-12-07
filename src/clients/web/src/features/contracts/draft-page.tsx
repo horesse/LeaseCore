@@ -2,8 +2,8 @@ import { PageBody, PageHeader, SectionPanel } from "@/components/common/page-hea
 import { useUnsavedForm } from "@/lib/use-unsaved-form";
 import { Modal } from "@/components/common/modal";
 import * as React from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { AlertCircle, Info, Lock, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Link, useMatch, useNavigate } from "@tanstack/react-router";
+import { AlertCircle, ArrowLeft, Info, Lock, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import { revisionReleaseDraftLock, revisionTakeDraftLock, useContractGet } from "@/api/generated/contracts/contracts";
@@ -136,6 +136,12 @@ export function DraftPage({ contractId }: { contractId: number }) {
 function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) {
     const toast = useToast();
     const navigate = useNavigate();
+    const itemMatch = useMatch({ from: "/contracts/$contractId/draft/items/$itemNumber", shouldThrow: false });
+    const itemIndex = itemMatch ? Number(itemMatch.params.itemNumber) - 1 : undefined;
+    const contractId = String(contract.id);
+    const openItem = (position: number) => void navigate({ to: "/contracts/$contractId/draft/items/$itemNumber",
+        params: { contractId, itemNumber: String(position + 1) } });
+    const backToDraft = () => void navigate({ to: "/contracts/$contractId/draft", params: { contractId }, hash: "asset" });
     // ORG-20: the draft is worked on by whoever the server lets revise the contract.
     const mayRevise = contract.actions.includes("Revise");
     // CTR-8: one editor of a draft at a time; the others see who holds it.
@@ -149,7 +155,7 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
     const [showSchedule, setShowSchedule] = React.useState(false);
     const [dialog, setDialog] = React.useState<"sign" | "discard" | null>(null);
     const dirty = JSON.stringify(form) !== JSON.stringify(saved);
-    const allowNavigation = useUnsavedForm(dirty, true);
+    const allowNavigation = useUnsavedForm(dirty, `/contracts/${contract.id}/draft`);
     const editable = new Set(draft.editable);
     const busy = mutations.save.isPending || mutations.sign.isPending || mutations.rollback.isPending || mutations.discard.isPending;
     const conflict = error instanceof ApiError && error.status === 409;
@@ -232,6 +238,38 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
     const orphanErrors = Object.entries(errors).filter(([path]) => path.startsWith("client.") || path === "participants" || /^items\[\d+\]$/.test(path));
     const retro = form.effectiveFrom !== null && form.signedOn !== null && form.effectiveFrom < form.signedOn;
 
+    if (itemIndex !== undefined) {
+        const item = Number.isSafeInteger(itemIndex) ? draft.snapshot.items[itemIndex] : undefined;
+        const editItem = editable.has("Items") && canEdit;
+        return <PageBody className="min-h-full">
+            <PageHeader crumbs={[{ label: "Договоры", to: "/contracts" }, { label: contract.number }, { label: "Черновик редакции" }]}
+                title={item ? `Предмет ${itemIndex + 1} из ${draft.snapshot.items.length}` : "Предмет не найден"}
+                actions={<Button variant="outline" onClick={backToDraft}><ArrowLeft />К предметам редакции</Button>}>
+                {item?.assetTypeName}
+            </PageHeader>
+            <ErrorBanner error={error} />
+            {item && <>
+                <SectionPanel title="Характеристики предмета">
+                    <ItemFields item={item} count={draft.snapshot.items.length} currency={draft.snapshot.terms.currency}
+                        values={form.items[itemIndex]?.values ?? item.values}
+                        onChange={(values) => set("items", form.items.map((row, i) => i === itemIndex ? { ...row, values } : row))}
+                        editable={editItem} errors={errors} onDate={form.signedOn ?? today()} />
+                </SectionPanel>
+                <div className="flex flex-wrap justify-between gap-2 border bg-card p-3">
+                    <div className="flex gap-2">
+                        <Button variant="outline" disabled={itemIndex === 0} onClick={() => openItem(itemIndex - 1)}>Предыдущий</Button>
+                        <Button variant="outline" disabled={itemIndex >= draft.snapshot.items.length - 1} onClick={() => openItem(itemIndex + 1)}>Следующий</Button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        {dirty && <span className="text-xs text-muted-foreground">Есть несохранённые изменения</span>}
+                        {editItem && <Button variant="outline" disabled={!dirty || busy} onClick={() => void save()}>Сохранить</Button>}
+                        <Button onClick={backToDraft}>{editItem ? "Готово" : "К редакции"}</Button>
+                    </div>
+                </div>
+            </>}
+        </PageBody>;
+    }
+
     return (
         <PageBody className="min-h-full !pb-0">
             <PageHeader crumbs={[{ label: "Договоры", to: "/contracts" }, { label: contract.number, to: "/contracts/" + contract.id }, { label: "Новая редакция" }]}
@@ -303,20 +341,8 @@ function DraftEditor({ contract, draft }: { contract: Contract; draft: Draft }) 
                         )}
                     </Section>
 
-                    <Section id="asset" title="Предмет лизинга" locked={!editable.has("Items")}>
-                        {draft.snapshot.items.map((item, i) => (
-                            <ItemFields
-                                key={item.index}
-                                item={item}
-                                count={draft.snapshot.items.length}
-                                currency={draft.snapshot.terms.currency}
-                                values={form.items[i]?.values ?? item.values}
-                                onChange={(values) => set("items", form.items.map((x, j) => (j === i ? { ...x, values } : x)))}
-                                editable={editable.has("Items") && canEdit}
-                                errors={errors}
-                                onDate={form.signedOn ?? today()}
-                            />
-                        ))}
+                    <Section id="asset" title={draft.snapshot.items.length > 1 ? "Предметы лизинга" : "Предмет лизинга"} locked={!editable.has("Items")}>
+                        <DraftItems items={draft.snapshot.items} values={form.items} errors={errors} openItem={openItem} />
                     </Section>
 
                     <Section id="terms" title="Финансовые условия" locked={!editable.has("Terms")}>
@@ -542,6 +568,36 @@ function Participants({
 }
 
 /** Item replacement: the characteristics as simple controls by type; the server checks them against the item's schema (CHR-4). */
+function DraftItems({ items, values, errors, openItem }: {
+    items: ItemSnapshot[];
+    values: Form["items"];
+    errors: Record<string, string[]>;
+    openItem: (position: number) => void;
+}) {
+    const [query, setQuery] = React.useState("");
+    const term = query.trim().toLocaleLowerCase();
+    const rows = items.map((item, position) => {
+        const key = item.characteristics.find((field) => !field.sensitive && /vin|serial/i.test(field.code))?.code;
+        const id = key ? String(values[position]?.values[key] ?? item.values[key] ?? "") : "";
+        const hasErrors = Object.keys(errors).some((path) => path.startsWith(`items[${item.index}]`) && !path.endsWith(".rate"));
+        return { item, position, id, hasErrors };
+    }).filter(({ item, id }) => [item.index + 1, item.assetTypeName, id].some((value) => String(value).toLocaleLowerCase().includes(term)));
+    return <>
+        {items.length > 1 && <Input aria-label="Поиск по предметам редакции" placeholder="Номер, вид имущества или идентификатор" value={query} onChange={(event) => setQuery(event.target.value)} />}
+        <ul className="max-h-80 overflow-auto border">
+            {rows.map(({ item, position, id, hasErrors }) => <li key={item.index} className="border-b last:border-b-0">
+                <button type="button" className="flex w-full flex-wrap items-center gap-2 p-2.5 text-left text-sm hover:bg-secondary" onClick={() => openItem(position)}>
+                    <span className="font-medium">№ {item.index + 1} · {item.assetTypeName}</span>
+                    {id && <span className="font-mono text-xs text-muted-foreground">{id}</span>}
+                    {hasErrors && <span className="text-xs text-destructive">Есть ошибки</span>}
+                    <span className="ml-auto text-primary">Открыть →</span>
+                </button>
+            </li>)}
+            {rows.length === 0 && <li className="p-3 text-sm text-muted-foreground">Предметы по этому запросу не найдены.</li>}
+        </ul>
+    </>;
+}
+
 function ItemFields({
     item,
     count,

@@ -84,6 +84,10 @@ public sealed class Deal : Saga, IVisibleDocument, IRevisioned
 
     public long? ContractId { get; set; }
 
+    public long[] BatchContractIds { get; set; } = [];
+
+    public long[] TerminatedContractIds { get; set; } = [];
+
     public string? ContractNumber { get; set; }
 
     public DateOnly? FirstPaymentDue { get; set; }
@@ -242,12 +246,14 @@ public sealed class Deal : Saga, IVisibleDocument, IRevisioned
         }
 
         ContractId = message.ContractId;
+        BatchContractIds = message.ContractIds?.ToArray() ?? [];
         ContractNumber = message.ContractNumber;
         Amount = message.Cost;
         Currency = message.Currency ?? Currency;
         FirstPaymentDue = message.FirstPaymentDue;
         FirstPaymentAmount = message.FirstPaymentAmount;
-        Steps.Add(new DealStep(DealStage.Contracted, $"Заключён договор № {message.ContractNumber}", null, message.ByName, false, message.At));
+        var title = BatchContractIds.Length > 1 ? $"Заключено договоров: {BatchContractIds.Length}" : $"Заключён договор № {message.ContractNumber}";
+        Steps.Add(new DealStep(DealStage.Contracted, title, null, message.ByName, false, message.At));
         DealsLog.Moved(logger, Number, Id, Stage.ToString(), nameof(DealStage.Contracted));
         if (message.FirstPaymentDue is null)
         {
@@ -275,9 +281,25 @@ public sealed class Deal : Saga, IVisibleDocument, IRevisioned
     public OutgoingMessages Handle(DealContractTerminated message, ILogger<Deal> logger)
     {
         ArgumentNullException.ThrowIfNull(message);
-        return Stage == DealStage.Contracted
-            ? Close(DealOutcome.Terminated, "Договор расторгнут до первого платежа", $"с {message.On:dd.MM.yyyy}", null, false, message.At, logger)
-            : [];
+        if (Stage != DealStage.Contracted)
+        {
+            return [];
+        }
+
+        if (BatchContractIds.Length > 1)
+        {
+            if (message.ContractId is { } id && BatchContractIds.Contains(id) && !TerminatedContractIds.Contains(id))
+            {
+                TerminatedContractIds = [.. TerminatedContractIds, id];
+            }
+            if (TerminatedContractIds.Length < BatchContractIds.Length)
+            {
+                return [];
+            }
+        }
+
+        var title = BatchContractIds.Length > 1 ? "Договоры расторгнуты до первого платежа" : "Договор расторгнут до первого платежа";
+        return Close(DealOutcome.Terminated, title, $"с {message.On:dd.MM.yyyy}", null, false, message.At, logger);
     }
 
     [MartenStore(typeof(IDealsStore))]

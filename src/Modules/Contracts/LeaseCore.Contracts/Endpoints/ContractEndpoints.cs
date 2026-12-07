@@ -164,10 +164,34 @@ public static class ContractEndpoints
         HttpResponse response, CancellationToken ct)
     {
         var today = Today(clock);
-        var (contract, messages) = await conclusion.ConcludeAsync(session, request.ApplicationId, request.SignedOn ?? today, today, Author(user), clock.GetUtcNow(), ct);
+        var (contracts, _, messages) = await conclusion.ConcludeAsync(session, request.ApplicationId, null, request.SignedOn ?? today, today, Author(user), clock.GetUtcNow(), ct);
+        var contract = contracts.Single();
         var outgoing = new OutgoingMessages();
         outgoing.AddRange(messages);
         return (TypedResults.Created($"/api/contracts/{contract.Id}", await ToDtoAsync(session, contract, response, ct)), outgoing);
+    }
+
+    [WolverinePost("/api/contracts/conclusion-batch-preview")]
+    [Authorize(Policy = Policies.ContractConclude)]
+    public static Task<ContractBatchPreview> PreviewBatch(
+        ConcludeContractBatchRequest request, IDocumentSession session, ContractConclusion conclusion, TimeProvider clock, CancellationToken ct)
+    {
+        var today = Today(clock);
+        return conclusion.PreviewBatchAsync(session, request.ApplicationId, request.Groups ?? [], request.SignedOn ?? today, today, ct);
+    }
+
+    [WolverinePost("/api/contracts/conclusion-batch")]
+    [Authorize(Policy = Policies.ContractConclude)]
+    public static async Task<(Created<ContractBatchResult>, OutgoingMessages)> ConcludeBatch(
+        ConcludeContractBatchRequest request, IDocumentSession session, ContractConclusion conclusion, TimeProvider clock,
+        ClaimsPrincipal user, CancellationToken ct)
+    {
+        var today = Today(clock);
+        var (_, references, messages) = await conclusion.ConcludeAsync(session, request.ApplicationId, request.Groups ?? [],
+            request.SignedOn ?? today, today, Author(user), clock.GetUtcNow(), ct);
+        var outgoing = new OutgoingMessages();
+        outgoing.AddRange(messages);
+        return (TypedResults.Created($"/api/applications/{request.ApplicationId}", new ContractBatchResult(references)), outgoing);
     }
 
     [WolverinePost("/api/contracts/{id:long}/activate")]

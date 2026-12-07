@@ -134,6 +134,9 @@ public enum ContractAction
 /// <param name="SignedOn">The date on the paper; the contract date. Today when omitted.</param>
 public sealed record ConcludeContractRequest(long ApplicationId, DateOnly? SignedOn);
 
+public sealed record ConcludeContractBatchRequest(
+    long ApplicationId, DateOnly? SignedOn, IReadOnlyList<Conclusion.ContractGroup> Groups);
+
 /// <param name="Date">The business date of the step: handover, completion, buyout, termination. Today when omitted.</param>
 /// <param name="Comment">Required to terminate.</param>
 public sealed record ContractActionRequest(DateOnly? Date, string? Comment);

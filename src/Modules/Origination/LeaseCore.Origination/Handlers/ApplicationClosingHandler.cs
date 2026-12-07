@@ -22,6 +22,11 @@ public static class ApplicationClosingHandler
 {
     public static async Task Handle(ContractConcluded message, IDocumentSession session, ILogger<Application> logger, CancellationToken ct)
     {
+        if (message.IsAdditionalContract)
+        {
+            return;
+        }
+
         var stream = await session.Events.FetchForWriting<Application>(ModuleEventStore.StreamKey(message.ApplicationId), ct);
         if (stream.Aggregate is not { } application || application.Status == ApplicationStatus.Contracted)
         {
@@ -36,7 +41,11 @@ public static class ApplicationClosingHandler
             return;
         }
 
-        stream.AppendOne(application.MarkContracted(message.ContractId, message.Number, new Actor(message.By, message.ByName), message.ConcludedAt));
+        var actor = new Actor(message.By, message.ByName);
+        var change = message.Batch is { Count: > 1 } batch
+            ? (object)new Domain.Events.ContractBatchRegistered(batch, actor, message.ConcludedAt)
+            : application.MarkContracted(message.ContractId, message.Number, actor, message.ConcludedAt);
+        stream.AppendOne(change);
         OriginationLog.StatusChanged(logger, application.Number, application.Id, nameof(ApplicationStatus.Approved), nameof(ApplicationStatus.Contracted));
     }
 
