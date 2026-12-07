@@ -241,7 +241,7 @@ export function VariableDetails({ catalog, selection }: { catalog?: VariableCata
     const names = useEntryNames([variable?.dictionaryCode, table?.code]);
 
     if (!selection) {
-        return <p className="border border-dashed px-3 py-2.5 text-[13px] text-muted-foreground">Нажмите на переменную в формуле или в списке: здесь будет видно, откуда берётся её значение.</p>;
+        return <p className="border border-dashed bg-zinc-50 px-3 py-2.5 text-[13px] text-muted-foreground">Нажмите на переменную в формуле или в списке: здесь будет видно, откуда берётся её значение.</p>;
     }
     if (!variable && !table) {
         return <p className="border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-800">Этой переменной нет в версии: проверьте виды имущества и дополнительные поля.</p>;
@@ -349,7 +349,7 @@ export const FormulaEditor = React.forwardRef<
         });
     };
 
-    const segment = (on: boolean) => cn("h-6 px-2 text-xs", on ? "bg-background font-medium " : "text-muted-foreground hover:text-foreground");
+    const segment = (on: boolean) => cn("h-6 px-2 text-xs", on ? "bg-secondary font-medium text-secondary-foreground" : "text-muted-foreground hover:text-foreground");
 
     return (
         <div className={cn("flex flex-col border bg-card", error ? "border-destructive/60" : "focus-within:border-primary")}>
@@ -390,7 +390,7 @@ export const FormulaEditor = React.forwardRef<
                         </Popover>
                     </>
                 )}
-                <div role="radiogroup" aria-label={`${label}: вид`} className="ml-auto flex gap-0.5 bg-zinc-200/70 p-0.5">
+                <div role="radiogroup" aria-label={`${label}: вид`} className="ml-auto flex gap-0.5 border bg-card p-0.5">
                     <button type="button" role="radio" aria-checked={mode === "names"} className={segment(mode === "names")} onClick={() => setMode("names")}>
                         Названия
                     </button>

@@ -21,7 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/notification";
 import { formatDate, formatMoment, formatMoney, today } from "@/lib/format";
 import { formatCharacteristic } from "@/features/contracts/api";
-import { assetStatusLabel, insurancePayers } from "./assets-page";
+import { AssetStatusBadge, insurancePayers } from "./assets-page";
 import { InspectionDialog, inspectionPhotoNames, inspectionReasons } from "./inspection-dialog";
 
 type TextField = "reference" | "party" | "location" | "condition";
@@ -89,7 +89,7 @@ export function AssetPage({ contractId, index }: { contractId: number; index: nu
         <PageHeader crumbs={[{ label: "Объекты лизинга", to: "/leasing-assets" }, { label: title }]} title={title}
             actions={primary.map((action) => <Button key={action} onClick={() => setOperation(action)}>{operations[action].label}</Button>)}>
             {view && <div className="flex items-center gap-3">
-                <Badge>{assetStatusLabel[view.asset.status]}</Badge>
+                <AssetStatusBadge status={view.asset.status} />
                 {view.asset.status === "OnLease" && (!view.asset.insuredThrough || view.asset.insuredThrough < today())
                     && <Badge className="bg-red-50 text-red-800">{view.asset.insuredThrough ? "Полис истёк" : "Нет страховки"}</Badge>}
                 {view.asset.identifier && <span className="mono">{view.asset.identifier}</span>}

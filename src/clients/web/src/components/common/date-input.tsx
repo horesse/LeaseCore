@@ -31,7 +31,7 @@ export function DateInput({
             inputMode="numeric"
             placeholder="ДД.ММ.ГГГГ"
             maxLength={10}
-            className={cn("tabular w-[140px]", className)}
+            className={cn("tabular w-full", className)}
             value={text}
             onFocus={(e) => {
                 editing.current = true;

@@ -59,15 +59,15 @@ export function PartyPicker({
         return (
             <div
                 className={cn(
-                    "flex min-h-10 items-center gap-2 border bg-card px-3 py-1.5 text-[13px]",
+                    "flex h-10 items-center gap-2 border bg-card px-3 text-[13px] leading-4",
                     invalid && "border-destructive",
                     disabled && "bg-zinc-50",
                 )}
                 data-testid={`${id}-selected`}
             >
                 <div className="flex min-w-0 grow flex-col">
-                    <span id={id} className="wrap-anywhere" aria-label={label}>{party?.displayName ?? "…"}</span>
-                    {party && <span className="text-xs text-muted-foreground">{party.unp ? <>УНП <span className="mono">{party.unp}</span></> : kindLabels[party.kind]}</span>}
+                    <span id={id} className="truncate" aria-label={label} title={party?.displayName}>{party?.displayName ?? "…"}</span>
+                    {party && <span className="truncate text-xs leading-4 text-muted-foreground">{party.unp ? <>УНП <span className="mono">{party.unp}</span></> : kindLabels[party.kind]}</span>}
                 </div>
                 {!disabled && (
                     <button type="button" className="shrink-0 text-muted-foreground hover:text-foreground" aria-label={`Очистить: ${label}`} onClick={() => onChange(null)}>

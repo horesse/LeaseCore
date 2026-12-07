@@ -124,7 +124,7 @@
 .aegis-table .ant-table-thead > tr > th { padding-block: 7px; }
 .aegis-table :is(th, td):first-child { padding-inline-start: 16px; }
 .aegis-table :is(th, td):last-child { padding-inline-end: 16px; }
-.aegis-table .ant-table-summary td { background: #f7f8fa; font-weight: 600; }
+.aegis-table .ant-table-summary td { background: #f7f8fa; }
 .aegis-table td a.font-mono, .aegis-table td a.mono { color: #1f5fcc; font-size: 12px; }
 .aegis-table td a.font-mono:hover, .aegis-table td a.mono:hover { color: #123f8c; }
 .aegis-masked { background: repeating-linear-gradient(135deg, #f2f4f7 0 6px, #e6e9ee 6px 12px); }

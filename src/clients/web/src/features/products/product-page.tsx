@@ -178,8 +178,16 @@ export function ProductPage({ productId }: { productId: number }) {
                         )}
                         <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
                             { key: "1", label: "Копировать в новый продукт", icon: <Copy />, onClick: () => void navigate({ to: "/catalog/products/new", search: { source: productId, version: number } }) },
-                            ...(draft ? [{ type: "divider" as const }, { key: "2", label: <><Trash2 className="text-destructive!" />
-                                            Удалить черновик версии {draft.number}</>, onClick: () => setDeleting(true), danger: true }] : []),
+                            ...(draft ? [
+                                { type: "divider" as const },
+                                {
+                                    key: "2",
+                                    label: `Удалить черновик версии ${draft.number}`,
+                                    icon: <Trash2 />,
+                                    onClick: () => setDeleting(true),
+                                    danger: true,
+                                },
+                            ] : []),
                         ] }}>
                             <Button variant="outline" size="icon" className="size-9" aria-label="Ещё действия с продуктом">
                                     <MoreHorizontal />

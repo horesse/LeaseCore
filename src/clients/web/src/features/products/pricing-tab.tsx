@@ -71,7 +71,9 @@ export function PricingTab(props: EditorProps) {
             type="button"
             aria-pressed={section === s}
             onClick={() => setSection(s)}
-            className={cn("flex flex-col items-start gap-0.5 px-2.5 py-2 text-left text-sm", section === s ? "bg-zinc-100 font-medium" : "text-zinc-700 hover:bg-zinc-50")}
+            className={cn("flex flex-col items-start gap-0.5 border-l-2 px-2.5 py-2 text-left text-sm", section === s
+                ? "border-l-primary bg-secondary font-medium text-secondary-foreground"
+                : "border-l-transparent text-zinc-700 hover:bg-zinc-50")}
         >
             <span className="flex w-full items-center justify-between gap-2">
                 {label}
@@ -89,7 +91,7 @@ export function PricingTab(props: EditorProps) {
 
     return (
         <div className={cn("grid gap-6", isPrice ? "grid-cols-[200px_minmax(0,1fr)_320px]" : "grid-cols-[200px_minmax(0,1fr)]")}>
-            <nav aria-label="Цена и условия" className="flex flex-col gap-0.5">
+            <nav aria-label="Цена и условия" className="flex flex-col gap-0.5 self-start border bg-card p-2">
                 <span className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">Цена</span>
                 {(Object.keys(prices) as PriceKey[]).map((k) => item(k, priceTitles[k], pricingKindLabels[terms[k].kind].toLowerCase()))}
                 <span className="px-2.5 pt-4 pb-1 text-xs font-medium text-muted-foreground">Условия</span>
@@ -116,7 +118,7 @@ export function PricingTab(props: EditorProps) {
             )}
 
             {isPrice && (
-                <aside aria-label="Переменные" className="flex max-h-[calc(100vh-220px)] min-h-[420px] flex-col gap-3 border-l pl-5">
+                <aside aria-label="Переменные" className="flex max-h-[calc(100vh-220px)] min-h-[420px] min-w-0 flex-col gap-3 self-start border bg-card p-4">
                     <h2 className="text-[15px] font-semibold">Переменные</h2>
                     <VariableDetails catalog={variables.data} selection={selection} />
                     <VariableList
@@ -171,13 +173,13 @@ function PriceEditor({
     return (
         <div className="flex min-w-0 flex-col gap-4">
             {/* Only the inputs are disabled on a published version: the formula stays switchable between names and code. */}
-            <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-4">
+            <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-4 border bg-card p-4">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div className="flex flex-col gap-0.5">
                         <h2 className="text-[17px] font-semibold">{label}</h2>
                         <span className="text-[13px] text-muted-foreground">{note}</span>
                     </div>
-                    <div role="radiogroup" aria-label={`${label}: способ задания`} className="flex gap-0.5 bg-zinc-100 p-1">
+                    <div role="radiogroup" aria-label={`${label}: способ задания`} className="flex flex-wrap gap-0.5 border bg-zinc-50 p-1">
                         {(Object.keys(pricingKindLabels) as PricingKind[]).map((kind) => (
                             <button
                                 key={kind}
@@ -192,7 +194,9 @@ function PriceEditor({
                                         indexCode: kind === "IndexMargin" ? (pricing.indexCode ?? "") : null,
                                     })
                                 }
-                                className={cn("h-7 px-3 text-[13px]", pricing.kind === kind ? "bg-background font-medium " : "text-muted-foreground hover:text-foreground")}
+                                className={cn("h-7 px-3 text-[13px]", pricing.kind === kind
+                                    ? "bg-secondary font-medium text-secondary-foreground"
+                                    : "text-muted-foreground hover:text-foreground")}
                             >
                                 {pricingKindLabels[kind]}
                             </button>
@@ -226,17 +230,17 @@ function PriceEditor({
                         </span>
                     )}
                 </div>
+                {pricing.kind === "Formula" && (
+                    <p className="-mt-2 text-xs text-muted-foreground">
+                        В формуле это переменная «{baseLabel}»: меняя её, вы меняете {priceKey === "rate" ? "ставку" : priceKey === "advance" ? "аванс" : "комиссию"} без правки формулы.
+                    </p>
+                )}
+                {errors.length > 0 && (
+                    <p role="alert" className="text-xs text-destructive">
+                        {errors.join(" ")}
+                    </p>
+                )}
             </fieldset>
-            {pricing.kind === "Formula" && (
-                <p className="-mt-2 text-xs text-muted-foreground">
-                    В формуле это переменная «{baseLabel}»: меняя её, вы меняете {priceKey === "rate" ? "ставку" : priceKey === "advance" ? "аванс" : "комиссию"} без правки формулы.
-                </p>
-            )}
-            {errors.length > 0 && (
-                <p role="alert" className="text-xs text-destructive">
-                    {errors.join(" ")}
-                </p>
-            )}
 
             {pricing.kind === "Formula" && (
                 <>
@@ -323,7 +327,7 @@ function PriceSample({
     const value = result.data?.value;
 
     return (
-        <section aria-label="Проверка на примере" className="flex flex-col gap-3 border bg-zinc-50/70 p-4">
+        <section aria-label="Проверка на примере" className="flex flex-col gap-3 border bg-card p-4">
             <div className="flex items-baseline justify-between gap-2">
                 <h3 className="text-sm font-semibold">Проверка на примере</h3>
                 <span className="text-xs text-muted-foreground">поля — только переменные этой формулы</span>
@@ -350,7 +354,7 @@ function PriceSample({
                     })}
                 </div>
             )}
-            <div aria-live="polite" className={cn("grid grid-cols-[minmax(0,1fr)_160px] items-center gap-4  border bg-background px-3.5 py-3", result.isFetching && "opacity-70")}>
+            <div aria-live="polite" className={cn("grid grid-cols-[minmax(0,1fr)_160px] items-center gap-4 border bg-zinc-50 px-3.5 py-3", result.isFetching && "opacity-70")}>
                 <div className="flex flex-col gap-1 text-xs text-zinc-700">
                     {errors.length > 0 ? (
                         <span className="text-destructive">{errors.join(" ")}</span>
