@@ -22,10 +22,18 @@ public sealed record ClientRef(long? PartyId);
 /// <param name="Characteristics">Values keyed by characteristic code (CHR-4 shapes).</param>
 public sealed record LeaseItem(
     long? AssetTypeId, long? SchemaVersionId, decimal? Cost, long? SupplierId, JsonObject? Characteristics,
-    decimal? ManufacturerSubsidy = null, string? SubsidyBasis = null)
+    decimal? ManufacturerSubsidy = null, string? SubsidyBasis = null, string? PurchaseCurrency = null,
+    decimal? PurchaseExchangeRate = null)
 {
     [JsonIgnore]
     public decimal? NetCost => Cost - (ManufacturerSubsidy ?? 0);
+
+    public decimal? CostIn(string? financingCurrency)
+    {
+        if (string.IsNullOrEmpty(financingCurrency) || NetCost is not { } cost) return null;
+        if (PurchaseCurrency is null || PurchaseCurrency == financingCurrency) return cost;
+        return PurchaseExchangeRate is > 0 and { } rate ? decimal.Round(cost * rate, 2, MidpointRounding.AwayFromZero) : null;
+    }
 }
 
 public sealed record LeaseTerms(
@@ -56,6 +64,13 @@ public sealed record ApplicationDocument(
 
     public IReadOnlyList<FileLink> FileList => Files ?? [];
 
-    /// <summary>Sum of the item costs entered so far; <c>null</c> while no item has a cost.</summary>
-    public decimal? TotalCost => ItemList.Any(i => i.Cost is not null) ? ItemList.Sum(i => i.NetCost ?? 0) : null;
+    /// <summary>Net purchase cost in the financing currency, once all entered prices can be converted.</summary>
+    public decimal? TotalCost
+    {
+        get
+        {
+            var costs = ItemList.Where(i => i.Cost.HasValue).Select(i => i.CostIn(Terms?.Currency)).ToList();
+            return costs.Count > 0 && costs.All(c => c.HasValue) ? costs.Sum() : null;
+        }
+    }
 }

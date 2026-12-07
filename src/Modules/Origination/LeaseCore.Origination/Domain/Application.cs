@@ -315,6 +315,11 @@ public sealed class Application : IAuditedStream
 
     public void Apply(SentToReview e)
     {
+        if (e.ValuedItems is { } items)
+        {
+            Document = Document with { Items = items };
+            TotalCost = Document.TotalCost;
+        }
         Credit.Route = e.CreditRoute;
         Move(ApplicationStatus.UnderReview, e.By, null, e.At);
     }

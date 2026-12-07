@@ -49,7 +49,8 @@ public sealed record SchemaFieldInfo(
 
 /// <param name="SchemaVersionId">Latest published schema version, <c>null</c> while the type has none.</param>
 public sealed record AssetSchemaInfo(
-    long AssetTypeId, string Code, string Name, long? SchemaVersionId, int? SchemaVersion, IReadOnlyList<SchemaFieldInfo> Fields);
+    long AssetTypeId, string Code, string Name, long? SchemaVersionId, int? SchemaVersion, IReadOnlyList<SchemaFieldInfo> Fields,
+    AssetOperationsConfiguration? Operations = null);
 
 /// <summary>
 /// Query (Wolverine mediator): asset types with the fields of their latest published schema version, e.g. for a

@@ -34,7 +34,8 @@ public sealed record SchemaItemDto(
     string? DependsOn = null);
 
 public sealed record SchemaVersionDto(
-    long Id, long AssetTypeId, int Number, SchemaStatus Status, DateTimeOffset? PublishedAt, IReadOnlyList<SchemaItemDto> Items);
+    long Id, long AssetTypeId, int Number, SchemaStatus Status, DateTimeOffset? PublishedAt, IReadOnlyList<SchemaItemDto> Items,
+    AssetOperationsConfiguration? Operations = null);
 
 public sealed record CreateAssetTypeRequest(string Code, string Name, long? ParentId);
 
@@ -45,7 +46,7 @@ public sealed record CreateAssetTypeRequest(string Code, string Name, long? Pare
 public sealed record DraftItemRequest(
     long CharacteristicId, bool Required, string? Group, string? VisibleWhen = null, string? RequiredWhen = null, string? Formula = null, string? DependsOn = null);
 
-public sealed record SaveDraftRequest(IReadOnlyList<DraftItemRequest> Items);
+public sealed record SaveDraftRequest(IReadOnlyList<DraftItemRequest> Items, AssetOperationsConfiguration? Operations = null);
 
 public sealed record ValidateValuesRequest(DateOnly Date, JsonObject Values);
 
@@ -148,7 +149,8 @@ public static class AssetTypeEndpoints
 
         var latest = versions.MaxBy(v => v.Number)!;
         var definitions = await LoadDefinitionsAsync(db, latest.Items.Select(i => i.CharacteristicId), ct);
-        var draft = AssetSchemaVersion.Draft(type, latest.Number + 1, latest.Items, definitions);
+        var draft = AssetSchemaVersion.Draft(type, latest.Number + 1, latest.Items, definitions,
+            latest.Operations ?? AssetOperationsConfiguration.Legacy(latest.Items.Select(i => i.Code)));
         db.SchemaVersions.Add(draft);
         await db.SaveChangesAsync(ct);
         return TypedResults.Created($"/api/asset-types/{id}/versions/{draft.Number}", (await ToDtosAsync([draft], db, ct))[0]);
@@ -162,6 +164,7 @@ public static class AssetTypeEndpoints
         var draft = await FindDraftAsync(db, id, ct);
         var definitions = await LoadDefinitionsAsync(db, request.Items.Select(i => i.CharacteristicId), ct);
         draft.SetItems(request.Items.Select(i => new SchemaItem(i.CharacteristicId, string.Empty, 0, i.Required, i.Group, false, i.VisibleWhen, i.RequiredWhen, i.Formula, i.DependsOn)).ToList(), definitions);
+        if (request.Operations is { } operations) draft.SetOperations(operations);
         await db.SaveChangesAsync(ct);
         return (await ToDtosAsync([draft], db, ct))[0];
     }
@@ -175,6 +178,7 @@ public static class AssetTypeEndpoints
         var draft = await FindDraftAsync(db, id, ct);
 
         IReadOnlyList<SchemaItem> inherited = [];
+        AssetOperationsConfiguration? inheritedOperations = null;
         if (type.ParentId is { } parentId)
         {
             var parentVersion = await db.SchemaVersions
@@ -183,10 +187,11 @@ public static class AssetTypeEndpoints
                 .FirstOrDefaultAsync(ct)
                 ?? throw new DomainException("У родительского вида нет опубликованной схемы: сначала опубликуйте его.");
             inherited = parentVersion.Items;
+            inheritedOperations = parentVersion.Operations ?? AssetOperationsConfiguration.Legacy(inherited.Select(i => i.Code));
         }
 
         var definitions = await LoadDefinitionsAsync(db, draft.Items.Concat(inherited).Select(i => i.CharacteristicId), ct);
-        draft.Publish(inherited, definitions, clock.GetUtcNow());
+        draft.Publish(inherited, definitions, clock.GetUtcNow(), inheritedOperations);
         await db.SaveChangesAsync(ct);
         CatalogLog.SchemaPublished(logger, type.Code, type.Id, draft.Number);
         return (await ToDtosAsync([draft], db, ct))[0];
@@ -248,7 +253,8 @@ public static class AssetTypeEndpoints
                         return new SchemaItemDto(
                             i.CharacteristicId, d.Code, d.Name, d.Type, i.Order, i.Required, i.Group, i.Inherited, i.VisibleWhen, i.RequiredWhen, i.Formula, i.DependsOn);
                     })
-                    .ToList()))
+                    .ToList(),
+                v.Operations ?? (v.Status == SchemaStatus.Published ? AssetOperationsConfiguration.Legacy(v.Items.Select(i => i.Code)) : null)))
             .ToList();
     }
 }

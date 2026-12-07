@@ -55,6 +55,7 @@ public static class ApplicationRules
         CheckTerms(document.Terms, errors);
         CheckSecurity(document, errors);
         CheckAdditionalCosts(document, errors);
+        CheckFormOptions(document, product.FormOptions, errors);
 
         var sections = product.Sections.ToDictionary(s => s.Section);
         if (sections.TryGetValue(ApplicationSection.Participants, out var participants) && participants.Required && document.ParticipantList.Count == 0)
@@ -226,7 +227,7 @@ public static class ApplicationRules
         ArgumentNullException.ThrowIfNull(document);
         var terms = document.Terms;
         if (client is null || terms is not { Currency: { } currency, TermMonths: { } months, AdvancePercent: { } advance, ScheduleType: { } schedule }
-            || document.ItemList.Count == 0 || document.ItemList.Any(i => i.AssetTypeId is null || i.NetCost is null or <= 0))
+            || document.ItemList.Count == 0 || document.ItemList.Any(i => i.AssetTypeId is null || i.CostIn(currency) is null or <= 0))
         {
             return null;
         }
@@ -238,7 +239,7 @@ public static class ApplicationRules
             months,
             advance,
             schedule,
-            document.ItemList.Select(i => new ApplicationItem(i.AssetTypeId!.Value, i.NetCost!.Value, i.Characteristics)).ToList(),
+            document.ItemList.Select(i => new ApplicationItem(i.AssetTypeId!.Value, i.CostIn(currency)!.Value, i.Characteristics)).ToList(),
             document.Extra);
     }
 
@@ -255,6 +256,27 @@ public static class ApplicationRules
                 errors.Add($"items[{index}].manufacturerSubsidy", "Субсидия должна быть меньше стоимости предмета.");
             if (subsidy > 0 && (string.IsNullOrWhiteSpace(item.SubsidyBasis) || item.SubsidyBasis.Length > 300))
                 errors.Add($"items[{index}].subsidyBasis", "Укажите программу или документ производителя.");
+        }
+    }
+
+    public static void CheckFormOptions(ApplicationDocument document, ApplicationFormOptions? options, FieldErrors errors)
+    {
+        if (options is null) return;
+        const string message = "Поле отключено в настройках версии продукта.";
+        if (!options.MonthlyInsurancePremium && document.Terms?.MonthlyInsurancePremium is not null)
+            errors.Add("terms.monthlyInsurancePremium", message);
+        if (!options.BynSettlement && document.Terms?.BynSettlement == true)
+            errors.Add("terms.bynSettlement", message);
+        if (!options.Leaseback && document.Leaseback is not null) errors.Add("leaseback", message);
+        if (!options.Collateral && document.Collateral is { Count: > 0 }) errors.Add("collateral", message);
+        if (!options.ManufacturerSubsidy)
+        {
+            for (var index = 0; index < document.ItemList.Count; index++)
+            {
+                var item = document.ItemList[index];
+                if (item.ManufacturerSubsidy is not null || !string.IsNullOrWhiteSpace(item.SubsidyBasis))
+                    errors.Add($"items[{index}].manufacturerSubsidy", message);
+            }
         }
     }
 

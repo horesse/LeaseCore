@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, X } from "lucide-react";
-import type { FormSection, FormSectionSettings } from "@/api/generated/model";
+import type { ApplicationFormOptions, FormSection, FormSectionSettings } from "@/api/generated/model";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,13 @@ import { draftOf, sectionLabels, sectionNotes, useFormSchema, type Form } from "
 import type { EditorProps } from "./product-page";
 
 const mandatory: FormSection[] = ["Client", "Items", "Terms"];
+const optionalFields: Record<keyof ApplicationFormOptions, string> = {
+    manufacturerSubsidy: "Субсидия производителя",
+    monthlyInsurancePremium: "Страховой взнос в графике",
+    bynSettlement: "Расчёты в BYN по курсу",
+    leaseback: "Возвратный лизинг",
+    collateral: "Залоги",
+};
 
 type Mode = "hidden" | "optional" | "required";
 
@@ -175,6 +182,14 @@ export function FormTab({ version, value, onChange, readOnly, problems }: Editor
                         </div>
                     );
                 })}
+                <fieldset className="flex flex-col gap-2 border bg-card px-3.5 py-3">
+                    <legend className="px-1 text-sm font-medium">Дополнительные условия сделки</legend>
+                    {(Object.keys(optionalFields) as (keyof ApplicationFormOptions)[]).map((field) => <label key={field} className="flex items-center gap-2 text-sm">
+                        <Checkbox checked={form.options[field] ?? true} disabled={readOnly}
+                            onCheckedChange={(checked) => setForm({ options: { ...form.options, [field]: checked === true } })} />
+                        {optionalFields[field]}
+                    </label>)}
+                </fieldset>
             </div>
 
             <div className="flex flex-col gap-3">

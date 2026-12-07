@@ -25,10 +25,10 @@ public sealed partial class DemoSeeder
             }
 
             first = await StepAsync(first, Operation(AssetOperation.Registration, active.SignedOn, "ДЕМО-ГАИ-01", party: "ГАИ",
-                until: active.SignedOn.AddMonths(11)), ct);
+                until: active.SignedOn.AddMonths(11)) with { RegistrationAuthorityCode = "gai" }, ct);
             first = await StepAsync(first, Operation(AssetOperation.Policy, active.SignedOn, "ДЕМО-КАСКО-01",
                 party: "ООО «Демо Страхование»", amount: 750, currency: "EUR", until: active.SignedOn.AddYears(1),
-                condition: "КАСКО", payer: InsurancePayer.Lessee), ct);
+                condition: "КАСКО", payer: InsurancePayer.Lessee) with { InsurerCode = "demo", PolicyTypeCode = "casco" }, ct);
             first = await StepAsync(first, Operation(AssetOperation.Claim, active.SignedOn, "ДЕМО-СТР-01",
                 note: "Скол на лобовом стекле. Акт осмотра приложен. Событие учебное."), ct);
             if (first.Actions.Contains(AssetOperation.Inspection) && !first.History.Any(h => h.Details.Operation == AssetOperation.Inspection))
@@ -111,7 +111,7 @@ public sealed partial class DemoSeeder
             var request = new RecordInspectionRequest(on, location, 48, "Демо-осмотр при передаче. На иллюстрациях показаны обязательные ракурсы.",
                 new InspectionChecklist(InspectionReason.Handover, true, true, true, true));
             form.Add(new StringContent(JsonSerializer.Serialize(request, Json), Encoding.UTF8, "application/json"), "inspection");
-            foreach (var view in Enum.GetValues<InspectionPhotoView>())
+            foreach (var view in new[] { InspectionPhotoView.Front, InspectionPhotoView.Rear, InspectionPhotoView.Interior, InspectionPhotoView.Odometer })
             {
                 var name = $"{view}.png";
                 var photo = typeof(DemoSeeder).Assembly.GetManifestResourceStream($"{typeof(DemoSeeder).Namespace}.InspectionFrames.{name}")

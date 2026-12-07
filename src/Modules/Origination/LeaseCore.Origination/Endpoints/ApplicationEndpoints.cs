@@ -219,7 +219,8 @@ public static class ApplicationEndpoints
             {
                 throw new ForbiddenException("У сотрудника нет доступа к сведениям об обеспечении.");
             }
-            var saved = application.Save(await ResolveDocumentAsync(bus, application, document, ct), await ClientNameAsync(bus, scope, document, ct), actor, now);
+            var saved = application.Save(await ResolveDocumentAsync(bus, application, document, product.FormOptions, ct),
+                await ClientNameAsync(bus, scope, document, ct), actor, now);
             events.Add(saved);
             application = application.After(saved);
             messages.Add(DraftSaved(application, now));
@@ -258,7 +259,9 @@ public static class ApplicationEndpoints
         }
 
         var actor = Author(http.HttpContext.User);
-        var saved = application.Save(await ResolveDocumentAsync(bus, application, document, ct), await ClientNameAsync(bus, scope, document, ct), actor, now);
+        var product = await bus.InvokeAsync<ProductVersionSummary>(new GetProductVersionSummary(application.ProductVersionId), ct);
+        var saved = application.Save(await ResolveDocumentAsync(bus, application, document, product.FormOptions, ct),
+            await ClientNameAsync(bus, scope, document, ct), actor, now);
         var events = new List<object> { saved };
         var messages = new OutgoingMessages();
 
@@ -338,9 +341,13 @@ public static class ApplicationEndpoints
             return TypedResults.NotFound();
         }
 
-        var document = request.Document ?? ApplicationDocument.Empty;
         var errors = new FieldErrors();
+        var document = application.Status == ApplicationStatus.Draft
+            ? await PurchaseCurrencies.ResolveAsync(bus, request.Document ?? ApplicationDocument.Empty, application.Date, errors, ct)
+            : application.Document;
         SchedulePreview.CheckInputs(document, errors);
+        var product = await bus.InvokeAsync<ProductVersionSummary>(new GetProductVersionSummary(application.ProductVersionId), ct);
+        ApplicationRules.CheckFormOptions(document, product.FormOptions, errors);
         PartySummary? client = null;
         if (document.Client?.PartyId is { } clientId)
         {
@@ -359,7 +366,6 @@ public static class ApplicationEndpoints
         }
 
         var evaluation = await bus.InvokeAsync<ProductTermsEvaluation>(new EvaluateProductTerms(application.ProductVersionId, terms), ct);
-        var product = await bus.InvokeAsync<ProductVersionSummary>(new GetProductVersionSummary(application.ProductVersionId), ct);
         var start = Today(clock);
         var query = SchedulePreview.ToRequest(document, evaluation, product.Schedule, start, errors)
             ?? throw new DomainValidationException("График не построить: продукт не рассчитал ставку.", errors.ToDictionary());
@@ -394,8 +400,9 @@ public static class ApplicationEndpoints
                 var creditRoute = await session.Query<CreditRoute>()
                     .Where(r => r.ProductId == application.ProductId && r.Currency == application.Currency && r.EffectiveFrom <= today)
                     .OrderByDescending(r => r.EffectiveFrom).FirstOrDefaultAsync(ct);
-                return (submitted with { CreditRoute = creditRoute }, new ApplicationSubmitted(
-                    application.Id, application.Number, application.ClientId, application.ClientName, application.TotalCost, application.Currency,
+                var valued = check.ValuedDocument!;
+                return (submitted with { CreditRoute = creditRoute, ValuedItems = valued.ItemList }, new ApplicationSubmitted(
+                    application.Id, application.Number, application.ClientId, application.ClientName, valued.TotalCost, application.Currency,
                     application.OwnerUnitPath, actor.Subject, actor.Name, now));
             });
 
@@ -532,12 +539,16 @@ public static class ApplicationEndpoints
     /// computed characteristics (CHR-6, CHR-8).
     /// </summary>
     private static async Task<ApplicationDocument> ResolveDocumentAsync(
-        IMessageBus bus, Application application, ApplicationDocument document, CancellationToken ct)
+        IMessageBus bus, Application application, ApplicationDocument document, ApplicationFormOptions? options, CancellationToken ct)
     {
         if (application.CreatedByPartnerId is not null && (document.Leaseback is not null || document.Collateral is { Count: > 0 }))
         {
             throw new ForbiddenException("Возвратный лизинг и залоги оформляет сотрудник.");
         }
+        var errors = new FieldErrors();
+        ApplicationRules.CheckFormOptions(document, options, errors);
+        if (errors.Count > 0) throw new DomainValidationException("Проверьте поля формы заявления.", errors.ToDictionary());
+
         var byId = application.Files.ToDictionary(f => f.Id);
         var links = new List<FileLink>();
         foreach (var link in document.FileList.DistinctBy(f => f.FileId))
@@ -572,7 +583,8 @@ public static class ApplicationEndpoints
             }
         }
 
-        return document with { Files = links, Items = items, Participants = document.ParticipantList };
+        return await PurchaseCurrencies.ResolveAsync(bus,
+            document with { Files = links, Items = items, Participants = document.ParticipantList }, application.Date, null, ct);
     }
 
     /// <summary>The client's current name, for the register.</summary>

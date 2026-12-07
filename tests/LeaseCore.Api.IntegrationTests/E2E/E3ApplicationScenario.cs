@@ -33,12 +33,12 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         await Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToContainTextAsync("Заявление З-");
         await Expect(page.GetByText("версия 1", new() { Exact = true })).ToBeVisibleAsync();
 
+        await page.Locator("#terms-currency").ChooseAsync("EUR");
         // Два трактора у одного поставщика; у второго не указан цвет.
         await AddTractorAsync(page, 0, catalog, age: "1", color: "green");
         await AddTractorAsync(page, 1, catalog, age: "7", color: null);
 
         // Условия: аванс 20% при технике старше 5 лет нарушает правило продукта.
-        await page.Locator("#terms-currency").ChooseAsync("EUR");
         await FillNumberAsync(page, "terms-termMonths", "36");
         await FillNumberAsync(page, "terms-advancePercent", "20");
         await page.Locator("#terms-scheduleType").ChooseAsync("Seasonal");

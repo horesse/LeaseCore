@@ -566,8 +566,11 @@ function ItemFields({
         <div className="flex flex-col gap-3">
             <div className="flex items-baseline justify-between text-sm">
                 <span className="font-medium">{name}</span>
-                <span className="tabular text-muted-foreground">
-                    {formatMoney(item.cost)} {currency}
+                <span className="text-right tabular text-muted-foreground">
+                    <span>В графике {formatMoney(item.cost)} {currency}</span>
+                    {item.purchasePrice != null && item.purchaseCurrency && <span className="block">
+                        Покупка {formatMoney(item.purchasePrice)} {item.purchaseCurrency}
+                    </span>}
                 </span>
             </div>
             <div className="grid grid-cols-3 gap-4">

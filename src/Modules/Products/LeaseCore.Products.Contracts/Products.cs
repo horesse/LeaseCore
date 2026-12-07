@@ -111,7 +111,12 @@ public sealed record ProductVersionSummary(
     ScheduleSettings Schedule,
     ContractSettings Contract,
     DateOnly? ValidFrom,
-    DateOnly? ValidTo);
+    DateOnly? ValidTo,
+    ApplicationFormOptions? FormOptions = null);
+
+public sealed record ApplicationFormOptions(
+    bool ManufacturerSubsidy = true, bool MonthlyInsurancePremium = true, bool BynSettlement = true,
+    bool Leaseback = true, bool Collateral = true);
 
 /// <param name="SeasonalCoefficients">Weights of cost reimbursement by month, January to December.</param>
 public sealed record ScheduleSettings(decimal VatPercent, decimal BuyoutPercent, IReadOnlyList<decimal> SeasonalCoefficients);

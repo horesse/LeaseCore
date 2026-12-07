@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using LeaseCore.Catalog.Contracts;
 using LeaseCore.Catalog.Domain;
 using LeaseCore.Catalog.Endpoints;
 using LeaseCore.Origination.Domain;
@@ -41,7 +42,8 @@ internal sealed record ApplicationCatalog(
     /// <param name="rate">The product's annual rate; a fixed 12% when omitted.</param>
     /// <param name="rateByColor">The product's rate from the color characteristic's code, when <paramref name="rate"/> is omitted.</param>
     public static async Task<ApplicationCatalog> ArrangeAsync(
-        ApiFixture api, Func<string, Pricing>? advance = null, Pricing? rate = null, Func<string, Pricing>? rateByColor = null, string? clientEmail = null)
+        ApiFixture api, Func<string, Pricing>? advance = null, Pricing? rate = null, Func<string, Pricing>? rateByColor = null,
+        string? clientEmail = null, AssetOperationsConfiguration? operations = null, ApplicationFormOptions? formOptions = null)
     {
         using var admin = await api.CreateClientAsync("hq.admin");
         var suffix = TestJson.Unique(6);
@@ -56,7 +58,7 @@ internal sealed record ApplicationCatalog(
             $"color_{suffix}", "Цвет", CharacteristicType.Dictionary, dictionary, null, null, false, null)).Read<CharacteristicDto>();
         var type = await admin.PostJson("/api/asset-types", new CreateAssetTypeRequest($"tractor_{suffix}", "Трактор", null)).Read<AssetTypeDto>();
         (await admin.PutJson($"/api/asset-types/{type.Id}/draft", new SaveDraftRequest(
-            [new DraftItemRequest(age.Id, true, null), new DraftItemRequest(color.Id, true, null)]))).EnsureSuccessStatusCode();
+            [new DraftItemRequest(age.Id, true, null), new DraftItemRequest(color.Id, true, null)], operations))).EnsureSuccessStatusCode();
         (await admin.PostJson($"/api/asset-types/{type.Id}/draft/publish", new { })).EnsureSuccessStatusCode();
 
         var product = await admin.PostJson("/api/products", new CreateProductRequest($"agro_{suffix}", $"Спецтехника для агро {suffix}")).Read<ProductDto>();
@@ -72,7 +74,8 @@ internal sealed record ApplicationCatalog(
             Advance = advance?.Invoke(age.Code) ?? Pricing.Fixed(10),
         };
         var rule = new EligibilityRule("old_advance", "Старая техника", $"[item.chr.{age.Code}] > 5", "[app.advance] >= 30", "Для техники старше 5 лет аванс не меньше 30%.");
-        (await admin.PutJson($"/api/products/{product.Id}/draft", new SaveProductDraftRequest(terms, new ApplicationForm(), [rule]))).EnsureSuccessStatusCode();
+        (await admin.PutJson($"/api/products/{product.Id}/draft",
+            new SaveProductDraftRequest(terms, new ApplicationForm { Options = formOptions ?? new() }, [rule]))).EnsureSuccessStatusCode();
         var version = await admin.PostJson($"/api/products/{product.Id}/draft/publish", new PublishProductRequest(new DateOnly(2020, 1, 1), null))
             .Read<ProductVersionDto>();
 

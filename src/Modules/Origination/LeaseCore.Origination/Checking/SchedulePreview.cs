@@ -85,7 +85,7 @@ public static class SchedulePreview
                 continue;
             }
 
-            items.Add(new ScheduleItem(document.ItemList[i].NetCost!.Value, value));
+            items.Add(new ScheduleItem(document.ItemList[i].CostIn(document.Terms!.Currency)!.Value, value));
         }
 
         if (errors.Count > 0)

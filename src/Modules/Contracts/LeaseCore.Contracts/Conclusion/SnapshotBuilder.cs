@@ -257,7 +257,9 @@ public static class SnapshotBuilder
                 ?? throw new DomainException($"Продукт не рассчитал условия предмета {i + 1}.");
             items.Add(new ItemSnapshot(
                 i, schema.AssetTypeId, schema.Code, schema.Name, item.SchemaVersionId, schema.SchemaVersion ?? 0, item.Cost, item.SupplierId,
-                characteristics, values, itemTerms.Rate, itemTerms.MinAdvance, itemTerms.Commission, item.ManufacturerSubsidy, item.SubsidyBasis));
+                characteristics, values, itemTerms.Rate, itemTerms.MinAdvance, itemTerms.Commission, item.ManufacturerSubsidy, item.SubsidyBasis,
+                schema.Operations ?? AssetOperationsConfiguration.Legacy(schema.Fields.Select(f => f.Characteristic.Code)),
+                item.PurchasePrice, item.PurchaseCurrency, item.PurchaseExchangeRate));
         }
 
         var product = inputs.Product;

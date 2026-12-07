@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using LeaseCore.Catalog.Contracts;
 using LeaseCore.SharedKernel.Errors;
 
 namespace LeaseCore.Catalog.Domain;
@@ -33,7 +35,7 @@ public sealed record SchemaItem(
 /// Objects keep the id of the version they were filled in by. On publish the parent's published items are
 /// copied in, so a published version is self-contained and does not change when the parent does.
 /// </summary>
-public sealed class AssetSchemaVersion
+public sealed partial class AssetSchemaVersion
 {
     private AssetSchemaVersion()
     {
@@ -52,17 +54,37 @@ public sealed class AssetSchemaVersion
     /// <summary>Own items while a draft; own plus inherited items once published.</summary>
     public List<SchemaItem> Items { get; private set; } = [];
 
+    public AssetOperationsConfiguration? Operations { get; private set; }
+
     /// <summary>A new draft starts from the own items of the previous version, without archived characteristics.</summary>
     public static AssetSchemaVersion Draft(
-        AssetType type, int number, IEnumerable<SchemaItem> items, IReadOnlyDictionary<long, CharacteristicDefinition> definitions) => new()
+        AssetType type, int number, IEnumerable<SchemaItem> items, IReadOnlyDictionary<long, CharacteristicDefinition> definitions,
+        AssetOperationsConfiguration? operations = null) => new()
         {
             AssetTypeId = type.Id,
             Number = number,
             Status = SchemaStatus.Draft,
+            Operations = operations,
             Items = items.Where(i => !i.Inherited && !definitions[i.CharacteristicId].IsArchived)
             .Select((item, index) => item with { Order = index + 1 })
             .ToList(),
         };
+
+    public void SetOperations(AssetOperationsConfiguration operations)
+    {
+        EnsureDraft();
+        if (!Enum.IsDefined(operations.Inspection) || operations.InsuranceRequired && !operations.Insurance
+            || operations.TechnicalInspection && !operations.Registration || operations.InspectionIntervalMonths is < 1 or > 120)
+            throw new DomainException("Проверьте применимость операций по виду имущества.");
+
+        var fields = operations.PolicyFields ?? [];
+        if (fields.Count > 30 || fields.Any(f => f is null || !FieldCode().IsMatch(f.Code ?? "")
+            || string.IsNullOrWhiteSpace(f.Name) || f.Name.Trim().Length > 120 || !Enum.IsDefined(f.Kind))
+            || fields.Select(f => f.Code).Distinct(StringComparer.Ordinal).Count() != fields.Count)
+            throw new DomainException("Допустимо до 30 полей полиса с уникальными кодами и названиями до 120 символов.");
+
+        Operations = operations with { PolicyFields = fields.Select(f => f with { Name = f.Name.Trim() }).ToList() };
+    }
 
     /// <summary>Replaces the draft's own items. Codes and order are taken from the definitions.</summary>
     public void SetItems(IReadOnlyList<SchemaItem> items, IReadOnlyDictionary<long, CharacteristicDefinition> definitions)
@@ -102,7 +124,8 @@ public sealed class AssetSchemaVersion
     /// version, or empty for a root type.
     /// </summary>
     public void Publish(
-        IReadOnlyList<SchemaItem> inherited, IReadOnlyDictionary<long, CharacteristicDefinition> definitions, DateTimeOffset now)
+        IReadOnlyList<SchemaItem> inherited, IReadOnlyDictionary<long, CharacteristicDefinition> definitions, DateTimeOffset now,
+        AssetOperationsConfiguration? inheritedOperations = null)
     {
         EnsureDraft();
         var clash = Items.FirstOrDefault(own => inherited.Any(i => i.CharacteristicId == own.CharacteristicId));
@@ -132,6 +155,10 @@ public sealed class AssetSchemaVersion
             throw new DomainValidationException("Условия и формулы схемы с ошибками.", problems);
         }
 
+        var operations = Operations ?? inheritedOperations ?? AssetOperationsConfiguration.General;
+        if (operations.IdentifierCharacteristic is { } identifier && !items.Any(i => i.Code == identifier))
+            throw new DomainException("Выберите идентификатор предмета из характеристик этой версии схемы.");
+        Operations = operations;
         Items = items;
         foreach (var item in Items)
         {
@@ -143,6 +170,9 @@ public sealed class AssetSchemaVersion
     }
 
     private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    [GeneratedRegex("^[a-z][a-z0-9_]{0,63}$")]
+    private static partial Regex FieldCode();
 
     private void EnsureDraft()
     {

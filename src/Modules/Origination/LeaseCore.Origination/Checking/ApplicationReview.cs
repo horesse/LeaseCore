@@ -11,7 +11,8 @@ namespace LeaseCore.Origination.Checking;
 /// <param name="Errors">APP-4 errors by field path; empty when the application can go to review.</param>
 /// <param name="Terms">The product's rate, minimum advance and commission per item (FRM-6), once the terms are complete.</param>
 /// <param name="AgentFeePercent">PRD-7: the product's agent fee, percent of the financed amount.</param>
-public sealed record ApplicationCheck(IReadOnlyDictionary<string, string[]> Errors, IReadOnlyList<ItemTerms>? Terms, decimal AgentFeePercent = 0)
+public sealed record ApplicationCheck(IReadOnlyDictionary<string, string[]> Errors, IReadOnlyList<ItemTerms>? Terms, decimal AgentFeePercent = 0,
+    ApplicationDocument? ValuedDocument = null)
 {
     public bool IsValid => Errors.Count == 0;
 }
@@ -26,8 +27,10 @@ public sealed class ApplicationReview(IMessageBus bus, UnitScope scope)
     public async Task<ApplicationCheck> CheckAsync(Application application, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(application);
-        var document = application.Document;
         var errors = new FieldErrors();
+        var document = application.Status == ApplicationStatus.Draft
+            ? await PurchaseCurrencies.ResolveAsync(bus, application.Document, application.Date, errors, ct)
+            : application.Document;
 
         var product = await bus.InvokeAsync<ProductVersionSummary>(new GetProductVersionSummary(application.ProductVersionId), ct);
         ApplicationRules.CheckCompleteness(document, product, errors);
@@ -66,6 +69,6 @@ public sealed class ApplicationReview(IMessageBus bus, UnitScope scope)
             agentFee = evaluation.AgentFeePercent;
         }
 
-        return new ApplicationCheck(errors.ToDictionary(), terms, agentFee);
+        return new ApplicationCheck(errors.ToDictionary(), terms, agentFee, document);
     }
 }

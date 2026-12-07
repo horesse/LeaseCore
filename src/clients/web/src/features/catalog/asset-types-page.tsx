@@ -6,10 +6,14 @@ import { useToast } from "@/components/ui/notification";
 import { ApiError } from "@/api/client";
 import { useAssetTypeList } from "@/api/generated/catalog/catalog";
 import type {
+    AssetOperationsConfiguration,
+    AssetInspectionMode,
     AssetTypeDto as AssetType,
     CharacteristicDto as Characteristic,
     CharacteristicType,
     DraftItemRequest as DraftItem,
+    PolicyField,
+    PolicyFieldKind,
     SchemaItemDto as SchemaItem,
     SchemaVersionDto as SchemaVersion,
 } from "@/api/generated/model";
@@ -23,6 +27,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorBanner } from "@/components/common/error-banner";
 import { Field } from "@/components/common/field";
+import { NumberInput } from "@/components/common/number-input";
+import { SectionPanel } from "@/components/common/page-header";
 import { Breadcrumbs } from "@/components/common/page";
 import { PropertyTabs } from "./property-tabs";
 import { SearchInput } from "@/components/common/search-input";
@@ -31,6 +37,75 @@ import { Permissions, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { flattenTree, typeLabels, useAssetTypeMutations, useCharacteristics, useSchemaVersions } from "./api";
 import { CharacteristicEditor } from "./characteristics-page";
+
+const defaultOperations: AssetOperationsConfiguration = {
+    insurance: true, insuranceRequired: false, registration: false, technicalInspection: false,
+    inspection: "General", identifierCharacteristic: null, policyFields: [], inspectionIntervalMonths: 12,
+};
+
+const policyFieldTypes: Record<PolicyFieldKind, string> = { Text: "Текст", Number: "Число", Date: "Дата", Boolean: "Да / нет" };
+
+function AssetOperationsEditor({ value, onChange, editable, characteristics }: {
+    value: AssetOperationsConfiguration;
+    onChange: (value: AssetOperationsConfiguration) => void;
+    editable: boolean;
+    characteristics: { code: string; name: string }[];
+}) {
+    const patch = (change: Partial<AssetOperationsConfiguration>) => onChange({ ...value, ...change });
+    const updateField = (index: number, change: Partial<PolicyField>) => patch({
+        policyFields: value.policyFields.map((field, position) => position === index ? { ...field, ...change } : field),
+    });
+    return <SectionPanel title="Операции с предметом">
+        <div className="grid gap-3 lg:grid-cols-2">
+            <label className="flex items-center gap-2"><Switch aria-label="Регистрация" checked={value.registration} disabled={!editable}
+                onCheckedChange={(registration) => patch({ registration, technicalInspection: registration && value.technicalInspection })} />Регистрация</label>
+            <label className="flex items-center gap-2"><Switch checked={value.technicalInspection} disabled={!editable || !value.registration}
+                onCheckedChange={(technicalInspection) => patch({ technicalInspection })} />Учёт срока техосмотра</label>
+            <label className="flex items-center gap-2"><Switch checked={value.insurance} disabled={!editable}
+                onCheckedChange={(insurance) => patch({ insurance, insuranceRequired: insurance && value.insuranceRequired })} />Страхование</label>
+            <label className="flex items-center gap-2"><Switch checked={value.insuranceRequired} disabled={!editable || !value.insurance}
+                onCheckedChange={(insuranceRequired) => patch({ insuranceRequired })} />Контроль действующего полиса</label>
+            <Field label="Форма осмотра" htmlFor="asset-inspection-mode">
+                <SelectField id="asset-inspection-mode" value={value.inspection} disabled={!editable}
+                    onChange={(inspection) => patch({ inspection: inspection as AssetInspectionMode })}>
+                    <option value="None">Без осмотров</option><option value="General">Общий осмотр</option><option value="Vehicle">Осмотр транспорта</option>
+                </SelectField>
+            </Field>
+            <Field label="Идентификатор в реестре" htmlFor="asset-identifier">
+                <SelectField id="asset-identifier" value={value.identifierCharacteristic ?? ""} disabled={!editable}
+                    onChange={(identifierCharacteristic) => patch({ identifierCharacteristic: identifierCharacteristic || null })}>
+                    <option value="">Не выбран</option>
+                    {[...new Map(characteristics.map((field) => [field.code, field])).values()].map((field) =>
+                        <option key={field.code} value={field.code}>{field.name}</option>)}
+                </SelectField>
+            </Field>
+            {value.inspection !== "None" && <Field label="Период планового осмотра, мес." htmlFor="asset-inspection-interval"
+                hint="Пустое поле отключает контроль срока.">
+                <NumberInput id="asset-inspection-interval" value={value.inspectionIntervalMonths} disabled={!editable}
+                    onValueChange={(inspectionIntervalMonths) => patch({ inspectionIntervalMonths })} />
+            </Field>}
+        </div>
+        {value.insurance && <div className="flex flex-col gap-3 border-t pt-3">
+            <h3 className="font-medium">Дополнительные поля полиса</h3>
+            {value.policyFields.map((field, index) => <div key={index} className="grid grid-cols-[1fr_1.5fr_1fr_auto_auto] items-end gap-2">
+                <Field label="Код" htmlFor={`policy-code-${index}`}><Input id={`policy-code-${index}`} maxLength={64} disabled={!editable}
+                    value={field.code} onChange={(event) => updateField(index, { code: event.target.value })} /></Field>
+                <Field label="Название" htmlFor={`policy-name-${index}`}><Input id={`policy-name-${index}`} maxLength={120} disabled={!editable}
+                    value={field.name} onChange={(event) => updateField(index, { name: event.target.value })} /></Field>
+                <Field label="Тип" htmlFor={`policy-type-${index}`}><SelectField id={`policy-type-${index}`} disabled={!editable}
+                    value={field.kind} onChange={(kind) => updateField(index, { kind: kind as PolicyFieldKind })}>
+                    {Object.entries(policyFieldTypes).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
+                </SelectField></Field>
+                <label className="flex items-center gap-2 pb-2"><Switch checked={field.required} disabled={!editable}
+                    onCheckedChange={(required) => updateField(index, { required })} />Обязательное</label>
+                {editable && <Button variant="ghost" size="icon" aria-label="Убрать поле" onClick={() =>
+                    patch({ policyFields: value.policyFields.filter((_, position) => position !== index) })}><X /></Button>}
+            </div>)}
+            {editable && value.policyFields.length < 30 && <Button variant="outline" className="self-start" onClick={() =>
+                patch({ policyFields: [...value.policyFields, { code: "", name: "", kind: "Text", required: false }] })}><Plus />Добавить поле полиса</Button>}
+        </div>}
+    </SectionPanel>;
+}
 
 interface AssetTypesSearch {
     q?: string;
@@ -78,7 +153,7 @@ function TypeTree({ types, loading, selected, q }: { types?: AssetType[]; loadin
         <aside className="flex w-[280px] shrink-0 flex-col gap-3 border-r bg-card p-4">
             <div className="flex items-center justify-between">
                 <h2 className="text-[15px] font-semibold">Виды</h2>
-                {has(Permissions.ReferenceWrite) && (
+                {has(Permissions.ProductWrite) && (
                     <Button variant="outline" size="sm" onClick={() => setCreating(true)}>
                         Создать
                     </Button>
@@ -289,7 +364,7 @@ function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]
     const toast = useToast();
     const navigate = useNavigate();
     const { has } = useSession();
-    const canEdit = has(Permissions.ReferenceWrite);
+    const canEdit = has(Permissions.ProductWrite);
     const versions = useSchemaVersions(type.id);
     const parent = types.find((t) => t.id === type.parentId);
     const parentVersions = useSchemaVersions(parent?.id);
@@ -299,19 +374,25 @@ function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]
     const draft = versions.data?.find((v) => v.status === "Draft");
     const published = versions.data?.filter((v) => v.status === "Published").sort((a, b) => b.number - a.number)[0];
     const current = draft ?? published;
-    const inherited = parent ? (parentVersions.data?.filter((v) => v.status === "Published").sort((a, b) => b.number - a.number)[0]?.items ?? []) : [];
+    const parentVersion = parentVersions.data?.filter((v) => v.status === "Published").sort((a, b) => b.number - a.number)[0];
+    const inherited = parent ? (parentVersion?.items ?? []) : [];
     const children = types.filter((t) => t.parentId === type.id);
 
     const [rows, setRows] = React.useState<Row[]>([]);
+    const [operations, setOperations] = React.useState<AssetOperationsConfiguration>();
     const [adding, setAdding] = React.useState(false);
     const [creatingCharacteristic, setCreatingCharacteristic] = React.useState(false);
 
     // Local edits start from the stored version and survive refetches of anything else.
     const original = React.useMemo(() => (current ? toRows(current.items) : []), [current]);
-    React.useEffect(() => setRows(original), [original]);
+    React.useEffect(() => {
+        setRows(original);
+        setOperations(undefined);
+    }, [original]);
     const shape = (list: Row[]) =>
         JSON.stringify(list.map(({ characteristicId, required, group, visibleWhen, requiredWhen, formula, dependsOn }) => ({ characteristicId, required, group, visibleWhen, requiredWhen, formula, dependsOn })));
-    const dirty = shape(rows) !== shape(original);
+    const effectiveOperations = operations ?? current?.operations ?? parentVersion?.operations ?? defaultOperations;
+    const dirty = shape(rows) !== shape(original) || operations !== undefined;
     const editable = canEdit && !!draft;
     const [conditions, setConditions] = React.useState<Row | null>(null);
 
@@ -325,7 +406,7 @@ function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]
             formula: r.formula?.trim() || null,
             dependsOn: r.dependsOn || null,
         }));
-    const save = () => saveDraft.mutateAsync({ id: type.id, data: { items: items() } });
+    const save = () => saveDraft.mutateAsync({ id: type.id, data: { items: items(), operations } });
     const doPublish = async () => {
         try {
             if (dirty) await save();
@@ -411,6 +492,8 @@ function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]
                 <VersionsTable versions={versions.data ?? []} />
             ) : (
                 <>
+                    <AssetOperationsEditor value={effectiveOperations} onChange={setOperations} editable={editable}
+                        characteristics={[...inherited, ...rows]} />
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -506,7 +589,11 @@ function TypeDetails({ type, types, tab }: { type: AssetType; types: AssetType[]
                                     </TableCell>
                                     <TableCell>
                                         {editable && (
-                                            <Button variant="ghost" size="icon" aria-label={`Убрать из схемы: ${row.name}`} onClick={() => setRows(rows.filter((r) => r !== row))}>
+                                            <Button variant="ghost" size="icon" aria-label={`Убрать из схемы: ${row.name}`} onClick={() => {
+                                                setRows(rows.filter((r) => r !== row));
+                                                if (row.code === effectiveOperations.identifierCharacteristic)
+                                                    setOperations({ ...effectiveOperations, identifierCharacteristic: null });
+                                            }}>
                                                 <X />
                                             </Button>
                                         )}

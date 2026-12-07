@@ -49,8 +49,9 @@ public static class ApplicationQueryHandler
             complete ? document.Client?.PartyId : null,
             complete
                 ? document.ItemList
-                    .Select(i => new ApplicationItemData(i.AssetTypeId!.Value, i.SchemaVersionId!.Value, i.NetCost!.Value,
-                        document.Leaseback is null ? i.SupplierId : document.Client?.PartyId, i.Characteristics, i.ManufacturerSubsidy, i.SubsidyBasis))
+                    .Select(i => new ApplicationItemData(i.AssetTypeId!.Value, i.SchemaVersionId!.Value, i.CostIn(terms!.Currency)!.Value,
+                        document.Leaseback is null ? i.SupplierId : document.Client?.PartyId, i.Characteristics, i.ManufacturerSubsidy, i.SubsidyBasis,
+                        i.Cost, i.PurchaseCurrency ?? terms.Currency, i.PurchaseExchangeRate))
                     .ToList()
                 : [],
             complete && terms is not null

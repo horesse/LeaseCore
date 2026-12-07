@@ -58,8 +58,15 @@ public sealed class E1NewAssetTypeScenario(ApiFixture api, Browser browser)
         await page.GetByRole(AriaRole.Button, new() { Name = "Опубликовать схему" }).ClickAsync();
         await Expect(page.GetByTestId("schema-status")).ToContainTextAsync("опубликована");
 
-        // Вид сразу доступен в продукте: продуктолог видит его в списке видов имущества черновика.
         var owner = await browser.SignInAsync(api, "product.owner");
+        await owner.GotoAsync(new Uri(page.Url).PathAndQuery);
+        await owner.GetByRole(AriaRole.Button, new() { Name = "Изменить схему", Exact = true }).ClickAsync();
+        await owner.GetByRole(AriaRole.Switch, new() { Name = "Регистрация", Exact = true }).ClickAsync();
+        await owner.GetByRole(AriaRole.Button, new() { Name = "Опубликовать схему" }).ClickAsync();
+        await Expect(owner.GetByTestId("schema-status")).ToContainTextAsync("v2 · опубликована");
+        await Expect(owner.GetByRole(AriaRole.Switch, new() { Name = "Регистрация", Exact = true })).ToBeCheckedAsync();
+
+        // Вид сразу доступен в продукте: продуктолог видит его в списке видов имущества черновика.
         await owner.GotoAsync("/catalog/products");
         await owner.GetByRole(AriaRole.Link, new() { Name = "Новый продукт" }).ClickAsync();
         await owner.Locator("#product-name").FillAsync($"Проверка вида {suffix}");
