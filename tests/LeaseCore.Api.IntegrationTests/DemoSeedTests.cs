@@ -157,7 +157,7 @@ public sealed class DemoSeedTests(ApiFixture api, Browser browser)
         var product = Assert.Single(products, p => p.Code == DemoSeeder.FleetProductCode);
         var path = $"/api/applications?productId={product.Id}";
         var applications = await manager.GetJson<ApplicationPage>(path);
-        Assert.Equal(6, applications.Total);
+        Assert.Equal(7, applications.Total);
 
         var draft = await ApplicationAsync("Демо Городской Автопарк");
         Assert.Equal(ApplicationStatus.Draft, draft.Status);
@@ -178,6 +178,12 @@ public sealed class DemoSeedTests(ApiFixture api, Browser browser)
         Assert.Equal(2, mixed.SelectMany(c => c.Snapshot.Items).Select(i => i.AssetTypeId).Distinct().Count());
         var single = Assert.Single(await ContractsAsync((await ApplicationAsync("Демо Мобильная Служба")).Id));
         Assert.Equal(3, single.Snapshot.Items.Count);
+
+        var mixedDraft = await ApplicationAsync("Демо Многопрофильный Парк");
+        Assert.Equal(ApplicationStatus.Draft, mixedDraft.Status);
+        Assert.Equal([8, 12], mixedDraft.Document.ItemList.GroupBy(i => i.AssetTypeId).Select(i => i.Count()).Order());
+        Assert.Equal(4, mixedDraft.Document.ItemList.Count(i => i.Characteristics?["vin"] is not null));
+        Assert.Equal(2, mixedDraft.Document.ItemList.Count(i => i.Characteristics?["serial_number"] is not null));
 
         var overLimit = await ApplicationAsync("Демо Расширение Парка");
         Assert.Equal(ApplicationStatus.Draft, overLimit.Status);
@@ -200,6 +206,68 @@ public sealed class DemoSeedTests(ApiFixture api, Browser browser)
             var contracts = await manager.GetJson<ContractPage>($"/api/contracts?applicationId={id}");
             return await Task.WhenAll(contracts.Items.Select(c => manager.GetJson<ContractDto>($"/api/contracts/{c.Id}")));
         }
+    }
+
+    [Fact]
+    public async Task Demo_seed_creates_two_real_estate_contracts_from_one_application()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var seeder = new DemoSeeder(user => api.CreateClientAsync(user), api.Clock.Today, TextWriter.Null);
+        await SeedOnceAsync(seeder);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        var products = await manager.GetJson<List<ProductDto>>("/api/products");
+        var product = Assert.Single(products, p => p.Code == DemoSeeder.RealEstateProductCode);
+        var applicationsPath = $"/api/applications?productId={product.Id}";
+        var application = Assert.Single((await manager.GetJson<ApplicationPage>(applicationsPath)).Items);
+        var path = $"/applications/{application.Id}";
+        var detail = await manager.GetJson<ApplicationDto>($"/api{path}");
+        Assert.Equal(ApplicationStatus.Contracted, detail.Status);
+        Assert.Equal(5, detail.Document.ItemList.Count);
+        Assert.Equal(5, detail.Document.ItemList.Select(i => i.Characteristics!["demo_cadastral_number"]!.GetValue<string>()).Distinct().Count());
+
+        var contractsPath = $"/api/contracts?applicationId={application.Id}";
+        var contracts = await manager.GetJson<ContractPage>(contractsPath);
+        Assert.Equal(2, contracts.Total);
+        var details = await Task.WhenAll(contracts.Items.Select(c => manager.GetJson<ContractDto>($"/api/contracts/{c.Id}")));
+        var office = Assert.Single(details, c => c.Snapshot.Terms.PaymentDay == 10);
+        var warehouse = Assert.Single(details, c => c.Snapshot.Terms.PaymentDay == 22);
+        Assert.Equal(3, office.Snapshot.Items.Count);
+        Assert.Equal(2, warehouse.Snapshot.Items.Count);
+        Assert.All(details, contract =>
+        {
+            Assert.StartsWith("ESTATE-", contract.Number);
+            Assert.Equal(("BYN", 60), (contract.Currency, contract.TermMonths));
+            Assert.Single(contract.Snapshot.Items.Select(i => i.AssetTypeId).Distinct());
+        });
+
+        var page = await browser.SignInAsync(api, "minsk1.manager");
+        await page.SetViewportSizeAsync(1440, 1000);
+        await page.GotoAsync(path);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Предметы" }).ClickAsync();
+        var groups = page.GetByRole(AriaRole.Group, new() { Name = "Виды имущества" });
+        var items = page.GetByRole(AriaRole.Table, new() { Name = "Список предметов лизинга" });
+        await Expect(items.GetByRole(AriaRole.Columnheader, new() { Name = "Этаж" })).ToBeVisibleAsync();
+        await Expect(items.GetByRole(AriaRole.Columnheader, new() { Name = "Рабочая высота" })).ToHaveCountAsync(0);
+        await PasswordResetScenario.ScreenshotAsync(page, "real-estate-offices.png");
+        await groups.GetByRole(AriaRole.Button, new() { Name = "Складское помещение" }).ClickAsync();
+        await Expect(items.GetByRole(AriaRole.Columnheader, new() { Name = "Рабочая высота" })).ToBeVisibleAsync();
+        await Expect(items.GetByRole(AriaRole.Columnheader, new() { Name = "Этаж" })).ToHaveCountAsync(0);
+        await PasswordResetScenario.ScreenshotAsync(page, "real-estate-warehouses.png");
+        await page.GotoAsync($"/contracts/{warehouse.Id}?tab=schedule");
+        await Expect(page.GetByText("день платежа 22", new() { Exact = false })).ToBeVisibleAsync();
+        await PasswordResetScenario.ScreenshotAsync(page, "real-estate-warehouse-schedule.png");
+
+        var catalog = await browser.SignInAsync(api, "hq.admin");
+        await catalog.SetViewportSizeAsync(1440, 1000);
+        await catalog.GotoAsync($"/catalog/asset-types/{office.Snapshot.Items[0].AssetTypeId}");
+        var identifier = catalog.GetByLabel("Идентификационная характеристика");
+        await Expect(identifier).ToBeVisibleAsync();
+        await identifier.ScrollIntoViewIfNeededAsync();
+        await PasswordResetScenario.ScreenshotAsync(catalog, "identifier-configuration.png");
+
+        Assert.False(await seeder.RunAsync(ct));
+        Assert.Equal(application.Id, Assert.Single((await manager.GetJson<ApplicationPage>(applicationsPath)).Items).Id);
+        Assert.Equal(contracts.Items.Select(c => c.Id), (await manager.GetJson<ContractPage>(contractsPath)).Items.Select(c => c.Id));
     }
 
     [Fact]

@@ -22,6 +22,7 @@ import type {
     ApplicationStatus,
     FileKind,
     ParticipantRole,
+    XlsxImportSheet,
 } from "@/api/generated/model";
 import { apiKey, useInvalidate } from "@/api/query";
 import { REGISTER_PAGE_SIZE } from "@/components/common/pagination";
@@ -112,6 +113,9 @@ export function useSchedulePreview(id: number) {
 
 /** APP-3: every change sends the version it was made on; a stale one is a 409. */
 const ifMatch = (version: number) => ({ headers: { "If-Match": `"${version}"` } });
+
+export const readIdentifierWorkbook = (id: number, file: File) =>
+    upload<XlsxImportSheet[]>(`/api/applications/${id}/identifier-import-preview`, file);
 
 /** The status actions; the API describes their answer as untyped, so the application is read again after one. */
 const actions = {

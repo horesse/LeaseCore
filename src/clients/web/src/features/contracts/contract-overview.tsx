@@ -120,7 +120,10 @@ export function OverviewTab({ contract, account, today }: { contract: Contract; 
                                             {item.characteristics
                                                 .filter((c) => c.display != null || c.value != null)
                                                 .slice(0, 3)
-                                                .map((c) => `${c.name}: ${c.display ?? formatCharacteristic(c.value, c.type)}${c.unit ? ` ${c.unit}` : ""}`)
+                                                .map((c) => {
+                                                    const text = c.display ?? formatCharacteristic(c.value, c.type, c.code === item.operations?.identifierCharacteristic);
+                                                    return `${c.name}: ${text}${c.unit ? ` ${c.unit}` : ""}`;
+                                                })
                                                 .join(" · ") || EMPTY}
                                         </span>
                                     </div>

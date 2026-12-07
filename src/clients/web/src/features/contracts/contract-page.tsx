@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { DateInput } from "@/components/common/date-input";
 import { ErrorBanner } from "@/components/common/error-banner";
+import { groupItemsByType, ItemTypePicker } from "@/components/common/item-type-picker";
 import { Breadcrumbs } from "@/components/common/page";
 import { PageBody, PageHeader, SectionPanel, UnderlineTabs } from "@/components/common/page-header";
 import { EMPTY, formatDate, formatMoment, formatMoney, formatNumber, today } from "@/lib/format";
@@ -354,17 +355,22 @@ function ContractItems({ contract, change = () => undefined }: { contract: Contr
     const { snapshot } = contract;
     const { isStaff, has } = useSession();
     const [query, setQuery] = React.useState("");
-    const columns = [...new Map(snapshot.items.flatMap((i) => i.characteristics).map((c) => [c.code, c.name])).entries()];
+    const [active, setActive] = React.useState<string>();
+    const groups = groupItemsByType(snapshot.items, (item) => ({ key: String(item.assetTypeId), name: item.assetTypeName }));
+    const group = groups.find((entry) => entry.key === active) ?? groups[0];
+    const items = group?.items ?? [];
+    const columns = [...new Map(items.flatMap((i) => i.characteristics).map((c) => [c.code, c.name])).entries()];
     const search = query.trim().toLocaleLowerCase();
-    const shown = snapshot.items.filter((item) => !search || [item.assetTypeName, item.index + 1,
+    const shown = items.filter((item) => !search || [item.index + 1,
         ...item.characteristics.flatMap((c) => [c.display, c.value])].some((value) =>
             String(value ?? "").toLocaleLowerCase().includes(search)));
     return (
         <SectionPanel title={`Предметы лизинга · ${snapshot.items.length}`}
             action={snapshot.items.length > 1 && <input className="h-8 rounded border bg-card px-2 text-sm" aria-label="Поиск по предметам договора"
-                placeholder="Поиск по предметам" value={query} onChange={(event) => setQuery(event.target.value)} />}>
+                placeholder={groups.length > 1 ? "Поиск в группе" : "Поиск по предметам"} value={query} onChange={(event) => setQuery(event.target.value)} />}>
+            <ItemTypePicker groups={groups} active={group?.key} onSelect={(key) => { setActive(key); setQuery(""); }} />
             <div className="max-h-[520px] overflow-auto">
-        <Table aria-label="Предметы лизинга">
+        <Table aria-label="Предметы лизинга" className="[&_table]:min-w-max">
             <TableHeader>
                 <TableRow>
                     <TableHead>Предмет</TableHead>
@@ -415,7 +421,8 @@ function CharacteristicCell({ item, code, change }: { item: ItemSnapshot; code: 
     const changed = codes.map((c) => change(`dictionary:${value.dictionaryCode}:${c}`)).filter((c): c is ContractChange => !!c);
     return (
         <span className="flex flex-col gap-1">
-            <span>{value.display ?? formatCharacteristic(value.value, value.type)}{value.unit ? ` ${value.unit}` : ""}</span>
+            <span>{value.display ?? formatCharacteristic(value.value, value.type, code === item.operations?.identifierCharacteristic)}
+                {value.unit ? ` ${value.unit}` : ""}</span>
             {changed.map((c) => (
                 <Now key={c.path} change={c} prefix="В справочнике сейчас" quote />
             ))}

@@ -30,8 +30,12 @@ internal sealed record ApplicationCatalog(
     long GreenEntryId,
     PartyDto Client,
     PartyDto Supplier,
-    PartyDto Guarantor)
+    PartyDto Guarantor,
+    string? Vin = null,
+    ApplicationCatalog.SecondaryAsset? Equipment = null)
 {
+    public sealed record SecondaryAsset(long TypeId, long SchemaVersionId, string Serial);
+
     public long ClientId => Client.Id;
 
     public long SupplierId => Supplier.Id;
@@ -43,7 +47,8 @@ internal sealed record ApplicationCatalog(
     /// <param name="rateByColor">The product's rate from the color characteristic's code, when <paramref name="rate"/> is omitted.</param>
     public static async Task<ApplicationCatalog> ArrangeAsync(
         ApiFixture api, Func<string, Pricing>? advance = null, Pricing? rate = null, Func<string, Pricing>? rateByColor = null,
-        string? clientEmail = null, AssetOperationsConfiguration? operations = null, ApplicationFormOptions? formOptions = null)
+        string? clientEmail = null, AssetOperationsConfiguration? operations = null, ApplicationFormOptions? formOptions = null,
+        bool withVin = false, bool withEquipment = false)
     {
         using var admin = await api.CreateClientAsync("hq.admin");
         var suffix = TestJson.Unique(6);
@@ -56,15 +61,38 @@ internal sealed record ApplicationCatalog(
             $"age_{suffix}", "Возраст", CharacteristicType.Integer, null, "лет", null, false, new CharacteristicRules { Min = 0 })).Read<CharacteristicDto>();
         var color = await admin.PostJson("/api/characteristics", new SaveCharacteristicRequest(
             $"color_{suffix}", "Цвет", CharacteristicType.Dictionary, dictionary, null, null, false, null)).Read<CharacteristicDto>();
+        var fields = new List<DraftItemRequest> { new(age.Id, true, null), new(color.Id, true, null) };
+        CharacteristicDto? vin = null;
+        if (withVin)
+        {
+            vin = await admin.PostJson("/api/characteristics", new SaveCharacteristicRequest(
+                $"vin_{suffix}", "VIN", CharacteristicType.String, null, null, null, false,
+                new CharacteristicRules { MinLength = 17, MaxLength = 17, Unique = true })).Read<CharacteristicDto>();
+            fields.Add(new DraftItemRequest(vin.Id, false, null));
+        }
         var type = await admin.PostJson("/api/asset-types", new CreateAssetTypeRequest($"tractor_{suffix}", "Трактор", null)).Read<AssetTypeDto>();
         (await admin.PutJson($"/api/asset-types/{type.Id}/draft", new SaveDraftRequest(
-            [new DraftItemRequest(age.Id, true, null), new DraftItemRequest(color.Id, true, null)], operations))).EnsureSuccessStatusCode();
+            fields, operations))).EnsureSuccessStatusCode();
         (await admin.PostJson($"/api/asset-types/{type.Id}/draft/publish", new { })).EnsureSuccessStatusCode();
+
+        SecondaryAsset? equipment = null;
+        if (withEquipment)
+        {
+            var serial = await admin.PostJson("/api/characteristics", new SaveCharacteristicRequest(
+                $"equipment_number_{suffix}", "Заводской номер", CharacteristicType.Integer, null, null, null, false, null))
+                .Read<CharacteristicDto>();
+            var assetType = await admin.PostJson("/api/asset-types", new CreateAssetTypeRequest($"equipment_{suffix}", "Оборудование", null)).Read<AssetTypeDto>();
+            (await admin.PutJson($"/api/asset-types/{assetType.Id}/draft", new SaveDraftRequest(
+                [new DraftItemRequest(serial.Id, true, null)], AssetOperationsConfiguration.General with { IdentifierCharacteristic = serial.Code })))
+                .EnsureSuccessStatusCode();
+            var schema = await admin.PostJson($"/api/asset-types/{assetType.Id}/draft/publish", new { }).Read<SchemaVersionDto>();
+            equipment = new SecondaryAsset(assetType.Id, schema.Id, serial.Code);
+        }
 
         var product = await admin.PostJson("/api/products", new CreateProductRequest($"agro_{suffix}", $"Спецтехника для агро {suffix}")).Read<ProductDto>();
         var terms = new ProductTerms
         {
-            AssetTypeIds = [type.Id],
+            AssetTypeIds = equipment is null ? [type.Id] : [type.Id, equipment.TypeId],
             Currencies = ["EUR"],
             ScheduleTypes = [ScheduleType.Seasonal],
             SeasonalCoefficients = [0.5m, 0.5m, 1, 1, 1, 1, 1, 1, 2, 2, 2, 0.5m],
@@ -73,7 +101,8 @@ internal sealed record ApplicationCatalog(
             Rate = rate ?? rateByColor?.Invoke(color.Code) ?? Pricing.Fixed(12),
             Advance = advance?.Invoke(age.Code) ?? Pricing.Fixed(10),
         };
-        var rule = new EligibilityRule("old_advance", "Старая техника", $"[item.chr.{age.Code}] > 5", "[app.advance] >= 30", "Для техники старше 5 лет аванс не меньше 30%.");
+        var oldEquipment = equipment is null ? $"[item.chr.{age.Code}] > 5" : $"coalesce([item.chr.{age.Code}], 0) > 5";
+        var rule = new EligibilityRule("old_advance", "Старая техника", oldEquipment, "[app.advance] >= 30", "Для техники старше 5 лет аванс не меньше 30%.");
         (await admin.PutJson($"/api/products/{product.Id}/draft",
             new SaveProductDraftRequest(terms, new ApplicationForm { Options = formOptions ?? new() }, [rule]))).EnsureSuccessStatusCode();
         var version = await admin.PostJson($"/api/products/{product.Id}/draft/publish", new PublishProductRequest(new DateOnly(2020, 1, 1), null))
@@ -81,7 +110,8 @@ internal sealed record ApplicationCatalog(
 
         // The form fills the characteristics by the latest published schema and sends its version (CHR-3).
         var form = await admin.GetJson<JsonObject>($"/api/product-versions/{version.Id}/form-schema");
-        var schemaVersionId = (long)form["ui"]!["assetTypes"]![0]!["schemaVersionId"]!;
+        var typeSchema = ((JsonArray)form["ui"]!["assetTypes"]!).Single(entry => (long?)entry?["id"] == type.Id)!;
+        var schemaVersionId = (long)typeSchema["schemaVersionId"]!;
 
         using var manager = await api.CreateClientAsync("minsk1.manager");
         var client = await manager.PostJson("/api/parties", Company("Альфа Агро", [new PartyRole(PartyRoleKind.Client)], clientEmail)).Read<PartyDto>();
@@ -89,7 +119,7 @@ internal sealed record ApplicationCatalog(
         var guarantor = await manager.PostJson("/api/parties", Company("Омега Холдинг", [new PartyRole(PartyRoleKind.Client)])).Read<PartyDto>();
 
         return new ApplicationCatalog(
-            product.Id, product.Code, product.Name, version.Id, type.Id, schemaVersionId, age.Code, color.Code, dictionary, green.Id, client, supplier, guarantor);
+            product.Id, product.Code, product.Name, version.Id, type.Id, schemaVersionId, age.Code, color.Code, dictionary, green.Id, client, supplier, guarantor, vin?.Code, equipment);
     }
 
     /// <summary>The complete document of E3: two tractors of 85 000 EUR (1 and 7 years old, green), 30% advance, a guarantor.</summary>

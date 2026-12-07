@@ -8164,6 +8164,48 @@
         ]
       }
     },
+    "/api/applications/{id}/identifier-import-preview": {
+      "post": {
+        "tags": [
+          "Origination"
+        ],
+        "operationId": "applicationPreviewIdentifierImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/XlsxImportSheet"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/applications/{id}/files": {
       "post": {
         "tags": [
@@ -29506,6 +29548,72 @@
         "properties": {
           "evidenceReference": {
             "type": "string"
+          }
+        }
+      },
+      "XlsxImportCell": {
+        "required": [
+          "row",
+          "value",
+          "isText",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "value": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isText": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "XlsxImportColumn": {
+        "required": [
+          "address",
+          "cells"
+        ],
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/XlsxImportCell"
+            }
+          }
+        }
+      },
+      "XlsxImportSheet": {
+        "required": [
+          "name",
+          "columns"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/XlsxImportColumn"
+            }
           }
         }
       }

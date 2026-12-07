@@ -105,6 +105,7 @@ public static class FormSchemaBuilder
                     ["name"] = s.Name,
                     ["schemaVersionId"] = s.SchemaVersionId,
                     ["definition"] = $"#/$defs/{AssetDef(s)}",
+                    ["identifierCharacteristic"] = s.Operations?.IdentifierCharacteristic,
                     ["fields"] = CharacteristicsUi(s.Fields),
                 }).ToArray()),
             },

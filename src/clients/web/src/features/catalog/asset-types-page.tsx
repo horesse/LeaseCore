@@ -71,7 +71,8 @@ function AssetOperationsEditor({ value, onChange, editable, characteristics }: {
                     <option value="None">Без осмотров</option><option value="General">Общий осмотр</option><option value="Vehicle">Осмотр транспорта</option>
                 </SelectField>
             </Field>
-            <Field label="Идентификатор в реестре" htmlFor="asset-identifier">
+            <Field label="Идентификационная характеристика" htmlFor="asset-identifier"
+                hint="Отображается в реестре объектов. Текстовые и целочисленные идентификаторы можно вставить списком в заявлении.">
                 <SelectField id="asset-identifier" value={value.identifierCharacteristic ?? ""} disabled={!editable}
                     onChange={(identifierCharacteristic) => patch({ identifierCharacteristic: identifierCharacteristic || null })}>
                     <option value="">Не выбран</option>

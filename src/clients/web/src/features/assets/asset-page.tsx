@@ -126,7 +126,8 @@ export function AssetPage({ contractId, index }: { contractId: number; index: nu
                     <dl className="grid grid-cols-2 gap-3">
                         {view.characteristics.map((characteristic) => <div key={characteristic.code} className="border-b pb-2">
                             <dt className="text-muted-foreground">{characteristic.name}</dt>
-                            <dd>{characteristic.display ?? formatCharacteristic(characteristic.value, characteristic.type)} {characteristic.unit}</dd>
+                            <dd>{characteristic.display ?? formatCharacteristic(characteristic.value, characteristic.type,
+                                characteristic.code === view.configuration.identifierCharacteristic)} {characteristic.unit}</dd>
                         </div>)}
                     </dl>
                 </SectionPanel>
