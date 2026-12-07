@@ -421,7 +421,8 @@ function CharacteristicCell({ item, code, change }: { item: ItemSnapshot; code: 
     const changed = codes.map((c) => change(`dictionary:${value.dictionaryCode}:${c}`)).filter((c): c is ContractChange => !!c);
     return (
         <span className="flex flex-col gap-1">
-            <span>{value.display ?? formatCharacteristic(value.value, value.type)}{value.unit ? ` ${value.unit}` : ""}</span>
+            <span>{value.display ?? formatCharacteristic(value.value, value.type, code === item.operations?.identifierCharacteristic)}
+                {value.unit ? ` ${value.unit}` : ""}</span>
             {changed.map((c) => (
                 <Now key={c.path} change={c} prefix="В справочнике сейчас" quote />
             ))}

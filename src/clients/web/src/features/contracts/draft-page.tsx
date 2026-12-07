@@ -650,7 +650,7 @@ function ItemFields({
                     if (!editable || c.type === "MultiDictionary" || c.type === "Money" || c.sensitive) {
                         return (
                             <Fact key={c.code} label={label}>
-                                {c.display ?? formatCharacteristic(c.value, c.type)}
+                                {c.display ?? formatCharacteristic(c.value, c.type, c.code === item.operations?.identifierCharacteristic)}
                             </Fact>
                         );
                     }

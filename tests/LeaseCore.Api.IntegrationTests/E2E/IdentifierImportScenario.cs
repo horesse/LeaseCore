@@ -123,8 +123,9 @@ public sealed class IdentifierImportScenario(ApiFixture api, Browser browser)
         var contractItems = page.GetByRole(AriaRole.Table, new() { Name = "Предметы лизинга" });
         await Expect(contractItems.GetByRole(AriaRole.Columnheader, new() { Name = "VIN" })).ToBeVisibleAsync();
         await groups.GetByRole(AriaRole.Button, new() { Name = "Оборудование" }).ClickAsync();
-        await Expect(contractItems).ToContainTextAsync("5678");
+        await Expect(contractItems.GetByRole(AriaRole.Cell, new() { Name = "5678", Exact = true })).ToBeVisibleAsync();
         await Expect(contractItems.GetByRole(AriaRole.Columnheader, new() { Name = "VIN" })).ToHaveCountAsync(0);
+        await PasswordResetScenario.ScreenshotAsync(page, "identifier-contract-equipment.png");
     }
 
     private static byte[] Workbook(string firstVin, string secondVin)

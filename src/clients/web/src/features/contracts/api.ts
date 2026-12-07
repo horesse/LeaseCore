@@ -23,10 +23,10 @@ export const contractStatusLabels: Record<ContractStatus, string> = {
     BoughtOut: "Выкуплен",
 };
 
-export function formatCharacteristic(value: unknown, type: string): string {
+export function formatCharacteristic(value: unknown, type: string, isIdentifier = false): string {
     if (value == null) return EMPTY;
     if (typeof value === "boolean") return value ? "Да" : "Нет";
-    if (typeof value === "number") return formatNumber(value);
+    if (typeof value === "number") return isIdentifier ? String(value) : formatNumber(value);
     if (type === "Date" && typeof value === "string") return formatDate(value);
     if (Array.isArray(value)) return value.join(", ");
     return String(value);
