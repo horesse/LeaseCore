@@ -92,6 +92,7 @@ export const aegisTheme: ThemeConfig = {
         Modal: { titleFontSize: 17, footerBg: "#F7F8FA" },
         Tag: { defaultBg: "#F2F4F7", defaultColor: "#2B313B", colorBorder: "#CDD2D9" },
         Alert: { withDescriptionPadding: "10px 14px" },
+        Notification: { width: 360 },
         Descriptions: { labelColor: "#2B313B", itemPaddingBottom: 0 },
         Segmented: {
             trackPadding: 0, trackBg: "#FFFFFF", itemColor: "#525A66", itemActiveBg: "#E8EFFB",

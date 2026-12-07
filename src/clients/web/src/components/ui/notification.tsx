@@ -1,5 +1,6 @@
-import { App, Button } from "antd";
-import { CircleCheck, CircleX, TriangleAlert } from "lucide-react";
+import { App } from "antd";
+import { CircleCheck, CircleX, TriangleAlert, X } from "lucide-react";
+import { Button } from "./button";
 
 interface ToastOptions {
     description?: string;
@@ -14,11 +15,13 @@ export function useToast() {
         const Icon = type === "success" ? CircleCheck : type === "error" ? CircleX : TriangleAlert;
         const action = options?.action;
         notification[type]({
+            className: "aegis-toast",
             message,
-            icon: <Icon size={18} />,
-            description: options?.description && <span className="whitespace-pre-line">{options.description}</span>,
+            icon: <Icon size={16} aria-hidden />,
+            closable: { closeIcon: <X size={14} aria-hidden />, "aria-label": "Закрыть уведомление" },
+            description: options?.description,
             duration: (options?.duration ?? 4500) / 1000,
-            actions: action && <Button size="small" onClick={action.onClick}>{action.label}</Button>,
+            actions: action && <Button variant="outline" size="sm" onClick={action.onClick}>{action.label}</Button>,
         });
     }
 
