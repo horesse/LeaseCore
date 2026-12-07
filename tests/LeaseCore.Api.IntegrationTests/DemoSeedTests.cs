@@ -7,11 +7,13 @@ using LeaseCore.Contracts.Endpoints;
 using LeaseCore.Contracts.Payments;
 using LeaseCore.DemoSeed;
 using LeaseCore.Infrastructure.Auditing;
+using LeaseCore.Origination.Domain;
 using LeaseCore.Origination.Endpoints;
 using LeaseCore.Parties.Endpoints.Access;
 using LeaseCore.Products.Endpoints;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
+using ApplicationPage = LeaseCore.Origination.Endpoints.PagedResult<LeaseCore.Origination.Endpoints.ApplicationListItem>;
 using ContractPage = LeaseCore.Contracts.Endpoints.PagedResult<LeaseCore.Contracts.Endpoints.ContractListItem>;
 
 namespace LeaseCore.Api.IntegrationTests;
@@ -142,6 +144,62 @@ public sealed class DemoSeedTests(ApiFixture api, Browser browser)
         var saved = await accountant.GetJson<List<CollectionContactView>>(contacts);
         Assert.Equal(2, saved.Count);
         Assert.Equal("Ожидаем выписку", saved[0].NextStep);
+    }
+
+    [Fact]
+    public async Task Demo_seed_creates_editable_and_signed_fleets_without_duplicates()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var seeder = new DemoSeeder(user => api.CreateClientAsync(user), api.Clock.Today, TextWriter.Null);
+        await SeedOnceAsync(seeder);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        var products = await manager.GetJson<List<ProductDto>>("/api/products");
+        var product = Assert.Single(products, p => p.Code == DemoSeeder.FleetProductCode);
+        var path = $"/api/applications?productId={product.Id}";
+        var applications = await manager.GetJson<ApplicationPage>(path);
+        Assert.Equal(6, applications.Total);
+
+        var draft = await ApplicationAsync("Демо Городской Автопарк");
+        Assert.Equal(ApplicationStatus.Draft, draft.Status);
+        Assert.Equal(20, draft.Document.ItemList.Count);
+        Assert.Equal(4, draft.Document.ItemList.Count(i => i.Characteristics?["vin"] is not null));
+        Assert.Equal(3, draft.Document.ItemList.Select(i => i.Characteristics?["demo_body_color"]?.GetValue<string>()).Distinct().Count());
+        var ready = await ApplicationAsync("Демо Курьерский Парк");
+        Assert.Equal(ApplicationStatus.Approved, ready.Status);
+        Assert.Equal(6, ready.Document.ItemList.Count);
+        Assert.Empty(await ContractsAsync(ready.Id));
+
+        var individual = await ContractsAsync((await ApplicationAsync("Демо Сервисный Парк")).Id);
+        Assert.Equal([5, 12, 19, 26], individual.Select(c => c.Snapshot.Terms.PaymentDay).Order());
+        Assert.All(individual, c => Assert.Single(c.Snapshot.Items));
+        var mixed = await ContractsAsync((await ApplicationAsync("Демо Региональная Сеть")).Id);
+        Assert.Equal([(7, 2), (14, 2), (24, 3)], mixed.OrderBy(c => c.Snapshot.Terms.PaymentDay)
+            .Select(c => (c.Snapshot.Terms.PaymentDay, c.Snapshot.Items.Count)));
+        Assert.Equal(2, mixed.SelectMany(c => c.Snapshot.Items).Select(i => i.AssetTypeId).Distinct().Count());
+        var single = Assert.Single(await ContractsAsync((await ApplicationAsync("Демо Мобильная Служба")).Id));
+        Assert.Equal(3, single.Snapshot.Items.Count);
+
+        var overLimit = await ApplicationAsync("Демо Расширение Парка");
+        Assert.Equal(ApplicationStatus.Draft, overLimit.Status);
+        Assert.Equal(21, overLimit.Document.ItemList.Count);
+        var check = await manager.PostJson($"/api/applications/{overLimit.Id}/check", new { }).Read<ApplicationCheckDto>();
+        Assert.Equal("В заявлении должно быть от 2 до 20 предметов.", Assert.Single(Assert.Single(check.Errors).Value));
+
+        Assert.False(await seeder.RunAsync(ct));
+        Assert.Equal(applications.Items.Select(a => a.Id), (await manager.GetJson<ApplicationPage>(path)).Items.Select(a => a.Id));
+        Assert.Equal(8, (await manager.GetJson<ContractPage>("/api/contracts?number=PARK-")).Total);
+
+        Task<ApplicationDto> ApplicationAsync(string name)
+        {
+            var application = Assert.Single(applications.Items, a => a.ClientName?.Contains(name, StringComparison.Ordinal) == true);
+            return manager.GetJson<ApplicationDto>($"/api/applications/{application.Id}");
+        }
+
+        async Task<ContractDto[]> ContractsAsync(long id)
+        {
+            var contracts = await manager.GetJson<ContractPage>($"/api/contracts?applicationId={id}");
+            return await Task.WhenAll(contracts.Items.Select(c => manager.GetJson<ContractDto>($"/api/contracts/{c.Id}")));
+        }
     }
 
     [Fact]
