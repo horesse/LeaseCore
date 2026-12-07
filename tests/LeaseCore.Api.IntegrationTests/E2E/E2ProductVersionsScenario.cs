@@ -112,6 +112,12 @@ public sealed partial class E2ProductVersionsScenario(ApiFixture api, Browser br
         // Лишний черновик версии 3 удаляется, опубликованные версии остаются (вне ТЗ).
         await page.GetByRole(AriaRole.Button, new() { Name = "Новая версия" }).First.ClickAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Опубликовать версию 3" })).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Ещё действия с продуктом" }).ClickAsync();
+        var copyItem = page.GetByRole(AriaRole.Menuitem, new() { Name = "Копировать в новый продукт" });
+        var deleteItem = page.GetByRole(AriaRole.Menuitem, new() { Name = "Удалить черновик версии 3" });
+        await Expect(deleteItem).ToBeVisibleAsync();
+        Assert.Equal(await copyItem.EvaluateAsync<int>("item => item.offsetHeight"),
+            await deleteItem.EvaluateAsync<int>("item => item.offsetHeight"));
         await page.GetByRole(AriaRole.Tab, new() { Name = "Версии" }).ClickAsync();
         await versions.GetByRole(AriaRole.Button, new() { Name = "Удалить черновик" }).ClickAsync();
         var confirm = page.GetByRole(AriaRole.Dialog, new() { NameRegex = new Regex("Удалить черновик") });

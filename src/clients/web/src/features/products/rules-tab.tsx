@@ -34,7 +34,7 @@ export function RulesTab({ version, value, onChange, readOnly, problems }: Edito
     // Same layout as «Цена и условия»: list on the left, the formula with its check below, variables on the right.
     return (
         <div className="grid grid-cols-[200px_minmax(0,1fr)_320px] gap-6">
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2 self-start border bg-card p-3">
                 <div className="flex items-center justify-between">
                     <h2 className="text-[15px] font-semibold">Правила</h2>
                     {!readOnly && (
@@ -60,8 +60,8 @@ export function RulesTab({ version, value, onChange, readOnly, problems }: Edito
                             type="button"
                             onClick={() => setSelected(i)}
                             className={cn(
-                                "flex flex-col items-start gap-0.5  border px-3 py-2 text-left",
-                                i === selected ? "border-zinc-400 bg-zinc-50" : "hover:bg-zinc-50",
+                                "flex flex-col items-start gap-0.5 border px-3 py-2 text-left",
+                                i === selected ? "border-blue-200 bg-secondary text-secondary-foreground" : "hover:bg-zinc-50",
                             )}
                         >
                             <span className="text-[13px] font-medium">{r.name || "Без названия"}</span>
@@ -98,7 +98,7 @@ export function RulesTab({ version, value, onChange, readOnly, problems }: Edito
                 <EmptyState title="Выберите или добавьте правило">Правило: «если условие, то должно выполняться ограничение», иначе заявление получает ошибку.</EmptyState>
             )}
 
-            <aside aria-label="Переменные" className="flex max-h-[calc(100vh-220px)] min-h-[420px] flex-col gap-3 border-l pl-5">
+            <aside aria-label="Переменные" className="flex max-h-[calc(100vh-220px)] min-h-[420px] min-w-0 flex-col gap-3 self-start border bg-card p-4">
                 <h2 className="text-[15px] font-semibold">Переменные</h2>
                 <VariableDetails catalog={variables.data} selection={selection} />
                 <VariableList
@@ -145,7 +145,7 @@ function RuleEditor({
     return (
         <div className="flex flex-col gap-4">
             {/* Only the inputs are disabled on a published version: the formulas stay switchable between names and code. */}
-            <fieldset disabled={readOnly} className="grid grid-cols-[1fr_200px] gap-4">
+            <fieldset disabled={readOnly} className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,200px)] gap-4 border bg-card p-4">
                 <div className="flex flex-col gap-2">
                     <Label htmlFor="rule-name">Название</Label>
                     <Input id="rule-name" value={rule.name} onChange={(e) => onChange({ ...rule, name: e.target.value })} />
@@ -257,7 +257,7 @@ function Sandbox({ versionId, rule, variables }: { versionId: number; rule?: Eli
     }
 
     return (
-        <section aria-label="Проверка на примере" className="flex flex-col gap-3 border bg-zinc-50/70 p-4">
+        <section aria-label="Проверка на примере" className="flex flex-col gap-3 border bg-card p-4">
             <div className="flex items-baseline justify-between gap-2">
                 <h3 className="text-sm font-semibold">Проверка на примере</h3>
                 <span className="text-xs text-muted-foreground">поля — только переменные этого правила</span>
@@ -293,7 +293,7 @@ function Sandbox({ versionId, rule, variables }: { versionId: number; rule?: Eli
                     "flex flex-col gap-1.5  border px-3.5 py-3",
                     tone === "ok" && "border-green-200 bg-green-50 text-green-800",
                     tone === "bad" && "border-amber-200 bg-amber-50 text-amber-900",
-                    tone === "idle" && "bg-background text-zinc-700",
+                    tone === "idle" && "bg-zinc-50 text-zinc-700",
                     loading && "opacity-70",
                 )}
             >

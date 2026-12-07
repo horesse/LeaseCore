@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { Link } from "@tanstack/react-router";
 import { getAssetExportUrl, useAssetList } from "@/api/generated/leasing-assets/leasing-assets";
 import type { AssetListParams, AssetSection, AssetStatus, CoverageFilter, InsurancePayer } from "@/api/generated/model";
@@ -17,10 +17,22 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatDate, formatMoney, today } from "@/lib/format";
 import { useDebounced } from "@/lib/use-debounced";
 
-export const assetStatusLabel: Record<AssetStatus, string> = {
-    AwaitingDelivery: "Ждёт поставки", ReadyForHandover: "Готов к передаче", OnLease: "В лизинге",
-    Recovery: "Изъятие", Stored: "На складе", Sold: "Продан", BoughtOut: "Выкуплен", Closed: "Договор закрыт",
+const assetStatuses: Record<AssetStatus, { label: string; variant?: ComponentProps<typeof Badge>["variant"]; className?: string }> = {
+    AwaitingDelivery: { label: "Ждёт поставки", variant: "warning" },
+    ReadyForHandover: { label: "Готов к передаче", variant: "default" },
+    OnLease: { label: "В лизинге", variant: "success" },
+    Recovery: { label: "Изъятие", variant: "error" },
+    Stored: { label: "На складе", className: "border-violet-200 bg-violet-50 text-violet-700" },
+    Sold: { label: "Продан", className: "border-teal-200 bg-teal-50 text-teal-700" },
+    BoughtOut: { label: "Выкуплен", className: "border-indigo-200 bg-indigo-50 text-indigo-700" },
+    Closed: { label: "Договор закрыт", variant: "secondary" },
 };
+
+export function AssetStatusBadge({ status }: { status: AssetStatus }) {
+    const { label, variant, className } = assetStatuses[status];
+    return <Badge variant={variant} className={className}>{label}</Badge>;
+}
+
 export const insurancePayers: Record<InsurancePayer, string> = { Lessee: "Лизингополучатель", Lessor: "Лизингодатель" };
 
 const tabs: { key: AssetSection; label: string }[] = [
@@ -75,7 +87,7 @@ export function AssetsPage() {
             <div className="flex flex-wrap items-center gap-2">
                 <SelectField aria-label="Статус предмета" className="!w-42" value={status ?? ""} onChange={(value) => { setStatus((value || undefined) as AssetStatus | undefined); setPage(1); }}>
                     <option value="">Все статусы</option>
-                    {Object.entries(assetStatusLabel).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                    {Object.entries(assetStatuses).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
                 </SelectField>
                 <SelectField aria-label="Вид имущества" className="!w-44" value={assetType} onChange={(value) => { setAssetType(value); setPage(1); }}>
                     <option value="">Все виды имущества</option>
@@ -117,7 +129,7 @@ export function AssetsPage() {
                     </TableCell>
                     <TableCell><Link className="mono text-primary hover:underline" to="/contracts/$contractId"
                         params={{ contractId: String(row.contractId) }}>{row.contractNumber}</Link><div>{row.clientName}</div></TableCell>
-                    <TableCell><Badge>{assetStatusLabel[row.status]}</Badge></TableCell>
+                    <TableCell><AssetStatusBadge status={row.status} /></TableCell>
                     {tab === "Register" && <TableCell className="tabular whitespace-nowrap">{formatMoney(row.remainingPrincipal)} {row.currency}</TableCell>}
                     {tab === "Supplies" && <>
                         <TableCell>{row.supplyReference ?? "—"}<div>{row.supplier ?? "—"}</div></TableCell>

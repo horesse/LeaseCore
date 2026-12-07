@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { getAssetRecordInspectionUrl } from "@/api/generated/leasing-assets/leasing-assets";
@@ -21,6 +21,7 @@ export const inspectionReasons: Record<InspectionReason, string> = {
 export const inspectionPhotoNames: Record<InspectionPhotoView, string> = {
     Front: "Перед", Rear: "Задняя часть", Interior: "Салон", Odometer: "Одометр",
 };
+const maxPhotoSize = 5 * 1024 * 1024;
 
 const checks = [
     { key: "exteriorIntact", label: "Кузов и стёкла", yes: "В порядке", no: "Есть повреждения" },
@@ -41,7 +42,11 @@ export function InspectionDialog({ asset, onClose }: { asset: LeasedAssetRow; on
     const [files, setFiles] = useState<Partial<Record<InspectionPhotoView, File>>>({});
     const slots = Object.entries(inspectionPhotoNames) as [InspectionPhotoView, string][];
     const ready = !!on && !!location.trim() && (mileage === null || (Number.isInteger(mileage) && mileage >= 0))
-        && checks.every(({ key }) => checklist[key] != null) && slots.every(([view]) => !!files[view] && files[view]!.size <= 5 * 1024 * 1024);
+        && checks.every(({ key }) => checklist[key] != null)
+        && slots.every(([view]) => {
+            const file = files[view];
+            return file && file.size <= maxPhotoSize;
+        });
     const invalidate = useInvalidate();
     const save = useMutation({
         mutationFn: () => {
@@ -76,12 +81,35 @@ export function InspectionDialog({ asset, onClose }: { asset: LeasedAssetRow; on
         </div>
         <fieldset className="grid grid-cols-2 gap-3">
             <legend className="mb-1 font-medium">Фото · {slots.filter(([view]) => files[view]).length} из {slots.length}</legend>
-            {slots.map(([view, label]) => <Field key={view} label={label} htmlFor={`${id}-${view}`}
-                error={files[view] && files[view]!.size > 5 * 1024 * 1024 ? "Фото должно быть не больше 5 МБ" : undefined}>
-                <input id={`${id}-${view}`} className="max-w-full text-sm" required type="file" accept="image/jpeg,image/png"
-                    onChange={(e) => { const file = e.target.files?.[0]; setFiles((current) => ({ ...current, [view]: file })); }} />
-            </Field>)}
+            {slots.map(([view, label]) => <InspectionPhotoField key={view} label={label} file={files[view]}
+                onSelect={(file) => setFiles((current) => ({ ...current, [view]: file }))} />)}
         </fieldset>
         <Field label="Что заметили" htmlFor={`${id}-note`}><Textarea id={`${id}-note`} maxLength={1500} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
     </Modal>;
+}
+
+function InspectionPhotoField({ label, file, onSelect }: { label: string; file?: File; onSelect: (file: File) => void }) {
+    const id = useId();
+    const input = useRef<HTMLInputElement>(null);
+    const action = file ? "Заменить фото" : "Выбрать фото";
+    const filenameId = `${id}-filename`;
+
+    return <div className="min-w-0">
+        <input ref={input} className="hidden" type="file" accept="image/jpeg,image/png"
+            onChange={(e) => {
+                const selected = e.currentTarget.files?.[0];
+                e.currentTarget.value = "";
+                if (selected) onSelect(selected);
+            }} />
+        <Field label={`${label} *`} htmlFor={id}
+            error={file && file.size > maxPhotoSize ? "Фото должно быть не больше 5 МБ" : undefined}>
+            <Button id={id} type="button" variant="outline" size="sm" className="self-start"
+                aria-label={`${action} · ${label}`} aria-describedby={filenameId} onClick={() => input.current?.click()}>
+                {action}
+            </Button>
+        </Field>
+        <p id={filenameId} className="mt-1 truncate text-xs text-muted-foreground" aria-live="polite" title={file?.name}>
+            {file?.name ?? "Файл не выбран"}
+        </p>
+    </div>;
 }

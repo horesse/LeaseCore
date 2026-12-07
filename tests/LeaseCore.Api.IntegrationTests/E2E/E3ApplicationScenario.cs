@@ -199,6 +199,9 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         await page.Locator($"#{prefix}-type").ChooseAsync(catalog.TypeId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         await FillNumberAsync(page, $"{prefix}-cost", "85000");
         await PickPartyAsync(page, $"{prefix}-supplier", catalog.Supplier.Unp!, catalog.Supplier.DisplayName);
+        var supplierHeight = await page.GetByTestId($"{prefix}-supplier-selected").EvaluateAsync<int>("field => field.offsetHeight");
+        Assert.Equal(await page.Locator($"#{prefix}-type").EvaluateAsync<int>("field => field.closest('.ant-select').offsetHeight"), supplierHeight);
+        Assert.Equal(await page.Locator($"#{prefix}-cost").EvaluateAsync<int>("field => field.offsetHeight"), supplierHeight);
         await FillNumberAsync(page, $"{prefix}-{catalog.Age}", age);
         if (color is not null)
         {

@@ -116,14 +116,14 @@ export function ScheduleLines({ schedule, items, seasonalCoefficients, charges }
                     ))}
                 </TableBody>
                 <tfoot>
-                    <tr className="h-10 border-t bg-zinc-50 font-semibold whitespace-nowrap tabular">
+                    <tr className="h-10 border-t bg-zinc-50 font-medium whitespace-nowrap">
                         <td />
                         <td className="px-2">Итого по графику · платежей: {lease.length}</td>
-                        <td className="px-2 text-right"><span data-testid="schedule-total-principal">{formatMoney(schedule.totals.principal)}</span></td>
-                        <td className="px-2 text-right">{formatMoney(schedule.totals.income)}</td>
-                        <td className="px-2 text-right">{formatMoney(schedule.totals.vat)}</td>
-                        {insurance > 0 && <td className="px-2 text-right">{formatMoney(insurance)}</td>}
-                        <td className="px-2 text-right">{formatMoney(schedule.totals.total)}</td>
+                        <td className="px-2 text-right tabular"><span data-testid="schedule-total-principal">{formatMoney(schedule.totals.principal)}</span></td>
+                        <td className="px-2 text-right tabular">{formatMoney(schedule.totals.income)}</td>
+                        <td className="px-2 text-right tabular">{formatMoney(schedule.totals.vat)}</td>
+                        {insurance > 0 && <td className="px-2 text-right tabular">{formatMoney(insurance)}</td>}
+                        <td className="px-2 text-right tabular">{formatMoney(schedule.totals.total)}</td>
                         <td className="pr-3" />
                         {charges && <td />}
                     </tr>

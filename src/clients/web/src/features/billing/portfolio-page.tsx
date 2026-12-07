@@ -40,8 +40,8 @@ export function PortfolioPage() {
                 event.preventDefault();
                 setRange({ from: from ?? undefined, to: to ?? undefined });
             }}>
-                <Field label="Период с" htmlFor="portfolio-from"><DateInput id="portfolio-from" value={from ?? report?.from} onValueChange={setFrom} /></Field>
-                <Field label="Период по" htmlFor="portfolio-to"><DateInput id="portfolio-to" value={to ?? report?.to} onValueChange={setTo} /></Field>
+                <Field label="Период с" htmlFor="portfolio-from"><DateInput id="portfolio-from" className="w-[140px]" value={from ?? report?.from} onValueChange={setFrom} /></Field>
+                <Field label="Период по" htmlFor="portfolio-to"><DateInput id="portfolio-to" className="w-[140px]" value={to ?? report?.to} onValueChange={setTo} /></Field>
                 <Button type="submit" pending={query.isFetching} disabled={!!(from && to && from > to)}>Показать</Button>
             </form>
             {report && (report.cash.length === 0 ? <EmptyState title="За период нет операций" /> : <Table>

@@ -115,7 +115,6 @@ export function PaymentsPage() {
         <>
             <Breadcrumbs items={[{ label: "Работа" }, { label: "Платежи" }]} />
             <PageTitle title="Платежи">
-                <Link to="/payments/overdue" className="text-sm font-medium hover:underline">Просрочка</Link>
                 <ExportButton onExport={() => exportPayments(search)} />
                 {accountant && (
                     <>

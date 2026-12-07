@@ -383,7 +383,7 @@ function SampleCheck({
     );
 
     return (
-        <aside aria-label="Проверка на примере" className="flex flex-col gap-3.5 self-start border bg-zinc-50/70 p-4">
+        <aside aria-label="Проверка на примере" className="flex flex-col gap-3.5 self-start border bg-card p-4">
             <div className="flex flex-col gap-1">
                 <h2 className="text-[15px] font-semibold">Проверка на примере</h2>
                 <span className="text-xs text-muted-foreground">Типовое заявление: что получит клиент по этой версии. Меняйте значения, цена пересчитается.</span>
@@ -434,7 +434,7 @@ function SampleCheck({
                             );
                         })}
                     </div>
-                    <div aria-live="polite" className={cn("flex flex-col  border bg-background", current.isFetching && "opacity-70")}>
+                    <div aria-live="polite" className={cn("flex flex-col border bg-zinc-50", current.isFetching && "opacity-70")}>
                         {row("Ставка", item?.rate, was?.rate, "sample-rate")}
                         {row("Минимальный аванс", item?.minAdvance, was?.minAdvance, "sample-advance-min")}
                         {row("Комиссия", item?.commission, was?.commission, "sample-commission")}
