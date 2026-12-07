@@ -24,10 +24,11 @@ public sealed class IdentifierImportScenario(ApiFixture api, Browser browser)
         var third = document.ItemList[0] with { Characteristics = thirdValues };
         var equipment = catalog.Equipment!;
         var machine = new LeaseItem(equipment.TypeId, equipment.SchemaVersionId, 20_000, catalog.SupplierId,
-            new JsonObject { [equipment.Serial] = "MACHINE-001" });
+            new JsonObject { [equipment.Serial] = 9001 });
+        var otherMachine = machine with { Characteristics = new JsonObject { [equipment.Serial] = 9002 } };
         using var manager = await api.CreateClientAsync("minsk1.manager");
         var application = await manager.PostJson("/api/applications",
-            new CreateApplicationRequest(catalog.ProductId, document with { Items = [.. document.ItemList, third, machine] })).Read<ApplicationDto>();
+            new CreateApplicationRequest(catalog.ProductId, document with { Items = [.. document.ItemList, third, machine, otherMachine] })).Read<ApplicationDto>();
         var path = $"/applications/{application.Id}";
         var page = await browser.SignInAsync(api, "minsk1.manager");
         await page.GotoAsync(path);
@@ -80,20 +81,37 @@ public sealed class IdentifierImportScenario(ApiFixture api, Browser browser)
         await apply.ClickAsync();
         await Expect(items).ToContainTextAsync(secondVin);
         await groups.GetByRole(AriaRole.Button, new() { Name = "Оборудование" }).ClickAsync();
-        await Expect(items).ToContainTextAsync("MACHINE-001");
+        await Expect(items).ToContainTextAsync("9001");
         await Expect(items.GetByRole(AriaRole.Columnheader, new() { Name = "VIN" })).ToHaveCountAsync(0);
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Вставить VIN", Exact = true })).ToHaveCountAsync(0);
         await page.GetByRole(AriaRole.Checkbox, new() { Name = "Выбрать все видимые предметы" }).CheckAsync();
         await Expect(items.GetByRole(AriaRole.Checkbox, new() { Name = "Выбрать предмет 4", Exact = true })).ToBeCheckedAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Вставить Заводской номер", Exact = true }).ClickAsync();
+        var serialDialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Вставить Заводской номер" });
+        await serialDialog.GetByLabel("Значения столбца").FillAsync("1234\n5.678");
+        await Expect(serialDialog.GetByRole(AriaRole.Alert)).ToContainTextAsync("Введите целое число");
+        await serialDialog.GetByText("Из Excel", new() { Exact = true }).ClickAsync();
+        await serialDialog.GetByLabel("Файл Excel").SetInputFilesAsync(new FilePayload
+        {
+            Name = "Оборудование.xlsx",
+            MimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            Buffer = Workbook(firstVin, secondVin),
+        });
+        await Expect(serialDialog.GetByText("Оборудование", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(serialDialog.GetByRole(AriaRole.Table).GetByRole(AriaRole.Row).Nth(2).GetByRole(AriaRole.Cell))
+            .ToHaveTextAsync(["A3", "5678"]);
+        await PasswordResetScenario.ScreenshotAsync(page, "identifier-import-equipment.png");
+        await serialDialog.GetByRole(AriaRole.Button, new() { Name = "Заполнить столбец" }).ClickAsync();
+        await Expect(items).ToContainTextAsync("5678");
         await page.GetByRole(AriaRole.Button, new() { Name = "Открыть предмет 4", Exact = true }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "К списку предметов" }).ClickAsync();
-        await Expect(items).ToContainTextAsync("MACHINE-001");
+        await Expect(items).ToContainTextAsync("1234");
         await page.GetByRole(AriaRole.Button, new() { Name = "Сохранить", Exact = true }).ClickAsync();
         await Expect(page.GetByTestId("save-state")).ToContainTextAsync("Сохранено");
         var saved = await manager.GetJson<ApplicationDto>($"/api{path}");
         Assert.Equal([firstVin, secondVin, otherVin],
             saved.Document.ItemList.Where(i => i.AssetTypeId == catalog.TypeId).Select(i => i.Characteristics![catalog.Vin!]?.GetValue<string>()));
-        Assert.Equal("MACHINE-001", saved.Document.ItemList[3].Characteristics![equipment.Serial]?.GetValue<string>());
+        Assert.Equal([1234, 5678], saved.Document.ItemList.Skip(3).Select(i => i.Characteristics![equipment.Serial]!.GetValue<int>()));
         Assert.Empty(saved.Files);
 
         await catalog.ApproveClientAsync(api);
@@ -105,7 +123,7 @@ public sealed class IdentifierImportScenario(ApiFixture api, Browser browser)
         var contractItems = page.GetByRole(AriaRole.Table, new() { Name = "Предметы лизинга" });
         await Expect(contractItems.GetByRole(AriaRole.Columnheader, new() { Name = "VIN" })).ToBeVisibleAsync();
         await groups.GetByRole(AriaRole.Button, new() { Name = "Оборудование" }).ClickAsync();
-        await Expect(contractItems).ToContainTextAsync("MACHINE-001");
+        await Expect(contractItems).ToContainTextAsync("5678");
         await Expect(contractItems.GetByRole(AriaRole.Columnheader, new() { Name = "VIN" })).ToHaveCountAsync(0);
     }
 
@@ -122,6 +140,10 @@ public sealed class IdentifierImportScenario(ApiFixture api, Browser browser)
                 new Row(TextCell("A2", "Модель"), TextCell("B2", "VIN"), TextCell("C2", "Номер")) { RowIndex = 2U },
                 new Row(TextCell("A4", "Golf"), TextCell("B4", firstVin), new Cell(new CellValue("1234")) { CellReference = "C4" }) { RowIndex = 4U },
                 new Row(TextCell("A6", "Golf"), TextCell("B6", secondVin), new Cell(new CellValue("5678")) { CellReference = "C6" }) { RowIndex = 6U });
+            AddSheet("Оборудование", 3,
+                new Row(TextCell("A1", "Заводской номер")) { RowIndex = 1U },
+                new Row(new Cell(new CellValue("1234")) { CellReference = "A2" }) { RowIndex = 2U },
+                new Row(new Cell(new CellValue("5678")) { CellReference = "A3" }) { RowIndex = 3U });
             book.Workbook.Save();
 
             void AddSheet(string name, uint id, params Row[] rows)

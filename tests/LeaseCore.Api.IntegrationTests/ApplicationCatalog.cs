@@ -79,10 +79,11 @@ internal sealed record ApplicationCatalog(
         if (withEquipment)
         {
             var serial = await admin.PostJson("/api/characteristics", new SaveCharacteristicRequest(
-                $"serial_{suffix}", "Заводской номер", CharacteristicType.String, null, null, null, false,
-                new CharacteristicRules { Unique = true })).Read<CharacteristicDto>();
+                $"equipment_number_{suffix}", "Заводской номер", CharacteristicType.Integer, null, null, null, false, null))
+                .Read<CharacteristicDto>();
             var assetType = await admin.PostJson("/api/asset-types", new CreateAssetTypeRequest($"equipment_{suffix}", "Оборудование", null)).Read<AssetTypeDto>();
-            (await admin.PutJson($"/api/asset-types/{assetType.Id}/draft", new SaveDraftRequest([new DraftItemRequest(serial.Id, true, null)])))
+            (await admin.PutJson($"/api/asset-types/{assetType.Id}/draft", new SaveDraftRequest(
+                [new DraftItemRequest(serial.Id, true, null)], AssetOperationsConfiguration.General with { IdentifierCharacteristic = serial.Code })))
                 .EnsureSuccessStatusCode();
             var schema = await admin.PostJson($"/api/asset-types/{assetType.Id}/draft/publish", new { }).Read<SchemaVersionDto>();
             equipment = new SecondaryAsset(assetType.Id, schema.Id, serial.Code);

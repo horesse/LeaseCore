@@ -26,22 +26,36 @@ function isHeader(value: string | null | undefined, field: FormField) {
 }
 
 function validateRows(rows: XlsxImportCell[], field: FormField, mode: ImportMode, expected: number, unaffected: Set<unknown>) {
-    const vin = ["vin", "вин"].some((name) => isHeader(name, field));
     for (const row of rows) {
         if (row.error) return `Строка ${row.row}. ${row.error}`;
-        if (vin && !row.isText) return `Строка ${row.row}. Сохраните VIN в Excel как текст, чтобы сохранить все символы.`;
         if (/[\t\r\n]/.test(row.value ?? "")) {
             return mode === "text" ? "Вставьте один столбец." : `Строка ${row.row}. В ячейке должно быть одно значение.`;
+        }
+        if (field.widget === "text" && !row.isText) {
+            return `Строка ${row.row}. Сохраните ${field.title} в Excel как текст, чтобы сохранить все символы.`;
+        }
+        if (field.widget === "integer") {
+            const value = row.value ?? "";
+            if (!/^[+-]?\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+                return `Строка ${row.row}. Введите целое число в пределах точного представления.`;
+            }
+            if (!row.isText && Math.abs(Number(value)) >= 1e15) {
+                return `Строка ${row.row}. Сохраните длинный номер в Excel как текст, чтобы сохранить все цифры.`;
+            }
         }
     }
 
     if (rows.length !== expected) return `Ожидается строк: ${expected}. Получено: ${rows.length}.`;
-    const values = rows.map((row) => row.value);
-    if (new Set(values).size !== values.length || values.some((value) => unaffected.has(value))) {
+    const values = rows.map((row) => identifierValue(row.value ?? "", field));
+    if (field.unique && (new Set(values).size !== values.length || values.some((value) => unaffected.has(value)))) {
         return "В списке или заявлении есть повторяющиеся значения.";
     }
 
     return null;
+}
+
+function identifierValue(value: string, field: FormField) {
+    return field.widget === "integer" ? Number(value) : value;
 }
 
 export function IdentifierImportDialog({ fields, selected, existing, readWorkbook, onApply, onClose }: {
@@ -49,7 +63,7 @@ export function IdentifierImportDialog({ fields, selected, existing, readWorkboo
     selected: number[];
     existing: FormValue[];
     readWorkbook?: ReadIdentifierWorkbook;
-    onApply: (field: string, values: string[]) => void;
+    onApply: (field: string, values: (string | number)[]) => void;
     onClose: () => void;
 }) {
     const [mode, setMode] = useState<ImportMode>("text");
@@ -82,7 +96,7 @@ export function IdentifierImportDialog({ fields, selected, existing, readWorkboo
         ? text.split(/\r\n|\n|\r/).map((value, i) => ({ row: i + 1, value: value.trim(), isText: true, error: null })).filter((row) => row.value)
         : (column?.cells ?? []).slice(hasHeader ? 1 : 0);
 
-    const incoming = rows.map((row) => row.value ?? "");
+    const incoming = rows.map((row) => identifierValue(row.value ?? "", field));
     const unaffected = new Set(existing.filter((_, i) => !selected.includes(i)).map((item) => item[field.key]));
     const countsMatch = rows.length === selected.length && selected.length > 0;
     const error = rows.length > 0 ? validateRows(rows, field, mode, selected.length, unaffected)

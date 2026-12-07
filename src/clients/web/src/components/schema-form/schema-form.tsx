@@ -66,6 +66,7 @@ export interface FormSchemaAssetType {
     name: string;
     schemaVersionId: number;
     definition: string;
+    identifierCharacteristic?: string | null;
     fields: FormField[];
 }
 
@@ -686,7 +687,8 @@ function ItemsSection({
             <ItemsWorkbench items={items} types={types} date={date} disabled={disabled} errors={errors} onChange={onChange} onOpenItem={onOpenItem}
                 readIdentifierWorkbook={readIdentifierWorkbook} itemTypeView={itemTypeView}
                 renderCommon={(type, item, change, target) => {
-                    const fields = type.fields.filter((field) => !field.unique && !field.computed).map((field) => ({ ...field, required: false }));
+                    const fields = type.fields.filter((field) => !field.unique && !field.computed && field.key !== type.identifierCharacteristic)
+                        .map((field) => ({ ...field, required: false }));
                     const raw = (item.characteristics ?? {}) as Json;
                     const inherited = Object.fromEntries(fields.filter((field) => {
                         const first = target?.[0]?.characteristics as Json | undefined;

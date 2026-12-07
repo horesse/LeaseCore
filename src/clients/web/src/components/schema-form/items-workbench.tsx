@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { Popover } from "antd";
+import { useQueries } from "@tanstack/react-query";
 import { ClipboardPaste, Columns3, CopyPlus, Layers3, Pencil, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
+import { getAssetTypeGetSchemaQueryOptions } from "@/api/generated/catalog/catalog";
 import { groupItemsByType, ItemTypePicker } from "@/components/common/item-type-picker";
 import { Modal } from "@/components/common/modal";
 import { useToast } from "@/components/ui/notification";
@@ -26,9 +28,9 @@ export interface ItemTypeView {
 const values = (item: Item) => (item.characteristics ?? {}) as FormValue;
 const filled = (value: unknown) => value !== undefined && value !== null && value !== "" && (!Array.isArray(value) || value.length > 0);
 
-function defaultColumns(fields: FormField[], items: Item[]) {
+function defaultColumns(fields: FormField[], items: Item[], identifier?: string | null) {
     const priority = (field: FormField) => {
-        if (field.unique) return 0;
+        if (field.key === identifier || field.unique) return 0;
         if (/(?:brand|make|model|color|colour|year|manufacturer)/i.test(field.key)) return 1;
         if (items.some((item) => filled(values(item)[field.key]))) return 2;
         return field.required ? 3 : 4;
@@ -88,9 +90,17 @@ export function ItemsWorkbench({ items, types, errors, date, disabled, onChange,
     const groupIndexes = new Set(groupRows.map((row) => row.index));
     const picked = selected.filter((index) => groupIndexes.has(index)).sort((a, b) => a - b);
     const batchType = types.find((type) => type.id === typeId);
-    const identifiers = groupType?.fields.filter((field) => field.unique && field.widget === "text" && !field.computed) ?? [];
+    const identifier = groupType?.identifierCharacteristic;
+    const previousVersions = [...new Set(picked.map((index) => items[index].schemaVersionId)
+        .filter((id): id is number => typeof id === "number" && id !== groupType?.schemaVersionId))];
+    const previousSchemas = useQueries({ queries: previousVersions.map((id) => getAssetTypeGetSchemaQueryOptions(id)) });
+    const identifiers = (groupType?.fields ?? []).filter((field) =>
+        (field.key === identifier || field.unique) && (field.widget === "text" || field.widget === "integer") && !field.computed && !field.sensitive
+        && previousSchemas.every(({ data }) => data?.items.some((item) => item.code === field.key && !item.formula)
+            && (field.unique || data.operations?.identifierCharacteristic === field.key)))
+        .sort((a, b) => Number(b.key === identifier) - Number(a.key === identifier));
     const availableColumns = groupType?.fields.filter((field) => !field.sensitive) ?? [];
-    const defaults = defaultColumns(availableColumns, groupRows.map((row) => row.item));
+    const defaults = defaultColumns(availableColumns, groupRows.map((row) => row.item), identifier);
     const savedColumns = columnsByType[groupKey];
     const visibleColumns = savedColumns ? savedColumns.flatMap((key) => availableColumns.filter((field) => field.key === key)) : defaults;
     const filtered = groupRows.filter(({ item, index }) => [index + 1, group?.name, ...availableColumns.map((field) => values(item)[field.key])]
@@ -138,7 +148,7 @@ export function ItemsWorkbench({ items, types, errors, date, disabled, onChange,
         close();
         toast.success("Общие значения применены");
     };
-    const pasteColumn = (key: string, identifiers: string[]) => {
+    const pasteColumn = (key: string, identifiers: (string | number)[]) => {
         if (disabled || identifiers.length !== picked.length) return;
         const byIndex = new Map(picked.map((index, i) => [index, identifiers[i]]));
         onChange(items.map((item, index) => byIndex.has(index)
@@ -222,7 +232,7 @@ export function ItemsWorkbench({ items, types, errors, date, disabled, onChange,
                                     const value = values(item)[field.key];
                                     return <td key={field.key} className="border-b px-2 py-1 whitespace-nowrap">
                                         {field.dictionaryCode && filled(value) ? <DictionaryValue code={field.dictionaryCode} value={value} date={date} />
-                                            : filled(value) ? <span className={field.unique ? "font-mono text-xs" : undefined}>{characteristicText(value)}</span>
+                                            : filled(value) ? <span className={field.unique || field.key === identifier ? "font-mono text-xs" : undefined}>{characteristicText(value)}</span>
                                                 : <span className="text-muted-foreground">—</span>}
                                     </td>;
                                 })}

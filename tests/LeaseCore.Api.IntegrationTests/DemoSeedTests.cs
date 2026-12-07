@@ -257,6 +257,14 @@ public sealed class DemoSeedTests(ApiFixture api, Browser browser)
         await Expect(page.GetByText("день платежа 22", new() { Exact = false })).ToBeVisibleAsync();
         await PasswordResetScenario.ScreenshotAsync(page, "real-estate-warehouse-schedule.png");
 
+        var catalog = await browser.SignInAsync(api, "hq.admin");
+        await catalog.SetViewportSizeAsync(1440, 1000);
+        await catalog.GotoAsync($"/catalog/asset-types/{office.Snapshot.Items[0].AssetTypeId}");
+        var identifier = catalog.GetByLabel("Идентификационная характеристика");
+        await Expect(identifier).ToBeVisibleAsync();
+        await identifier.ScrollIntoViewIfNeededAsync();
+        await PasswordResetScenario.ScreenshotAsync(catalog, "identifier-configuration.png");
+
         Assert.False(await seeder.RunAsync(ct));
         Assert.Equal(application.Id, Assert.Single((await manager.GetJson<ApplicationPage>(applicationsPath)).Items).Id);
         Assert.Equal(contracts.Items.Select(c => c.Id), (await manager.GetJson<ContractPage>(contractsPath)).Items.Select(c => c.Id));
