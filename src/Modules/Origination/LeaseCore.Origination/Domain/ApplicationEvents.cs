@@ -39,7 +39,7 @@ public sealed record FilesRemoved(IReadOnlyList<long> FileIds, Actor By, DateTim
 
 /// <summary>APP-5: draft → under review.</summary>
 [Description("Передано на рассмотрение")]
-public sealed record SentToReview(Actor By, DateTimeOffset At, CreditRoute? CreditRoute = null);
+public sealed record SentToReview(Actor By, DateTimeOffset At, CreditRoute? CreditRoute = null, IReadOnlyList<LeaseItem>? ValuedItems = null);
 
 /// <summary>APP-5: under review → approved.</summary>
 [Description("Одобрено")]

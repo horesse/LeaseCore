@@ -62,7 +62,8 @@ public sealed record PledgedAsset(
 /// <param name="Characteristics">Values keyed by characteristic code (CHR-4 shapes).</param>
 public sealed record ApplicationItemData(
     long AssetTypeId, long SchemaVersionId, decimal Cost, long? SupplierId, JsonObject? Characteristics,
-    decimal? ManufacturerSubsidy = null, string? SubsidyBasis = null);
+    decimal? ManufacturerSubsidy = null, string? SubsidyBasis = null,
+    decimal? PurchasePrice = null, string? PurchaseCurrency = null, decimal? PurchaseExchangeRate = null);
 
 public sealed record ApplicationTermsData(
     string Currency, int TermMonths, decimal AdvancePercent, ScheduleType ScheduleType, int PaymentDay, bool BynSettlement = false,

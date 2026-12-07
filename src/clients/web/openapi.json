@@ -8912,6 +8912,140 @@
         ]
       }
     },
+    "/api/leasing-assets/{contractId}/{index}/policies/{entry}": {
+      "put": {
+        "tags": [
+          "LeasingAssets"
+        ],
+        "operationId": "assetUpdatePolicy",
+        "parameters": [
+          {
+            "name": "contractId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "entry",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetOperationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeasedAssetView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
+    "/api/leasing-assets/{contractId}/{index}/policies/{entry}/void": {
+      "post": {
+        "tags": [
+          "LeasingAssets"
+        ],
+        "operationId": "assetVoidPolicy",
+        "parameters": [
+          {
+            "name": "contractId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "entry",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidAssetPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeasedAssetView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/leasing-assets/{contractId}/{index}/inspections": {
       "post": {
         "tags": [
@@ -14350,6 +14484,29 @@
             "items": {
               "$ref": "#/components/schemas/ExtraField"
             }
+          },
+          "options": {
+            "$ref": "#/components/schemas/ApplicationFormOptions"
+          }
+        }
+      },
+      "ApplicationFormOptions": {
+        "type": "object",
+        "properties": {
+          "manufacturerSubsidy": {
+            "type": "boolean"
+          },
+          "monthlyInsurancePremium": {
+            "type": "boolean"
+          },
+          "bynSettlement": {
+            "type": "boolean"
+          },
+          "leaseback": {
+            "type": "boolean"
+          },
+          "collateral": {
+            "type": "boolean"
           }
         }
       },
@@ -14616,7 +14773,11 @@
           "recordedAt",
           "recordedBy",
           "checklist",
-          "photos"
+          "photos",
+          "entry",
+          "canChangePolicy",
+          "replacesPolicyEntry",
+          "voidReason"
         ],
         "type": "object",
         "properties": {
@@ -14648,8 +14809,35 @@
             "items": {
               "$ref": "#/components/schemas/InspectionPhoto"
             }
+          },
+          "entry": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "canChangePolicy": {
+            "type": "boolean"
+          },
+          "replacesPolicyEntry": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "voidReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
+      },
+      "AssetInspectionMode": {
+        "enum": [
+          "None",
+          "General",
+          "Vehicle"
+        ]
       },
       "AssetOperation": {
         "enum": [
@@ -14761,6 +14949,82 @@
                 "$ref": "#/components/schemas/InsurancePayer"
               }
             ]
+          },
+          "insurerCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "policyTypeCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "registrationAuthorityCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "policyValues": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            ]
+          }
+        }
+      },
+      "AssetOperationsConfiguration": {
+        "required": [
+          "insurance",
+          "insuranceRequired",
+          "registration",
+          "technicalInspection",
+          "inspection",
+          "identifierCharacteristic",
+          "policyFields"
+        ],
+        "type": "object",
+        "properties": {
+          "insurance": {
+            "type": "boolean"
+          },
+          "insuranceRequired": {
+            "type": "boolean"
+          },
+          "registration": {
+            "type": "boolean"
+          },
+          "technicalInspection": {
+            "type": "boolean"
+          },
+          "inspection": {
+            "$ref": "#/components/schemas/AssetInspectionMode"
+          },
+          "identifierCharacteristic": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "policyFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyField"
+            }
+          },
+          "inspectionIntervalMonths": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -20675,7 +20939,8 @@
           "Front",
           "Rear",
           "Interior",
-          "Odometer"
+          "Odometer",
+          "Overall"
         ]
       },
       "InspectionReason": {
@@ -20711,7 +20976,11 @@
           "minAdvance",
           "commission",
           "manufacturerSubsidy",
-          "subsidyBasis"
+          "subsidyBasis",
+          "operations",
+          "purchasePrice",
+          "purchaseCurrency",
+          "purchaseExchangeRate"
         ],
         "type": "object",
         "properties": {
@@ -20778,6 +21047,36 @@
               "null",
               "string"
             ]
+          },
+          "operations": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AssetOperationsConfiguration"
+              }
+            ]
+          },
+          "purchasePrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "purchaseCurrency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "purchaseExchangeRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -21109,7 +21408,13 @@
           "supplyReference",
           "supplyAmount",
           "supplyCurrency",
-          "supplyPaid"
+          "supplyPaid",
+          "purchaseCurrency",
+          "insuranceApplies",
+          "insuranceRequired",
+          "registrationApplies",
+          "valuationCurrency",
+          "technicalInspectionUntil"
         ],
         "type": "object",
         "properties": {
@@ -21257,6 +21562,31 @@
           "supplyPaid": {
             "type": "number",
             "format": "double"
+          },
+          "purchaseCurrency": {
+            "type": "string"
+          },
+          "insuranceApplies": {
+            "type": "boolean"
+          },
+          "insuranceRequired": {
+            "type": "boolean"
+          },
+          "registrationApplies": {
+            "type": "boolean"
+          },
+          "valuationCurrency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "technicalInspectionUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
@@ -21265,7 +21595,8 @@
           "asset",
           "characteristics",
           "history",
-          "actions"
+          "actions",
+          "configuration"
         ],
         "type": "object",
         "properties": {
@@ -21289,6 +21620,9 @@
             "items": {
               "$ref": "#/components/schemas/AssetOperation"
             }
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/AssetOperationsConfiguration"
           }
         }
       },
@@ -21352,6 +21686,19 @@
               "null",
               "string"
             ]
+          },
+          "purchaseCurrency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "purchaseExchangeRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -24302,6 +24649,37 @@
           }
         }
       },
+      "PolicyField": {
+        "required": [
+          "code",
+          "name",
+          "kind",
+          "required"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PolicyFieldKind"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PolicyFieldKind": {
+        "enum": [
+          "Text",
+          "Number",
+          "Date",
+          "Boolean"
+        ]
+      },
       "PortfolioBalance": {
         "required": [
           "currency",
@@ -26468,6 +26846,16 @@
             "items": {
               "$ref": "#/components/schemas/DraftItemRequest"
             }
+          },
+          "operations": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AssetOperationsConfiguration"
+              }
+            ]
           }
         }
       },
@@ -27006,7 +27394,8 @@
           "number",
           "status",
           "publishedAt",
-          "items"
+          "items",
+          "operations"
         ],
         "type": "object",
         "properties": {
@@ -27037,6 +27426,16 @@
             "items": {
               "$ref": "#/components/schemas/SchemaItemDto"
             }
+          },
+          "operations": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AssetOperationsConfiguration"
+              }
+            ]
           }
         }
       },
@@ -28895,6 +29294,17 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "VoidAssetPolicyRequest": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
           }
         }
       },

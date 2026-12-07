@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using LeaseCore.Catalog.Contracts;
 using LeaseCore.Catalog.Domain;
 using LeaseCore.Catalog.Endpoints;
 using LeaseCore.Origination.Domain;
@@ -66,6 +67,10 @@ public sealed partial class DemoSeeder
     private async Task<Showcase> SeedShowcaseCatalogAsync(HttpClient admin, CancellationToken ct)
     {
         log.WriteLine("НСИ: марки и модели, топливо, опции, классы оборудования, области и таблицы коэффициентов.");
+        var insurers = await GetAsync<List<EntryDto>>(admin, "/api/dictionaries/insurers/entries", ct);
+        if (insurers.All(e => e.Code != "demo"))
+            await SendAsync(admin.PostAsJsonAsync("/api/dictionaries/insurers/entries",
+                new CreateEntryRequest("demo", "ООО «Демо Страхование»", 10, Opened, null, null), Json, ct), ct);
         await DictionaryAsync(admin, "fuel", "Тип топлива", false,
             [new("petrol", "Бензин"), new("diesel", "Дизель"), new("hybrid", "Гибрид"), new("electric", "Электро")], ct);
         await DictionaryAsync(admin, "car_brands", "Марки легковых автомобилей", false,
@@ -157,7 +162,7 @@ public sealed partial class DemoSeeder
             new(age.Id, false, "Выпуск", Formula: "year([app.date]) - [item.chr.year]"),
             new(used.Id, false, "Состояние"),
             new(mileage.Id, false, "Состояние", VisibleWhen: WhenUsed, RequiredWhen: WhenUsed),
-        ], ct);
+        ], ct, new AssetOperationsConfiguration(true, true, true, true, AssetInspectionMode.Vehicle, "vin", []));
         var car = await AssetTypeAsync(admin, "car", "Легковой автомобиль", transport.TypeId,
         [
             new(brand.Id, true, "Модель"),
@@ -185,7 +190,7 @@ public sealed partial class DemoSeeder
             new(ageMonths.Id, false, "Выпуск", Formula: "monthsBetween([item.chr.manufactured], [app.date])"),
             new(used.Id, false, "Состояние"),
             new(hours.Id, false, "Состояние", VisibleWhen: WhenUsed, RequiredWhen: WhenUsed),
-        ], ct);
+        ], ct, AssetOperationsConfiguration.General with { IdentifierCharacteristic = serial.Code });
 
         return new Showcase(car, truck, equipment, region.Id, staff.Id);
     }
@@ -552,7 +557,8 @@ public sealed partial class DemoSeeder
 
     /// <summary>The asset type with its published schema; created and published when the stand does not have it.</summary>
     private static async Task<AssetKind> AssetTypeAsync(
-        HttpClient admin, string code, string name, long? parentId, IReadOnlyList<DraftItemRequest> items, CancellationToken ct)
+        HttpClient admin, string code, string name, long? parentId, IReadOnlyList<DraftItemRequest> items, CancellationToken ct,
+        AssetOperationsConfiguration? operations = null)
     {
         var type = (await GetAsync<List<AssetTypeDto>>(admin, "/api/asset-types", ct)).FirstOrDefault(t => t.Code == code)
             ?? await ReadAsync<AssetTypeDto>(await admin.PostAsJsonAsync("/api/asset-types", new CreateAssetTypeRequest(code, name, parentId), Json, ct), ct);
@@ -561,7 +567,7 @@ public sealed partial class DemoSeeder
             return new AssetKind(type.Id, published);
         }
 
-        await SendAsync(admin.PutAsJsonAsync($"/api/asset-types/{type.Id}/draft", new SaveDraftRequest(items), Json, ct), ct);
+        await SendAsync(admin.PutAsJsonAsync($"/api/asset-types/{type.Id}/draft", new SaveDraftRequest(items, operations), Json, ct), ct);
         var schema = await ReadAsync<SchemaVersionDto>(await admin.PostAsJsonAsync($"/api/asset-types/{type.Id}/draft/publish", new { }, Json, ct), ct);
         return new AssetKind(type.Id, schema.Id);
     }

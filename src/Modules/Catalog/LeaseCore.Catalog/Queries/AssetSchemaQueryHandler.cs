@@ -30,7 +30,7 @@ public static class AssetSchemaQueryHandler
                 ? new AssetSchemaInfo(t.Id, t.Code, t.Name, version.Id, version.Number, version.Items
                     .OrderBy(i => i.Order)
                     .Select(i => Field(i, definitions))
-                    .ToList())
+                    .ToList(), version.Operations)
                 : new AssetSchemaInfo(t.Id, t.Code, t.Name, null, null, []))
             .ToList();
         return new PublishedAssetSchemas(schemas);
@@ -52,7 +52,7 @@ public static class AssetSchemaQueryHandler
             .Select(v => new AssetSchemaInfo(v.AssetTypeId, types[v.AssetTypeId].Code, types[v.AssetTypeId].Name, v.Id, v.Number, v.Items
                 .OrderBy(i => i.Order)
                 .Select(i => Field(i, definitions))
-                .ToList()))
+                .ToList(), v.Operations))
             .ToList());
     }
 

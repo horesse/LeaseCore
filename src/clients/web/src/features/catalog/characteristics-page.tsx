@@ -46,7 +46,7 @@ export function CharacteristicsPage() {
     const search = useSearch({ from: "/catalog/characteristics" }) as CharacteristicsSearch;
     const navigate = useNavigate();
     const { has } = useSession();
-    const canEdit = has(Permissions.ReferenceWrite);
+    const canEdit = has(Permissions.ProductWrite);
     const characteristics = useCharacteristics(search.archived);
     const dictionaries = useDictionaries();
     const { archive, remove } = useCharacteristicMutations();
@@ -218,7 +218,7 @@ export function CharacteristicFormPage({ characteristicId }: { characteristicId?
     const { has } = useSession();
     const items = useCharacteristics(true);
     const characteristic = characteristicId === undefined ? "new" : items.data?.find((item) => item.id === characteristicId);
-    const readOnly = !has(Permissions.ReferenceWrite);
+    const readOnly = !has(Permissions.ProductWrite);
     if (!characteristic && items.isLoading) return <Skeleton className="m-6 h-24" />;
     if (!characteristic || (readOnly && characteristic === "new")) return <ErrorBanner error={items.error ?? "Характеристика недоступна."} />;
     return <CharacteristicEditor characteristic={characteristic} readOnly={readOnly} standalone

@@ -120,6 +120,8 @@ public sealed record ApplicationForm
     ];
 
     public IReadOnlyList<ExtraField> ExtraFields { get; init; } = [];
+
+    public ApplicationFormOptions Options { get; init; } = new();
 }
 
 /// <summary>

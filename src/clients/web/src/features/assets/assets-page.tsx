@@ -67,7 +67,7 @@ export function AssetsPage() {
         Register: ["Остаток по графику", "Местонахождение", "Страховка", "Осмотр"],
         Supplies: ["Поставка и поставщик", "Срок поставки", "Сумма", "Оплачено", "Поставлено"],
         Insurance: ["Страховщик и вид", "Полис действует до", "Кто платит", "Местонахождение"],
-        Registration: ["Регистрационный номер", "Местонахождение"],
+        Registration: ["Регистрационный номер", "Техосмотр до", "Местонахождение"],
         Recovery: ["Местонахождение", "Осмотр"],
     }[tab];
     return <PageBody>
@@ -77,12 +77,12 @@ export function AssetsPage() {
         {tab === "Register" && assets.data && <dl className="grid gap-3 lg:grid-cols-4">
             {[["Предметов в лизинге", assets.data.onLease],
                 ["Остаток по графикам", assets.data.residuals.map((total) => `${formatMoney(total.amount)} ${total.currency}`).join(" · ") || "—"],
-                ["Без действующего полиса", assets.data.withoutPolicy], ["Просрочен осмотр", assets.data.inspectionOverdue]]
+                ["Без обязательного полиса", assets.data.withoutPolicy], ["Просрочен осмотр", assets.data.inspectionOverdue]]
                 .map(([label, value]) => <div key={label} className="border bg-card p-3"><dt className="text-xs text-muted-foreground">{label}</dt>
                     <dd className="mono mt-1 text-lg font-medium">{value}</dd></div>)}
         </dl>}
         <SectionPanel title={tabs.find((item) => item.key === tab)?.label}
-            action={<SearchInput aria-label="Предмет, договор или клиент" value={query} placeholder="Предмет, VIN, договор или клиент"
+            action={<SearchInput aria-label="Предмет, договор или клиент" value={query} placeholder="Предмет, идентификатор, договор или клиент"
                 onChange={(event) => { setQuery(event.target.value); setPage(1); }} />}>
             <div className="flex flex-wrap items-center gap-2">
                 <SelectField aria-label="Статус предмета" className="!w-42" value={status ?? ""} onChange={(value) => { setStatus((value || undefined) as AssetStatus | undefined); setPage(1); }}>
@@ -139,10 +139,13 @@ export function AssetsPage() {
                         <TableCell>{formatDate(row.deliveredOn)}</TableCell>
                     </>}
                     {tab === "Insurance" && <TableCell>{row.insurer ?? "—"}{row.policyType && <div>{row.policyType}</div>}</TableCell>}
-                    {tab === "Registration" && <TableCell>{row.registrationNumber ?? "—"}</TableCell>}
+                    {tab === "Registration" && <>
+                        <TableCell>{row.registrationNumber ?? "—"}</TableCell>
+                        <TableCell>{formatDate(row.technicalInspectionUntil)}</TableCell>
+                    </>}
                     {tab === "Register" && <TableCell>{row.location ?? "—"}</TableCell>}
                     {(tab === "Insurance" || tab === "Register") && <TableCell>
-                        {row.insuredThrough ? formatDate(row.insuredThrough) : "Нет полиса"}
+                        {row.insuredThrough ? formatDate(row.insuredThrough) : row.insuranceApplies ? "Нет полиса" : "—"}
                         {row.insuredThrough && row.insuredThrough < today() && <Badge className="ml-2 bg-red-50 text-red-800">Истёк</Badge>}
                     </TableCell>}
                     {tab === "Insurance" && <TableCell>{row.policyPayer ? insurancePayers[row.policyPayer] : "—"}</TableCell>}

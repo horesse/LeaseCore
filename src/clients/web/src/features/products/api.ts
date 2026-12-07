@@ -68,7 +68,11 @@ export function completeTerms(terms: ProductTerms): Terms {
 export function draftOf(version: { terms: ProductTerms; form: ApplicationForm; rules: EligibilityRule[] }): Draft {
     return {
         terms: completeTerms(version.terms),
-        form: { sections: sent(version.form.sections, "form.sections"), extraFields: sent(version.form.extraFields, "form.extraFields") },
+        form: {
+            sections: sent(version.form.sections, "form.sections"),
+            extraFields: sent(version.form.extraFields, "form.extraFields"),
+            options: version.form.options ?? {},
+        },
         rules: version.rules,
     };
 }

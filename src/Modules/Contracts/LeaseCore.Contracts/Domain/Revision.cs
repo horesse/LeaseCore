@@ -165,7 +165,15 @@ public sealed record ItemSnapshot(
     EvaluatedFormula MinAdvance,
     EvaluatedFormula Commission,
     decimal? ManufacturerSubsidy = null,
-    string? SubsidyBasis = null);
+    string? SubsidyBasis = null,
+    LeaseCore.Catalog.Contracts.AssetOperationsConfiguration? Operations = null,
+    decimal? PurchasePrice = null,
+    string? PurchaseCurrency = null,
+    decimal? PurchaseExchangeRate = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public decimal OriginalPrice => PurchasePrice ?? Cost + (ManufacturerSubsidy ?? 0);
+}
 
 /// <param name="Type">CHR-1 type, e.g. <c>Dictionary</c>.</param>
 /// <param name="Value">The raw value; <c>null</c> when empty.</param>

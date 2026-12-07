@@ -87,7 +87,7 @@ export interface FormSchema {
     productVersionId: number;
     product: { code: string; name: string; version: number };
     jsonSchema: JsonSchema;
-    ui: { sections: FormSchemaSection[]; assetTypes: FormSchemaAssetType[] };
+    ui: { sections: FormSchemaSection[]; assetTypes: FormSchemaAssetType[]; leaseback?: boolean; collateral?: boolean };
 }
 
 /** What the host page plugs into the form: the party picker and sections it renders itself (files). */
@@ -148,6 +148,7 @@ function DictionarySelect({
     onChange,
     disabled,
     parent,
+    onDate = today(),
 }: {
     id: string;
     code: string;
@@ -156,14 +157,16 @@ function DictionarySelect({
     disabled?: boolean;
     /** CHR-6: only children of the entry with this code; «null» while the parent field is empty. */
     parent?: string | null;
+    onDate?: string;
 }) {
-    const entries = useEntries(code, today());
+    const entries = useEntries(code, onDate);
     const all = entries.data ?? [];
     const codes = new Map(all.map((e) => [e.id, e.code]));
     const options = parent === undefined ? all : all.filter((e) => e.parentId !== null && codes.get(e.parentId) === parent);
     return (
         <SelectField id={id} value={typeof value === "string" ? value : ""} disabled={disabled || parent === null} onChange={(selection) => onChange(selection || undefined)}>
             <option value="">{parent === null ? "Сначала выберите родительское значение" : "Выберите"}</option>
+            {typeof value === "string" && value && !options.some((entry) => entry.code === value) && <option value={value}>{value}</option>}
             {options.map((e) => (
                 <option key={e.code} value={e.code}>
                     {e.name}
@@ -373,6 +376,7 @@ export function SchemaForm({
     errors,
     disabled,
     extensions,
+    date,
 }: {
     schema: FormSchema;
     value?: FormValue;
@@ -380,6 +384,7 @@ export function SchemaForm({
     errors?: Record<string, string[]>;
     disabled?: boolean;
     extensions?: SchemaFormExtensions;
+    date?: string;
 }) {
     const [local, setLocal] = React.useState<FormValue>({});
     const value = controlled ?? local;
@@ -389,10 +394,30 @@ export function SchemaForm({
         else setLocal(next);
     };
     const root = schema.jsonSchema;
+    const terms = (value.terms ?? {}) as Json;
+    const currencyField = schema.ui.sections.find((section) => section.key === "terms")?.fields.find((field) => field.key === "currency");
+    const financingCurrency = typeof terms.currency === "string" ? terms.currency : undefined;
+    const changeCurrency = (currency: unknown) => {
+        const items = (value.items as Json[] | undefined)?.map((item) =>
+            typeof item.cost === "number" && !item.purchaseCurrency && financingCurrency
+                ? { ...item, purchaseCurrency: financingCurrency }
+                : item);
+        const next = { ...value, items, terms: { ...terms, currency,
+            bynSettlement: currency === "BYN" ? false : terms.bynSettlement,
+            monthlyInsurancePremium: currency === financingCurrency ? terms.monthlyInsurancePremium : undefined } };
+        if (onChange) onChange(next);
+        else setLocal(next);
+    };
 
     return (
         <Extensions.Provider value={extensions ?? {}}>
             <div className="flex flex-col gap-4">
+                {currencyField && <SectionPanel title="Валюта сделки" className="scroll-mt-4" id="section-currency">
+                    <FieldShell field={{ ...currencyField, required: true }} id="terms-currency" error={errors?.["terms.currency"]}>
+                        <Widget field={currencyField} schema={property(root, "terms", "currency")} id="terms-currency"
+                            value={financingCurrency} disabled={disabled} invalid={!!errors?.["terms.currency"]} onChange={changeCurrency} />
+                    </FieldShell>
+                </SectionPanel>}
                 {[...schema.ui.sections]
                     .sort((a, b) => a.order - b.order)
                     .map((section) => {
@@ -416,6 +441,9 @@ export function SchemaForm({
                                         onChange={(items) => set("items", items)}
                                         disabled={disabled}
                                         errors={errors}
+                                        financingCurrency={financingCurrency}
+                                        date={date}
+                                        leaseback={!!value.leaseback}
                                     />
                                 ) : section.key === "participants" || section.key === "files" ? (
                                     <ListSection
@@ -441,16 +469,18 @@ export function SchemaForm({
                                     />
                                 ) : (
                                     <Grid>
-                                        {section.fields.map((f) => {
+                                        {section.fields.filter((f) => section.key !== "terms" || f.key !== currencyField?.key
+                                            && (f.key !== "bynSettlement" || !!financingCurrency && financingCurrency !== "BYN")).map((f) => {
                                             const error = errors?.[`${section.key}.${f.key}`];
                                             return (
-                                                <FieldShell key={f.key} field={f} id={`${section.key}-${f.key}`} error={error}>
+                                                <FieldShell key={f.key} field={f.key === "monthlyInsurancePremium" ? { ...f, unit: financingCurrency } : f}
+                                                    id={`${section.key}-${f.key}`} error={error}>
                                                     <Widget
                                                         field={f}
                                                         schema={property(root, section.key, f.key)}
                                                         id={`${section.key}-${f.key}`}
                                                         value={(sectionValue as Json)[f.key]}
-                                                        disabled={disabled}
+                                                        disabled={disabled || f.key === "monthlyInsurancePremium" && !financingCurrency}
                                                         invalid={!!error}
                                                         onChange={(v) => set(section.key, { ...(sectionValue as Json), [f.key]: v })}
                                                     />
@@ -475,14 +505,21 @@ function ItemsSection({
     onChange,
     disabled,
     errors,
+    financingCurrency,
+    date,
+    leaseback,
 }: {
     schema: FormSchema;
     items: Json[];
     onChange: (items: Json[]) => void;
     disabled?: boolean;
     errors?: Record<string, string[]>;
+    financingCurrency?: string;
+    date?: string;
+    leaseback: boolean;
 }) {
     const types = schema.ui.assetTypes;
+    const purchaseCurrencyField = schema.ui.sections.find((section) => section.key === "items")?.fields.find((field) => field.key === "purchaseCurrency");
     const list = items.length === 0 ? [{}] : items;
     const update = (index: number, item: Json) => onChange(list.map((x, i) => (i === index ? item : x)));
 
@@ -498,6 +535,8 @@ function ItemsSection({
                 const prefix = `item${index}`;
                 const typeError = errors?.[`items[${index}].assetTypeId`];
                 const costError = errors?.[`items[${index}].cost`];
+                const currencyError = errors?.[`items[${index}].purchaseCurrency`];
+                const purchaseCurrency = typeof item.purchaseCurrency === "string" ? item.purchaseCurrency : financingCurrency;
                 const supplierError = errors?.[`items[${index}].supplierId`];
                 return (
                     <div key={index} id={prefix} data-testid={`item-${index}`} className="flex scroll-mt-4 flex-col gap-3 border border-dashed p-3">
@@ -541,20 +580,26 @@ function ItemsSection({
                                 </SelectField>
                                 {typeError && <p className="text-xs text-destructive">{typeError.join(" ")}</p>}
                             </div>
+                            {purchaseCurrencyField && <FieldShell field={{ ...purchaseCurrencyField, required: true }}
+                                id={`${prefix}-purchaseCurrency`} error={currencyError}>
+                                <DictionarySelect id={`${prefix}-purchaseCurrency`} code={purchaseCurrencyField.dictionaryCode ?? "currencies"}
+                                    value={purchaseCurrency} disabled={disabled || !type} onDate={date}
+                                    onChange={(v) => update(index, { ...item, purchaseCurrency: v, purchaseExchangeRate: undefined })} />
+                            </FieldShell>}
                             <div className="flex flex-col gap-1.5">
                                 <Label htmlFor={`${prefix}-cost`} className="text-[13px]">
-                                    Стоимость<span className="text-destructive"> *</span>
+                                    Стоимость покупки{purchaseCurrency ? `, ${purchaseCurrency}` : ""}<span className="text-destructive"> *</span>
                                 </Label>
                                 <NumberInput
                                     id={`${prefix}-cost`}
-                                    disabled={disabled || !type}
+                                    disabled={disabled || !type || !purchaseCurrency}
                                     aria-invalid={!!costError || undefined}
                                     value={typeof item.cost === "number" ? item.cost : null}
-                                    onValueChange={(v) => update(index, { ...item, cost: v ?? undefined })}
+                                    onValueChange={(v) => update(index, { ...item, cost: v ?? undefined, purchaseCurrency })}
                                 />
                                 {costError && <p className="text-xs text-destructive">{costError.join(" ")}</p>}
                             </div>
-                            <FieldShell field={supplierField} id={`${prefix}-supplier`} error={supplierError}>
+                            {!leaseback && <FieldShell field={supplierField} id={`${prefix}-supplier`} error={supplierError}>
                                 <Widget
                                     field={supplierField}
                                     id={`${prefix}-supplier`}
@@ -563,9 +608,9 @@ function ItemsSection({
                                     invalid={!!supplierError}
                                     onChange={(v) => update(index, { ...item, supplierId: v ?? undefined })}
                                 />
-                            </FieldShell>
+                            </FieldShell>}
                             {definition?.properties?.manufacturerSubsidy && typeof item.manufacturerSubsidy === "number" && <>
-                                <FieldShell field={{ key: "manufacturerSubsidy", title: "Субсидия производителя", widget: "money" }}
+                                <FieldShell field={{ key: "manufacturerSubsidy", title: "Субсидия производителя", unit: purchaseCurrency, widget: "money" }}
                                     id={`${prefix}-subsidy`} error={errors?.[`items[${index}].manufacturerSubsidy`]}>
                                     <NumberInput id={`${prefix}-subsidy`} disabled={disabled} value={typeof item.manufacturerSubsidy === "number" ? item.manufacturerSubsidy : null}
                                         onValueChange={(v) => update(index, { ...item, manufacturerSubsidy: v ?? undefined })} />

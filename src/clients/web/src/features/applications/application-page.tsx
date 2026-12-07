@@ -357,9 +357,11 @@ function ApplicationEditor({ application }: { application: Application }) {
                     {!schema.data ? (
                         <Skeleton className="h-96" />
                     ) : (
-                        <SchemaForm schema={schema.data} value={value} onChange={changeForm} errors={errors ?? undefined} disabled={!editable} extensions={extensions} />
+                        <SchemaForm schema={schema.data} value={value} onChange={changeForm} errors={errors ?? undefined} disabled={!editable} extensions={extensions} date={application.date} />
                     )}
-                    {!isPartner && has(Permissions.PartyPii) && <SecurityFields value={value} onChange={setValue} disabled={!editable} errors={errors} />}
+                    {schema.data && !isPartner && has(Permissions.PartyPii) &&
+                        <SecurityFields value={value} onChange={setValue} disabled={!editable} errors={errors} date={application.date}
+                            allowLeaseback={schema.data.ui.leaseback !== false} allowCollateral={schema.data.ui.collateral !== false} />}
                     {scheduleError !== null && schema.data && (
                         <ScheduleErrors id="schedule-preview" error={scheduleError} schema={schema.data} value={value} onClose={() => setScheduleError(null)} />
                     )}
@@ -367,7 +369,7 @@ function ApplicationEditor({ application }: { application: Application }) {
 
                 <aside className="flex w-[260px] shrink-0 flex-col gap-4 self-start 2xl:w-[280px]">
                     <Estimate
-                        preview={preview?.data ?? null}
+                        preview={preview?.basis === JSON.stringify(value) ? preview.data : null}
                         value={value}
                         terms={check.data?.terms ?? null}
                         agentFeePercent={check.data?.agentFeePercent ?? 0}
@@ -536,13 +538,24 @@ function Estimate({
     onShowSchedule: () => void;
 }) {
     const items = (value.items as Json[] | undefined) ?? [];
-    const cost = items.reduce((sum, i) => sum + (typeof i.cost === "number" ? i.cost - (typeof i.manufacturerSubsidy === "number" ? i.manufacturerSubsidy : 0) : 0), 0);
     const termsValue = (value.terms as Json | undefined) ?? {};
+    const currency = typeof termsValue.currency === "string" ? termsValue.currency : "";
+    const prices = items.flatMap((item) => typeof item.cost === "number" ? [{
+        currency: typeof item.purchaseCurrency === "string" ? item.purchaseCurrency : currency,
+        net: item.cost - (typeof item.manufacturerSubsidy === "number" ? item.manufacturerSubsidy : 0),
+        rate: typeof item.purchaseExchangeRate === "number" ? item.purchaseExchangeRate : undefined,
+    }] : []);
+    const mixed = prices.some((price) => price.currency !== currency);
+    const converted = currency ? prices.map((price) => price.currency === currency ? price.net
+        : !dirty && price.rate !== undefined ? Math.round(price.net * price.rate * 100) / 100 : null) : [];
+    const knownCost = currency && converted.every((price) => price !== null)
+        ? converted.reduce<number>((sum, price) => sum + (price ?? 0), 0) : null;
+    const cost = preview?.schedule.cost ?? knownCost ?? 0;
     const advancePercent = typeof termsValue.advancePercent === "number" ? termsValue.advancePercent : null;
-    const advance = advancePercent === null ? null : Math.round(((cost * advancePercent) / 100) * 100) / 100;
+    const advance = preview?.schedule.advance ?? (advancePercent === null || knownCost === null
+        ? null : converted.reduce<number>((sum, price) => sum + Math.round((price ?? 0) * advancePercent) / 100, 0));
     const rates = [...new Set((terms ?? []).map((t) => t.rate.value).filter((r): r is number => r !== null))];
     const minAdvance = Math.max(...(terms ?? []).map((t) => t.minAdvance.value ?? 0), 0);
-    const currency = typeof termsValue.currency === "string" ? termsValue.currency : "";
     const hasAgent = ((value.participants as Json[] | undefined) ?? []).some((p) => p.role === "Agent");
     const row = (label: string, text: string) => (
         <div className="flex justify-between gap-2">
@@ -575,7 +588,7 @@ function Estimate({
                 </div>
             )}
             <div className="mt-1 flex flex-col gap-2 border-t pt-3">
-                {row("Стоимость", cost > 0 ? formatMoney(cost) : EMPTY)}
+                {row("Стоимость в валюте графика", cost > 0 ? formatMoney(cost) : EMPTY)}
                 {row("Аванс", advance === null || cost === 0 ? EMPTY : formatMoney(advance))}
                 {row("Финансирование", advance === null || cost === 0 ? EMPTY : formatMoney(cost - advance))}
                 {row("Ставка по продукту", rates.length === 0 ? EMPTY : rates.map((r) => `${formatNumber(r)} %`).join(", "))}
@@ -588,6 +601,7 @@ function Estimate({
                 {preview && row("Проценты за срок", formatMoney(preview.schedule.totals.income))}
             </div>
             <Trace terms={terms} />
+            {mixed && !preview && knownCost === null && <span className="text-xs text-muted-foreground">График пересчитает стоимость по курсам НСИ на дату заявления.</span>}
             <Button variant="outline" size="sm" className="mt-1" disabled={calculating} onClick={onShowSchedule}>
                 {calculating ? "Считаю…" : "Показать график"}
             </Button>
@@ -855,8 +869,8 @@ function focusTarget(id: string) {
     }
 }
 
-const fieldTitles: Record<string, string> = { assetTypeId: "Вид имущества", cost: "Стоимость", supplierId: "Поставщик", role: "Роль", partyId: "Лицо" };
-const supplierKey: Record<string, string> = { assetTypeId: "type", cost: "cost", supplierId: "supplier" };
+const fieldTitles: Record<string, string> = { assetTypeId: "Вид имущества", cost: "Стоимость покупки", purchaseCurrency: "Валюта покупки", supplierId: "Поставщик", role: "Роль", partyId: "Лицо" };
+const supplierKey: Record<string, string> = { assetTypeId: "type", cost: "cost", purchaseCurrency: "purchaseCurrency", supplierId: "supplier" };
 
 /** «Предметы › Предмет 2 · Трактор › Цвет» and the element to jump to, for an error path of the server (APP-4). */
 function describePath(path: string, schema: FormSchema, value: FormValue): { label: string; target: string } {

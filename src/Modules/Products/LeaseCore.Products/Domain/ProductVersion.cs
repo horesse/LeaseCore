@@ -1,4 +1,5 @@
 using System.Globalization;
+using LeaseCore.Products.Contracts;
 using LeaseCore.SharedKernel.Errors;
 
 namespace LeaseCore.Products.Domain;
@@ -58,7 +59,7 @@ public sealed class ProductVersion
     {
         EnsureDraft();
         Terms = terms;
-        Form = form;
+        Form = form with { Options = form.Options ?? new ApplicationFormOptions() };
         Rules = [.. rules];
     }
 

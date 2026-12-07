@@ -268,7 +268,7 @@ function TermsTab({ contract }: { contract: Contract }) {
                                 {columns.map(([code, name]) => (
                                     <TableHead key={code}>{name}</TableHead>
                                 ))}
-                                <TableHead className="text-right">Стоимость, {snapshot.terms.currency}</TableHead>
+                                <TableHead className="text-right">Стоимость в графике, {snapshot.terms.currency}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -287,8 +287,12 @@ function TermsTab({ contract }: { contract: Contract }) {
                                     ))}
                                     <TableCell className="tabular text-right align-top">
                                         {formatMoney(item.cost)}
+                                        {(item.purchasePrice != null || !!item.manufacturerSubsidy) && <div className="text-xs text-muted-foreground">
+                                            Покупка {formatMoney(item.purchasePrice ?? item.cost + (item.manufacturerSubsidy ?? 0))} {item.purchaseCurrency ?? snapshot.terms.currency}
+                                            {item.purchaseExchangeRate != null && ` · курс ${item.purchaseExchangeRate.toLocaleString("ru-RU", { maximumFractionDigits: 8 })}`}
+                                        </div>}
                                         {item.manufacturerSubsidy ? <div className="text-xs text-muted-foreground">
-                                            Субсидия {formatMoney(item.manufacturerSubsidy)} {snapshot.terms.currency} · {item.subsidyBasis}
+                                            Субсидия {formatMoney(item.manufacturerSubsidy)} {item.purchaseCurrency ?? snapshot.terms.currency} · {item.subsidyBasis}
                                         </div> : null}
                                     </TableCell>
                                 </TableRow>

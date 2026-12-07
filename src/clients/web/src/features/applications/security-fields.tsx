@@ -9,14 +9,17 @@ import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
 import type { FormValue } from "@/components/schema-form/schema-form";
 import { formatMoney } from "@/lib/format";
+import { useEntries } from "@/features/reference/api";
 
-type Props = { value: FormValue; onChange: (value: FormValue) => void; disabled: boolean; errors?: Record<string, string[]> | null };
-export function SecurityFields({ value, onChange, disabled, errors }: Props) {
+type Props = { value: FormValue; onChange: (value: FormValue) => void; disabled: boolean; errors?: Record<string, string[]> | null;
+    date: string; allowLeaseback: boolean; allowCollateral: boolean };
+export function SecurityFields({ value, onChange, disabled, errors, date, allowLeaseback, allowCollateral }: Props) {
     const document = value as ApplicationDocument;
     const leaseback = document.leaseback;
     const collateral = document.collateral ?? [];
     const items = document.items ?? [];
     const files = document.files ?? [];
+    const currencies = useEntries(allowCollateral ? "currencies" : undefined, date).data ?? [];
     const setLeaseback = (data: LeasebackDetails | null) => onChange({ ...value, leaseback: data ?? undefined });
     const setCollateral = (data: PledgedAsset[]) => onChange({ ...value, collateral: data });
     const updateCollateral = (index: number, patch: Partial<PledgedAsset>) =>
@@ -38,7 +41,7 @@ export function SecurityFields({ value, onChange, disabled, errors }: Props) {
         </SelectField>;
     if (disabled && !leaseback && collateral.length === 0) return null;
     return <>
-        {(!disabled || leaseback) && <SectionPanel title="Возвратный лизинг" id="section-leaseback">
+        {allowLeaseback && (!disabled || leaseback) && <SectionPanel title="Возвратный лизинг" id="section-leaseback">
             <label className="flex items-center gap-2"><Checkbox disabled={disabled} checked={!!leaseback} onCheckedChange={(checked) => {
                 if (!checked) return setLeaseback(null);
                 onChange({ ...value, items: items.map((item) => ({ ...item, supplierId: undefined })),
@@ -63,15 +66,16 @@ export function SecurityFields({ value, onChange, disabled, errors }: Props) {
                     {items.map((item, index) => {
                         const valuation = leaseback.valuations?.find((entry) => entry.itemIndex === index) ?? emptyValuation(index);
                         const prefix = `leaseback-valuation-${index}`;
+                        const currency = item.purchaseCurrency ?? document.terms?.currency;
                         return <fieldset key={index} className="mb-2 grid gap-3 border p-3 lg:grid-cols-2">
-                            <legend className="px-1 font-medium">Предмет № {index + 1}{item.cost != null && ` · ${formatMoney(item.cost)} ${document.terms?.currency ?? ""}`}</legend>
+                            <legend className="px-1 font-medium">Предмет № {index + 1}{item.cost != null && ` · ${formatMoney(item.cost)} ${item.purchaseCurrency ?? document.terms?.currency ?? ""}`}</legend>
                             <Field label="Инвентарный номер" htmlFor={`${prefix}-number`}><Input id={`${prefix}-number`} disabled={disabled} maxLength={150}
                                 value={valuation.inventoryNumber ?? ""} onChange={(e) => updateValuation(index, { inventoryNumber: e.target.value })} /></Field>
                             <Field label="Оценщик" htmlFor={`${prefix}-valuer`}><Input id={`${prefix}-valuer`} disabled={disabled} maxLength={300}
                                 value={valuation.valuer ?? ""} onChange={(e) => updateValuation(index, { valuer: e.target.value })} /></Field>
-                            <Field label="Остаточная стоимость у клиента" htmlFor={`${prefix}-book`}><NumberInput id={`${prefix}-book`} disabled={disabled}
+                            <Field label={currency ? `Остаточная стоимость у клиента, ${currency}` : "Остаточная стоимость у клиента"} htmlFor={`${prefix}-book`}><NumberInput id={`${prefix}-book`} disabled={disabled || !currency}
                                 value={valuation.bookValue} onValueChange={(bookValue) => updateValuation(index, { bookValue })} /></Field>
-                            <Field label="Рыночная оценка" htmlFor={`${prefix}-market`}><NumberInput id={`${prefix}-market`} disabled={disabled}
+                            <Field label={currency ? `Рыночная оценка, ${currency}` : "Рыночная оценка"} htmlFor={`${prefix}-market`}><NumberInput id={`${prefix}-market`} disabled={disabled || !currency}
                                 value={valuation.marketValue} onValueChange={(marketValue) => updateValuation(index, { marketValue })} /></Field>
                             <Field label="Дата оценки" htmlFor={`${prefix}-date`}><DateInput id={`${prefix}-date`} disabled={disabled}
                                 value={valuation.valuedOn} onValueChange={(valuedOn) => updateValuation(index, { valuedOn })} /></Field>
@@ -92,7 +96,7 @@ export function SecurityFields({ value, onChange, disabled, errors }: Props) {
                 </Field>
             </>}
         </SectionPanel>}
-        {(!disabled || collateral.length > 0) && <SectionPanel title="Залоги" id="section-collateral"
+        {allowCollateral && (!disabled || collateral.length > 0) && <SectionPanel title="Залоги" id="section-collateral"
             action={!disabled && <Button size="sm" variant="outline" onClick={() => setCollateral([...collateral,
                 { name: "", value: null, identifier: null, currency: document.terms?.currency ?? null, documentFileId: null }])}>Добавить залог</Button>}>
             {errors?.collateral && <p role="alert" className="text-red-700">{errors.collateral.join(" ")}</p>}
@@ -103,10 +107,14 @@ export function SecurityFields({ value, onChange, disabled, errors }: Props) {
                     maxLength={300} onChange={(e) => updateCollateral(i, { name: e.target.value })} /></Field>
                 <Field label="Инвентарный или регистрационный номер" htmlFor={`pledge-${i}-id`}><Input id={`pledge-${i}-id`} disabled={disabled}
                     value={entry.identifier ?? ""} maxLength={150} onChange={(e) => updateCollateral(i, { identifier: e.target.value })} /></Field>
-                <Field label="Оценочная стоимость" htmlFor={`pledge-${i}-amount`}><NumberInput id={`pledge-${i}-amount`} disabled={disabled}
+                <Field label="Валюта оценки" htmlFor={`pledge-${i}-currency`}><SelectField id={`pledge-${i}-currency`} disabled={disabled}
+                    value={entry.currency ?? ""} onChange={(currency) => updateCollateral(i, { currency: currency || null })}>
+                    <option value="">Выберите</option>
+                    {entry.currency && !currencies.some((c) => c.code === entry.currency) && <option value={entry.currency}>{entry.currency}</option>}
+                    {currencies.map((currency) => <option key={currency.code} value={currency.code}>{currency.code}</option>)}
+                </SelectField></Field>
+                <Field label="Оценочная стоимость" htmlFor={`pledge-${i}-amount`}><NumberInput id={`pledge-${i}-amount`} disabled={disabled || !entry.currency}
                     value={entry.value} onValueChange={(value) => updateCollateral(i, { value })} /></Field>
-                <Field label="Валюта" htmlFor={`pledge-${i}-currency`}><Input id={`pledge-${i}-currency`} disabled={disabled}
-                    value={entry.currency ?? ""} maxLength={3} onChange={(e) => updateCollateral(i, { currency: e.target.value.toUpperCase() })} /></Field>
                 <Field label="Документ залога" htmlFor={`pledge-${i}-file`}>{file(`pledge-${i}-file`, entry.documentFileId,
                     (documentFileId) => updateCollateral(i, { documentFileId }))}</Field>
                 {!disabled && <Button variant="outline" size="sm" className="self-end justify-self-end"

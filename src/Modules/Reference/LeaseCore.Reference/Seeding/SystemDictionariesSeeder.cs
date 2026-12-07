@@ -21,6 +21,11 @@ internal sealed class SystemDictionariesSeeder : IModuleSeeder
             ("UAH", "Украинская гривна"), ("TRY", "Турецкая лира"), ("AED", "Дирхам ОАЭ"), ("CZK", "Чешская крона"), ("SEK", "Шведская крона"),
         ]),
         ("vat-rates", "Ставки НДС", false, [("20", "20%"), ("10", "10%"), ("0", "0%"), ("none", "Без НДС")]),
+        ("insurers", "Страховщики", false, []),
+        ("insurance-types", "Виды страхования", false,
+        [("casco", "КАСКО"), ("liability", "Гражданская ответственность"), ("property", "Страхование имущества")]),
+        ("registration-authorities", "Органы регистрации имущества", false,
+        [("gai", "ГАИ"), ("gostekhnadzor", "Гостехнадзор")]),
         ("payment-kinds", "Виды платежей", false,
         [
             ("advance", "Аванс"), ("lease", "Лизинговый платёж"), ("buyout", "Выкупная стоимость"),

@@ -28,6 +28,7 @@ public static class FormSchemaBuilder
         Product product, ProductVersion version, IReadOnlyList<AssetSchemaInfo> schemas, IReadOnlyList<CharacteristicInfo> extraFields)
     {
         var terms = version.Terms;
+        var options = version.Form.Options;
         var sections = version.Form.Sections.Where(s => s.Enabled).OrderBy(s => s.Order).ToList();
         var published = schemas.Where(s => s.SchemaVersionId is not null && terms.AssetTypeIds.Contains(s.AssetTypeId)).ToList();
 
@@ -42,8 +43,8 @@ public static class FormSchemaBuilder
             properties[key] = section.Section switch
             {
                 FormSection.Client => ClientSchema(terms),
-                FormSection.Items => ItemsSchema(published, section.Required, defs),
-                FormSection.Terms => TermsSchema(terms),
+                FormSection.Items => ItemsSchema(published, section.Required, defs, options),
+                FormSection.Terms => TermsSchema(terms, options),
                 FormSection.Participants => ListSchema(ParticipantSchema(), section.Required),
                 FormSection.Files => ListSchema(FileSchema(), section.Required),
                 _ => CharacteristicsSchema(ExtraFields(version.Form, extraFields)),
@@ -63,7 +64,7 @@ public static class FormSchemaBuilder
                 ["fields"] = section.Section switch
                 {
                     FormSection.Client => Fields(new JsonObject { ["key"] = "partyId", ["title"] = "Клиент", ["widget"] = "party", ["clientTypes"] = Array(terms.ClientTypes.Select(t => t.ToString())) }),
-                    FormSection.Terms => TermsUi(terms),
+                    FormSection.Terms => TermsUi(terms, options),
                     FormSection.Participants => Fields(
                         new JsonObject { ["key"] = "role", ["title"] = "Роль", ["widget"] = "select" },
                         new JsonObject { ["key"] = "partyId", ["title"] = "Лицо", ["widget"] = "party" }),
@@ -71,6 +72,7 @@ public static class FormSchemaBuilder
                     FormSection.Extra => CharacteristicsUi(ExtraFields(version.Form, extraFields)),
                     _ => Fields(
                         new JsonObject { ["key"] = "assetTypeId", ["title"] = "Вид имущества", ["widget"] = "assetType" },
+                        new JsonObject { ["key"] = "purchaseCurrency", ["title"] = "Валюта покупки", ["widget"] = "dictionary", ["dictionaryCode"] = "currencies" },
                         new JsonObject { ["key"] = "cost", ["title"] = "Стоимость", ["widget"] = "money" },
                         new JsonObject { ["key"] = "supplierId", ["title"] = "Поставщик", ["widget"] = "party", ["role"] = "Partner" }),
                 },
@@ -94,6 +96,8 @@ public static class FormSchemaBuilder
             ["ui"] = new JsonObject
             {
                 ["sections"] = ui,
+                ["leaseback"] = options.Leaseback,
+                ["collateral"] = options.Collateral,
                 ["assetTypes"] = new JsonArray(published.Select(s => (JsonNode)new JsonObject
                 {
                     ["id"] = s.AssetTypeId,
@@ -177,11 +181,11 @@ public static class FormSchemaBuilder
         ["x-clientTypes"] = Array(terms.ClientTypes.Select(t => t.ToString())),
     };
 
-    private static JsonObject ItemsSchema(IReadOnlyList<AssetSchemaInfo> schemas, bool required, JsonObject defs)
+    private static JsonObject ItemsSchema(IReadOnlyList<AssetSchemaInfo> schemas, bool required, JsonObject defs, ApplicationFormOptions options)
     {
         foreach (var schema in schemas)
         {
-            defs[AssetDef(schema)] = new JsonObject
+            var definition = new JsonObject
             {
                 ["title"] = schema.Name,
                 ["type"] = "object",
@@ -190,6 +194,7 @@ public static class FormSchemaBuilder
                     ["assetTypeId"] = new JsonObject { ["const"] = schema.AssetTypeId },
                     ["schemaVersionId"] = new JsonObject { ["const"] = schema.SchemaVersionId },
                     ["cost"] = new JsonObject { ["type"] = "number", ["exclusiveMinimum"] = 0, ["multipleOf"] = 0.01m },
+                    ["purchaseCurrency"] = new JsonObject { ["type"] = "string", ["pattern"] = "^[A-Z]{3}$" },
                     ["manufacturerSubsidy"] = new JsonObject { ["type"] = "number", ["minimum"] = 0, ["multipleOf"] = 0.01m },
                     ["subsidyBasis"] = new JsonObject { ["type"] = "string", ["maxLength"] = 300 },
                     ["supplierId"] = new JsonObject { ["type"] = "integer" },
@@ -198,6 +203,12 @@ public static class FormSchemaBuilder
                 ["required"] = new JsonArray("assetTypeId", "schemaVersionId", "cost", "characteristics"),
                 ["additionalProperties"] = false,
             };
+            if (!options.ManufacturerSubsidy && definition["properties"] is JsonObject properties)
+            {
+                properties.Remove("manufacturerSubsidy");
+                properties.Remove("subsidyBasis");
+            }
+            defs[AssetDef(schema)] = definition;
         }
 
         var items = new JsonObject
@@ -216,13 +227,13 @@ public static class FormSchemaBuilder
         return items;
     }
 
-    private static JsonObject TermsSchema(ProductTerms terms)
+    private static JsonObject TermsSchema(ProductTerms terms, ApplicationFormOptions options)
     {
         var amount = terms.Amounts.Count == 0
             ? null
             : new JsonArray(terms.Amounts.Select(a => (JsonNode)new JsonObject { ["currency"] = a.Currency, ["min"] = a.Min, ["max"] = a.Max }).ToArray());
 
-        return new JsonObject
+        var schema = new JsonObject
         {
             ["type"] = "object",
             ["properties"] = new JsonObject
@@ -239,18 +250,33 @@ public static class FormSchemaBuilder
             ["additionalProperties"] = false,
             ["x-amountLimits"] = amount,
         };
+        var properties = (JsonObject)schema["properties"]!;
+        if (!options.BynSettlement) properties.Remove("bynSettlement");
+        if (!options.MonthlyInsurancePremium) properties.Remove("monthlyInsurancePremium");
+        return schema;
     }
 
-    private static JsonArray TermsUi(ProductTerms terms) => Fields(
-        new JsonObject { ["key"] = "currency", ["title"] = "Валюта", ["widget"] = "select" },
+    private static JsonArray TermsUi(ProductTerms terms, ApplicationFormOptions options)
+    {
+        var fields = Fields(
+        new JsonObject { ["key"] = "currency", ["title"] = "Валюта финансирования и графика", ["widget"] = "select" },
         new JsonObject { ["key"] = "termMonths", ["title"] = "Срок", ["widget"] = "integer", ["unit"] = "мес." },
         new JsonObject { ["key"] = "advancePercent", ["title"] = "Аванс", ["widget"] = "decimal", ["unit"] = "%", ["hint"] = MinAdvanceHint(terms) },
         new JsonObject { ["key"] = "scheduleType", ["title"] = "Тип графика", ["widget"] = "select" },
         new JsonObject { ["key"] = "paymentDay", ["title"] = "День платежа", ["widget"] = "integer" },
         new JsonObject { ["key"] = "bynSettlement", ["title"] = "Расчёты в BYN по курсу на дату оплаты", ["widget"] = "checkbox",
-            ["hint"] = "При валютной оговорке суммы заявления и графика указываются в валюте привязки." },
+            ["hint"] = "График ведётся в валюте финансирования, оплата производится в BYN." },
         new JsonObject { ["key"] = "monthlyInsurancePremium", ["title"] = "Страховой взнос в месяц", ["widget"] = "money",
             ["hint"] = "В валюте графика. Взнос добавляется к каждому лизинговому платежу." });
+        foreach (var field in fields.Where(f => (string?)f?["key"] switch
+        {
+            "monthlyInsurancePremium" => !options.MonthlyInsurancePremium,
+            "bynSettlement" => !options.BynSettlement,
+            _ => false,
+        }).ToList())
+            fields.Remove(field);
+        return fields;
+    }
 
     private static string? MinAdvanceHint(ProductTerms terms) => terms.Advance.Kind == PricingKind.Formula
         ? "Минимальный аванс зависит от предметов лизинга и считается по правилам продукта."

@@ -1,3 +1,5 @@
+using System.Text.Json;
+using LeaseCore.Catalog.Contracts;
 using LeaseCore.Catalog.Domain;
 using LeaseCore.Infrastructure.Persistence;
 using LeaseCore.Infrastructure.Scoping;
@@ -50,6 +52,9 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options,
             b.Property(v => v.Id).UseIdentityByDefaultColumn();
             b.Property(v => v.Status).HasConversion<string>().HasMaxLength(20);
             b.Property(v => v.Items).HasJsonbConversion();
+            b.Property(v => v.Operations).HasColumnType("jsonb").HasConversion(
+                value => JsonSerializer.Serialize(value, JsonSerializerOptions.Default),
+                value => JsonSerializer.Deserialize<AssetOperationsConfiguration>(value, JsonSerializerOptions.Default));
             b.HasIndex(v => new { v.AssetTypeId, v.Number }).IsUnique();
 
             // CHR-3: at most one draft per asset type.

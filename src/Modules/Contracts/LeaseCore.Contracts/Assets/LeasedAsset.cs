@@ -1,4 +1,7 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using JasperFx;
+using LeaseCore.Catalog.Contracts;
 using LeaseCore.Contracts.Domain;
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.SharedKernel.Errors;
@@ -18,20 +21,22 @@ public enum InsurancePayer { Lessee = 1, Lessor }
 public sealed record AssetOperationRequest(
     AssetOperation Operation, DateOnly On, string? Reference, string? Party, string? Location,
     string? Note, decimal? Amount, DateOnly? Until, int? Mileage, string? Condition, string? Currency,
-    InsurancePayer? InsurancePayer = null);
+    InsurancePayer? InsurancePayer = null, string? InsurerCode = null, string? PolicyTypeCode = null,
+    string? RegistrationAuthorityCode = null, JsonObject? PolicyValues = null);
 
 public enum InspectionReason { Handover = 1, Scheduled, Return }
 
 public sealed record InspectionChecklist(
     InspectionReason Reason, bool? ExteriorIntact, bool? InteriorIntact, bool? SerialMatches, bool? UsedAsIntended);
 
-public enum InspectionPhotoView { Front = 1, Rear, Interior, Odometer }
+public enum InspectionPhotoView { Front = 1, Rear, Interior, Odometer, Overall }
 
 public sealed record InspectionPhoto(Guid Id, InspectionPhotoView View, FileKind Kind);
 
 public sealed record AssetOperationRecorded(
     AssetOperationRequest Details, Actor By, DateTimeOffset At,
-    InspectionChecklist? Checklist = null, IReadOnlyList<InspectionPhoto>? Photos = null);
+    InspectionChecklist? Checklist = null, IReadOnlyList<InspectionPhoto>? Photos = null,
+    int? ReplacesPolicyEntry = null, string? VoidReason = null);
 
 /// <summary>Operational history for one item position on a contract. The signed specifications stay in its revisions.</summary>
 public sealed class LeasedAsset
@@ -56,15 +61,19 @@ public sealed class LeasedAsset
         return Has(AssetOperation.Delivered) ? AssetStatus.ReadyForHandover : AssetStatus.AwaitingDelivery;
     }
 
-    public IReadOnlyList<AssetOperation> Available(Contract contract)
+    public IReadOnlyList<AssetOperation> Available(Contract contract, AssetOperationsConfiguration configuration)
     {
         var status = Status(contract);
         var registered = Operations.LastOrDefault(x => x.Details.Operation is AssetOperation.Registration or AssetOperation.Deregistration)
             ?.Details.Operation == AssetOperation.Registration;
         if (status is AssetStatus.Sold or AssetStatus.BoughtOut)
             return registered ? [AssetOperation.Deregistration] : [];
-        var operations = new List<AssetOperation> { AssetOperation.Inspection, AssetOperation.Policy, AssetOperation.Claim };
-        operations.Add(registered ? AssetOperation.Deregistration : AssetOperation.Registration);
+        var operations = new List<AssetOperation>();
+        if (configuration.Inspection != AssetInspectionMode.None) operations.Add(AssetOperation.Inspection);
+        if (configuration.Insurance) operations.Add(AssetOperation.Policy);
+        if (configuration.Insurance || Policies().Any()) operations.Add(AssetOperation.Claim);
+        if (registered) operations.Add(AssetOperation.Deregistration);
+        else if (configuration.Registration) operations.Add(AssetOperation.Registration);
         if (!contract.IsClosed)
         {
             if (!Has(AssetOperation.SupplyOrder) && !Has(AssetOperation.SupplierInvoice) && status == AssetStatus.AwaitingDelivery)
@@ -85,9 +94,15 @@ public sealed class LeasedAsset
         return operations;
     }
 
-    public AssetOperationRecorded Record(Contract contract, AssetOperationRequest request, Actor actor, DateTimeOffset now, DateOnly today)
+    public AssetOperationRecorded Record(Contract contract, AssetOperationsConfiguration configuration, AssetOperationRequest request,
+        Actor actor, DateTimeOffset now, DateOnly today, int? replacesPolicyEntry = null)
     {
-        if (!Available(contract).Contains(request.Operation))
+        if (replacesPolicyEntry is { } entry)
+        {
+            CurrentPolicy(entry);
+            if (request.Operation != AssetOperation.Policy) throw new DomainException("Для исправления выберите полис.");
+        }
+        else if (!Available(contract, configuration).Contains(request.Operation))
         {
             throw new ConflictException("Действие недоступно в текущем состоянии предмета.");
         }
@@ -96,8 +111,13 @@ public sealed class LeasedAsset
             Reference = Clean(request.Reference, 150), Party = Clean(request.Party, 300),
             Location = Clean(request.Location, 350), Note = Clean(request.Note, 1500),
             Condition = Clean(request.Condition, 500), Currency = Clean(request.Currency, 3)?.ToUpperInvariant(),
+            PolicyValues = request.Operation == AssetOperation.Policy ? request.PolicyValues : null,
+            InsurerCode = request.Operation == AssetOperation.Policy ? request.InsurerCode : null,
+            PolicyTypeCode = request.Operation == AssetOperation.Policy ? request.PolicyTypeCode : null,
+            InsurancePayer = request.Operation == AssetOperation.Policy ? request.InsurancePayer : null,
+            RegistrationAuthorityCode = request.Operation == AssetOperation.Registration ? request.RegistrationAuthorityCode : null,
         };
-        if (clean.On < contract.SignedOn || clean.On > today || clean.Until < clean.On || clean.Mileage < 0
+        if (clean.On < contract.SignedOn || clean.On > today && clean.Operation != AssetOperation.Policy || clean.Until < clean.On || clean.Mileage < 0
             || clean.Amount is { } amount && (amount <= 0 || amount >= 10_000_000_000_000_000m || amount != decimal.Round(amount, 2))
             || clean.Currency is { } currency && (currency.Length != 3 || !currency.All(char.IsAsciiLetterUpper)))
         {
@@ -107,7 +127,8 @@ public sealed class LeasedAsset
         {
             AssetOperation.Inspection => clean.Condition is not null && clean.Location is not null,
             AssetOperation.Policy => clean.Party is not null && clean.Reference is not null && clean.Until is not null
-                && clean.Condition is not null && clean.InsurancePayer is { } payer && Enum.IsDefined(payer),
+                && clean.Condition is not null && clean.InsurancePayer is { } payer && Enum.IsDefined(payer)
+                && (clean.Amount is null || clean.Currency is not null),
             AssetOperation.Claim => clean.Note is not null,
             AssetOperation.SupplyOrder => clean.Party is not null && clean.Reference is not null && clean.Amount is not null && clean.Currency is not null,
             AssetOperation.SupplierInvoice => clean.Party is not null && clean.Reference is not null && clean.Amount is not null && clean.Currency is not null
@@ -118,7 +139,9 @@ public sealed class LeasedAsset
                     && string.Equals(x.Details.Reference, clean.Reference, StringComparison.OrdinalIgnoreCase)),
             AssetOperation.Delivered or AssetOperation.Storage => clean.Location is not null,
             AssetOperation.Handover => clean.Reference is not null && clean.On >= Last(AssetOperation.Delivered)?.Details.On,
-            AssetOperation.Registration => clean.Party is "ГАИ" or "Гостехнадзор" && clean.Reference is not null,
+            AssetOperation.Registration => clean.Party is not null && clean.Reference is not null
+                && (configuration.TechnicalInspection || clean.Until is null)
+                && (Last(AssetOperation.Deregistration) is not { } deregistration || clean.On >= deregistration.Details.On),
             AssetOperation.Deregistration => clean.Reference is not null && clean.On >= Last(AssetOperation.Registration)?.Details.On,
             AssetOperation.RecoveryStarted => clean.Note is not null && clean.On >= contract.ClosedOn,
             AssetOperation.RecoveryVisit => clean.Note is not null && clean.On >= Last(AssetOperation.RecoveryStarted)?.Details.On,
@@ -131,9 +154,52 @@ public sealed class LeasedAsset
             _ => false,
         };
         if (!complete) throw new DomainException("Заполните обязательные поля и проверьте последовательность дат.");
+        if (clean.Operation == AssetOperation.Policy)
+        {
+            ValidatePolicyFields(configuration.PolicyFields, clean.PolicyValues);
+            if (Policies().Any(p => p.Entry != replacesPolicyEntry && p.Event.Details.InsurerCode == clean.InsurerCode
+                && string.Equals(p.Event.Details.Reference, clean.Reference, StringComparison.OrdinalIgnoreCase)))
+                throw new ConflictException("Полис с таким номером уже записан для этого страховщика.");
+        }
         if (clean.Operation == AssetOperation.Sale && clean.Amount < Last(AssetOperation.Valuation)?.Details.Amount * 0.9m && clean.Note is null)
             throw new DomainException("При цене ниже 90% оценки укажите в комментарии протокол согласования продажи.");
-        return new(clean, actor, now);
+        return new(clean, actor, now, ReplacesPolicyEntry: replacesPolicyEntry);
+    }
+
+    public IEnumerable<(int Entry, AssetOperationRecorded Event)> Policies()
+    {
+        var replaced = Operations.Select(o => o.ReplacesPolicyEntry).OfType<int>().ToHashSet();
+        return Operations.Select((operation, entry) => (Entry: entry, Event: operation))
+            .Where(p => p.Event.Details.Operation == AssetOperation.Policy && p.Event.VoidReason is null && !replaced.Contains(p.Entry));
+    }
+
+    public AssetOperationRecorded CurrentPolicy(int entry) => Policies().FirstOrDefault(p => p.Entry == entry).Event
+        ?? throw new ConflictException("Полис уже изменён или аннулирован. Обновите карточку предмета.");
+
+    public AssetOperationRecorded VoidPolicy(int entry, string? reason, Actor actor, DateTimeOffset now) =>
+        new(CurrentPolicy(entry).Details, actor, now, ReplacesPolicyEntry: entry,
+            VoidReason: Clean(reason, 1500) ?? throw new DomainException("Укажите причину аннулирования."));
+
+    private static void ValidatePolicyFields(IReadOnlyList<PolicyField> fields, JsonObject? values)
+    {
+        if ((values ?? []).Any(pair => fields.All(f => f.Code != pair.Key)))
+            throw new DomainException("В полисе указаны поля, которых нет в настройках вида имущества.");
+        foreach (var field in fields)
+        {
+            var value = values?[field.Code] as JsonValue;
+            var valid = field.Kind switch
+            {
+                PolicyFieldKind.Text => value is not null && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) && text.Length <= 500,
+                PolicyFieldKind.Number => value is not null && value.TryGetValue<decimal>(out _),
+                PolicyFieldKind.Date => value is not null && value.TryGetValue<string>(out var date)
+                    && DateOnly.TryParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.None, out _),
+                PolicyFieldKind.Boolean => value?.GetValueKind() is JsonValueKind.True or JsonValueKind.False,
+                _ => false,
+            };
+            if (!valid && (field.Required || values?[field.Code] is not null))
+                throw new DomainException($"Проверьте поле полиса «{field.Name}».");
+        }
     }
 
     public AssetOperationRecorded? Last(AssetOperation operation) => Operations.LastOrDefault(x => x.Details.Operation == operation);

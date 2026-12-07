@@ -57,7 +57,8 @@ public static class ProductQueryHandler
                 version.Terms.PenaltyRatePerDay,
                 version.Terms.AgentFeePercent),
             version.ValidFrom,
-            version.ValidTo);
+            version.ValidTo,
+            version.Form.Options);
     }
 
     /// <summary>FRM-6: rate, minimum advance, commission and eligibility of application terms.</summary>
