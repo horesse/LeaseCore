@@ -209,6 +209,60 @@ public sealed class DemoSeedTests(ApiFixture api, Browser browser)
     }
 
     [Fact]
+    public async Task Demo_seed_creates_two_real_estate_contracts_from_one_application()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var seeder = new DemoSeeder(user => api.CreateClientAsync(user), api.Clock.Today, TextWriter.Null);
+        await SeedOnceAsync(seeder);
+        using var manager = await api.CreateClientAsync("minsk1.manager");
+        var products = await manager.GetJson<List<ProductDto>>("/api/products");
+        var product = Assert.Single(products, p => p.Code == DemoSeeder.RealEstateProductCode);
+        var applicationsPath = $"/api/applications?productId={product.Id}";
+        var application = Assert.Single((await manager.GetJson<ApplicationPage>(applicationsPath)).Items);
+        var path = $"/applications/{application.Id}";
+        var detail = await manager.GetJson<ApplicationDto>($"/api{path}");
+        Assert.Equal(ApplicationStatus.Contracted, detail.Status);
+        Assert.Equal(5, detail.Document.ItemList.Count);
+        Assert.Equal(5, detail.Document.ItemList.Select(i => i.Characteristics!["demo_cadastral_number"]!.GetValue<string>()).Distinct().Count());
+
+        var contractsPath = $"/api/contracts?applicationId={application.Id}";
+        var contracts = await manager.GetJson<ContractPage>(contractsPath);
+        Assert.Equal(2, contracts.Total);
+        var details = await Task.WhenAll(contracts.Items.Select(c => manager.GetJson<ContractDto>($"/api/contracts/{c.Id}")));
+        var office = Assert.Single(details, c => c.Snapshot.Terms.PaymentDay == 10);
+        var warehouse = Assert.Single(details, c => c.Snapshot.Terms.PaymentDay == 22);
+        Assert.Equal(3, office.Snapshot.Items.Count);
+        Assert.Equal(2, warehouse.Snapshot.Items.Count);
+        Assert.All(details, contract =>
+        {
+            Assert.StartsWith("ESTATE-", contract.Number);
+            Assert.Equal(("BYN", 60), (contract.Currency, contract.TermMonths));
+            Assert.Single(contract.Snapshot.Items.Select(i => i.AssetTypeId).Distinct());
+        });
+
+        var page = await browser.SignInAsync(api, "minsk1.manager");
+        await page.SetViewportSizeAsync(1440, 1000);
+        await page.GotoAsync(path);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Предметы" }).ClickAsync();
+        var groups = page.GetByRole(AriaRole.Group, new() { Name = "Виды имущества" });
+        var items = page.GetByRole(AriaRole.Table, new() { Name = "Список предметов лизинга" });
+        await Expect(items.GetByRole(AriaRole.Columnheader, new() { Name = "Этаж" })).ToBeVisibleAsync();
+        await Expect(items.GetByRole(AriaRole.Columnheader, new() { Name = "Рабочая высота" })).ToHaveCountAsync(0);
+        await PasswordResetScenario.ScreenshotAsync(page, "real-estate-offices.png");
+        await groups.GetByRole(AriaRole.Button, new() { Name = "Складское помещение" }).ClickAsync();
+        await Expect(items.GetByRole(AriaRole.Columnheader, new() { Name = "Рабочая высота" })).ToBeVisibleAsync();
+        await Expect(items.GetByRole(AriaRole.Columnheader, new() { Name = "Этаж" })).ToHaveCountAsync(0);
+        await PasswordResetScenario.ScreenshotAsync(page, "real-estate-warehouses.png");
+        await page.GotoAsync($"/contracts/{warehouse.Id}?tab=schedule");
+        await Expect(page.GetByText("день платежа 22", new() { Exact = false })).ToBeVisibleAsync();
+        await PasswordResetScenario.ScreenshotAsync(page, "real-estate-warehouse-schedule.png");
+
+        Assert.False(await seeder.RunAsync(ct));
+        Assert.Equal(application.Id, Assert.Single((await manager.GetJson<ApplicationPage>(applicationsPath)).Items).Id);
+        Assert.Equal(contracts.Items.Select(c => c.Id), (await manager.GetJson<ContractPage>(contractsPath)).Items.Select(c => c.Id));
+    }
+
+    [Fact]
     public async Task Demo_policy_can_be_replaced_by_a_draft_that_only_becomes_public_after_publication()
     {
         const string settingsPath = "/api/access/privacy-policy";

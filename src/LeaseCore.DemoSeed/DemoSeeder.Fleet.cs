@@ -41,7 +41,7 @@ public sealed partial class DemoSeeder
             var individualClient = await FleetClientAsync("Демо Сервисный Парк", "199000213", ct);
             var individual = await ApplicationAsync(productId, "4 Golf, договор на каждый автомобиль",
                 Application(individualClient.Id, FleetCars(fleetCar, supplier.Id, 3, 4), "EUR", 36, 20, ScheduleType.Annuity), ct);
-            await FleetContractsAsync(individual, [new([0], 5), new([1], 12), new([2], 19), new([3], 26)], ct);
+            await BatchContractsAsync(individual, [new([0], 5), new([1], 12), new([2], 19), new([3], 26)], ct);
 
             var mixedClient = await FleetClientAsync("Демо Региональная Сеть", "199000214", ct);
             var machinerySupplier = await EnsurePartyAsync(Organization("ООО «Демо Промпоставка»", "199000216", "Орлов И. П.",
@@ -54,7 +54,7 @@ public sealed partial class DemoSeeder
             ]).ToArray();
             var mixed = await ApplicationAsync(productId, "Два подразделения автопарка и оборудование в трёх договорах",
                 Application(mixedClient.Id, mixedItems, "EUR", 48, 25, ScheduleType.Differentiated), ct);
-            await FleetContractsAsync(mixed, [new([0, 2], 7), new([1, 3], 14), new([4, 5, 6], 24)], ct);
+            await BatchContractsAsync(mixed, [new([0, 2], 7), new([1, 3], 14), new([4, 5, 6], 24)], ct);
 
             var mixedDraftClient = await FleetClientAsync("Демо Многопрофильный Парк", "199000218", ct);
             var machines = Enumerable.Range(1, 8).Select(i =>
@@ -74,7 +74,7 @@ public sealed partial class DemoSeeder
             var singleClient = await FleetClientAsync("Демо Мобильная Служба", "199000217", ct);
             var single = await ApplicationAsync(productId, "3 Golf, один договор на всю партию",
                 Application(singleClient.Id, FleetCars(fleetCar, supplier.Id, 5, 3), "EUR", 24, 25, ScheduleType.Annuity), ct);
-            await FleetContractsAsync(single, [new([0, 1, 2], 10)], ct);
+            await BatchContractsAsync(single, [new([0, 1, 2], 10)], ct);
 
             var limitClient = await FleetClientAsync("Демо Расширение Парка", "199000215", ct);
             var overLimit = await ApplicationAsync(productId, "21 Golf, превышение лимита продукта",
@@ -162,7 +162,7 @@ public sealed partial class DemoSeeder
             return client;
         }
 
-        private async Task FleetContractsAsync(ApplicationDto application, IReadOnlyList<ContractGroup> groups, CancellationToken ct)
+        private async Task BatchContractsAsync(ApplicationDto application, IReadOnlyList<ContractGroup> groups, CancellationToken ct)
         {
             var existing = await GetAsync<ContractPage>(manager, $"/api/contracts?applicationId={application.Id}", ct);
             if (existing.Total != 0)

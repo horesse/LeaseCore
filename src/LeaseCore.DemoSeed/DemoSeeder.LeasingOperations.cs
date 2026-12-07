@@ -91,6 +91,7 @@ public sealed partial class DemoSeeder
             await SeedCreditAsync(await SubmitAsync(inReview, ct), resolve: false, ct);
 
             await SeedFleetAsync(car, equipment, supplier, ct);
+            await SeedRealEstateAsync(ct);
 
             if (_changed)
             {

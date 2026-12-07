@@ -47,6 +47,7 @@ public sealed class IdentifierImportScenario(ApiFixture api, Browser browser)
         await Expect(dialog.GetByRole(AriaRole.Alert)).ToContainTextAsync("повторяющиеся значения");
         await Expect(apply).ToBeDisabledAsync();
         await text.FillAsync("VIN-TEXT-1\r\nVIN-TEXT-2");
+        await PasswordResetScenario.ScreenshotAsync(page, "identifier-import-text.png");
         await apply.ClickAsync();
         await Expect(items).ToContainTextAsync("VIN-TEXT-2");
 
@@ -71,6 +72,7 @@ public sealed class IdentifierImportScenario(ApiFixture api, Browser browser)
         await Expect(dialog.GetByRole(AriaRole.Alert)).ToContainTextAsync("Сохраните VIN в Excel как текст");
         await Expect(apply).ToBeDisabledAsync();
         await excelColumn.ChooseAsync("B");
+        await PasswordResetScenario.ScreenshotAsync(page, "identifier-import-excel.png");
 
         var before = await manager.GetJson<ApplicationDto>($"/api{path}");
         Assert.Equal(application.Version, before.Version);
