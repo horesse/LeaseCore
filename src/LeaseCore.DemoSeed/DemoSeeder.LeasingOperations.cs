@@ -90,6 +90,8 @@ public sealed partial class DemoSeeder
                 Application(applicant.Id, [DemoMachine(equipment, "DEMO-NC-01", 98_000)], "BYN", 48, 15, ScheduleType.Annuity), ct);
             await SeedCreditAsync(await SubmitAsync(inReview, ct), resolve: false, ct);
 
+            await SeedFleetAsync(car, equipment, supplier, ct);
+
             if (_changed)
             {
                 log.WriteLine($"Лизинговые операции: {activeContract.Number} — валютная оговорка, полис и осмотр. {supplyContract.Number} — поставка. {returned.Number} — возвратный лизинг, склад и продажа.");
@@ -112,16 +114,8 @@ public sealed partial class DemoSeeder
                 return product;
             }
 
-            var scenario = await seed.CharacteristicAsync(admin, new SaveCharacteristicRequest(
-                DemoScenarioField, "Демонстрационный сценарий", CharacteristicType.String, null, null, null, false,
-                new CharacteristicRules { MaxLength = 100 }), ct);
             product ??= await PostAsync<ProductDto>(owner, "/api/products", new CreateProductRequest(OperationsProductCode, OperationsProductName), ct);
-            var form = new ApplicationForm();
-            form = form with
-            {
-                Sections = form.Sections.Select(section => section.Section == FormSection.Extra ? section with { Enabled = true } : section).ToList(),
-                ExtraFields = [new(scenario.Id, scenario.Code, 1, true, "Демонстрация")],
-            };
+            var form = await ScenarioFormAsync(ct);
             var terms = new ProductTerms
             {
                 AssetTypeIds = [car.TypeId, equipment.TypeId],
@@ -140,6 +134,19 @@ public sealed partial class DemoSeeder
             await UploadTemplateAsync(owner, product.Id, "Лизинговые операции. Демо-договор", [], ct);
             await PostAsync<ProductVersionDto>(owner, $"/api/products/{product.Id}/draft/publish", new PublishProductRequest(Opened, null), ct);
             return product;
+        }
+
+        private async Task<ApplicationForm> ScenarioFormAsync(CancellationToken ct)
+        {
+            var scenario = await seed.CharacteristicAsync(admin, new SaveCharacteristicRequest(
+                DemoScenarioField, "Демонстрационный сценарий", CharacteristicType.String, null, null, null, false,
+                new CharacteristicRules { MaxLength = 100 }), ct);
+            var form = new ApplicationForm();
+            return form with
+            {
+                Sections = form.Sections.Select(section => section.Section == FormSection.Extra ? section with { Enabled = true } : section).ToList(),
+                ExtraFields = [new(scenario.Id, scenario.Code, 1, true, "Демонстрация")],
+            };
         }
 
         private async Task EnsureCreditRouteAsync(long productId, CancellationToken ct)
@@ -206,7 +213,7 @@ public sealed partial class DemoSeeder
             var approval = await GetAsync<ApplicationDto>(reviewer, path, ct);
             return approval.Actions.Contains(ApplicationAction.Approve)
                 ? await PostAsync<ApplicationDto>(reviewer, $"{path}/approve", new StatusActionRequest("Одобрено для демонстрации"), ct)
-                : application;
+                : approval;
         }
 
         private async Task<ContractDto> ContractAsync(ApplicationDto application, CancellationToken ct)
