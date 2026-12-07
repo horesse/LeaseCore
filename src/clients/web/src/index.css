@@ -102,13 +102,74 @@
 .aegis-tabs [role="tablist"] { overflow: visible; }
 .ant-modal .ant-modal-content, .ant-drawer .ant-drawer-content, .ant-popover .ant-popover-inner,
 .ant-dropdown .ant-dropdown-menu { border: 1px solid #dde1e6; }
-.ant-notification .ant-notification-notice { background: #161a21; border-left: 4px solid #1f5fcc; }
-.ant-notification .ant-notification-notice-success { border-left-color: #1e8e3e; }
-.ant-notification .ant-notification-notice-warning { border-left-color: #e5a000; }
-.ant-notification .ant-notification-notice-error { border-left-color: #c62828; }
-.ant-notification .ant-notification-notice-message { color: #fff; font-weight: 600; }
-.ant-notification .ant-notification-notice-description { color: #c9ced6; }
-.ant-notification .ant-notification-notice-close { color: #8d96a3; }
+.ant-notification .aegis-toast {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 32px;
+    align-items: start;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--color-card);
+    border: 1px solid var(--color-border);
+    overflow-wrap: anywhere;
+}
+.aegis-toast.ant-notification-notice-success {
+    --toast-icon-bg: var(--color-green-50);
+    --toast-icon-color: var(--color-green-700);
+}
+.aegis-toast.ant-notification-notice-warning {
+    --toast-icon-bg: var(--color-amber-50);
+    --toast-icon-color: var(--color-amber-700);
+}
+.aegis-toast.ant-notification-notice-error {
+    --toast-icon-bg: var(--color-red-50);
+    --toast-icon-color: var(--color-red-700);
+}
+.aegis-toast .ant-notification-notice-with-icon {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 4px 10px;
+    padding-block: 4px;
+    align-items: start;
+}
+.aegis-toast .ant-notification-notice-icon {
+    position: static;
+    display: grid;
+    width: 24px;
+    height: 24px;
+    place-items: center;
+    background: var(--toast-icon-bg);
+    color: var(--toast-icon-color);
+}
+.aegis-toast :is(.ant-notification-notice-message, .ant-notification-notice-description, .ant-notification-notice-actions) {
+    grid-column: 2;
+    margin: 0;
+}
+.aegis-toast .ant-notification-notice-message {
+    align-self: center;
+    padding: 0;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+}
+.aegis-toast .ant-notification-notice-description {
+    color: var(--color-muted-foreground);
+    font-size: 13px;
+    line-height: 18px;
+    white-space: pre-line;
+}
+.aegis-toast .ant-notification-notice-actions { justify-self: start; margin-block-start: 4px; }
+.aegis-toast .ant-notification-notice-close {
+    position: static;
+    width: 32px;
+    height: 32px;
+    color: var(--color-muted-foreground);
+    border-radius: 2px;
+    cursor: pointer;
+}
+.aegis-toast .ant-notification-notice-close:hover {
+    color: var(--color-foreground);
+    background: var(--color-muted);
+}
 .ant-tag.aegis-tag { margin: 0; padding: 1px 8px; line-height: 16px; }
 .aegis-header .ant-btn.aegis-header-button { height: 48px; color: #e6e9ee; border-radius: 0; }
 .aegis-header .ant-btn.aegis-header-button:not(:disabled):hover,
