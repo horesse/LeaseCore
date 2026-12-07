@@ -368,6 +368,11 @@ const applicationRoute = createRoute({
     },
 });
 
+const applicationItemRoute = createRoute({
+    getParentRoute: () => applicationRoute,
+    path: "items/$itemNumber",
+});
+
 const contractStatuses: ContractStatus[] = ["Signed", "Active", "Completed", "Terminated", "BoughtOut"];
 const isoDate = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined);
 
@@ -408,7 +413,7 @@ const contractsRoute = createRoute({
     component: ContractsPage,
 });
 
-const contractTabs: ContractTab[] = ["terms", "schedule", "payments", "revisions", "documents", "letters", "history"];
+const contractTabs: ContractTab[] = ["terms", "items", "schedule", "payments", "revisions", "documents", "letters", "history"];
 
 const contractRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -430,6 +435,11 @@ const contractDraftRoute = createRoute({
         const { contractId } = contractDraftRoute.useParams();
         return <DraftPage key={contractId} contractId={Number(contractId)} />;
     },
+});
+
+const contractDraftItemRoute = createRoute({
+    getParentRoute: () => contractDraftRoute,
+    path: "items/$itemNumber",
 });
 
 const paymentStates: PaymentState[] = ["Unmatched", "AwaitingRate", "Allocated", "Partial", "Advance", "Reversed"];
@@ -771,10 +781,10 @@ const routeTree = rootRoute.addChildren([
     dealsRoute,
     applicationsRoute,
     newApplicationRoute,
-    applicationRoute,
+    applicationRoute.addChildren([applicationItemRoute]),
     contractsRoute,
     contractRoute,
-    contractDraftRoute,
+    contractDraftRoute.addChildren([contractDraftItemRoute]),
     paymentsRoute,
     overdueRoute,
     portfolioRoute,

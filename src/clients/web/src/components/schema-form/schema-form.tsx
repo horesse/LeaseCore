@@ -16,6 +16,7 @@ import { useEntries } from "@/features/reference/api";
 import { cn } from "@/lib/utils";
 import { formatNumber, today } from "@/lib/format";
 import { useDebounced } from "@/lib/use-debounced";
+import { ItemsWorkbench } from "./items-workbench";
 
 // PRD-5 renderer: builds the application form from the product version's form schema (JSON Schema + UI metadata)
 // without hard-coded fields. Server rules are not duplicated here; their errors come back keyed by path.
@@ -38,6 +39,7 @@ export interface FormField {
     order?: number;
     required?: boolean;
     sensitive?: boolean;
+    unique?: boolean;
     inherited?: boolean;
     /** CHR-6: shown or required by a condition; the form asks the server. */
     conditional?: boolean;
@@ -206,6 +208,7 @@ function Widget({
     invalid,
     item,
     parent,
+    date,
 }: {
     field: FormField;
     schema?: JsonSchema;
@@ -216,6 +219,7 @@ function Widget({
     invalid?: boolean;
     item?: Json;
     parent?: string | null;
+    date?: string;
 }) {
     const extensions = React.useContext(Extensions);
     switch (field.widget) {
@@ -260,7 +264,7 @@ function Widget({
             return <DateInput id={id} disabled={disabled} className="w-full" value={typeof value === "string" ? value : null} onValueChange={(v) => onChange(v ?? undefined)} />;
         case "select":
             if (field.dictionaryCode) {
-                return <DictionarySelect id={id} code={field.dictionaryCode} value={value} onChange={onChange} disabled={disabled} parent={parent} />;
+                return <DictionarySelect id={id} code={field.dictionaryCode} value={value} onChange={onChange} disabled={disabled} parent={parent} onDate={date} />;
             }
             return (
                 <SelectField id={id} disabled={disabled} value={typeof value === "string" ? value : ""} onChange={(selection) => onChange(selection || undefined)}>
@@ -316,6 +320,7 @@ function CharacteristicFields({
     errors,
     errorPrefix,
     resolved,
+    date,
 }: {
     fields: FormField[];
     schema?: JsonSchema;
@@ -326,6 +331,7 @@ function CharacteristicFields({
     errors?: Record<string, string[]>;
     errorPrefix: string;
     resolved?: Resolved;
+    date?: string;
 }) {
     const groups = new Map<string, FormField[]>();
     const shown = fields
@@ -348,8 +354,15 @@ function CharacteristicFields({
                                     value={f.computed && resolved ? resolved.values[f.key] : value[f.key]}
                                     disabled={disabled || f.computed}
                                     invalid={!!errors?.[`${errorPrefix}.${f.key}`]}
+                                    date={date}
                                     parent={f.dependsOn ? (typeof value[f.dependsOn] === "string" ? (value[f.dependsOn] as string) : null) : undefined}
-                                    onChange={(v) => onChange({ ...value, [f.key]: v })}
+                                    onChange={(v) => {
+                                        const next = { ...value, [f.key]: v };
+                                        if (v !== value[f.key]) {
+                                            for (const child of fields.filter((field) => field.dependsOn === f.key)) delete next[child.key];
+                                        }
+                                        onChange(next);
+                                    }}
                                 />
                             </FieldShell>
                         ))}
@@ -377,6 +390,9 @@ export function SchemaForm({
     disabled,
     extensions,
     date,
+    visibleSections,
+    itemIndex,
+    onOpenItem,
 }: {
     schema: FormSchema;
     value?: FormValue;
@@ -385,6 +401,9 @@ export function SchemaForm({
     disabled?: boolean;
     extensions?: SchemaFormExtensions;
     date?: string;
+    visibleSections?: readonly string[];
+    itemIndex?: number;
+    onOpenItem?: (index: number) => void;
 }) {
     const [local, setLocal] = React.useState<FormValue>({});
     const value = controlled ?? local;
@@ -412,20 +431,21 @@ export function SchemaForm({
     return (
         <Extensions.Provider value={extensions ?? {}}>
             <div className="flex flex-col gap-4">
-                {currencyField && <SectionPanel title="Валюта сделки" className="scroll-mt-4" id="section-currency">
+                {currencyField && (!visibleSections || visibleSections.includes("currency")) && <SectionPanel title="Валюта сделки" className="scroll-mt-16" id="section-currency">
                     <FieldShell field={{ ...currencyField, required: true }} id="terms-currency" error={errors?.["terms.currency"]}>
                         <Widget field={currencyField} schema={property(root, "terms", "currency")} id="terms-currency"
                             value={financingCurrency} disabled={disabled} invalid={!!errors?.["terms.currency"]} onChange={changeCurrency} />
                     </FieldShell>
                 </SectionPanel>}
                 {[...schema.ui.sections]
+                    .filter((section) => !visibleSections || visibleSections.includes(section.key))
                     .sort((a, b) => a.order - b.order)
                     .map((section) => {
                         const sectionValue = (value[section.key] ?? (section.key === "items" || section.key === "participants" || section.key === "files" ? [] : {})) as Json | Json[];
                         const custom = extensions?.renderSection?.(section);
                         const messages = sectionErrors(section, errors);
                         return (
-                            <SectionPanel key={section.key} id={`section-${section.key}`} label={section.title} className="@container scroll-mt-4"
+                            <SectionPanel key={section.key} id={`section-${section.key}`} label={section.title} className="@container scroll-mt-16"
                                 title={<>{section.title}{section.required && <span className="text-destructive"> *</span>}</>}>
                                 {messages.length > 0 && (
                                     <p role="alert" className="text-xs text-destructive">
@@ -443,6 +463,8 @@ export function SchemaForm({
                                         errors={errors}
                                         financingCurrency={financingCurrency}
                                         date={date}
+                                        itemIndex={itemIndex}
+                                        onOpenItem={onOpenItem}
                                         leaseback={!!value.leaseback}
                                     />
                                 ) : section.key === "participants" || section.key === "files" ? (
@@ -508,6 +530,8 @@ function ItemsSection({
     financingCurrency,
     date,
     leaseback,
+    itemIndex,
+    onOpenItem,
 }: {
     schema: FormSchema;
     items: Json[];
@@ -517,6 +541,8 @@ function ItemsSection({
     financingCurrency?: string;
     date?: string;
     leaseback: boolean;
+    itemIndex?: number;
+    onOpenItem?: (index: number) => void;
 }) {
     const types = schema.ui.assetTypes;
     const purchaseCurrencyField = schema.ui.sections.find((section) => section.key === "items")?.fields.find((field) => field.key === "purchaseCurrency");
@@ -527,9 +553,8 @@ function ItemsSection({
         return <p className="text-[13px] text-muted-foreground">В продукте нет видов имущества с опубликованной схемой.</p>;
     }
 
-    return (
-        <div className="flex flex-col gap-4">
-            {list.map((item, index) => {
+    const renderItem = (index: number) => {
+                const item = list[index];
                 const type = types.find((t) => t.id === item.assetTypeId);
                 const definition = type ? (schema.jsonSchema.$defs as Record<string, JsonSchema> | undefined)?.[type.definition.replace("#/$defs/", "")] : undefined;
                 const prefix = `item${index}`;
@@ -549,7 +574,7 @@ function ItemsSection({
                                 {!disabled && type && definition?.properties?.manufacturerSubsidy && item.manufacturerSubsidy == null && (
                                     <Button variant="ghost" size="sm" onClick={() => update(index, { ...item, manufacturerSubsidy: 0 })}>Добавить субсидию</Button>
                                 )}
-                                {!disabled && list.length > 1 && (
+                                {!disabled && itemIndex === undefined && list.length > 1 && (
                                     <Button variant="ghost" size="icon" aria-label={`Убрать предмет ${index + 1}`} onClick={() => onChange(list.filter((_, i) => i !== index))}>
                                         <Trash2 />
                                     </Button>
@@ -633,6 +658,7 @@ function ItemsSection({
                                 value={(item.characteristics as Json) ?? {}}
                                 onChange={(characteristics) => update(index, { ...item, characteristics })}
                                 disabled={disabled}
+                                date={date}
                                 errors={errors}
                                 errorPrefix={`items[${index}].characteristics`}
                             />
@@ -644,15 +670,45 @@ function ItemsSection({
                         )}
                     </div>
                 );
-            })}
-            {!disabled && (
-                <div>
-                    <Button variant="outline" size="sm" onClick={() => onChange([...list, {}])}>
-                        <Plus />
-                        Добавить предмет
-                    </Button>
-                </div>
-            )}
+    };
+
+    if (itemIndex !== undefined) return items[itemIndex] ? renderItem(itemIndex) : null;
+    if (!onOpenItem) return <div className="flex flex-col gap-3">
+        {list.map((_, index) => renderItem(index))}
+        {!disabled && <div><Button variant="outline" size="sm" onClick={() => onChange([...list, {}])}><Plus />Добавить предмет</Button></div>}
+    </div>;
+    return (
+        <div className="flex flex-col gap-4">
+            <ItemsWorkbench items={items} types={types} date={date} disabled={disabled} errors={errors} onChange={onChange} onOpenItem={onOpenItem}
+                renderCommon={(type, item, change, target) => {
+                    const fields = type.fields.filter((field) => !field.unique && !field.computed).map((field) => ({ ...field, required: false }));
+                    const raw = (item.characteristics ?? {}) as Json;
+                    const inherited = Object.fromEntries(fields.filter((field) => {
+                        const first = target?.[0]?.characteristics as Json | undefined;
+                        return target && first && fields.some((child) => child.dependsOn === field.key) &&
+                            target.every((row) => (row.characteristics as Json | undefined)?.[field.key] === first[field.key]);
+                    }).map((field) => [field.key, (target?.[0]?.characteristics as Json)[field.key]]));
+                    const current = { ...inherited, ...raw };
+                    const purchaseCurrency = typeof item.purchaseCurrency === "string" ? item.purchaseCurrency : financingCurrency;
+                    return <div className="flex flex-col gap-3 @container">
+                        <Grid>
+                            {purchaseCurrencyField?.dictionaryCode && <FieldShell field={purchaseCurrencyField} id="batch-currency">
+                                <DictionarySelect id="batch-currency" code={purchaseCurrencyField.dictionaryCode} value={purchaseCurrency} onDate={date}
+                                    onChange={(value) => change({ ...item, purchaseCurrency: value })} />
+                            </FieldShell>}
+                            <FieldShell field={{ key: "cost", title: "Стоимость за предмет", widget: "decimal" }} id="batch-cost">
+                                <NumberInput id="batch-cost" value={typeof item.cost === "number" ? item.cost : null} onValueChange={(cost) => change({ ...item, cost: cost ?? undefined })} />
+                            </FieldShell>
+                            {!leaseback && <FieldShell field={supplierField} id="batch-supplier">
+                                <Widget field={supplierField} id="batch-supplier" value={item.supplierId} onChange={(supplierId) => change({ ...item, supplierId })} />
+                            </FieldShell>}
+                        </Grid>
+                        <ItemCharacteristics fields={fields} value={current} idPrefix="batch-char" errorPrefix="batch-char" date={date}
+                            schemaVersionId={type.schemaVersionId}
+                            onChange={(next) => change({ ...item, characteristics: Object.fromEntries(Object.entries(next)
+                                .filter(([key, value]) => key in raw || !(key in inherited) || inherited[key] !== value)) })} />
+                    </div>;
+                }} />
         </div>
     );
 }

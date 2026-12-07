@@ -29,17 +29,18 @@ import { useAccount, type AccountView } from "@/features/billing/api";
 import { AuditTable } from "@/features/audit/audit-table";
 import { useContractAudit } from "@/features/audit/api";
 import { ContractStatusBadge } from "./contracts-page";
-import { contractStatusLabels, formatCharacteristic, labelOf, useContractAction, useContractChanges, type ContractAction } from "./api";
+import { contractStatusLabels, formatCharacteristic, labelOf, useContractAction, useContractChanges, useContracts, type ContractAction } from "./api";
 import { OverviewTab } from "./contract-overview";
 import { LeaseCashFlowDialog } from "./lease-cash-flow";
 import { RevisionTimeline } from "./revision-timeline";
 import { agreementKinds, useContractAsOf, useDraftMutations } from "./revisions-api";
 
-export type ContractTab = "overview" | "terms" | "schedule" | "payments" | "revisions" | "documents" | "letters" | "history";
+export type ContractTab = "overview" | "terms" | "items" | "schedule" | "payments" | "revisions" | "documents" | "letters" | "history";
 
 const tabs: { key: ContractTab; label: string }[] = [
     { key: "overview", label: "Обзор" },
     { key: "terms", label: "Условия" },
+    { key: "items", label: "Предметы" },
     { key: "schedule", label: "График" },
     { key: "payments", label: "Платежи" },
     { key: "revisions", label: "Редакции" },
@@ -84,6 +85,7 @@ function ContractView({ contract }: { contract: Contract }) {
     );
     const tab = visibleTabs.some((t) => t.key === search.tab) ? search.tab! : "overview";
     const { snapshot } = contract;
+    const siblings = useContracts({ application: contract.applicationId }, isStaff && !isPartner);
 
     return (
         <PageBody>
@@ -111,17 +113,23 @@ function ContractView({ contract }: { contract: Contract }) {
                     </span>
                 </div>
             </PageHeader>
+            {(siblings.data?.total ?? 0) > 1 && <div className="flex flex-wrap items-center justify-between gap-2 border bg-blue-50 px-3 py-2 text-[13px]">
+                <span>Договор входит в пакет из <strong>{siblings.data!.total}</strong> по заявлению {contract.applicationNumber}</span>
+                <Link to="/applications/$applicationId" params={{ applicationId: String(contract.applicationId) }} hash="section-contracts"
+                    className="font-medium text-primary underline">К договорам заявления</Link>
+            </div>}
             <ContractFigures contract={contract} account={ledger} />
-            <UnderlineTabs label="Разделы договора" items={visibleTabs} current={tab}
+            <UnderlineTabs label="Разделы договора" items={visibleTabs.map((entry) => entry.key === "items" ? { ...entry, count: snapshot.items.length } : entry)} current={tab}
                 onSelect={(next) => void navigate({ to: ".", search: { tab: next === "overview" ? undefined : next } as never, replace: true })} />
             <div className="min-w-0">
                 {tab === "overview" && <OverviewTab contract={contract} account={ledger} today={today()} />}
                 {tab === "terms" && <TermsTab contract={contract} />}
+                {tab === "items" && <ContractItems contract={contract} />}
                 {tab === "schedule" && (
                     <SectionPanel title="График платежей" action={isStaff && !isPartner && <Button variant="outline" size="sm"
                         onClick={() => setCashFlow(true)}>МСФО 16 · будущие платежи</Button>}>
                         <p className="text-[13px] text-muted-foreground">
-                            График редакции {contract.revision.number}, {scheduleTypeLabels[snapshot.terms.scheduleType].toLowerCase()} · НДС {formatNumber(snapshot.terms.vatPercent)} % · от{" "}
+                            График редакции {contract.revision.number}, {scheduleTypeLabels[snapshot.terms.scheduleType].toLowerCase()} · день платежа {snapshot.terms.paymentDay} · НДС {formatNumber(snapshot.terms.vatPercent)} % · от{" "}
                             {formatDate(snapshot.terms.scheduleStart)}. Платёж, выпавший на выходной, перенесён на следующий рабочий день.
                         </p>
                         <ScheduleLines schedule={contract.schedule} items={snapshot.items.length}
@@ -175,9 +183,7 @@ function TermsTab({ contract }: { contract: Contract }) {
     const [showChanges, setShowChanges] = React.useState(false);
     const changes = useContractChanges(contract.id, showChanges);
     const { snapshot } = contract;
-    const { isStaff, has } = useSession();
     const change = (path: string): ContractChange | undefined => (showChanges ? changes.data?.find((c) => c.path === path) : undefined);
-    const columns = [...new Map(snapshot.items.flatMap((i) => i.characteristics).map((c) => [c.code, c.name])).entries()];
 
     return (
         <div className="flex flex-col gap-4">
@@ -260,46 +266,7 @@ function TermsTab({ contract }: { contract: Contract }) {
                     </SectionPanel>
                 </div>
 
-                <SectionPanel title="Предметы лизинга" className="col-span-2">
-                    <Table aria-label="Предметы лизинга">
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Предмет</TableHead>
-                                {columns.map(([code, name]) => (
-                                    <TableHead key={code}>{name}</TableHead>
-                                ))}
-                                <TableHead className="text-right">Стоимость в графике, {snapshot.terms.currency}</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {snapshot.items.map((item) => (
-                                <TableRow key={item.index}>
-                                    <TableCell className="align-top">
-                                        {isStaff && has(Permissions.ContractRead)
-                                            ? <Link className="text-primary hover:underline" to="/leasing-assets/$contractId/$index"
-                                                params={{ contractId: String(contract.id), index: String(item.index) }}>{item.assetTypeName}</Link>
-                                            : item.assetTypeName} {snapshot.items.length > 1 ? item.index + 1 : ""}
-                                    </TableCell>
-                                    {columns.map(([code]) => (
-                                        <TableCell key={code} className="align-top">
-                                            <CharacteristicCell item={item} code={code} change={change} />
-                                        </TableCell>
-                                    ))}
-                                    <TableCell className="tabular text-right align-top">
-                                        {formatMoney(item.cost)}
-                                        {(item.purchasePrice != null || !!item.manufacturerSubsidy) && <div className="text-xs text-muted-foreground">
-                                            Покупка {formatMoney(item.purchasePrice ?? item.cost + (item.manufacturerSubsidy ?? 0))} {item.purchaseCurrency ?? snapshot.terms.currency}
-                                            {item.purchaseExchangeRate != null && ` · курс ${item.purchaseExchangeRate.toLocaleString("ru-RU", { maximumFractionDigits: 8 })}`}
-                                        </div>}
-                                        {item.manufacturerSubsidy ? <div className="text-xs text-muted-foreground">
-                                            Субсидия {formatMoney(item.manufacturerSubsidy)} {item.purchaseCurrency ?? snapshot.terms.currency} · {item.subsidyBasis}
-                                        </div> : null}
-                                    </TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </SectionPanel>
+                <div className="col-span-2"><ContractItems contract={contract} change={change} /></div>
 
                 {snapshot.leaseback && <SectionPanel title="Возвратный лизинг" className="col-span-2">
                     <p className="text-sm">Продавец имущества · {contract.clientName}</p>
@@ -380,6 +347,64 @@ function PartyFact({ label, card, change }: { label: string; card: PartyCard; ch
             </span>
             <Now change={change} prefix="Сейчас в карточке" />
         </Fact>
+    );
+}
+
+function ContractItems({ contract, change = () => undefined }: { contract: Contract; change?: (path: string) => ContractChange | undefined }) {
+    const { snapshot } = contract;
+    const { isStaff, has } = useSession();
+    const [query, setQuery] = React.useState("");
+    const columns = [...new Map(snapshot.items.flatMap((i) => i.characteristics).map((c) => [c.code, c.name])).entries()];
+    const search = query.trim().toLocaleLowerCase();
+    const shown = snapshot.items.filter((item) => !search || [item.assetTypeName, item.index + 1,
+        ...item.characteristics.flatMap((c) => [c.display, c.value])].some((value) =>
+            String(value ?? "").toLocaleLowerCase().includes(search)));
+    return (
+        <SectionPanel title={`Предметы лизинга · ${snapshot.items.length}`}
+            action={snapshot.items.length > 1 && <input className="h-8 rounded border bg-card px-2 text-sm" aria-label="Поиск по предметам договора"
+                placeholder="Поиск по предметам" value={query} onChange={(event) => setQuery(event.target.value)} />}>
+            <div className="max-h-[520px] overflow-auto">
+        <Table aria-label="Предметы лизинга">
+            <TableHeader>
+                <TableRow>
+                    <TableHead>Предмет</TableHead>
+                    {columns.map(([code, name]) => (
+                        <TableHead key={code}>{name}</TableHead>
+                    ))}
+                    <TableHead className="text-right">Стоимость в графике, {snapshot.terms.currency}</TableHead>
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                {shown.map((item) => (
+                    <TableRow key={item.index}>
+                        <TableCell className="align-top">
+                            {isStaff && has(Permissions.ContractRead)
+                                ? <Link className="text-primary hover:underline" to="/leasing-assets/$contractId/$index"
+                                    params={{ contractId: String(contract.id), index: String(item.index) }}>{item.assetTypeName}</Link>
+                                : item.assetTypeName} {snapshot.items.length > 1 ? item.index + 1 : ""}
+                        </TableCell>
+                        {columns.map(([code]) => (
+                            <TableCell key={code} className="align-top">
+                                <CharacteristicCell item={item} code={code} change={change} />
+                            </TableCell>
+                        ))}
+                        <TableCell className="tabular text-right align-top">
+                            {formatMoney(item.cost)}
+                            {(item.purchasePrice != null || !!item.manufacturerSubsidy) && <div className="text-xs text-muted-foreground">
+                                Покупка {formatMoney(item.purchasePrice ?? item.cost + (item.manufacturerSubsidy ?? 0))} {item.purchaseCurrency ?? snapshot.terms.currency}
+                                {item.purchaseExchangeRate != null && ` · курс ${item.purchaseExchangeRate.toLocaleString("ru-RU", { maximumFractionDigits: 8 })}`}
+                            </div>}
+                            {item.manufacturerSubsidy ? <div className="text-xs text-muted-foreground">
+                                Субсидия {formatMoney(item.manufacturerSubsidy)} {item.purchaseCurrency ?? snapshot.terms.currency} · {item.subsidyBasis}
+                            </div> : null}
+                        </TableCell>
+                    </TableRow>
+                ))}
+            </TableBody>
+        </Table>
+            </div>
+            {shown.length === 0 && <p className="text-sm text-muted-foreground">По вашему запросу предметы не найдены.</p>}
+        </SectionPanel>
     );
 }
 

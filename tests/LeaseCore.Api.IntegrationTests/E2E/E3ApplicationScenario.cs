@@ -37,6 +37,7 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         // Два трактора у одного поставщика; у второго не указан цвет.
         await AddTractorAsync(page, 0, catalog, age: "1", color: "green");
         await AddTractorAsync(page, 1, catalog, age: "7", color: null);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Всё заявление" }).ClickAsync();
 
         // Условия: аванс 20% при технике старше 5 лет нарушает правило продукта.
         await FillNumberAsync(page, "terms-termMonths", "36");
@@ -70,10 +71,11 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         await Expect(errors).ToContainTextAsync("Нельзя передать на рассмотрение");
         await Expect(errors).ToContainTextAsync("Цвет");
         await Expect(errors).ToContainTextAsync("Для техники старше 5 лет аванс не меньше 30%.");
-        await Expect(page.GetByTestId("item-0").GetByRole(AriaRole.Alert)).ToHaveCountAsync(0);
-
         // Исправляем: цвет и аванс 30%. Ошибки уходят, заявление на рассмотрении, затем одобрено.
+        await page.GetByRole(AriaRole.Button, new() { Name = "Открыть предмет 2" }).ClickAsync();
         await page.Locator($"#item1-{catalog.Color}").ChooseAsync("green");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Готово", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Всё заявление" }).ClickAsync();
         await FillNumberAsync(page, "terms-advancePercent", "30");
         await page.GetByRole(AriaRole.Button, new() { Name = "Передать на рассмотрение" }).ClickAsync();
         await Expect(page.GetByText("На рассмотрении").First).ToBeVisibleAsync();
@@ -103,10 +105,12 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         // PER-6: без комплаенса договор не заключается.
         await page.GotoAsync(applicationUrl);
         await Expect(page.GetByTestId("compliance-status")).ToHaveTextAsync("Комплаенс: не проверен");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Заключить договор" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Оформить договоры" }).ClickAsync();
         var dialog = page.GetByRole(AriaRole.Dialog);
+        await dialog.GetByRole(AriaRole.Radio, new() { Name = "Один договор" }).CheckAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Рассчитать графики" }).ClickAsync();
         await Expect(dialog).ToContainTextAsync("Комплаенс клиента");
-        await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Заключить и построить график" })).ToBeDisabledAsync();
+        await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Заключить · 1" })).ToHaveCountAsync(0);
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Отмена" }).ClickAsync();
 
         // Комплаенс-офицер одобряет клиента в боковой панели заявления; статус клиента, не заявления.
@@ -121,10 +125,13 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
 
         // CTR-1, CTR-2: менеджер заключает договор; номер по маске продукта, график от даты подписания.
         await page.ReloadAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Заключить договор" }).ClickAsync();
-        await Expect(dialog.GetByTestId("number-pattern")).ToHaveTextAsync($"{catalog.ProductCode.ToUpperInvariant()}-{api.Clock.Today.Year}-······");
-        await Expect(dialog).ToContainTextAsync("комплаенс одобрен");
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Заключить и построить график" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Оформить договоры" }).ClickAsync();
+        await dialog.GetByRole(AriaRole.Radio, new() { Name = "Один договор" }).CheckAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Рассчитать графики" }).ClickAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "График · с" }).ClickAsync();
+        await Expect(dialog).ToContainTextAsync($"{catalog.ProductCode.ToUpperInvariant()}-{api.Clock.Today.Year}-······");
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Заключить · 1" }).ClickAsync();
+        await dialog.GetByRole(AriaRole.Link, new() { Name = "Открыть график" }).ClickAsync();
         await page.WaitForURLAsync(ContractUrl());
         await Expect(page.GetByTestId("contract-number")).ToHaveTextAsync(new Regex($"^{Regex.Escape(catalog.ProductCode.ToUpperInvariant())}-{api.Clock.Today.Year}-\\d{{6}}$"));
         await Expect(page.GetByTestId("contract-status")).ToHaveTextAsync("Подписан");
@@ -189,12 +196,9 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
 
     private static async Task AddTractorAsync(IPage page, int index, ApplicationCatalog catalog, string age, string? color)
     {
-        // The form opens with one empty item.
         var prefix = $"item{index}";
-        if (index > 0)
-        {
-            await page.GetByRole(AriaRole.Button, new() { Name = "Добавить предмет" }).ClickAsync();
-        }
+        await page.GetByRole(AriaRole.Button, new() { Name = "Добавить предмет", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync($"**/items/{index + 1}");
 
         await page.Locator($"#{prefix}-type").ChooseAsync(catalog.TypeId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         await FillNumberAsync(page, $"{prefix}-cost", "85000");
@@ -207,6 +211,7 @@ public sealed partial class E3ApplicationScenario(ApiFixture api, Browser browse
         {
             await page.Locator($"#{prefix}-{catalog.Color}").ChooseAsync(color);
         }
+        await page.GetByRole(AriaRole.Button, new() { Name = "Готово", Exact = true }).ClickAsync();
     }
 
     private static async Task PickPartyAsync(IPage page, string id, string search, string name)

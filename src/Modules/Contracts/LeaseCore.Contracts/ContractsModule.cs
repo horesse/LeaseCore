@@ -70,10 +70,9 @@ public static class ContractsModule
                 options.Projections.Snapshot<LeasedAsset>(SnapshotLifecycle.Inline);
                 options.Projections.Add(new ContractPartsProjection(), ProjectionLifecycle.Inline);
 
-                // CTR-1: one contract per application, also when two managers conclude it at the same moment.
                 options.Schema.For<Contract>()
                     .UniqueIndex(c => c.Number)
-                    .UniqueIndex(c => c.ApplicationId)
+                    .Index(c => c.ApplicationId)
                     .Index(c => c.ClientId)
                     .Index(c => c.Status)
                     .GinIndexJsonData();

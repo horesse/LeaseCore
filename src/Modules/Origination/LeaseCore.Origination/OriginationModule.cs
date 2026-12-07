@@ -49,7 +49,7 @@ public static class OriginationModule
                 options.AddIdSequence(CreditRouteIds);
                 options.Events.AddEventTypes([
                     typeof(Opened), typeof(DocumentSaved), typeof(FileAttached), typeof(FilesRemoved), typeof(SentToReview), typeof(Approved),
-                    typeof(Rejected), typeof(Withdrawn), typeof(Expired), typeof(Contracted), typeof(OwnerMoved),
+                    typeof(Rejected), typeof(Withdrawn), typeof(Expired), typeof(Contracted), typeof(ContractBatchRegistered), typeof(OwnerMoved),
                     typeof(CreditAssessed), typeof(CreditVotingOpened), typeof(CreditVoteCast), typeof(CreditResolved)]);
                 options.Projections.Snapshot<Application>(JasperFx.Events.Projections.SnapshotLifecycle.Inline);
                 options.Schema.For<Application>()

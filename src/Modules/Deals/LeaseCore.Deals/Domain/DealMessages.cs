@@ -58,13 +58,14 @@ public sealed record DealContracted(
     DateOnly? FirstPaymentDue,
     decimal? FirstPaymentAmount,
     string? ByName,
-    DateTimeOffset At) : IDealMessage;
+    DateTimeOffset At,
+    IReadOnlyList<long>? ContractIds = null) : IDealMessage;
 
 /// <summary>A payment of the client was bound to the deal's contract.</summary>
 public sealed record DealPaymentReceived(long DealId, long PaymentId, decimal Amount, string Currency, DateOnly ValueDate, DateTimeOffset At) : IDealMessage;
 
 /// <summary>The deal's contract was terminated (CTR-7).</summary>
-public sealed record DealContractTerminated(long DealId, DateOnly On, DateTimeOffset At) : IDealMessage;
+public sealed record DealContractTerminated(long DealId, DateOnly On, DateTimeOffset At, long? ContractId = null) : IDealMessage;
 
 /// <summary>PER-6: a compliance decision on the deal's client.</summary>
 public sealed record DealComplianceDecided(long DealId, ClientComplianceStatus Status, DateTimeOffset DecidedAt) : IDealMessage;

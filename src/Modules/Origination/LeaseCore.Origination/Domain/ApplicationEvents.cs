@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using LeaseCore.Contracts.Contracts;
 using LeaseCore.Infrastructure.Files;
 using LeaseCore.Origination.Credit;
 
@@ -60,6 +61,9 @@ public sealed record Expired(string Reason, DateTimeOffset At);
 /// <summary>APP-5, CTR-1: a contract was concluded from the application.</summary>
 [Description("Заключён договор")]
 public sealed record Contracted(long ContractId, string ContractNumber, Actor By, DateTimeOffset At);
+
+[Description("Заключены договоры")]
+public sealed record ContractBatchRegistered(IReadOnlyList<ConcludedContractRef> Contracts, Actor By, DateTimeOffset At);
 
 /// <summary>ORG-11: the owner unit moved in the tree; the application stays with it under its new path.</summary>
 [Description("Подразделение перенесено")]

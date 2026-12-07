@@ -42,6 +42,13 @@ public sealed class ApplicationReview(IMessageBus bus, UnitScope scope)
             : (await bus.InvokeAsync<PartySummaries>(new GetPartySummaries(ids, viewer), ct)).Parties;
         ApplicationRules.CheckParties(document, product, parties, errors);
 
+        var schemas = document.ItemList.Select(i => i.SchemaVersionId).OfType<long>().Distinct().ToList();
+        var uniqueFields = document.ItemList.Count > 1 && schemas.Count > 0
+            ? (await bus.InvokeAsync<AssetSchemaVersions>(new GetAssetSchemaVersions(schemas), ct)).Schemas
+                .Where(s => s.SchemaVersionId.HasValue)
+                .ToDictionary(s => s.SchemaVersionId!.Value, s => s.Fields.Where(f => f.Characteristic.IsUnique).ToList())
+            : [];
+        var seen = new Dictionary<(string Code, string Value), int>();
         for (var i = 0; i < document.ItemList.Count; i++)
         {
             var item = document.ItemList[i];
@@ -55,6 +62,23 @@ public sealed class ApplicationReview(IMessageBus bus, UnitScope scope)
             foreach (var error in validation.Errors)
             {
                 errors.Add($"items[{i}].characteristics.{error.Code}", error.Message);
+            }
+            foreach (var field in uniqueFields.GetValueOrDefault(schemaVersionId) ?? [])
+            {
+                var code = field.Characteristic.Code;
+                if (values[code] is not JsonValue value || errors.Has($"items[{i}].characteristics.{code}"))
+                {
+                    continue;
+                }
+                var key = (code, value.ToJsonString());
+                if (seen.TryGetValue(key, out var first))
+                {
+                    errors.Add($"items[{i}].characteristics.{code}", $"Значение уже указано у предмета {first + 1}.");
+                }
+                else
+                {
+                    seen.Add(key, i);
+                }
             }
         }
 

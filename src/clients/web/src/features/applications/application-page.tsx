@@ -1,8 +1,8 @@
 import { Modal } from "@/components/common/modal";
 import * as React from "react";
-import { Link, useBlocker } from "@tanstack/react-router";
+import { Link, useBlocker, useMatch, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ArrowRight, Check, CircleCheck, Download, Paperclip, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Check, CircleCheck, Download, Files, Layers3, Paperclip, X } from "lucide-react";
 import { useToast } from "@/components/ui/notification";
 import { ApiError, download } from "@/api/client";
 import type {
@@ -10,6 +10,7 @@ import type {
     ApplicationDocument,
     ApplicationDto as Application,
     ApplicationFileDto as ApplicationFile,
+    ContractBatchResult,
     ItemTerms,
     ParticipantRole,
     PartyKind,
@@ -40,13 +41,22 @@ import { SchedulePreviewSection } from "./schedule-preview";
 import { SecurityFields } from "./security-fields";
 import { ComplianceBadge, CompliancePanel, useCompliance } from "@/features/parties/compliance";
 import { ConcludeDialog } from "@/features/contracts/conclude-dialog";
-import { useContracts } from "@/features/contracts/api";
+import { BatchConcludeDialog } from "@/features/contracts/batch-conclude-dialog";
+import { contractStatusLabels, useContracts } from "@/features/contracts/api";
 
 type Json = Record<string, unknown>;
 type Errors = Record<string, string[]>;
 /** The product version's form as the products feature reads it (the API does not describe its shape). */
 type FormSchema = NonNullable<ReturnType<typeof useFormSchema>["data"]>;
 type FormSchemaSection = FormSchema["ui"]["sections"][number];
+const applicationViews = [
+    { key: "all", title: "Всё заявление", sections: [] },
+    { key: "people", title: "Клиент и участники", sections: ["client", "participants", "extra"] },
+    { key: "items", title: "Предметы", sections: ["items"] },
+    { key: "terms", title: "Финансирование", sections: ["currency", "terms"] },
+    { key: "files", title: "Документы", sections: ["files"] },
+] as const;
+type ApplicationView = (typeof applicationViews)[number]["key"] | "contracts";
 
 /** The document as the form edits it: no nulls, lists always present. */
 function toForm(document: ApplicationDocument): FormValue {
@@ -80,6 +90,10 @@ export function ApplicationPage({ applicationId }: { applicationId: number }) {
 
 function ApplicationEditor({ application }: { application: Application }) {
     const toast = useToast();
+    const navigate = useNavigate();
+    const itemMatch = useMatch({ from: "/applications/$applicationId/items/$itemNumber", shouldThrow: false });
+    const itemIndex = itemMatch ? Number(itemMatch.params.itemNumber) - 1 : undefined;
+    const path = `/applications/${application.id}`;
     const schema = useFormSchema(application.productVersionId);
     const mutations = useApplicationMutations(application.id);
     const queryClient = useQueryClient();
@@ -91,7 +105,36 @@ function ApplicationEditor({ application }: { application: Application }) {
     const compliance = useCompliance(clientId, application.status !== "Draft");
     const [complianceOpen, setComplianceOpen] = React.useState(false);
     const [concluding, setConcluding] = React.useState(false);
-    const contract = useContracts({ application: application.id }, application.status === "Contracted");
+    const [view, setView] = React.useState<ApplicationView>("all");
+    const show = (next: ApplicationView) => view === "all" || view === next;
+    const openItem = (index: number) => {
+        setView("items");
+        void navigate({ to: "/applications/$applicationId/items/$itemNumber",
+            params: { applicationId: String(application.id), itemNumber: String(index + 1) } });
+    };
+    const reveal = (id: string) => {
+        const index = /^item(\d+)(?:-|$)/.exec(id)?.[1];
+        if (index !== undefined) {
+            openItem(Number(index));
+            return;
+        }
+        setView("all");
+        requestAnimationFrame(() => focusTarget(id));
+    };
+    const backToItems = () => {
+        setView("items");
+        void navigate({ to: "/applications/$applicationId", params: { applicationId: String(application.id) } });
+    };
+    const [batch, setBatch] = React.useState<ContractBatchResult>();
+    const [contractPage, setContractPage] = React.useState(1);
+    const contract = useContracts({ application: application.id, page: contractPage }, application.status === "Contracted" || !!batch);
+    React.useEffect(() => {
+        if (!batch || application.status === "Contracted") return;
+        const key = getApplicationGetQueryKey(application.id);
+        const timer = window.setInterval(() => void queryClient.invalidateQueries({ queryKey: key }), 1000);
+        const deadline = window.setTimeout(() => window.clearInterval(timer), 15_000);
+        return () => { window.clearInterval(timer); window.clearTimeout(deadline); };
+    }, [application.id, application.status, batch, queryClient]);
     const mayEdit = can("Edit");
     // APP-7: one editor at a time; the others see who holds the form.
     const { lock, lockedByOther, takeOver } = useEditLock(`/api/applications/${application.id}/lock`, mayEdit);
@@ -108,7 +151,7 @@ function ApplicationEditor({ application }: { application: Application }) {
 
     // APP-4: errors appear after an attempt to submit and follow every save until they are fixed.
     const [errors, setErrors] = React.useState<Errors | null>(null);
-    const check = useApplicationCheck(application.id, application.version);
+    const check = useApplicationCheck(application.id, application.status === "Contracted" ? undefined : application.version);
     React.useEffect(() => {
         if (errors !== null && check.data) setErrors(check.data.errors);
     }, [check.data]);
@@ -117,7 +160,8 @@ function ApplicationEditor({ application }: { application: Application }) {
     const files = [...application.files, ...uploaded.filter((u) => !application.files.some((f) => f.id === u.id))];
 
     useBlocker({
-        shouldBlockFn: () => dirty && !window.confirm("В заявлении есть несохранённые изменения. Уйти со страницы?"),
+        shouldBlockFn: ({ next }) => dirty && next.pathname !== path && !next.pathname.startsWith(`${path}/items/`)
+            && !window.confirm("В заявлении есть несохранённые изменения. Уйти со страницы?"),
         enableBeforeUnload: () => dirty,
     });
 
@@ -232,6 +276,9 @@ function ApplicationEditor({ application }: { application: Application }) {
     };
 
     const sections = schema.data ? [...schema.data.ui.sections].sort((a, b) => a.order - b.order) : [];
+    const objectCount = (value.items as Json[] | undefined)?.length ?? 0;
+    const contractCount = contract.data?.total ?? batch?.contracts.length ?? 0;
+    const multi = (application.document.items?.length ?? 0) > 1;
     const errorCount = errors ? Object.values(errors).reduce((n, m) => n + m.length, 0) : 0;
     const changeForm = (next: FormValue) => {
         const previous = value as ApplicationDocument;
@@ -247,6 +294,36 @@ function ApplicationEditor({ application }: { application: Application }) {
         setValue({ ...next, leaseback: { ...previous.leaseback, valuations } });
     };
 
+    if (itemIndex !== undefined) {
+        const item = (value.items as Json[] | undefined)?.[itemIndex];
+        const type = schema.data?.ui.assetTypes.find((entry) => entry.id === item?.assetTypeId);
+        const invalid = !Number.isSafeInteger(itemIndex) || itemIndex < 0 || !item;
+        return <PageBody className="min-h-full">
+            <PageHeader crumbs={[{ label: "Заявления", to: "/applications" }, { label: application.number }, { label: "Предметы" }]}
+                title={invalid ? "Предмет не найден" : `Предмет ${itemIndex + 1} из ${objectCount}`}
+                actions={<Button variant="outline" onClick={backToItems}><ArrowLeft />К списку предметов</Button>}>
+                {type?.name ?? (invalid ? "Откройте актуальный список предметов заявления." : "Новый предмет лизинга")}
+            </PageHeader>
+            <ErrorBanner error={schema.error ?? actionError} />
+            <EditLockBanner lock={lock} onTakeOver={() => void takeOver()} />
+            {!invalid && <div className="flex min-w-0 flex-col gap-4">
+                {schema.data ? <SchemaForm schema={schema.data} value={value} onChange={changeForm} errors={errors ?? undefined}
+                    disabled={!editable} extensions={extensions} date={application.date} visibleSections={["items"]} itemIndex={itemIndex} /> : <Skeleton className="h-52" />}
+                <div className="flex flex-wrap items-center justify-between gap-2 border bg-card p-3">
+                    <div className="flex gap-2">
+                        <Button variant="outline" disabled={itemIndex === 0} onClick={() => openItem(itemIndex - 1)}>Предыдущий</Button>
+                        <Button variant="outline" disabled={itemIndex >= objectCount - 1} onClick={() => openItem(itemIndex + 1)}>Следующий</Button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {dirty && <span className="text-xs text-muted-foreground">Есть несохранённые изменения</span>}
+                        {editable && <Button variant="outline" disabled={!dirty || busy} onClick={() => void save().then((result) => result && toast.success("Черновик сохранён"))}>Сохранить</Button>}
+                        <Button onClick={backToItems}>{editable ? "Готово" : "К списку"}</Button>
+                    </div>
+                </div>
+            </div>}
+        </PageBody>;
+    }
+
     return (
         <PageBody className="min-h-full pb-0">
             <PageHeader crumbs={[{ label: "Заявления", to: "/applications" }, { label: application.number }]}
@@ -260,7 +337,7 @@ function ApplicationEditor({ application }: { application: Application }) {
                 <div className="mt-1 text-[13px] text-muted-foreground">
                     {application.clientName ?? "Клиент не выбран"} · {application.productName},{" "}
                     <b className="font-medium text-zinc-700">версия {application.productVersionNumber}</b> (действовала на дату заявления {formatDate(application.date)})
-                    {contract.data?.items[0] && (
+                    {contractCount === 1 && contract.data?.items[0] && (
                         <>
                             {" "}
                             ·{" "}
@@ -274,10 +351,11 @@ function ApplicationEditor({ application }: { application: Application }) {
                             </Link>
                         </>
                     )}
+                    {contractCount > 1 && <a className="ml-2 font-medium text-primary underline" href="#section-contracts">Договоры · {contractCount}</a>}
                 </div>
             </PageHeader>
 
-            <div className="flex flex-col gap-3">
+            {view === "all" && <div className="flex flex-col gap-3">
                 <Stepper application={application} />
                 <DealStrip applicationId={application.id} />
 
@@ -285,36 +363,49 @@ function ApplicationEditor({ application }: { application: Application }) {
                     application={application}
                     openErrors={check.data?.errors ?? null}
                     describe={(path) => (schema.data ? describePath(path, schema.data, value).label : path)}
-                    onFirst={(path) => schema.data && focusTarget(describePath(path, schema.data, value).target)}
+                    onFirst={(path) => schema.data && reveal(describePath(path, schema.data, value).target)}
                     complianceApproved={compliance.data?.status === "Approved"}
-                    contract={contract.data?.items[0]}
+                    contract={contractCount === 1 ? contract.data?.items[0] : undefined}
+                    contractCount={contractCount}
                 />
-            </div>
+            </div>}
 
-            <div className="flex grow gap-4">
-                <nav aria-label="Разделы заявления" className="sticky top-4 flex w-[176px] shrink-0 flex-col self-start border bg-card text-[13px]">
-                    {sections.map((s) => {
+            <nav aria-label="Разделы заявления" className="sticky top-0 z-[3] flex flex-wrap items-center gap-x-1 gap-y-1 border bg-card px-2 py-1 text-[13px] shadow-sm">
+                    {applicationViews.filter((entry) => entry.key === "all" || entry.sections.some((key) => sections.some((section) => section.key === key))).map((s) => {
                         const known = errors ?? check.data?.errors;
-                        const count = known ? countErrors(known, s.key) : 0;
+                        const count = known ? s.sections.reduce((sum, key) => sum + countErrors(known, key), 0) : 0;
                         return (
-                            <a key={s.key} href={`#section-${s.key}`} className="flex min-h-9 items-center gap-2 border-b border-zinc-100 px-2.5 py-1.5 text-zinc-600 last:border-b-0 hover:bg-secondary hover:text-foreground">
-                                <span
-                                    aria-hidden
-                                    className={cn(
-                                        "flex size-[18px] shrink-0 items-center justify-center text-[11px] font-semibold",
-                                        !known ? "border border-zinc-200" : count > 0 ? "bg-red-100 text-red-700" : "bg-green-100 text-green-800",
-                                    )}
-                                >
-                                    {known && (count > 0 ? "!" : <Check className="size-3" strokeWidth={3} />)}
-                                </span>
-                                <span className="grow">{s.title}</span>
-                                {count > 0 && <span className="text-xs text-red-700">{count}</span>}
-                            </a>
+                            <button key={s.key} type="button" aria-pressed={view === s.key} onClick={() => setView(s.key)}
+                                className={cn("flex min-h-9 items-center gap-1.5 rounded px-2.5 py-1.5 font-medium hover:bg-secondary",
+                                    view === s.key ? "bg-blue-50 text-blue-800" : "text-zinc-700")}>
+                                {s.key === "items" && <Layers3 className="size-4 text-primary" aria-hidden />}
+                                {s.title}
+                                {s.key === "items" && objectCount > 0 && <span className="rounded bg-blue-50 px-1.5 font-mono text-xs text-blue-800">{objectCount}</span>}
+                                {count > 0 && <span className="rounded bg-red-50 px-1.5 text-xs text-red-800" aria-label={pluralErrors(count)}>{count}</span>}
+                            </button>
                         );
                     })}
-                </nav>
+                    {contractCount > 0 && <button type="button" aria-pressed={view === "contracts"} onClick={() => setView("contracts")}
+                        className={cn("flex min-h-9 items-center gap-1.5 rounded px-2.5 py-1.5 font-medium text-primary hover:bg-secondary", view === "contracts" && "bg-blue-50")}><Files className="size-4" />Договоры {contractCount}</button>}
+            </nav>
 
-                <div className="flex min-w-0 grow flex-col gap-4">
+            <div className="flex grow flex-col items-start gap-4 lg:flex-row">
+                <div className="flex w-full min-w-0 grow flex-col gap-4">
+                    {contractCount > 0 && show("contracts") && <SectionPanel id="section-contracts" title={`Договоры по заявлению · ${contractCount}`} className="scroll-mt-14">
+                        <ErrorBanner error={contract.error} />
+                        {contract.data?.items.map((entry) => <div key={entry.id} className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] items-center gap-3 border-b py-2 text-[13px]">
+                            <Link className="font-mono font-medium text-primary hover:underline" to="/contracts/$contractId" params={{ contractId: String(entry.id) }}>{entry.number}</Link>
+                            <span>{contractStatusLabels[entry.status]} · {formatMoney(entry.financed)} {entry.currency}</span>
+                            <Link className="text-primary hover:underline" to="/contracts/$contractId" params={{ contractId: String(entry.id) }} search={{ tab: "schedule" }}>График →</Link>
+                        </div>)}
+                        {!contract.data && batch?.contracts.map((entry) => <Link key={entry.id} className="font-mono text-primary hover:underline"
+                            to="/contracts/$contractId" params={{ contractId: String(entry.id) }} search={{ tab: "schedule" }}>{entry.number} →</Link>)}
+                        {contract.data && contractCount > contract.data.pageSize && <div className="flex items-center justify-end gap-2">
+                            <Button size="sm" variant="outline" disabled={contractPage <= 1} onClick={() => setContractPage(contractPage - 1)}>Назад</Button>
+                            <span className="text-xs">{contractPage} / {Math.ceil(contractCount / contract.data.pageSize)}</span>
+                            <Button size="sm" variant="outline" disabled={contractPage * contract.data.pageSize >= contractCount} onClick={() => setContractPage(contractPage + 1)}>Далее</Button>
+                        </div>}
+                    </SectionPanel>}
                     {conflict ? (
                         <div role="alert" className="flex items-center gap-3 border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
                             <AlertCircle className="size-4 shrink-0" aria-hidden />
@@ -340,7 +431,7 @@ function ApplicationEditor({ application }: { application: Application }) {
                                             className="underline"
                                             onClick={(e) => {
                                                 e.preventDefault();
-                                                focusTarget(place.target);
+                                                reveal(place.target);
                                             }}
                                         >
                                             {place.label}: {message}
@@ -354,20 +445,22 @@ function ApplicationEditor({ application }: { application: Application }) {
                     {application.status === "Draft" && !mayEdit && (
                         <p className="text-[13px] text-muted-foreground">Черновик правит менеджер сделки. У вас доступ только на чтение.</p>
                     )}
-                    {!schema.data ? (
+                    {view !== "contracts" && (!schema.data ? (
                         <Skeleton className="h-96" />
                     ) : (
-                        <SchemaForm schema={schema.data} value={value} onChange={changeForm} errors={errors ?? undefined} disabled={!editable} extensions={extensions} date={application.date} />
-                    )}
-                    {schema.data && !isPartner && has(Permissions.PartyPii) &&
+                        <SchemaForm schema={schema.data} value={value} onChange={changeForm} errors={errors ?? undefined} disabled={!editable} extensions={extensions} date={application.date}
+                            onOpenItem={openItem} visibleSections={view === "all" ? undefined : applicationViews.find((entry) => entry.key === view)?.sections} />
+                    ))}
+                    {show("terms") && schema.data && !isPartner && has(Permissions.PartyPii) &&
                         <SecurityFields value={value} onChange={setValue} disabled={!editable} errors={errors} date={application.date}
                             allowLeaseback={schema.data.ui.leaseback !== false} allowCollateral={schema.data.ui.collateral !== false} />}
                     {scheduleError !== null && schema.data && (
-                        <ScheduleErrors id="schedule-preview" error={scheduleError} schema={schema.data} value={value} onClose={() => setScheduleError(null)} />
+                        <ScheduleErrors id="schedule-preview" error={scheduleError} schema={schema.data} value={value}
+                            onClose={() => setScheduleError(null)} onReveal={reveal} />
                     )}
                 </div>
 
-                <aside className="flex w-[260px] shrink-0 flex-col gap-4 self-start 2xl:w-[280px]">
+                {(view === "all" || view === "terms") && <aside className="flex w-full shrink-0 flex-col gap-4 self-start lg:w-[250px] 2xl:w-[280px]">
                     <Estimate
                         preview={preview?.basis === JSON.stringify(value) ? preview.data : null}
                         value={value}
@@ -378,7 +471,7 @@ function ApplicationEditor({ application }: { application: Application }) {
                         onShowSchedule={() => void showSchedule()}
                     />
                     <History application={application} />
-                </aside>
+                </aside>}
             </div>
 
             {preview && (
@@ -400,7 +493,7 @@ function ApplicationEditor({ application }: { application: Application }) {
                         : `Сохранено ${formatMoment(application.updatedAt)}${application.status === "Draft" ? " · черновик можно сохранить неполным" : ""}`}
                 </span>
                 <div className="ml-auto flex items-center gap-2">
-                    {can("Withdraw") && (
+                    {can("Withdraw") && !batch && (
                         <Button variant="ghost" disabled={busy} onClick={() => setDialog("withdraw")}>
                             Отозвать
                         </Button>
@@ -420,9 +513,9 @@ function ApplicationEditor({ application }: { application: Application }) {
                             Комплаенс-проверка
                         </Button>
                     )}
-                    {can("Conclude") && (
+                    {can("Conclude") && !batch && (
                         <Button disabled={busy} onClick={() => setConcluding(true)}>
-                            Заключить договор
+                            {multi ? "Оформить договоры" : "Заключить договор"}
                         </Button>
                     )}
                     {can("Reject") && !can("Approve") && (
@@ -446,7 +539,11 @@ function ApplicationEditor({ application }: { application: Application }) {
             {clientId !== undefined && (
                 <CompliancePanel partyId={clientId} partyName={application.clientName ?? "Клиент"} open={complianceOpen} onOpenChange={setComplianceOpen} />
             )}
-            {can("Conclude") && <ConcludeDialog application={application} open={concluding} onOpenChange={setConcluding} />}
+            {multi ? concluding && <BatchConcludeDialog application={application} onClose={() => {
+                setConcluding(false);
+                if (batch) setView("contracts");
+            }} onSigned={setBatch} />
+                : can("Conclude") && <ConcludeDialog application={application} open={concluding} onOpenChange={setConcluding} />}
             <ReasonDialog
                 open={dialog === "reject"}
                 title={`Отклонить заявление ${application.number}?`}
@@ -649,7 +746,9 @@ function Trace({ terms }: { terms: ItemTerms[] | null }) {
 }
 
 /** APP-6: why the schedule could not be built, with links to the fields like the submission errors (APP-4). */
-function ScheduleErrors({ id, error, schema, value, onClose }: { id: string; error: unknown; schema: FormSchema; value: FormValue; onClose: () => void }) {
+function ScheduleErrors({ id, error, schema, value, onClose, onReveal }: {
+    id: string; error: unknown; schema: FormSchema; value: FormValue; onClose: () => void; onReveal: (id: string) => void;
+}) {
     const fields = error instanceof ApiError && error.status === 422 ? error.problem.errors : undefined;
     if (!fields) {
         return (
@@ -672,7 +771,7 @@ function ScheduleErrors({ id, error, schema, value, onClose }: { id: string; err
                             className="underline"
                             onClick={(e) => {
                                 e.preventDefault();
-                                focusTarget(place.target);
+                                onReveal(place.target);
                             }}
                         >
                             {place.label}: {message}
@@ -918,6 +1017,7 @@ function NextStep({
     onFirst,
     complianceApproved,
     contract,
+    contractCount,
 }: {
     application: Application;
     openErrors: Errors | null;
@@ -925,6 +1025,7 @@ function NextStep({
     onFirst: (path: string) => void;
     complianceApproved: boolean;
     contract?: { id: number; number: string };
+    contractCount: number;
 }) {
     const tones = {
         todo: "border-amber-200 bg-amber-50 text-amber-950 [&_[data-icon]]:bg-amber-100 [&_[data-icon]]:text-amber-700",
@@ -958,13 +1059,13 @@ function NextStep({
             break;
         case "Approved":
             tone = complianceApproved ? "next" : "todo";
-            title = "Следующий шаг: заключить договор";
+            title = (application.document.items?.length ?? 0) > 1 ? "Можно оформить договоры" : "Следующий шаг: заключить договор";
             text = complianceApproved ? "Заявление одобрено, комплаенс клиента пройден." : "Сначала нужен одобренный комплаенс клиента.";
             break;
         case "Contracted":
             tone = "done";
-            title = "Договор заключён";
-            text = contract ? (
+            title = contractCount > 1 ? `Договоров оформлено: ${contractCount}` : "Договор заключён";
+            text = contractCount > 1 ? <a href="#section-contracts" className="underline">К договорам и графикам</a> : contract ? (
                 <>
                     Дальше работа идёт в договоре{" "}
                     <Link to="/contracts/$contractId" params={{ contractId: String(contract.id) }} className="font-mono underline">
