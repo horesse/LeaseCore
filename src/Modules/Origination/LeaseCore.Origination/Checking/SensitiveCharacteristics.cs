@@ -70,7 +70,7 @@ internal static class SensitiveCharacteristics
         };
     }
 
-    private static async Task<Dictionary<long, HashSet<string>>> CodesAsync(IMessageBus bus, ApplicationDocument document, CancellationToken ct)
+    public static async Task<Dictionary<long, HashSet<string>>> CodesAsync(IMessageBus bus, ApplicationDocument document, CancellationToken ct)
     {
         var ids = document.ItemList.Select(i => i.SchemaVersionId).OfType<long>().Distinct().ToList();
         if (ids.Count == 0)

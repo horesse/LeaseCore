@@ -22,18 +22,19 @@ function optionsFrom(children: ReactNode): Option[] {
 }
 
 /** Keeps dynamic form options and normalizes their values to the strings consumed by the editors. */
-export function SelectField({ children, value, onChange, className, dense, "aria-invalid": invalid, ...props }:
+export function SelectField({ children, value, onChange, className, dense, showSearch, "aria-invalid": invalid, ...props }:
     Pick<SelectProps, "id" | "disabled" | "aria-label" | "aria-describedby"> & {
         children?: ReactNode;
         value?: string | number | null;
         onChange?: (value: string) => void;
         className?: string;
         dense?: boolean;
+        showSearch?: boolean;
         "aria-invalid"?: boolean | "true" | "false";
     }) {
     return (
         <Select<string, Option> {...props} className={cn("w-full", className)} value={value == null ? undefined : String(value)}
-            onChange={onChange} options={optionsFrom(children)} size={dense ? "small" : "middle"}
+            onChange={onChange} options={optionsFrom(children)} size={dense ? "small" : "middle"} showSearch={showSearch} optionFilterProp="label"
             status={invalid === true || invalid === "true" ? "error" : undefined} aria-invalid={invalid}
             suffixIcon={<ChevronDown size={16} aria-hidden />} virtual={false}
             optionRender={(option) => <span data-option-value={option.data.value}>{option.label}</span>}

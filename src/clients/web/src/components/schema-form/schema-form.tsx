@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { formatNumber, today } from "@/lib/format";
 import { useDebounced } from "@/lib/use-debounced";
 import { ItemsWorkbench, type ItemTypeView } from "./items-workbench";
+import type { BulkField, CheckBulkItems } from "./bulk-item-edit-dialog";
 import type { ReadIdentifierWorkbook } from "./identifier-import-dialog";
 
 // PRD-5 renderer: builds the application form from the product version's form schema (JSON Schema + UI metadata)
@@ -99,6 +100,7 @@ export interface SchemaFormExtensions {
     renderParty?: (args: { id: string; field: FormField; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; invalid?: boolean; item?: Json }) => React.ReactNode;
     renderSection?: (section: FormSchemaSection) => React.ReactNode | undefined;
     readIdentifierWorkbook?: ReadIdentifierWorkbook;
+    validateBulkItems?: CheckBulkItems;
     itemTypeView?: ItemTypeView;
 }
 
@@ -153,6 +155,8 @@ function DictionarySelect({
     value,
     onChange,
     disabled,
+    invalid,
+    errorId,
     parent,
     onDate = today(),
 }: {
@@ -161,6 +165,8 @@ function DictionarySelect({
     value: unknown;
     onChange: (v: unknown) => void;
     disabled?: boolean;
+    invalid?: boolean;
+    errorId?: string;
     /** CHR-6: only children of the entry with this code; «null» while the parent field is empty. */
     parent?: string | null;
     onDate?: string;
@@ -170,7 +176,8 @@ function DictionarySelect({
     const codes = new Map(all.map((e) => [e.id, e.code]));
     const options = parent === undefined ? all : all.filter((e) => e.parentId !== null && codes.get(e.parentId) === parent);
     return (
-        <SelectField id={id} value={typeof value === "string" ? value : ""} disabled={disabled || parent === null} onChange={(selection) => onChange(selection || undefined)}>
+        <SelectField id={id} value={typeof value === "string" ? value : ""} disabled={disabled || parent === null} aria-invalid={invalid} aria-describedby={errorId}
+            onChange={(selection) => onChange(selection || undefined)}>
             <option value="">{parent === null ? "Сначала выберите родительское значение" : "Выберите"}</option>
             {typeof value === "string" && value && !options.some((entry) => entry.code === value) && <option value={value}>{value}</option>}
             {options.map((e) => (
@@ -210,6 +217,7 @@ function Widget({
     onChange,
     disabled,
     invalid,
+    errorId,
     item,
     parent,
     date,
@@ -221,6 +229,7 @@ function Widget({
     onChange: (v: unknown) => void;
     disabled?: boolean;
     invalid?: boolean;
+    errorId?: string;
     item?: Json;
     parent?: string | null;
     date?: string;
@@ -233,6 +242,8 @@ function Widget({
                 <NumberInput
                     id={id}
                     disabled={disabled}
+                    aria-invalid={invalid}
+                    aria-describedby={errorId}
                     placeholder={rangeHint(schema)}
                     value={typeof value === "number" ? value : null}
                     onValueChange={(v) => onChange(v ?? undefined)}
@@ -240,7 +251,8 @@ function Widget({
             );
         case "money": {
             if (schema?.type === "number") {
-                return <NumberInput id={id} disabled={disabled} value={typeof value === "number" ? value : null} onValueChange={(v) => onChange(v ?? undefined)} />;
+                return <NumberInput id={id} disabled={disabled} aria-invalid={invalid} aria-describedby={errorId}
+                    value={typeof value === "number" ? value : null} onValueChange={(v) => onChange(v ?? undefined)} />;
             }
             // A Money characteristic (CHR-1): amount and currency together.
             const money = typeof value === "object" && value ? (value as Json) : {};
@@ -250,7 +262,8 @@ function Widget({
             };
             return (
                 <div className="flex gap-2">
-                    <NumberInput id={id} className="grow" disabled={disabled} value={typeof money.amount === "number" ? money.amount : null} onValueChange={(v) => set({ amount: v ?? undefined })} />
+                    <NumberInput id={id} className="grow" disabled={disabled} aria-invalid={invalid} aria-describedby={errorId}
+                        value={typeof money.amount === "number" ? money.amount : null} onValueChange={(v) => set({ amount: v ?? undefined })} />
                     <div className="w-24 shrink-0">
                         <DictionarySelect id={`${id}-currency`} code="currencies" value={money.currency} disabled={disabled} onChange={(v) => set({ currency: v })} />
                     </div>
@@ -264,11 +277,20 @@ function Widget({
                     {field.title}
                 </label>
             );
+        case "optional-boolean":
+            return <SelectField id={id} disabled={disabled} aria-invalid={invalid} aria-describedby={errorId} value={typeof value === "boolean" ? String(value) : ""}
+                onChange={(option) => onChange(option === "" ? undefined : option === "true")}>
+                <option value="">Не задано</option>
+                <option value="true">Да</option>
+                <option value="false">Нет</option>
+            </SelectField>;
         case "date":
-            return <DateInput id={id} disabled={disabled} className="w-full" value={typeof value === "string" ? value : null} onValueChange={(v) => onChange(v ?? undefined)} />;
+            return <DateInput id={id} disabled={disabled} className="w-full" aria-invalid={invalid} aria-describedby={errorId}
+                value={typeof value === "string" ? value : null} onValueChange={(v) => onChange(v ?? undefined)} />;
         case "select":
             if (field.dictionaryCode) {
-                return <DictionarySelect id={id} code={field.dictionaryCode} value={value} onChange={onChange} disabled={disabled} parent={parent} onDate={date} />;
+                return <DictionarySelect id={id} code={field.dictionaryCode} value={value} onChange={onChange} disabled={disabled}
+                    invalid={invalid} errorId={errorId} parent={parent} onDate={date} />;
             }
             return (
                 <SelectField id={id} disabled={disabled} value={typeof value === "string" ? value : ""} onChange={(selection) => onChange(selection || undefined)}>
@@ -292,7 +314,8 @@ function Widget({
         case "file":
             return <Input id={id} disabled placeholder="Файлы загружаются в заявлении" />;
         default:
-            return <Input id={id} disabled={disabled} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || undefined)} />;
+            return <Input id={id} disabled={disabled} aria-invalid={invalid} aria-describedby={errorId}
+                value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || undefined)} />;
     }
 }
 
@@ -549,7 +572,7 @@ function ItemsSection({
     onOpenItem?: (index: number) => void;
 }) {
     const types = schema.ui.assetTypes;
-    const { readIdentifierWorkbook, itemTypeView } = React.useContext(Extensions);
+    const { readIdentifierWorkbook, itemTypeView, validateBulkItems } = React.useContext(Extensions);
     const purchaseCurrencyField = schema.ui.sections.find((section) => section.key === "items")?.fields.find((field) => field.key === "purchaseCurrency");
     const list = items.length === 0 ? [{}] : items;
     const update = (index: number, item: Json) => onChange(list.map((x, i) => (i === index ? item : x)));
@@ -686,16 +709,28 @@ function ItemsSection({
         <div className="flex flex-col gap-4">
             <ItemsWorkbench items={items} types={types} date={date} disabled={disabled} errors={errors} onChange={onChange} onOpenItem={onOpenItem}
                 readIdentifierWorkbook={readIdentifierWorkbook} itemTypeView={itemTypeView}
-                renderCommon={(type, item, change, target) => {
+                validateBulkItems={validateBulkItems}
+                bulkFields={(type) => {
+                    const itemFields: BulkField[] = [{ key: "cost", title: "Стоимость за предмет", widget: "decimal", itemField: true, required: true }];
+                    if (purchaseCurrencyField?.dictionaryCode) itemFields.push({ ...purchaseCurrencyField, widget: "select", itemField: true });
+                    if (!leaseback) itemFields.push({ ...supplierField, itemField: true });
+                    const definition = (schema.jsonSchema.$defs as Record<string, JsonSchema> | undefined)?.[type.definition.replace("#/$defs/", "")];
+                    const protectedFields = new Set(type.fields.filter((field) => field.sensitive).map((field) => field.key));
+                    while (type.fields.some((field) => field.dependsOn && protectedFields.has(field.key) && !protectedFields.has(field.dependsOn))) {
+                        for (const field of type.fields) if (field.dependsOn && protectedFields.has(field.key)) protectedFields.add(field.dependsOn);
+                    }
+                    return [...type.fields.filter((field) => !field.unique && !field.computed && !protectedFields.has(field.key)
+                        && field.key !== type.identifierCharacteristic).map((field) => ({
+                        ...field, schema: definition?.properties?.characteristics?.properties?.[field.key],
+                        widget: field.widget === "checkbox" ? "optional-boolean" : field.widget,
+                    })), ...itemFields];
+                }}
+                renderBulkValue={(field, id, value, parent, onChange, errorId) => <Widget field={field} schema={field.schema}
+                    id={id} date={date} value={value} parent={parent} onChange={onChange} invalid={!!errorId} errorId={errorId} />}
+                renderCommon={(type, item, change) => {
                     const fields = type.fields.filter((field) => !field.unique && !field.computed && field.key !== type.identifierCharacteristic)
-                        .map((field) => ({ ...field, required: false }));
+                        .map((field) => ({ ...field, required: false, widget: field.widget === "checkbox" ? "optional-boolean" : field.widget }));
                     const raw = (item.characteristics ?? {}) as Json;
-                    const inherited = Object.fromEntries(fields.filter((field) => {
-                        const first = target?.[0]?.characteristics as Json | undefined;
-                        return target && first && fields.some((child) => child.dependsOn === field.key) &&
-                            target.every((row) => (row.characteristics as Json | undefined)?.[field.key] === first[field.key]);
-                    }).map((field) => [field.key, (target?.[0]?.characteristics as Json)[field.key]]));
-                    const current = { ...inherited, ...raw };
                     const purchaseCurrency = typeof item.purchaseCurrency === "string" ? item.purchaseCurrency : financingCurrency;
                     return <div className="flex flex-col gap-3 @container">
                         <Grid>
@@ -710,10 +745,9 @@ function ItemsSection({
                                 <Widget field={supplierField} id="batch-supplier" value={item.supplierId} onChange={(supplierId) => change({ ...item, supplierId })} />
                             </FieldShell>}
                         </Grid>
-                        <ItemCharacteristics fields={fields} value={current} idPrefix="batch-char" errorPrefix="batch-char" date={date}
+                        <ItemCharacteristics fields={fields} value={raw} idPrefix="batch-char" errorPrefix="batch-char" date={date}
                             schemaVersionId={type.schemaVersionId}
-                            onChange={(next) => change({ ...item, characteristics: Object.fromEntries(Object.entries(next)
-                                .filter(([key, value]) => key in raw || !(key in inherited) || inherited[key] !== value)) })} />
+                            onChange={(next) => change({ ...item, characteristics: next })} />
                     </div>;
                 }} />
         </div>

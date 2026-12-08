@@ -107,6 +107,10 @@ public sealed record CreateApplicationRequest(long ProductId, ApplicationDocumen
 
 public sealed record SaveApplicationRequest(ApplicationDocument Document);
 
+public sealed record BulkItemCheckTarget(int Index, IReadOnlyList<string> Characteristics);
+public sealed record BulkItemCheckRequest(ApplicationDocument Document, IReadOnlyList<BulkItemCheckTarget> Targets);
+public sealed record BulkItemCheckResult(IReadOnlyDictionary<string, string[]> Errors);
+
 /// <param name="Comment">A note for the history; required to reject.</param>
 public sealed record StatusActionRequest(string? Comment);
 

@@ -16,7 +16,7 @@ import type {
     PartyKind,
     SchedulePreviewDto as SchedulePreview,
 } from "@/api/generated/model";
-import { getApplicationGetQueryKey, useApplicationGet } from "@/api/generated/origination/origination";
+import { applicationCheckBulkItems, getApplicationGetQueryKey, useApplicationGet } from "@/api/generated/origination/origination";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -245,6 +245,13 @@ function ApplicationEditor({ application }: { application: Application }) {
 
     const extensions: SchemaFormExtensions = {
         readIdentifierWorkbook: (file) => readIdentifierWorkbook(application.id, file),
+        validateBulkItems: async (items, targets) => {
+            const result = await applicationCheckBulkItems(application.id, {
+                document: { ...value, items } as ApplicationDocument,
+                targets,
+            });
+            return result.errors;
+        },
         itemTypeView: { active: itemTypeKey, onChange: setItemTypeKey, columnsByType: itemColumns, onColumnsChange: setItemColumns },
         renderParty: ({ id, field, value: party, onChange, disabled, invalid, item }) => {
             if (field.key === "supplierId" && value.leaseback)
