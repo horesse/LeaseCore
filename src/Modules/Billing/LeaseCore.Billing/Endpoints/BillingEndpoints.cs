@@ -406,18 +406,6 @@ internal static class AccountViews
                 .Concat(refunds.Select(r => new BalancePayment(r.Date, -r.Amount, -r.BynAmount)))
                 .ToList());
 
-        ExchangeRateDto? rate = null;
-        try
-        {
-            rate = await bus.InvokeAsync<ExchangeRateDto>(new GetExchangeRate(account.Currency, date), ct);
-        }
-        catch (NotFoundException)
-        {
-            // Shown without BYN amounts.
-        }
-
-        decimal? Byn(decimal amount) => rate is null ? null : Math.Round(amount * rate.PerUnit, 2, MidpointRounding.AwayFromZero);
-
         var chargeById = stored.ToDictionary(c => c.Id);
         var onDate = balance.Charges.ToDictionary(c => c.Id);
         var reversed = allocations.Where(a => a.Reverses is not null).Select(a => a.Reverses!.Value).ToHashSet();
@@ -428,26 +416,20 @@ internal static class AccountViews
             .SelectMany(x => standing[x.Payment.Id].Where(a => chargeById.ContainsKey(a.ChargeId)).Select(a =>
                 new FxAllocation(a.Id, a.PaymentId, a.ChargeId, chargeById[a.ChargeId].Kind, chargeById[a.ChargeId].Number, chargeById[a.ChargeId].DueDate, x.Payment.ValueDate, a.Amount)))
             .ToList();
-        var fxRates = new Dictionary<DateOnly, decimal?>();
+        var fxRateDays = new HashSet<DateOnly>();
         if (!string.Equals(account.Currency, "BYN", StringComparison.OrdinalIgnoreCase))
         {
-            var rateDays = FxDifferences.Dates(fxAllocations).ToHashSet();
+            fxRateDays.UnionWith(FxDifferences.Dates(fxAllocations));
             if (account.BynSettlement)
             {
-                rateDays.UnionWith(charges.Where(c => c.Kind != ChargeKind.Penalty && c.DueDate <= date).Select(c => c.DueDate));
-            }
-            foreach (var day in rateDays)
-            {
-                try
-                {
-                    fxRates[day] = (await bus.InvokeAsync<ExchangeRateDto>(new GetExchangeRate(account.Currency, day), ct)).PerUnit;
-                }
-                catch (NotFoundException)
-                {
-                    fxRates[day] = null;
-                }
+                fxRateDays.UnionWith(charges.Where(c => c.Kind != ChargeKind.Penalty && c.DueDate <= date).Select(c => c.DueDate));
             }
         }
+        var rates = await bus.InvokeAsync<IReadOnlyDictionary<DateOnly, ExchangeRateDto>>(
+            new GetExchangeRates(account.Currency, [.. fxRateDays, date]), ct);
+        var rate = rates.GetValueOrDefault(date);
+        decimal? Byn(decimal amount) => rate is null ? null : Math.Round(amount * rate.PerUnit, 2, MidpointRounding.AwayFromZero);
+        decimal? FxRate(DateOnly day) => fxRateDays.Contains(day) ? rates.GetValueOrDefault(day)?.PerUnit : null;
 
         var revisionAt = replays.Where(r => r.Cause == ReplayCause.Revision).GroupBy(r => r.CreatedAt).ToDictionary(g => g.Key, g => g.First().RevisionNumber);
 
@@ -498,12 +480,12 @@ internal static class AccountViews
                     c.Id, c.Kind, c.Number, c.DueDate, c.Amount, c.CancelledAt!.Value, revisionAt.GetValueOrDefault(c.CancelledAt!.Value)))
                 .ToList(),
             replays.Select(ReplayView.Of).ToList(),
-            FxDifferences.Compute(account.Currency, fxAllocations, d => fxRates.GetValueOrDefault(d)),
+            FxDifferences.Compute(account.Currency, fxAllocations, FxRate),
             refunds.Select(BillingEndpoints.ToView).ToList(),
             RecordActions.Of((AccountAction.Refund, knownBefore is null && RecordActions.May(http, Policies.PaymentAllocate, account.OwnerUnitPath.ToString()))),
             account.BynSettlement
                 ? charges.Where(c => c.Kind != ChargeKind.Penalty).OrderBy(c => c.DueDate).ThenBy(c => c.Id)
-                    .Select(c => Clause(c, onDate[c.Id], fxRates.GetValueOrDefault(c.DueDate), rate?.PerUnit)).ToList()
+                    .Select(c => Clause(c, onDate[c.Id], FxRate(c.DueDate), rate?.PerUnit)).ToList()
                 : null);
     }
 

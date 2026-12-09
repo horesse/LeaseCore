@@ -6,6 +6,9 @@ namespace LeaseCore.Reference.Contracts;
 /// </summary>
 public sealed record GetExchangeRate(string CurrencyCode, DateOnly Date);
 
+/// <summary>Effective rates keyed by requested date. Dates without a rate are omitted.</summary>
+public sealed record GetExchangeRates(string CurrencyCode, IReadOnlyCollection<DateOnly> Dates);
+
 /// <param name="RateDate">The date the rate was set for; earlier than the requested date on weekends.</param>
 /// <param name="Rate">BYN for <paramref name="Scale"/> units of the currency.</param>
 public sealed record ExchangeRateDto(string CurrencyCode, DateOnly RateDate, decimal Rate, int Scale)

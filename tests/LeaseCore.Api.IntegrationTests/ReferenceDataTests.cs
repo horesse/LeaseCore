@@ -86,6 +86,30 @@ public sealed class ReferenceDataTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Batch_rates_reuse_the_last_rate_and_omit_dates_without_one()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var admin = await api.CreateClientAsync("hq.admin");
+        var missing = new DateOnly(1998, 1, 1);
+        var first = new DateOnly(1998, 1, 2);
+        var next = first.AddDays(1);
+        var updated = first.AddDays(2);
+        (await admin.PutJson("/api/exchange-rates", new SetExchangeRateRequest("RUB", first, 3.40m, 100))).EnsureSuccessStatusCode();
+        (await admin.PutJson("/api/exchange-rates", new SetExchangeRateRequest("RUB", updated, 3.60m, 100))).EnsureSuccessStatusCode();
+
+        await using var scope = api.Factory.Services.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<ExchangeRateService>();
+        var rates = await service.GetEffectiveAsync(" rub ", [updated, missing, next, next], ct);
+        var domestic = await service.GetEffectiveAsync("BYN", [missing], ct);
+
+        Assert.Equal(2, rates.Count);
+        Assert.DoesNotContain(missing, rates.Keys);
+        Assert.Equal(new ExchangeRateDto("RUB", first, 3.40m, 100), rates[next]);
+        Assert.Equal(new ExchangeRateDto("RUB", updated, 3.60m, 100), rates[updated]);
+        Assert.Equal(new ExchangeRateDto("BYN", missing, 1m, 1), domestic[missing]);
+    }
+
+    [Fact]
     public async Task Nbrb_import_keeps_configured_currencies_and_their_scale()
     {
         var date = new DateOnly(2026, 8, 3);
