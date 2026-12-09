@@ -41,6 +41,14 @@ Aspire поднимает PostgreSQL 17, Redis, кластер Kafka из трё
 | Keycloak | http://localhost:8080, realm `leasecore` |
 | Kafka UI | ресурс `kafka-ui` в дашборде; брокеры на `127.0.0.1:29092`, `29093`, `29094` |
 
+### Нагрузочные тесты API (вне ТЗ)
+
+В локальном Aspire запустите `demo-seed`, дождитесь успешного завершения и запустите ресурс `k6` кнопкой ▶. Из CLI те же ресурсы запускаются командами `aspire resource demo-seed start` и `aspire resource k6 start` с `--apphost src/LeaseCore.AppHost/LeaseCore.AppHost.csproj`.
+
+Сценарии используют демо-аккаунт `hq.admin` и проверяют реестры заявлений, договоров и платежей, доску сделок, поиск и карточку договора, предварительный график, лицевой счёт, валютную оговорку, главную бухгалтера и портфель. Ошибки ответов, пропущенные итерации и превышения порогов p95 завершают прогон с ошибкой. Сводка по методам видна в логах ресурса, подробный JSON сохраняется в `artifacts/k6/<профиль>.json`.
+
+Профиль `load` держит по шесть итераций в секунду для каждого из двух сценариев в течение минуты после разгона. Чтобы выбрать `smoke` (по три итерации) или `stress` (по 18 итераций в секунду), задайте `K6__Profile` перед запуском AppHost. Пороги и сценарии находятся в [`tests/LeaseCore.LoadTests/api.js`](tests/LeaseCore.LoadTests/api.js).
+
 ### Веб-приложение
 
 [`src/clients/web`](src/clients/web): React, TypeScript, Vite, TanStack Query и Router, Ant Design 5 и [дизайн-система Aegis](docs/design-system.md). Вход через Keycloak по коду с PKCE (клиент `leasecore-web`), адрес Keycloak приходит из `/config.json`, так что одна сборка работает с любым стендом. Только десктоп.
