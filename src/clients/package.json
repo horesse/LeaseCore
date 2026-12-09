@@ -1,7 +1,7 @@
 {
   "name": "leasecore-clients",
   "private": true,
-  "packageManager": "pnpm@12.10.1",
+  "packageManager": "pnpm@12.28.0",
   "scripts": {
     "build": "pnpm --filter leasecore-web build",
     "build-keycloak-theme": "pnpm --filter leasecore-keycloak-theme build-keycloak-theme"

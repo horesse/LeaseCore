@@ -12,6 +12,6 @@ const tones = {
     code: "border-zinc-300 bg-background text-zinc-700 mono",
 };
 
-export function Badge({ className, variant = "secondary", ...props }: TagProps & { variant?: keyof typeof tones }) {
-    return <Tag bordered {...props} className={cn("aegis-tag inline-flex items-center gap-1 whitespace-nowrap", tones[variant], className)} />;
+export function Badge({ className, variant = "secondary", ...props }: Omit<TagProps, "variant"> & { variant?: keyof typeof tones }) {
+    return <Tag variant="outlined" {...props} className={cn("aegis-tag inline-flex items-center gap-1 whitespace-nowrap", tones[variant], className)} />;
 }

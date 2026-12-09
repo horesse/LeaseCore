@@ -107,14 +107,14 @@ public static class PrivacyRequestEndpoints
     {
         await PrivacySubject.EnsureVisibleAsync(partyId, db, http, ct);
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
-        await db.Database.ExecuteSqlInterpolatedAsync($"select id from parties.parties where id = {partyId} for update", ct);
+        await db.Database.ExecuteSqlAsync($"select id from parties.parties where id = {partyId} for update", ct);
         await PrivacySubject.EnsureVisibleAsync(partyId, db, http, ct);
         var pending = await FindAsync(partyId, id, db, ct);
         pending.RecordCopyErasure(request.ApprovalReference, clock.GetUtcNow(), PrivacySubject.Actor(http));
         await db.SaveChangesAsync(ct);
 
         // The case and both deletions commit together. The live record and financial archives keep their own rules.
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
+        await db.Database.ExecuteSqlAsync($"""
             delete from parties.parties_history where id = {partyId} and sys_to < 'infinity'::timestamptz;
             select audit.delete_party_entries({partyId}, {id});
             """, ct);

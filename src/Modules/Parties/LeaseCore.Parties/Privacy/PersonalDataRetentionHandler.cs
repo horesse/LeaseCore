@@ -43,7 +43,7 @@ public static partial class PersonalDataRetentionHandler
         {
             var cutoff = now.AddMonths(-historyMonths).UtcDateTime;
             var count = options.Apply
-                ? await parties.Database.ExecuteSqlInterpolatedAsync($"""
+                ? await parties.Database.ExecuteSqlAsync($"""
                     delete from parties.parties_history where history_id in (
                         select history_id from parties.parties_history where sys_to < {cutoff}
                         order by sys_to, history_id limit {BatchSize} for update skip locked
