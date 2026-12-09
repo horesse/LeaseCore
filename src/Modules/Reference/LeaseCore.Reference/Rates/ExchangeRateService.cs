@@ -29,6 +29,33 @@ public sealed class ExchangeRateService(ReferenceDbContext db)
             : new ExchangeRateDto(rate.CurrencyCode, rate.Date, rate.Rate, rate.Scale);
     }
 
+    public async Task<IReadOnlyDictionary<DateOnly, ExchangeRateDto>> GetEffectiveAsync(
+        string currencyCode, IReadOnlyCollection<DateOnly> dates, CancellationToken ct)
+    {
+        var code = currencyCode.Trim().ToUpperInvariant();
+        var days = dates.Distinct().ToArray();
+        if (code == "BYN")
+        {
+            return days.ToDictionary(day => day, day => new ExchangeRateDto(code, day, 1m, 1));
+        }
+
+        // Look up each date against the (currency_code, date) index in a single round trip.
+        var rates = await db.Database.SqlQuery<EffectiveRateRow>($"""
+            select day.requested as requested_date, rate.date as rate_date, rate.rate, rate.scale
+            from unnest({days}::date[]) as day(requested)
+            cross join lateral (
+                select date, rate, scale
+                from reference.exchange_rates
+                where currency_code = {code} and date <= day.requested
+                order by date desc
+                limit 1
+            ) as rate
+            """).ToListAsync(ct);
+        return rates.ToDictionary(row => row.RequestedDate, row => new ExchangeRateDto(code, row.RateDate, row.Rate, row.Scale));
+    }
+
+    private sealed record EffectiveRateRow(DateOnly RequestedDate, DateOnly RateDate, decimal Rate, int Scale);
+
     /// <summary>Sets the rate for a date, replacing the one already stored for it.</summary>
     public async Task<ExchangeRate> SetAsync(
         string currencyCode, DateOnly date, decimal rate, int scale, RateSource source, CancellationToken ct, string? note = null, string? enteredBy = null)
@@ -55,4 +82,12 @@ public static class GetExchangeRateHandler
 {
     public static Task<ExchangeRateDto> Handle(GetExchangeRate query, ExchangeRateService rates, CancellationToken ct) =>
         rates.GetEffectiveAsync(query.CurrencyCode, query.Date, ct);
+}
+
+[NonTransactional]
+public static class GetExchangeRatesHandler
+{
+    public static Task<IReadOnlyDictionary<DateOnly, ExchangeRateDto>> Handle(
+        GetExchangeRates query, ExchangeRateService rates, CancellationToken ct) =>
+        rates.GetEffectiveAsync(query.CurrencyCode, query.Dates, ct);
 }

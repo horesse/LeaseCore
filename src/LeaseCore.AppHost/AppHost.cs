@@ -321,6 +321,24 @@ if (builder.ExecutionContext.IsRunMode)
         .WithEnvironment("Auth__Authority", keycloakAuthority)
         .WaitFor(api)
         .WithExplicitStart();
+
+    var k6Results = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../../artifacts/k6"));
+    Directory.CreateDirectory(k6Results);
+    builder.AddContainer("k6", "grafana/k6", "2.3.0")
+        .WithBindMount("../../tests/LeaseCore.LoadTests", "/scripts", isReadOnly: true)
+        .WithBindMount(k6Results, "/results")
+        .WithEnvironment("K6_NO_USAGE_REPORT", "true")
+        .WithEnvironment("LEASECORE_API_URL", api.GetEndpoint("http"))
+        .WithEnvironment("LEASECORE_KEYCLOAK_URL", keycloakAuthority)
+        // Request the same issuer as the API on the host while reaching Keycloak on the container network.
+        .WithEnvironment("LEASECORE_KEYCLOAK_HOST", new Uri(BrowserKeycloak).Authority)
+        .WithEnvironment("LEASECORE_K6_PROFILE", builder.Configuration["K6:Profile"] ?? "load")
+        .WithEnvironment("DEMO_PASSWORD", builder.Configuration["Performance:DemoPassword"] ?? "LeaseCore-demo-2026")
+        .WithEnvironment("DEMO_CLIENT_SECRET", builder.Configuration["Performance:DemoClientSecret"] ?? "leasecore-demo-dev-secret")
+        .WithArgs("run", "/scripts/api.js")
+        .WaitFor(api)
+        .WaitFor(keycloak)
+        .WithExplicitStart();
 }
 
 // The realm allows redirects to http://localhost:5173.
