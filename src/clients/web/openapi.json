@@ -7908,6 +7908,55 @@
         ]
       }
     },
+    "/api/applications/{id}/items/bulk-check": {
+      "post": {
+        "tags": [
+          "Origination"
+        ],
+        "operationId": "applicationCheckBulkItems",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkItemCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkItemCheckResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Keycloak": [ ]
+          }
+        ]
+      }
+    },
     "/api/applications/{id}/schedule": {
       "post": {
         "tags": [
@@ -15966,6 +16015,60 @@
               "integer"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "BulkItemCheckRequest": {
+        "required": [
+          "document",
+          "targets"
+        ],
+        "type": "object",
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/ApplicationDocument"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BulkItemCheckTarget"
+            }
+          }
+        }
+      },
+      "BulkItemCheckResult": {
+        "required": [
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "BulkItemCheckTarget": {
+        "required": [
+          "index",
+          "characteristics"
+        ],
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "characteristics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

@@ -48,7 +48,7 @@ internal sealed record ApplicationCatalog(
     public static async Task<ApplicationCatalog> ArrangeAsync(
         ApiFixture api, Func<string, Pricing>? advance = null, Pricing? rate = null, Func<string, Pricing>? rateByColor = null,
         string? clientEmail = null, AssetOperationsConfiguration? operations = null, ApplicationFormOptions? formOptions = null,
-        bool withVin = false, bool withEquipment = false)
+        bool withVin = false, bool withEquipment = false, string assetTypeName = "Трактор")
     {
         using var admin = await api.CreateClientAsync("hq.admin");
         var suffix = TestJson.Unique(6);
@@ -70,7 +70,7 @@ internal sealed record ApplicationCatalog(
                 new CharacteristicRules { MinLength = 17, MaxLength = 17, Unique = true })).Read<CharacteristicDto>();
             fields.Add(new DraftItemRequest(vin.Id, false, null));
         }
-        var type = await admin.PostJson("/api/asset-types", new CreateAssetTypeRequest($"tractor_{suffix}", "Трактор", null)).Read<AssetTypeDto>();
+        var type = await admin.PostJson("/api/asset-types", new CreateAssetTypeRequest($"tractor_{suffix}", assetTypeName, null)).Read<AssetTypeDto>();
         (await admin.PutJson($"/api/asset-types/{type.Id}/draft", new SaveDraftRequest(
             fields, operations))).EnsureSuccessStatusCode();
         (await admin.PostJson($"/api/asset-types/{type.Id}/draft/publish", new { })).EnsureSuccessStatusCode();

@@ -14,9 +14,10 @@ import { useEntries } from "@/features/reference/api";
 import { formatMoney, today } from "@/lib/format";
 import type { FormField, FormSchemaAssetType, FormValue } from "./schema-form";
 import { IdentifierImportDialog, type ReadIdentifierWorkbook } from "./identifier-import-dialog";
+import { BulkItemEditDialog, type BulkField, type CheckBulkItems } from "./bulk-item-edit-dialog";
 
 type Item = FormValue;
-type CommonEditor = (type: FormSchemaAssetType, value: Item, change: (item: Item) => void, target?: Item[]) => ReactNode;
+type CommonEditor = (type: FormSchemaAssetType, value: Item, change: (item: Item) => void) => ReactNode;
 type Dialog = "batch" | "fill" | "paste" | "remove";
 export interface ItemTypeView {
     active?: string;
@@ -38,23 +39,8 @@ function defaultColumns(fields: FormField[], items: Item[], identifier?: string 
     return [...fields].sort((a, b) => priority(a) - priority(b)).slice(0, 6);
 }
 
-function patchItem(item: Item, patch: Item, type: FormSchemaAssetType): Item {
-    const changes = values(patch);
-    const next = { ...values(item), ...changes };
-    for (const field of type.fields) {
-        const parent = field.dependsOn;
-        if (parent && !(field.key in changes) && parent in changes && values(item)[parent] !== changes[parent]) {
-            delete next[field.key];
-        }
-    }
-    const updated: Item = { ...item, ...patch, characteristics: next };
-    if ("purchaseCurrency" in patch && patch.purchaseCurrency !== item.purchaseCurrency) {
-        delete updated.purchaseExchangeRate;
-    }
-    return updated;
-}
-
-export function ItemsWorkbench({ items, types, errors, date, disabled, onChange, onOpenItem, readIdentifierWorkbook, itemTypeView, renderCommon }: {
+export function ItemsWorkbench({ items, types, errors, date, disabled, onChange, onOpenItem, readIdentifierWorkbook, itemTypeView, renderCommon,
+    bulkFields, renderBulkValue, validateBulkItems }: {
     items: Item[];
     types: FormSchemaAssetType[];
     errors?: Record<string, string[]>;
@@ -65,6 +51,9 @@ export function ItemsWorkbench({ items, types, errors, date, disabled, onChange,
     readIdentifierWorkbook?: ReadIdentifierWorkbook;
     itemTypeView?: ItemTypeView;
     renderCommon: CommonEditor;
+    bulkFields: (type: FormSchemaAssetType) => BulkField[];
+    renderBulkValue: React.ComponentProps<typeof BulkItemEditDialog>["renderValue"];
+    validateBulkItems?: CheckBulkItems;
 }) {
     const toast = useToast();
     const [query, setQuery] = useState("");
@@ -73,7 +62,6 @@ export function ItemsWorkbench({ items, types, errors, date, disabled, onChange,
     const [count, setCount] = useState("20");
     const [typeId, setTypeId] = useState(types.length === 1 ? types[0].id : 0);
     const [patch, setPatch] = useState<Item>({});
-    const [overwrite, setOverwrite] = useState(false);
     const [localGroup, setLocalGroup] = useState<string>();
     const [localColumns, setLocalColumns] = useState<Record<string, string[]>>({});
     const columnsByType = itemTypeView?.columnsByType ?? localColumns;
@@ -108,11 +96,31 @@ export function ItemsWorkbench({ items, types, errors, date, disabled, onChange,
     const allVisible = filtered.length > 0 && filtered.every(({ index }) => picked.includes(index));
     const quantity = Number(count);
     const validCount = Number.isInteger(quantity) && quantity > 0 && quantity <= 200;
+    const editableFields = groupType ? bulkFields(groupType) : [];
+    const incompatible = new Set(availableColumns.filter((field) => previousSchemas.some(({ data }) =>
+        data?.operations?.identifierCharacteristic === field.key
+        || !data?.items.some((item) => item.code === field.key && !item.formula && (item.dependsOn ?? null) === (field.dependsOn ?? null))))
+        .map((field) => field.key));
+    // Keep characteristics whose dependency would be cleared under a different, historical schema out of a mixed edit.
+    for (const { data } of previousSchemas) {
+        for (const field of data?.items ?? []) {
+            if (field.dependsOn && (incompatible.has(field.code) || !availableColumns.some((current) => current.key === field.code))) {
+                incompatible.add(field.dependsOn);
+            }
+        }
+    }
+    const fields = editableFields.filter((field) => field.itemField || !incompatible.has(field.key));
+    const targets = dialog === "fill" ? picked.map((index) => {
+        const item = items[index];
+        const version = previousVersions.indexOf(Number(item.schemaVersionId));
+        const fields = version === -1 ? groupType?.fields ?? [] : (previousSchemas[version].data?.items ?? [])
+            .map(({ code, name, dependsOn }) => ({ key: code, title: name, dependsOn }));
+        return { index, item, fields };
+    }) : [];
     const close = () => setDialog(null);
     const open = (next: Dialog) => {
         if (next === "batch") setTypeId(groupType?.id ?? (types.length === 1 ? types[0].id : 0));
         setPatch({});
-        setOverwrite(false);
         setDialog(next);
     };
     const selectGroup = (key: string) => {
@@ -135,19 +143,6 @@ export function ItemsWorkbench({ items, types, errors, date, disabled, onChange,
         close();
         toast.success(`Добавлено объектов: ${quantity}`);
     };
-    const fill = () => {
-        if (!groupType) return;
-        onChange(items.map((item, index) => {
-            if (!picked.includes(index)) return item;
-            const characteristics = Object.fromEntries(Object.entries(values(patch))
-                .filter(([key, value]) => filled(value) && (overwrite || !filled(values(item)[key]))));
-            const fields = Object.fromEntries(Object.entries(patch)
-                .filter(([key, value]) => key !== "characteristics" && filled(value) && (overwrite || !filled(item[key]))));
-            return patchItem(item, { ...fields, characteristics }, groupType);
-        }));
-        close();
-        toast.success("Общие значения применены");
-    };
     const pasteColumn = (key: string, identifiers: (string | number)[]) => {
         if (disabled || identifiers.length !== picked.length) return;
         const byIndex = new Map(picked.map((index, i) => [index, identifiers[i]]));
@@ -167,10 +162,12 @@ export function ItemsWorkbench({ items, types, errors, date, disabled, onChange,
         {items.length === 0 && <p className="p-3 text-sm text-muted-foreground">В заявлении пока нет предметов.</p>}
         {items.length > 0 && <>
             <ItemTypePicker groups={groups} active={group?.key} onSelect={selectGroup} />
-            <div className="flex flex-wrap items-center justify-between gap-2 border bg-zinc-50 p-2.5">
+            <div className={`flex flex-wrap items-center justify-between gap-2 border p-2.5 ${picked.length > 0 ? "border-blue-200 bg-blue-50" : "bg-zinc-50"}`}>
                 {picked.length > 0 ? <div className="flex flex-wrap items-center gap-2">
                     <span role="status" className="px-1 text-[13px] font-semibold">Выбрано {picked.length} из {groupRows.length}</span>
-                    <Button variant="outline" size="sm" disabled={!groupType} onClick={() => open("fill")}><SlidersHorizontal />Заполнить общие поля</Button>
+                    {validateBulkItems && <Button size="sm" disabled={!groupType || disabled} onClick={() => open("fill")}>
+                        <SlidersHorizontal />Массовое редактирование
+                    </Button>}
                     {identifiers.length > 0 && <Button variant="outline" size="sm" onClick={() => open("paste")}><ClipboardPaste />Вставить {identifiers.length === 1 ? identifiers[0].title : "идентификаторы"}</Button>}
                     <Button variant="ghost" size="icon" aria-label="Удалить выбранные предметы" onClick={() => open("remove")}><Trash2 /></Button>
                     <Button variant="ghost" size="sm" onClick={() => setSelected([])}>Снять выбор</Button>
@@ -263,14 +260,16 @@ export function ItemsWorkbench({ items, types, errors, date, disabled, onChange,
             </div>
             {batchType && renderCommon(batchType, patch, setPatch)}
         </Modal>
-        <Modal open={dialog === "fill"} onClose={close} title={`Общие поля · ${picked.length} предметов`} size="card"
-            description="Введите значения для выбранных предметов. Поля, которые вы оставите пустыми, сохранят свои значения."
-            footer={<><Button variant="outline" onClick={close}>Отмена</Button><Button
-                disabled={!Object.entries(patch).some(([key, value]) => key === "characteristics" ? Object.values(values(patch)).some(filled) : filled(value))}
-                onClick={fill}>Применить к выбранным</Button></>}>
-            <label className="flex items-center gap-2 text-sm" htmlFor="items-overwrite"><Checkbox id="items-overwrite" checked={overwrite} onCheckedChange={(checked) => setOverwrite(checked === true)} />Заменить уже заполненные значения</label>
-            {groupType && renderCommon(groupType, patch, setPatch, picked.map((index) => items[index]))}
-        </Modal>
+        {dialog === "fill" && !disabled && validateBulkItems && groupType && targets.length > 0 &&
+            <BulkItemEditDialog items={items} targets={targets} fields={fields} allFields={[...groupType.fields, ...editableFields.filter((field) => field.itemField)]}
+                groupName={groupType.name} date={date} validate={validateBulkItems} renderValue={renderBulkValue} onClose={close}
+                schemaNotice={previousSchemas.some((query) => query.isPending) ? "Загружаем схемы выбранных предметов…"
+                    : fields.length < editableFields.length ? "Список полей учитывает схемы всех выбранных предметов." : undefined}
+                onApply={(next, count) => {
+                    onChange(next);
+                    close();
+                    toast.success(`Изменено предметов: ${count}. Сохраните заявление.`);
+                }} />}
         {dialog === "paste" && identifiers.length > 0 && !disabled && <IdentifierImportDialog
             fields={identifiers} selected={picked} existing={items.map(values)} readWorkbook={readIdentifierWorkbook} onApply={pasteColumn} onClose={close} />}
         <Modal open={dialog === "remove"} onClose={close} title={`Удалить выбранные предметы (${picked.length})?`} size="confirm"

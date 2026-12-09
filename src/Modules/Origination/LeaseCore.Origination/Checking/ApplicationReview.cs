@@ -24,13 +24,15 @@ public sealed record ApplicationCheck(IReadOnlyDictionary<string, string[]> Erro
 /// </summary>
 public sealed class ApplicationReview(IMessageBus bus, UnitScope scope)
 {
-    public async Task<ApplicationCheck> CheckAsync(Application application, CancellationToken ct)
+    public async Task<ApplicationCheck> CheckAsync(Application application, CancellationToken ct,
+        ApplicationDocument? preview = null, IReadOnlyDictionary<int, string[]>? editedCharacteristics = null)
     {
         ArgumentNullException.ThrowIfNull(application);
         var errors = new FieldErrors();
+        var source = preview ?? application.Document;
         var document = application.Status == ApplicationStatus.Draft
-            ? await PurchaseCurrencies.ResolveAsync(bus, application.Document, application.Date, errors, ct)
-            : application.Document;
+            ? await PurchaseCurrencies.ResolveAsync(bus, source, application.Date, errors, ct)
+            : source;
 
         var product = await bus.InvokeAsync<ProductVersionSummary>(new GetProductVersionSummary(application.ProductVersionId), ct);
         ApplicationRules.CheckCompleteness(document, product, errors);
@@ -58,10 +60,20 @@ public sealed class ApplicationReview(IMessageBus bus, UnitScope scope)
             }
 
             var values = item.Characteristics is null ? new JsonObject() : (JsonObject)item.Characteristics.DeepClone();
-            var validation = await bus.InvokeAsync<AssetValuesValidation>(new ValidateAssetValues(schemaVersionId, application.Date, values), ct);
-            foreach (var error in validation.Errors)
+            if (editedCharacteristics is null || editedCharacteristics.ContainsKey(i))
             {
-                errors.Add($"items[{i}].characteristics.{error.Code}", error.Message);
+                var validation = await bus.InvokeAsync<AssetValuesValidation>(new ValidateAssetValues(schemaVersionId, application.Date, values), ct);
+                foreach (var error in validation.Errors)
+                {
+                    errors.Add($"items[{i}].characteristics.{error.Code}", error.Message);
+                }
+                if (editedCharacteristics?.GetValueOrDefault(i) is { } edited && validation.Values is { } resolved)
+                {
+                    foreach (var code in edited.Where(code => values[code] is not null && resolved[code] is null))
+                    {
+                        errors.Add($"items[{i}].characteristics.{code}", "Поле недоступно при этих значениях других характеристик.");
+                    }
+                }
             }
             foreach (var field in uniqueFields.GetValueOrDefault(schemaVersionId) ?? [])
             {
@@ -74,6 +86,10 @@ public sealed class ApplicationReview(IMessageBus bus, UnitScope scope)
                 if (seen.TryGetValue(key, out var first))
                 {
                     errors.Add($"items[{i}].characteristics.{code}", $"Значение уже указано у предмета {first + 1}.");
+                    if (editedCharacteristics?.ContainsKey(first) == true && !editedCharacteristics.ContainsKey(i))
+                    {
+                        errors.Add($"items[{first}].characteristics.{code}", $"Значение также указано у предмета {i + 1}.");
+                    }
                 }
                 else
                 {

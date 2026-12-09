@@ -329,6 +329,54 @@ public static class ApplicationEndpoints
         return application is null ? TypedResults.NotFound() : TypedResults.Ok(ApplicationCheckDto.From(await review.CheckAsync(application, ct)));
     }
 
+    [WolverinePost("/api/applications/{id:long}/items/bulk-check")]
+    [Authorize(Policy = Policies.ApplicationOriginate)]
+    public static async Task<Results<Ok<BulkItemCheckResult>, NotFound>> CheckBulkItems(
+        long id, BulkItemCheckRequest request, HttpRequest http, IQuerySession session, IMessageBus bus,
+        UnitScope scope, ApplicationReview review, CancellationToken ct)
+    {
+        var application = await LoadVisibleAsync(session, scope, id, ct);
+        if (application is null) return TypedResults.NotFound();
+
+        scope.EnsureWritable(application.OwnerUnitPath);
+        EnsureEditableBy(scope, application);
+        if (!application.IsEditable) throw new ConflictException("Массовое редактирование доступно в черновике заявления.");
+        if (request.Document is not { } document || request.Targets is not { Count: > 0 } targets
+            || targets.Any(target => target is null || target.Index < 0 || target.Index >= document.ItemList.Count
+                || target.Characteristics is null || target.Characteristics.Any(string.IsNullOrWhiteSpace))
+            || targets.Select(target => target.Index).Distinct().Count() != targets.Count)
+        {
+            throw new DomainException("Укажите изменяемые предметы заявления.");
+        }
+
+        var canReadSensitive = SensitiveDataMasking.CanReadSensitive(http.HttpContext, application.OwnerUnitPath);
+        if (!canReadSensitive)
+        {
+            document = await SensitiveCharacteristics.KeepStoredAsync(bus, application.Document, document, ct);
+            document = document with { Leaseback = application.Document.Leaseback, Collateral = application.Document.Collateral };
+        }
+        var check = await review.CheckAsync(application, ct, document,
+            targets.ToDictionary(target => target.Index, target => target.Characteristics.Distinct(StringComparer.Ordinal).ToArray()));
+        var prefixes = targets.Select(target => $"items[{target.Index}]").ToHashSet(StringComparer.Ordinal);
+        var errors = check.Errors.Where(entry => prefixes.Contains(entry.Key.Split('.', 2)[0]))
+            .ToDictionary(entry => entry.Key, entry => entry.Value);
+        if (!canReadSensitive)
+        {
+            var sensitive = await SensitiveCharacteristics.CodesAsync(bus, document, ct);
+            foreach (var target in targets)
+            {
+                if (document.ItemList[target.Index].SchemaVersionId is not { } schema || !sensitive.TryGetValue(schema, out var fields)) continue;
+                foreach (var field in fields)
+                {
+                    var path = $"items[{target.Index}].characteristics.{field}";
+                    if (errors.Remove(path))
+                        errors[$"items[{target.Index}]"] = ["Проверьте обязательные данные с сотрудником, у которого есть доступ к ним."];
+                }
+            }
+        }
+        return TypedResults.Ok(new BulkItemCheckResult(errors));
+    }
+
     // APP-6: the schedule of the form as it is on the screen, saved or not; nothing is stored.
     [WolverinePost("/api/applications/{id:long}/schedule")]
     [Authorize(Policy = Policies.Workspace)]
